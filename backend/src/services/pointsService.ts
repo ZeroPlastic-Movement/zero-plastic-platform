@@ -1,3 +1,4 @@
+import path from 'path';
 import PDFDocument from 'pdfkit';
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
@@ -184,57 +185,55 @@ function certificateNumber(n: number, issuedAt: Date) {
 
 // ---------- PDF ----------
 
-const NAVY = '#082E45';
-const LIME = '#8BBA35';
+// The organisation's own certificate design (portrait, 904 x 1280 px), with the signature
+// already on it. We write the name, chapter, hours and date over its dotted lines.
+const TEMPLATE = path.join(__dirname, '..', '..', 'assets', 'certificate-template.jpg');
+const TEMPLATE_W = 904;
+const INK = '#111111';
 
-/** Draws the certificate. Uses the volunteer's locked name, so it never changes once issued. */
+function hoursText(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const hours = `${h.toLocaleString('en-GB')} ${h === 1 ? 'hour' : 'hours'}`;
+  return m ? `${hours} ${m} minutes` : hours;
+}
+
+/** Draws the certificate. Uses the volunteer's locked name; hours are their added hours today. */
 export async function certificatePdf(userId: string): Promise<{ filename: string; pdf: Buffer }> {
   await pointsOverview(userId); // issues it if the volunteer just crossed 500
   const cert = await prisma.certificate.findUnique({ where: { userId }, include: { user: { include: { profile: true } } } });
   if (!cert) throw new NotFoundError('No certificate yet: it unlocks at 500 points');
   const name = cert.user.profile?.name?.trim();
   if (!name) throw new ConflictError('Add your name to your profile first: it prints on the certificate');
+  const [totals, membership] = await Promise.all([
+    addedTotals([userId]),
+    prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } }, include: { club: { select: { name: true } } } }),
+  ]);
+  const minutes = totals.get(userId)?.minutes ?? 0;
   const number = certificateNumber(cert.number, cert.issuedAt);
   const date = cert.issuedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Colombo' });
 
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 0, info: { Title: `Certificate ${number}`, Author: 'Zero Plastic Movement' } });
+  const doc = new PDFDocument({ size: 'A4', layout: 'portrait', margin: 0, info: { Title: `Certificate ${number}`, Author: 'ZeroPlastic Movement' } });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
 
   const W = doc.page.width;
   const H = doc.page.height;
-  doc.rect(0, 0, W, H).fill('#FFFFFF');
-  doc.rect(0, 0, W, 96).fill(NAVY);
-  doc.rect(0, 96, W, 6).fill(LIME);
-  doc.rect(0, H - 24, W, 24).fill(NAVY);
-  doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(22).text('ZERO PLASTIC MOVEMENT', 0, 38, { width: W, align: 'center', characterSpacing: 3 });
+  const k = W / TEMPLATE_W; // template pixels to PDF points
+  doc.image(TEMPLATE, 0, 0, { width: W, height: H });
 
-  doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(34).text('Certificate of Appreciation', 0, 150, { width: W, align: 'center' });
-  doc.fillColor('#4A5B66').font('Helvetica').fontSize(14).text('This certificate is proudly presented to', 0, 210, { width: W, align: 'center' });
-  doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(30).text(name, 60, 245, { width: W - 120, align: 'center' });
-  doc.moveTo(W / 2 - 200, 292).lineTo(W / 2 + 200, 292).lineWidth(1.5).strokeColor(LIME).stroke();
-  doc
-    .fillColor('#4A5B66')
-    .font('Helvetica')
-    .fontSize(14)
-    .text(
-      `for earning ${CERTIFICATE_POINTS} volunteer points through hands-on service for cleaner, plastic-free communities as a Zero Plastic Movement Volunteer.`,
-      130,
-      312,
-      { width: W - 260, align: 'center', lineGap: 4 },
-    );
+  const line = (text: string, topPx: number, size: number, font = 'Helvetica-Bold', x0Px = 150, x1Px = 754) =>
+    doc.fillColor(INK).font(font).fontSize(size).text(text, x0Px * k, topPx * k, { width: (x1Px - x0Px) * k, align: 'center', lineBreak: false, ellipsis: true });
 
-  doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(12).text(date, 120, 440, { width: 220, align: 'center' });
-  doc.moveTo(120, 460).lineTo(340, 460).lineWidth(1).strokeColor('#B8C4CC').stroke();
-  doc.fillColor('#4A5B66').font('Helvetica').fontSize(10).text('Date issued', 120, 466, { width: 220, align: 'center' });
-
-  doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(12).text(number, W - 340, 440, { width: 220, align: 'center' });
-  doc.moveTo(W - 340, 460).lineTo(W - 120, 460).lineWidth(1).strokeColor('#B8C4CC').stroke();
-  doc.fillColor('#4A5B66').font('Helvetica').fontSize(10).text('Certificate number', W - 340, 466, { width: 220, align: 'center' });
+  line(name, 428, 20);
+  line(membership?.club.name ?? '', 514, 14, 'Helvetica');
+  line(hoursText(minutes), 631, 14);
+  line(date, 1036, 11, 'Helvetica', 110, 355);
+  doc.fillColor('#555555').font('Helvetica').fontSize(7).text(`Certificate no. ${number}`, 0, 1170 * k, { width: W, align: 'center' });
 
   doc.end();
-  return { filename: `zero-plastic-certificate-${number}.pdf`, pdf: await done };
+  return { filename: `zeroplastic-certificate-${number}.pdf`, pdf: await done };
 }
 
 // ---------- portal ----------
