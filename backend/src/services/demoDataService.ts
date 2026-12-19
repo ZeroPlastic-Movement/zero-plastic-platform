@@ -150,8 +150,9 @@ export async function createDemoData(createdById: string) {
       leaderId: portalIds.chapterLeader,
       coordinatorId: portalIds.universityCoordinator,
       directorId: portalIds.districtDirector,
-      // The 5 active district club Volunteers.
+      // The 5 active district club Volunteers, then the 2 active university Volunteers.
       volunteers: userIds.slice(0, 5),
+      uniVolunteers: userIds.slice(6, 8),
     });
   });
 
@@ -162,16 +163,26 @@ export async function createDemoData(createdById: string) {
     district: DEMO_DISTRICT,
     chapters: ['Demo District Club', 'Demo University Chapter'],
     volunteers: { districtClub: 6, universityChapter: 2, waitingForApproval: 3 },
-    projects: ['Live now (with check-ins)', 'Finished yesterday (attendance)', 'Report waiting for review', 'Upcoming (RSVPs open)', 'Waiting for review'],
+    projects: [
+      'Live now (with check-ins)',
+      'Finished yesterday (report to add)',
+      'Report waiting for review',
+      'Report approved (points added)',
+      'Upcoming (RSVPs open)',
+      'Waiting for review',
+      'Rejected',
+      'Cancelled',
+      'Draft',
+    ],
   };
 }
 
 const HOUR = 60 * 60 * 1000;
 
-/** Five projects so every project screen has something to show (RSVP and event-day testing). */
+/** Projects at every stage so every project screen has something to show (RSVP and event-day testing). */
 async function createDemoProjects(
   tx: Prisma.TransactionClient,
-  ids: { districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; directorId: string; volunteers: string[] },
+  ids: { districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; directorId: string; volunteers: string[]; uniVolunteers: string[] },
 ) {
   const now = Date.now();
   const base = {
@@ -298,6 +309,91 @@ async function createDemoProjects(
   await make({
     clubId: ids.uniClubId, title: 'Demo: campus plastic audit (waiting for review)', description: 'Demo project for the District Director to review.',
     startAt: new Date(now + 12 * 24 * HOUR), durationMinutes: 120, status: 'PENDING_REVIEW', createdById: ids.coordinatorId,
+  });
+
+  // A draft the University Coordinator is still writing (reopens at step 2).
+  await tx.project.create({
+    data: {
+      clubId: ids.uniClubId, status: 'DRAFT', title: 'Demo: tree planting (draft)', description: 'Demo draft, half filled in.',
+      format: 'IN_PERSON', sdgGoals: [13, 15], startAt: new Date(now + 20 * 24 * HOUR), durationMinutes: 180,
+      lastSavedStep: 2, createdById: ids.coordinatorId,
+      history: { create: [{ type: 'CREATED', actorId: ids.coordinatorId }] },
+    },
+  });
+
+  // Rejected by the District Director: the leader can revise and send it again.
+  const rejectedAt = new Date(now - 24 * HOUR);
+  await tx.project.create({
+    data: {
+      ...base, clubId: ids.districtClubId, status: 'REJECTED', title: 'Demo: canal clean-up (rejected)',
+      description: 'Demo project sent back by the District Director.', startAt: new Date(now + 15 * 24 * HOUR), durationMinutes: 180,
+      submittedAt: new Date(now - 3 * 24 * HOUR), createdById: ids.leaderId,
+      reviews: { create: [{ reviewerId: ids.directorId, approved: false, reason: 'MISSING_DETAILS', note: 'Please add where volunteers should meet and what to bring.', createdAt: rejectedAt }] },
+      history: {
+        create: [
+          { type: 'CREATED', actorId: ids.leaderId, createdAt: new Date(now - 4 * 24 * HOUR) },
+          { type: 'SUBMITTED', actorId: ids.leaderId, createdAt: new Date(now - 3 * 24 * HOUR) },
+          { type: 'REJECTED', actorId: ids.directorId, data: { reason: 'MISSING_DETAILS', note: 'Please add where volunteers should meet and what to bring.' }, createdAt: rejectedAt },
+        ],
+      },
+    },
+  });
+
+  // Cancelled after approval (weather).
+  const cancelled = await tx.project.create({
+    data: {
+      ...base, clubId: ids.districtClubId, status: 'CANCELLED', title: 'Demo: park clean-up (cancelled)',
+      description: 'Demo project cancelled because of the weather.', startAt: new Date(now + 4 * 24 * HOUR), durationMinutes: 120,
+      submittedAt: new Date(now - 12 * 24 * HOUR), approvedAt: new Date(now - 11 * 24 * HOUR), cancelledAt: new Date(now - 6 * HOUR),
+      cancelReason: 'WEATHER', cancelNote: 'Heavy rain is forecast. We will plan a new date soon.', createdById: ids.leaderId,
+      reviews: { create: [{ reviewerId: ids.directorId, approved: true, createdAt: new Date(now - 11 * 24 * HOUR) }] },
+      history: {
+        create: [
+          { type: 'CREATED', actorId: ids.leaderId, createdAt: new Date(now - 13 * 24 * HOUR) },
+          { type: 'SUBMITTED', actorId: ids.leaderId, createdAt: new Date(now - 12 * 24 * HOUR) },
+          { type: 'APPROVED', actorId: ids.directorId, createdAt: new Date(now - 11 * 24 * HOUR) },
+          { type: 'CANCELLED', actorId: ids.leaderId, data: { reason: 'WEATHER' }, createdAt: new Date(now - 6 * HOUR) },
+        ],
+      },
+    },
+  });
+  await tx.rsvp.createMany({ data: [v1, v2].map((userId) => ({ projectId: cancelled.id, userId, status: 'GOING' as const })) });
+
+  // University chapter project with an approved report: points already reached its Volunteers.
+  const doneStart = new Date(now - 12 * 24 * HOUR);
+  const done = await make({
+    clubId: ids.uniClubId, title: 'Demo: campus waste sorting (report approved)', description: 'Demo project with an approved report and points.',
+    startAt: doneStart, durationMinutes: 180, status: 'APPROVED', createdById: ids.coordinatorId,
+  });
+  const [u1, u2] = ids.uniVolunteers;
+  await tx.rsvp.createMany({ data: [u1, u2].map((userId) => ({ projectId: done.id, userId, status: 'GOING' as const })) });
+  await tx.attendance.createMany({
+    data: [
+      { projectId: done.id, userId: u1, checkedInAt: doneStart, checkedOutAt: new Date(doneStart.getTime() + 3 * HOUR), checkOutType: 'NORMAL', distanceM: 10 },
+      { projectId: done.id, userId: u2, checkedInAt: doneStart, checkedOutAt: new Date(doneStart.getTime() + 90 * 60 * 1000), checkOutType: 'EARLY', distanceM: 35 },
+    ],
+  });
+  await tx.feedback.create({ data: { projectId: done.id, userId: u1, rating: 5, comment: 'Learned a lot about sorting plastics.', highlighted: true } });
+  const approvedAt = new Date(now - 6 * 24 * HOUR);
+  await tx.projectReport.create({
+    data: {
+      projectId: done.id, status: 'APPROVED', round: 1, submittedAt: new Date(now - 9 * 24 * HOUR), approvedAt, approvedById: ids.directorId,
+      plasticKg: 18, bags: 6, wasteSentTo: 'Campus recycling centre', spending: [{ party: 'Demo University Chapter', amount: 2000, gave: 'Bins' }],
+      peopleReached: 120, links: { social: [], blog: [], press: [] }, photoUrls: [],
+      highlights: 'Demo: sorted waste from three faculties.', createdById: ids.coordinatorId,
+    },
+  });
+  await tx.pointsEntry.createMany({
+    data: [
+      { userId: u1, projectId: done.id, minutes: 180, points: 30, addedAt: approvedAt },
+      { userId: u2, projectId: done.id, minutes: 90, points: 15, addedAt: approvedAt },
+    ],
+  });
+  await tx.projectEvent.createMany({
+    data: [
+      { projectId: done.id, actorId: ids.coordinatorId, type: 'REPORT_SUBMITTED', createdAt: new Date(now - 9 * 24 * HOUR) },
+      { projectId: done.id, actorId: ids.directorId, type: 'REPORT_APPROVED', data: { volunteers: 2, points: 45 }, createdAt: approvedAt },
+    ],
   });
 }
 
