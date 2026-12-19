@@ -22,6 +22,8 @@ import {
   rejectRequestSchema,
   optionalReasonSchema,
   moveVolunteerSchema,
+  addLeaderSchema,
+  updateLeaderSchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -30,6 +32,7 @@ router.param('clubId', requireUuidParam);
 router.param('membershipId', requireUuidParam);
 router.param('districtId', requireUuidParam);
 router.param('id', requireUuidParam);
+router.param('roleId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -45,6 +48,9 @@ router.post('/admin/users', validateBody(portalCreateUserSchema), portal.createU
 router.patch('/admin/users/:id', validateBody(portalUpdateUserSchema), portal.updateUser);
 router.put('/admin/users/:id/roles', validateBody(portalSetRolesSchema), portal.setRoles);
 router.post('/admin/users/:id/resend-link', portal.resendLink);
+router.get('/admin/demo-data', portal.demoStatus);
+router.post('/admin/demo-data', portal.createDemo);
+router.delete('/admin/demo-data', portal.removeDemo);
 
 // Districts and chapters. Access is checked per call against the caller's portal roles:
 // national/super admin, District Director (district), chapter leader (club).
@@ -69,5 +75,10 @@ router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReason
 router.post(`${member}/activate`, authenticatePortal, clubs.activate);
 router.post(`${member}/remove`, authenticatePortal, validateBody(optionalReasonSchema), clubs.remove);
 router.post(`${member}/move`, authenticatePortal, validateBody(moveVolunteerSchema), clubs.move);
+
+router.get('/clubs/:clubId/leaders', authenticatePortal, clubs.portalListLeaders);
+router.post('/clubs/:clubId/leaders', authenticatePortal, validateBody(addLeaderSchema), clubs.portalAddLeader);
+router.patch('/clubs/:clubId/leaders/:roleId', authenticatePortal, validateBody(updateLeaderSchema), clubs.portalUpdateLeader);
+router.delete('/clubs/:clubId/leaders/:roleId', authenticatePortal, clubs.portalRemoveLeader);
 
 export default router;

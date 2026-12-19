@@ -226,6 +226,45 @@ describeDb('Districts, chapters and membership (database)', () => {
     expect((await request(app).post(`${path}/move`).set(leaderA.auth).send({ toClubId: b.id })).status).toBe(403);
   });
 
+  it('club admin manages co-leaders from existing portal accounts; co-leaders only see the list', async () => {
+    const a = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'A' });
+    const b = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'B' });
+    const owner = await portalUser('owner@example.org', { roles: [{ scope: 'CLUB', scopeId: a.id, title: 'President', isClubAdmin: true }] });
+    const helper = await portalUser('helper@example.org');
+    const leaderB = await portalUser('lb@example.org', { roles: [{ scope: 'CLUB', scopeId: b.id, isClubAdmin: true }] });
+    const base = `/portal/clubs/${a.id}/leaders`;
+
+    const empty = await request(app).get(base).set(owner.auth).expect(200);
+    expect(empty.body.canManage).toBe(true);
+    expect(empty.body.leaders).toHaveLength(1);
+
+    expect((await request(app).post(base).set(owner.auth).send({ email: 'nobody@example.org', title: 'Vice president' })).status).toBe(404);
+    expect((await request(app).post(base).set(owner.auth).send({ email: 'helper@example.org' })).status).toBe(400);
+    const added = await request(app).post(base).set(owner.auth).send({ email: 'HELPER@example.org', title: 'Vice president' });
+    expect(added.status).toBe(201);
+    expect(added.body.leaders.map((l: { email: string }) => l.email)).toEqual(['owner@example.org', 'helper@example.org']);
+    expect((await request(app).post(base).set(owner.auth).send({ email: 'helper@example.org', title: 'Again' })).status).toBe(409);
+
+    // The new co-leader sees the list but can't change it.
+    const asHelper = await request(app).get(base).set(helper.auth).expect(200);
+    expect(asHelper.body.canManage).toBe(false);
+    const coRole = added.body.leaders[1].roleId;
+    expect((await request(app).patch(`${base}/${coRole}`).set(helper.auth).send({ title: 'Boss' })).status).toBe(403);
+    expect((await request(app).get(base).set(leaderB.auth)).status).toBe(403);
+
+    const renamed = await request(app).patch(`${base}/${coRole}`).set(owner.auth).send({ title: 'Treasurer' }).expect(200);
+    expect(renamed.body.leaders[1].title).toBe('Treasurer');
+    // The club admin row has no actions here.
+    const adminRole = added.body.leaders[0].roleId;
+    expect((await request(app).delete(`${base}/${adminRole}`).set(owner.auth)).status).toBe(403);
+
+    await request(app).delete(`${base}/${coRole}`).set(owner.auth).expect(204);
+    expect((await request(app).get(base).set(helper.auth)).status).toBe(403);
+    // District Director can manage co-leaders too.
+    const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
+    expect((await request(app).post(base).set(dd.auth).send({ email: 'helper@example.org', title: 'Secretary' })).status).toBe(201);
+  });
+
   it('leaders edit the club profile but not its type or district', async () => {
     const a = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'A' });
     const leader = await portalUser('l@example.org', { roles: [{ scope: 'CLUB', scopeId: a.id }] });

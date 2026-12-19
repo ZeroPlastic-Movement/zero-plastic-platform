@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as portalAuthService from '../services/portalAuthService';
 import * as portalAdminService from '../services/portalAdminService';
+import * as demoData from '../services/demoDataService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -63,4 +64,17 @@ export const setRoles = asyncHandler(async (req, res) => {
 export const resendLink = asyncHandler(async (req, res) => {
   await portalAdminService.resendSetPasswordLink(req.params.id);
   res.status(202).json({ message: 'Link sent' });
+});
+
+export const demoStatus = asyncHandler(async (_req, res) => {
+  res.json(await demoData.getDemoStatus());
+});
+
+export const createDemo = asyncHandler(async (req, res) => {
+  res.status(201).json(await demoData.createDemoData(req.portalUser!.sub));
+});
+
+export const removeDemo = asyncHandler(async (req, res) => {
+  await demoData.removeDemoData(req.portalUser!.sub);
+  res.status(204).send();
 });
