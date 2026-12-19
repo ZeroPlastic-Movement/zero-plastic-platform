@@ -27,6 +27,7 @@ module.exports = {
           "**/clubService.ts": thresholds,
           "**/clubAdminService.ts": thresholds,
           "**/portalAccess.ts": thresholds,
+          "**/projectService.ts": thresholds,
         }
       : {}),
   },
