@@ -1,0 +1,39 @@
+# Web portal: lint, type-check and build the static site on every change under portal/.
+# Deploying to Azure Static Web Apps is added in the hosting step.
+name: Portal CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['portal/**', '.github/workflows/portal-ci.yml']
+  pull_request:
+    paths: ['portal/**', '.github/workflows/portal-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.zeroplasticmovement.org
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portal-site
+          path: portal/out
+          retention-days: 7

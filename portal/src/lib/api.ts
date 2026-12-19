@@ -1,0 +1,142 @@
+import type { PortalTokens } from "./types";
+
+// Where the API lives. Set NEXT_PUBLIC_API_URL at build time; defaults to the live API.
+export const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "https://api.zeroplasticmovement.org"
+).replace(/\/+$/, "");
+
+const REFRESH_KEY = "zp.portal.refreshToken";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// The access token lives only in memory. The refresh token is kept in localStorage so a
+// reload keeps you signed in; the API rotates it on every use and revokes it on sign-out
+// and on password change.
+let accessToken: string | null = null;
+let refreshing: Promise<boolean> | null = null;
+let onSignedOut: (() => void) | null = null;
+
+export function setSignedOutHandler(handler: (() => void) | null) {
+  onSignedOut = handler;
+}
+
+export function storeTokens(tokens: PortalTokens) {
+  accessToken = tokens.accessToken;
+  localStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+}
+
+export function clearTokens() {
+  accessToken = null;
+  localStorage.removeItem(REFRESH_KEY);
+}
+
+export function getRefreshToken(): string | null {
+  return typeof window === "undefined"
+    ? null
+    : localStorage.getItem(REFRESH_KEY);
+}
+
+async function parseError(res: Response): Promise<ApiError> {
+  let code = "ERROR";
+  let message = "Something went wrong. Please try again.";
+  try {
+    const body = await res.json();
+    if (body?.error?.message) message = body.error.message;
+    if (body?.error?.code) code = body.error.code;
+  } catch {
+    // Not JSON: keep the default message.
+  }
+  return new ApiError(res.status, code, message);
+}
+
+async function doRefresh(): Promise<boolean> {
+  const token = getRefreshToken();
+  if (!token) return false;
+  const res = await fetch(`${API_URL}/portal/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken: token }),
+  });
+  if (res.ok) {
+    storeTokens(await res.json());
+    return true;
+  }
+  // Another tab may have rotated the token at the same moment: use theirs if it changed.
+  const latest = getRefreshToken();
+  if (latest && latest !== token) {
+    return doRefresh();
+  }
+  clearTokens();
+  return false;
+}
+
+/** Gets a fresh access token. Concurrent callers share one refresh request. */
+export function refreshSession(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = doRefresh()
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  auth?: boolean;
+}
+
+export async function api<T>(
+  path: string,
+  { method = "GET", body, auth = true }: RequestOptions = {},
+): Promise<T> {
+  const send = () =>
+    fetch(`${API_URL}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(auth && accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+  let res: Response;
+  try {
+    if (auth && !accessToken) await refreshSession();
+    res = await send();
+    if (auth && res.status === 401 && (await refreshSession())) {
+      res = await send();
+    }
+  } catch {
+    throw new ApiError(
+      0,
+      "NETWORK",
+      "Can't reach the server. Check your connection and try again.",
+    );
+  }
+
+  if (auth && res.status === 401) {
+    clearTokens();
+    onSignedOut?.();
+  }
+  if (!res.ok) throw await parseError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) return err.message;
+  return "Something went wrong. Please try again.";
+}
