@@ -31,6 +31,7 @@ export interface PortalUserDto {
   id: string;
   email: string;
   name: string;
+  phone: string | null;
   status: string;
   isSuperAdmin: boolean;
   hasPassword: boolean;
@@ -47,6 +48,7 @@ export function toPortalUserDto(user: PortalUserWithRoles): PortalUserDto {
     id: user.id,
     email: user.email,
     name: user.name,
+    phone: user.phone,
     status: user.status,
     isSuperAdmin: user.isSuperAdmin,
     hasPassword: Boolean(user.passwordHash),

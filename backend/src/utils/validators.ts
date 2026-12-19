@@ -1,6 +1,6 @@
 import Joi, { ObjectSchema } from 'joi';
 import { Request, Response, NextFunction } from 'express';
-import { BadRequestError } from './errors';
+import { BadRequestError, NotFoundError } from './errors';
 
 const email = Joi.string().trim().lowercase().email().max(254);
 const code = Joi.string().length(6).pattern(/^\d+$/);
@@ -60,4 +60,15 @@ export function validateQuery(schema: ObjectSchema) {
     req.query = value;
     next();
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** For router.param: an id that isn't a UUID can't exist, so answer 404 instead of a database error. */
+export function requireUuidParam(req: Request, _res: Response, next: NextFunction, value: string): void {
+  if (!UUID.test(value)) {
+    next(new NotFoundError('Not found'));
+    return;
+  }
+  next();
 }

@@ -55,12 +55,24 @@ Health: `GET /health`, `GET /db-health`.
   `POST /users/me/details` `{ name, phone, birthday, imageUrl? }` (name locks after this).
 - `POST /auth/refresh`, `POST /auth/logout` `{ refreshToken }`, `GET /auth/me`
 - `GET/PATCH /users/me`, `POST /media/upload-url`
+- Clubs: `GET /districts`, `GET /clubs?type=&districtId=&q=` (active clubs only), `GET /clubs/:id`,
+  `POST /clubs/:id/join` (district club: joins at once; university club: `{ faculty, studyYear, universityEmail? }`,
+  sends a request), `GET /clubs/me/state` (NONE, ACTIVE, SUSPENDED, PENDING, REJECTED or REMOVED, with the reason),
+  `GET /clubs/me` (My Club: info, leaders, stats), `DELETE /clubs/me/request`
 
 **Web portal** (separate login and tokens; volunteer tokens are refused):
 - `POST /portal/auth/login` `{ email, password }`, `/refresh`, `/logout`, `GET /portal/auth/me`
 - `POST /portal/auth/forgot-password` `{ email }`, `POST /portal/auth/set-password` `{ token, password }`
 - Super admin: `GET/POST /portal/admin/users`, `PATCH /portal/admin/users/:id`,
   `PUT /portal/admin/users/:id/roles`, `POST /portal/admin/users/:id/resend-link`
+- Districts: `GET/POST /portal/districts`, `PATCH /portal/districts/:id` (create and rename: national team only)
+- Chapters: `GET/POST /portal/clubs`, `GET/PATCH /portal/clubs/:id`, `POST /portal/clubs/:id/deactivate`
+  `{ volunteers: KEEP|MOVE|LET_PICK, moveToClubId? }`, `POST .../activate`, `DELETE /portal/clubs/:id` `{ confirmName }`
+- Chapter volunteers: `GET /portal/clubs/:id/volunteers?status=&q=&page=`, and on
+  `/portal/clubs/:id/volunteers/:membershipId`: `approve`, `reject {reason}`, `suspend`, `activate`, `remove`,
+  `move {toClubId}` (District Director only)
+- Access follows portal roles: CLUB role = that chapter, DISTRICT role = every chapter in the district,
+  NATIONAL role or super admin = everything.
 - Super admin: volunteer admin routes under `/users` (list, search, suspend, activate, tier, delete)
 
 First super admin: `npm run create-super-admin -- you@example.org "Your Name"`.

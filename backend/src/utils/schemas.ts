@@ -75,12 +75,14 @@ export const portalSetPasswordSchema: ObjectSchema = Joi.object({
 export const portalCreateUserSchema: ObjectSchema = Joi.object({
   email: Joi.string().trim().lowercase().email().max(254).required(),
   name: Joi.string().trim().min(2).max(120).required(),
+  phone: Joi.string().trim().max(30),
   isSuperAdmin: Joi.boolean().default(false),
   roles: Joi.array().items(portalRole).max(20).default([]),
 });
 
 export const portalUpdateUserSchema: ObjectSchema = Joi.object({
   name: Joi.string().trim().min(2).max(120),
+  phone: Joi.string().trim().max(30).allow(''),
   status: Joi.string().valid('ACTIVE', 'DISABLED'),
   isSuperAdmin: Joi.boolean(),
 }).min(1);
@@ -92,4 +94,91 @@ export const portalSetRolesSchema: ObjectSchema = Joi.object({
 export const portalListUsersQuerySchema: ObjectSchema = Joi.object({
   status: Joi.string().valid('ACTIVE', 'DISABLED'),
   q: Joi.string().trim().max(200),
+});
+
+// ---- districts, clubs, membership ----
+const uuid = Joi.string().uuid();
+const optionalText = (max: number) => Joi.string().trim().max(max).allow('');
+const clubType = Joi.string().valid('DISTRICT', 'UNIVERSITY');
+
+export const listClubsQuerySchema: ObjectSchema = Joi.object({
+  type: clubType,
+  districtId: uuid,
+  q: Joi.string().trim().max(100),
+});
+
+export const joinClubSchema: ObjectSchema = Joi.object({
+  faculty: Joi.string().trim().max(120),
+  studyYear: Joi.number().integer().min(1).max(10),
+  universityEmail: Joi.string().trim().lowercase().email().max(254),
+});
+
+export const createDistrictSchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(80).required(),
+});
+
+export const updateDistrictSchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(80),
+  about: optionalText(2000),
+  coverUrl: Joi.string().uri().max(2048),
+  contactEmail: Joi.string().trim().lowercase().email().max(254),
+  contactPhone: optionalText(30),
+}).min(1);
+
+export const portalListClubsQuerySchema: ObjectSchema = Joi.object({
+  districtId: uuid,
+  status: Joi.string().valid('ACTIVE', 'DEACTIVATED'),
+  type: clubType,
+  q: Joi.string().trim().max(100),
+});
+
+export const createClubSchema: ObjectSchema = Joi.object({
+  districtId: uuid.required(),
+  type: clubType.required(),
+  name: Joi.string().trim().min(1).max(120).required(),
+  university: Joi.string().trim().max(160),
+  about: optionalText(2000),
+  contactEmail: Joi.string().trim().lowercase().email().max(254),
+  contactPhone: optionalText(30),
+});
+
+// Design: club name and contact email are required, so they can't be cleared.
+export const updateClubSchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(120),
+  about: optionalText(2000),
+  coverUrl: Joi.string().uri().max(2048),
+  logoUrl: Joi.string().uri().max(2048),
+  contactEmail: Joi.string().trim().lowercase().email().max(254),
+  contactPhone: optionalText(30),
+  type: clubType,
+  university: Joi.string().trim().max(160),
+  districtId: uuid,
+}).min(1);
+
+export const deactivateClubSchema: ObjectSchema = Joi.object({
+  volunteers: Joi.string().valid('KEEP', 'MOVE', 'LET_PICK').default('KEEP'),
+  moveToClubId: uuid.when('volunteers', { is: 'MOVE', then: Joi.required(), otherwise: Joi.forbidden() }),
+});
+
+export const deleteClubSchema: ObjectSchema = Joi.object({
+  confirmName: Joi.string().required(),
+});
+
+export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT'),
+  q: Joi.string().trim().max(100),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const rejectRequestSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(2).max(500).required(),
+});
+
+export const optionalReasonSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().max(500),
+});
+
+export const moveVolunteerSchema: ObjectSchema = Joi.object({
+  toClubId: uuid.required(),
 });

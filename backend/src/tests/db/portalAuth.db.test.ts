@@ -150,6 +150,21 @@ describeDb('Web portal sign-in and accounts (database)', () => {
     expect((await request(app).patch('/portal/admin/users/00000000-0000-4000-8000-000000000000').set(auth).send({ name: 'Nobody' })).status).toBe(404);
   });
 
+  it('stores and clears a leader phone number', async () => {
+    const { tokens } = await createSuperAdmin();
+    const auth = { Authorization: `Bearer ${tokens.accessToken}` };
+    const created = await request(app)
+      .post('/portal/admin/users')
+      .set(auth)
+      .send({ email: 'p@example.org', name: 'Phone Person', phone: '+94770000000' });
+    expect(created.body.phone).toBe('+94770000000');
+    const cleared = await request(app).patch(`/portal/admin/users/${created.body.id}`).set(auth).send({ phone: '' });
+    expect(cleared.body.phone).toBeNull();
+    const renamed = await request(app).patch(`/portal/admin/users/${created.body.id}`).set(auth).send({ name: 'New Name' });
+    expect(renamed.body.phone).toBeNull();
+    expect(renamed.body.name).toBe('New Name');
+  });
+
   it('keeps at least one active super admin', async () => {
     const { tokens } = await createSuperAdmin('a@example.org');
     const second = await createPortalUser(null, { email: 'b@example.org', name: 'B Admin', isSuperAdmin: true });

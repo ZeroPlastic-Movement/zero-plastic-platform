@@ -15,7 +15,7 @@ export interface PortalRoleInput {
 
 export async function createPortalUser(
   createdById: string | null,
-  input: { email: string; name: string; isSuperAdmin?: boolean; roles?: PortalRoleInput[] },
+  input: { email: string; name: string; phone?: string; isSuperAdmin?: boolean; roles?: PortalRoleInput[] },
 ): Promise<{ user: PortalUserDto; setPasswordLink: string }> {
   const email = input.email.trim().toLowerCase();
   const existing = await prisma.portalUser.findUnique({ where: { email } });
@@ -27,6 +27,7 @@ export async function createPortalUser(
     data: {
       email,
       name: input.name.trim(),
+      phone: input.phone?.trim() || null,
       isSuperAdmin: input.isSuperAdmin ?? false,
       createdById,
       roles: { create: (input.roles ?? []).map(toRoleData) },
@@ -78,7 +79,7 @@ async function getOrThrow(id: string) {
 export async function updatePortalUser(
   actorId: string,
   id: string,
-  input: { name?: string; status?: PortalUserStatus; isSuperAdmin?: boolean },
+  input: { name?: string; phone?: string; status?: PortalUserStatus; isSuperAdmin?: boolean },
 ): Promise<PortalUserDto> {
   const user = await getOrThrow(id);
   if (id === actorId && (input.status === 'DISABLED' || input.isSuperAdmin === false)) {
@@ -93,7 +94,12 @@ export async function updatePortalUser(
 
   const updated = await prisma.portalUser.update({
     where: { id },
-    data: { name: input.name?.trim(), status: input.status, isSuperAdmin: input.isSuperAdmin },
+    data: {
+      name: input.name?.trim(),
+      phone: input.phone === undefined ? undefined : input.phone.trim() || null,
+      status: input.status,
+      isSuperAdmin: input.isSuperAdmin,
+    },
     include: { roles: true },
   });
   if (input.status === 'DISABLED') {

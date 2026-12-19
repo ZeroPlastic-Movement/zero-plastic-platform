@@ -170,6 +170,8 @@ cheap, but the app must compress photos before upload.
 
 ## 6. Build order
 
+Done so far (PR 2): auth rework (step 1 sign-in part) and clubs/districts/membership (step 2).
+
 1. **Auth rework**: volunteer sign-in (Apple, Google, email code), user details, club join; separate portal login with super-admin account management.
 2. **Clubs and districts**: leaders, co-leaders, invites, club settings.
 3. **Projects**: create, draft and submit; DD review; cancel and withdraw; media and documents.

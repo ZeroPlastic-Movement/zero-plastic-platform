@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as portal from '../controllers/portalController';
+import * as clubs from '../controllers/clubController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
-import { validateBody, validateQuery, refreshSchema } from '../utils/validators';
+import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
   portalLoginSchema,
   portalForgotPasswordSchema,
@@ -10,10 +11,25 @@ import {
   portalUpdateUserSchema,
   portalSetRolesSchema,
   portalListUsersQuerySchema,
+  createDistrictSchema,
+  updateDistrictSchema,
+  portalListClubsQuerySchema,
+  createClubSchema,
+  updateClubSchema,
+  deactivateClubSchema,
+  deleteClubSchema,
+  listClubVolunteersQuerySchema,
+  rejectRequestSchema,
+  optionalReasonSchema,
+  moveVolunteerSchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
 const router = Router();
+router.param('clubId', requireUuidParam);
+router.param('membershipId', requireUuidParam);
+router.param('districtId', requireUuidParam);
+router.param('id', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -29,5 +45,28 @@ router.post('/admin/users', validateBody(portalCreateUserSchema), portal.createU
 router.patch('/admin/users/:id', validateBody(portalUpdateUserSchema), portal.updateUser);
 router.put('/admin/users/:id/roles', validateBody(portalSetRolesSchema), portal.setRoles);
 router.post('/admin/users/:id/resend-link', portal.resendLink);
+
+// Districts and chapters. Access is checked per call against the caller's portal roles:
+// national/super admin, District Director (district), chapter leader (club).
+router.get('/districts', authenticatePortal, clubs.portalListDistricts);
+router.post('/districts', authenticatePortal, validateBody(createDistrictSchema), clubs.portalCreateDistrict);
+router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDistrictSchema), clubs.portalUpdateDistrict);
+
+router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
+router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);
+router.get('/clubs/:clubId', authenticatePortal, clubs.portalGetClub);
+router.patch('/clubs/:clubId', authenticatePortal, validateBody(updateClubSchema), clubs.portalUpdateClub);
+router.post('/clubs/:clubId/deactivate', authenticatePortal, validateBody(deactivateClubSchema), clubs.portalDeactivateClub);
+router.post('/clubs/:clubId/activate', authenticatePortal, clubs.portalActivateClub);
+router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchema), clubs.portalDeleteClub);
+
+const member = '/clubs/:clubId/volunteers/:membershipId';
+router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);
+router.post(`${member}/approve`, authenticatePortal, clubs.approve);
+router.post(`${member}/reject`, authenticatePortal, validateBody(rejectRequestSchema), clubs.reject);
+router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReasonSchema), clubs.suspend);
+router.post(`${member}/activate`, authenticatePortal, clubs.activate);
+router.post(`${member}/remove`, authenticatePortal, validateBody(optionalReasonSchema), clubs.remove);
+router.post(`${member}/move`, authenticatePortal, validateBody(moveVolunteerSchema), clubs.move);
 
 export default router;

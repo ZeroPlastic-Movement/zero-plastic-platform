@@ -20,6 +20,28 @@ enum RoleCategory {
   CLUB_LEADERSHIP
 }
 
+enum ClubType {
+  DISTRICT
+  UNIVERSITY
+}
+
+enum ClubStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+// A volunteer's link to one club over time. At most one ACTIVE/SUSPENDED and one
+// PENDING row per volunteer (partial unique indexes in the migration SQL).
+enum MembershipStatus {
+  PENDING // university join request waiting for leaders
+  ACTIVE
+  SUSPENDED // set by leaders: app is view-only
+  REJECTED // join request turned down (reason shown to the volunteer)
+  REMOVED // removed by leaders, or chapter deactivated with "let each volunteer pick"
+  LEFT // switched to another club, or moved by a District Director
+  CANCELLED // volunteer withdrew a pending request
+}
+
 enum AuthProvider {
   EMAIL
   GOOGLE
@@ -83,6 +105,7 @@ model User {
   refreshTokens RefreshToken[]
   profile       Profile?
   identities    AuthIdentity[]
+  memberships   ClubMembership[]
 
   @@index([status])
   @@map("users")
@@ -267,6 +290,8 @@ model PortalUser {
   id                  String           @id @default(uuid()) @db.Uuid
   email               String           @unique
   name                String
+  // Shown to volunteers on "My Club" so they can call their leaders.
+  phone               String?
   // Null until the person opens their "set your password" link.
   passwordHash        String?
   status              PortalUserStatus @default(ACTIVE)
@@ -331,4 +356,77 @@ model PortalPasswordToken {
 
   @@index([portalUserId])
   @@map("portal_password_tokens")
+}
+
+// ============ Districts, clubs (chapters) and membership ============
+// "Club" and "chapter" mean the same thing in the design.
+
+model District {
+  id           String   @id @default(uuid()) @db.Uuid
+  // Set by the national team (super admin); locked for District Directors.
+  name         String   @unique
+  about        String?
+  coverUrl     String?
+  contactEmail String?
+  contactPhone String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clubs Club[]
+
+  @@map("districts")
+}
+
+model Club {
+  id            String     @id @default(uuid()) @db.Uuid
+  districtId    String     @db.Uuid
+  // Type and district are locked for chapter leaders (set when the chapter is created).
+  type          ClubType
+  name          String
+  university    String?
+  about         String?
+  coverUrl      String?
+  logoUrl       String?
+  contactEmail  String?
+  contactPhone  String?
+  status        ClubStatus @default(ACTIVE)
+  deactivatedAt DateTime?
+  createdById   String?    @db.Uuid
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+
+  district    District         @relation(fields: [districtId], references: [id])
+  memberships ClubMembership[]
+
+  @@index([districtId, type, status])
+  @@map("clubs")
+}
+
+model ClubMembership {
+  id              String           @id @default(uuid()) @db.Uuid
+  clubId          String           @db.Uuid
+  userId          String           @db.Uuid
+  status          MembershipStatus
+  // University join request details (shown in the leaders' quick view).
+  faculty         String?
+  studyYear       Int?
+  universityEmail String?
+  previousClubId  String?          @db.Uuid
+  requestedAt     DateTime         @default(now())
+  joinedAt        DateTime?
+  decidedAt       DateTime?
+  // Portal user who approved, rejected, suspended, removed or moved.
+  decidedById     String?          @db.Uuid
+  reason          String?
+  endedAt         DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, status])
+  @@index([userId, status])
+  @@map("club_memberships")
 }

@@ -10,6 +10,7 @@ import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
 import mediaRoutes from './routes/mediaRoutes';
 import portalRoutes from './routes/portalRoutes';
+import clubRoutes from './routes/clubRoutes';
 
 const app: Application = express();
 
@@ -28,6 +29,8 @@ app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/media', mediaRoutes);
 app.use('/portal', portalRoutes);
+// Mounted at the root: /districts, /clubs. Keep last so it doesn't shadow other routes.
+app.use('/', clubRoutes);
 
 // Must be registered last — Express recognizes it as error-handling middleware by its 4-argument signature.
 app.use(errorHandler);
