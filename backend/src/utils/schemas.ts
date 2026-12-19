@@ -32,3 +32,9 @@ export const updateTierSchema: ObjectSchema = Joi.object({
     .valid(...TIERS)
     .required(),
 });
+
+export const uploadUrlSchema: ObjectSchema = Joi.object({
+  folder: Joi.string().valid('profile-photos', 'project-photos', 'project-flyers').required(),
+  contentType: Joi.string().required(),
+  sizeBytes: Joi.number().integer().min(1).required(),
+});
