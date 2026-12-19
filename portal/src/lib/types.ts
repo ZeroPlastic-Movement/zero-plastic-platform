@@ -105,6 +105,10 @@ export interface ClubVolunteer {
   previousClubId: string | null;
   previousClubName: string | null;
   reason: string | null;
+  /** Only on list rows: added points and level name. */
+  points?: number;
+  level?: string;
+  pointsToNextLevel?: number | null;
 }
 
 export interface ClubVolunteerPage {
@@ -113,6 +117,7 @@ export interface ClubVolunteerPage {
   page: number;
   pageSize: number;
   approvalsWaiting: number;
+  closeToNextLevel: number;
 }
 
 export interface ClubVolunteerDetails extends ClubVolunteer {
@@ -397,4 +402,41 @@ export interface ReportListPage {
     plasticKg: number;
   };
   waiting: ReportListItem[];
+}
+
+// ---------- Points and levels ----------
+
+export interface PointsLevel {
+  key: "ROOKIE" | "CERTIFIED" | "HERO" | "SUPER_HERO" | "LEGENDARY";
+  name: string;
+  min: number;
+}
+
+export interface PointsHistoryItem {
+  projectId: string;
+  title: string | null;
+  date: string | null;
+  clubName: string;
+  minutes: number;
+  points: number;
+  status: "PENDING" | "ADDED";
+  addedAt: string | null;
+}
+
+export interface PointsOverview {
+  points: number;
+  pendingPoints: number;
+  hours: number;
+  projects: number;
+  level: PointsLevel;
+  nextLevel: (PointsLevel & { pointsToGo: number }) | null;
+  progressPercent: number;
+  levels: (PointsLevel & { reached: boolean })[];
+  certificate: {
+    points: number;
+    unlocked: boolean;
+    number: string | null;
+    issuedAt: string | null;
+  };
+  history: { month: string; points: number; items: PointsHistoryItem[] }[];
 }

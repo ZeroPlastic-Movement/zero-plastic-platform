@@ -41,11 +41,12 @@ describeDb('Demo data (database)', () => {
     const uni = clubs.find((c) => c.type === 'UNIVERSITY')!;
     const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(ddAuth);
     expect(waiting.body.approvalsWaiting).toBe(3);
-    expect(await prisma.project.count()).toBe(9);
-    expect(await prisma.attendance.count()).toBe(11);
-    expect(await prisma.rsvp.count()).toBe(19);
-    expect(await prisma.projectReport.count()).toBe(2);
-    expect(await prisma.pointsEntry.count()).toBe(2);
+    expect(await prisma.project.count()).toBe(10);
+    expect(await prisma.attendance.count()).toBe(14);
+    expect(await prisma.rsvp.count()).toBe(22);
+    expect(await prisma.projectReport.count()).toBe(3);
+    expect(await prisma.pointsEntry.count()).toBe(5);
+    expect(await prisma.certificate.count()).toBe(1);
 
     // A project in a demo chapter is removed with it.
     await prisma.project.create({ data: { clubId: uni.id, createdById: login.body.user.id, title: 'Demo cleanup' } });
@@ -56,6 +57,7 @@ describeDb('Demo data (database)', () => {
     expect(await prisma.user.count()).toBe(0);
     expect(await prisma.project.count()).toBe(0);
     expect(await prisma.rsvp.count()).toBe(0);
+    expect(await prisma.certificate.count()).toBe(0);
     expect(await prisma.pointsEntry.count()).toBe(0);
     expect(await prisma.portalUser.count()).toBe(2);
     expect((await request(app).delete('/portal/admin/demo-data').set(auth)).status).toBe(404);

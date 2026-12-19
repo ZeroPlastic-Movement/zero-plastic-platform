@@ -6,6 +6,7 @@ import * as portal from '../controllers/portalController';
 import * as clubs from '../controllers/clubController';
 import * as projects from '../controllers/projectController';
 import * as reports from '../controllers/reportController';
+import * as points from '../controllers/pointsController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -88,6 +89,8 @@ router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchem
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);
 router.get(member, authenticatePortal, clubs.portalGetVolunteer);
+router.get(`${member}/points`, authenticatePortal, points.volunteerPoints);
+router.get(`${member}/certificate`, authenticatePortal, points.volunteerCertificate);
 router.post(`${member}/approve`, authenticatePortal, clubs.approve);
 router.post(`${member}/reject`, authenticatePortal, validateBody(rejectRequestSchema), clubs.reject);
 router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReasonSchema), clubs.suspend);

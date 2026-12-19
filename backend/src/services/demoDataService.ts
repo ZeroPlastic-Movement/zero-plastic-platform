@@ -168,6 +168,7 @@ export async function createDemoData(createdById: string) {
       'Finished yesterday (report to add)',
       'Report waiting for review',
       'Report approved (points added)',
+      'Older 3-day camp (one Volunteer past 500 points, with certificate)',
       'Upcoming (RSVPs open)',
       'Waiting for review',
       'Rejected',
@@ -395,6 +396,34 @@ async function createDemoProjects(
       { projectId: done.id, actorId: ids.directorId, type: 'REPORT_APPROVED', data: { volunteers: 2, points: 45 }, createdAt: approvedAt },
     ],
   });
+
+  // An older 3-day camp with an approved report, so points history, levels and the certificate have data:
+  // the first district Volunteer passes 500 points (certificate), the second is close to it.
+  const campStart = new Date(now - 70 * 24 * HOUR);
+  const camp = await make({
+    clubId: ids.districtClubId, title: 'Demo: 3-day coastal clean-up camp', description: 'Demo project from earlier in the year, with points added.',
+    startAt: campStart, durationMinutes: 3 * 24 * 60, status: 'APPROVED', createdById: ids.leaderId,
+  });
+  const campMinutes = [3120, 2460, 1440];
+  const campers = ids.volunteers.slice(0, 3);
+  await tx.rsvp.createMany({ data: campers.map((userId) => ({ projectId: camp.id, userId, status: 'GOING' as const })) });
+  await tx.attendance.createMany({
+    data: campers.map((userId, i) => ({
+      projectId: camp.id, userId, checkedInAt: campStart, checkedOutAt: new Date(campStart.getTime() + campMinutes[i] * 60 * 1000), checkOutType: 'EARLY' as const, distanceM: 20,
+    })),
+  });
+  const campApprovedAt = new Date(now - 60 * 24 * HOUR);
+  await tx.projectReport.create({
+    data: {
+      projectId: camp.id, status: 'APPROVED', round: 1, submittedAt: new Date(now - 65 * 24 * HOUR), approvedAt: campApprovedAt, approvedById: ids.directorId,
+      plasticKg: 410, bags: 96, wasteSentTo: 'Demo recycler', spending: [], peopleReached: 600, links: { social: [], blog: [], press: [] }, photoUrls: [],
+      highlights: 'Demo: three days along the coast.', createdById: ids.leaderId,
+    },
+  });
+  await tx.pointsEntry.createMany({
+    data: campers.map((userId, i) => ({ userId, projectId: camp.id, minutes: campMinutes[i], points: campMinutes[i] / 6, addedAt: campApprovedAt })),
+  });
+  await tx.certificate.create({ data: { userId: campers[0], issuedAt: campApprovedAt } });
 }
 
 

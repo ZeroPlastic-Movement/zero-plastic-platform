@@ -115,10 +115,11 @@ function DemoDataPanel({
         <DialogDescription>
           Test data for trying the portal: Demo District with a district club
           and a university chapter, three portal accounts, 11 Volunteers (3
-          waiting for approval), and 9 projects at every stage: draft, waiting
+          waiting for approval), and 10 projects at every stage: draft, waiting
           for review, rejected, upcoming, live now, cancelled, finished, report
-          waiting and report approved. Everything is labelled &quot;Demo&quot;
-          and can be removed again here.
+          waiting, report approved, and an older camp that gives one Volunteer
+          enough points for the certificate. Everything is labelled
+          &quot;Demo&quot; and can be removed again here.
         </DialogDescription>
       </DialogHeader>
       <FormError message={error} />
@@ -177,6 +178,11 @@ function DemoDataPanel({
             <li>
               Demo University Coordinator: approve new Volunteers, continue the
               draft, and create a new project.
+            </li>
+            <li>
+              Points and certificate: open Volunteers in the Demo District Club.
+              The first Volunteer is past 500 points, so their profile has the
+              certificate to download.
             </li>
           </ul>
         </div>

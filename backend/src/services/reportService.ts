@@ -5,6 +5,7 @@ import { displayStatus, endOf, loadForPortal, requireLeader } from './projectSer
 import { attendanceCounts, attendanceRows, pointsFor } from './participationService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { issueDueCertificates } from './pointsService';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
 // Due 7 days after the project ends; overdue reports can still be sent.
@@ -326,6 +327,8 @@ export async function approveReport(access: PortalAccess, projectId: string, now
       points: earners.reduce((s, r) => s + pointsFor(r.minutes), 0),
     });
   });
+  // 500 points unlocks the certificate; the app shows its popup on the next open.
+  await issueDueCertificates(earners.map((r) => r.userId), now);
   logger.info(`Report for project ${projectId} approved; points for ${earners.length} volunteers`);
   return getReport(access, projectId, now);
 }

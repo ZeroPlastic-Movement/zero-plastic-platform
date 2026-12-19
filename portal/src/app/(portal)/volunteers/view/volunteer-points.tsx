@@ -1,0 +1,229 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { AwardIcon, DownloadIcon, LockIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { downloadFile, errorMessage } from "@/lib/api";
+import type { PointsOverview } from "@/lib/types";
+
+// Volunteer profile: stat cards, level progress and certificate (right side), and the
+// points history tab (design: chapter leader journey 7, volunteer journey 6).
+
+function fmt(n: number) {
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function hoursLabel(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function PointsSide({
+  points,
+  certificatePath,
+}: {
+  points: PointsOverview | null;
+  certificatePath: string;
+}) {
+  const [downloading, setDownloading] = useState(false);
+
+  if (!points) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
+
+  async function download() {
+    setDownloading(true);
+    try {
+      await downloadFile(certificatePath, "certificate.pdf");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        <Stat label="Points" value={fmt(points.points)} />
+        <Stat label="Hours" value={fmt(points.hours)} />
+        <Stat label="Projects" value={fmt(points.projects)} />
+      </div>
+      {points.pendingPoints > 0 ? (
+        <p className="text-body-sm">
+          {fmt(points.pendingPoints)} more points pending until their project
+          reports are approved.
+        </p>
+      ) : null}
+
+      <section className="space-y-3 rounded-md border bg-card p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-label-section text-contrast">Level</h2>
+          <Badge data-tone="brand">{points.level.name}</Badge>
+        </div>
+        <div
+          className="h-2 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-valuenow={points.progressPercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Progress to next level"
+        >
+          <div
+            className="h-full rounded-full bg-primary"
+            style={{ width: `${points.progressPercent}%` }}
+          />
+        </div>
+        <p className="text-body-sm">
+          {points.nextLevel
+            ? `${fmt(points.nextLevel.pointsToGo)} points to ${points.nextLevel.name}`
+            : "Top level reached"}
+        </p>
+        <ol className="space-y-1.5 border-t pt-3">
+          {points.levels.map((l) => (
+            <li
+              key={l.key}
+              className={`flex justify-between text-body-sm ${
+                l.reached ? "text-contrast" : "text-muted-foreground"
+              }`}
+            >
+              <span>
+                {l.name}
+                {l.key === "CERTIFIED" ? " (certificate)" : ""}
+              </span>
+              <span>{l.min === 0 ? "Start" : `${fmt(l.min)}+`}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="space-y-3 rounded-md border bg-card p-4">
+        <div className="flex items-center gap-2">
+          {points.certificate.unlocked ? (
+            <AwardIcon className="size-5 text-icon-brand" />
+          ) : (
+            <LockIcon className="size-5 text-icon-subtle" />
+          )}
+          <h2 className="text-label-section text-contrast">Certificate</h2>
+        </div>
+        {points.certificate.unlocked ? (
+          <>
+            <p className="text-body-sm">
+              {points.certificate.number} · unlocked at{" "}
+              {fmt(points.certificate.points)} points
+            </p>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => void download()}
+              disabled={downloading}
+            >
+              <DownloadIcon />
+              {downloading ? "Downloading…" : "Download certificate"}
+            </Button>
+          </>
+        ) : (
+          <p className="text-body-sm">
+            Unlocks at {fmt(points.certificate.points)} points (
+            {fmt(Math.max(0, points.certificate.points - points.points))} to
+            go).
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border bg-card p-3">
+      <p className="text-number-md text-contrast">{value}</p>
+      <p className="mt-1 text-body-sm">{label}</p>
+    </div>
+  );
+}
+
+function monthLabel(month: string) {
+  if (month === "unknown") return "No date";
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+export function PointsHistory({ points }: { points: PointsOverview | null }) {
+  if (!points) return <Skeleton className="h-48 w-full" />;
+  if (points.history.length === 0) {
+    return (
+      <div className="py-10 text-center">
+        <p className="text-heading-sm text-contrast">No points yet</p>
+        <p className="mt-1 text-body-md text-muted-foreground">
+          Points show here after this Volunteer checks in at a project. The
+          first goal is the certificate at {fmt(points.certificate.points)}{" "}
+          points.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      {points.history.map((m) => (
+        <section key={m.month}>
+          <div className="flex items-baseline justify-between border-b pb-2">
+            <h3 className="text-body-md-strong text-contrast">
+              {monthLabel(m.month)}
+            </h3>
+            <span className="text-body-sm">{fmt(m.points)} points added</span>
+          </div>
+          <ul className="divide-y">
+            {m.items.map((i) => (
+              <li
+                key={i.projectId}
+                className="flex items-center justify-between gap-4 py-3"
+              >
+                <div className="min-w-0">
+                  <Link
+                    href={`/projects/view/?id=${i.projectId}`}
+                    className="block truncate text-body-md text-contrast hover:underline"
+                  >
+                    {i.title ?? "Untitled project"}
+                  </Link>
+                  <p className="text-body-sm text-muted-foreground">
+                    {i.date
+                      ? new Date(i.date).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                        })
+                      : "—"}{" "}
+                    · {i.clubName} · {hoursLabel(i.minutes)}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <Badge data-tone={i.status === "ADDED" ? "brand" : "amber"}>
+                    {i.status === "ADDED" ? "Added" : "Pending"}
+                  </Badge>
+                  <span className="w-16 text-right text-body-md-strong text-contrast">
+                    +{fmt(i.points)}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

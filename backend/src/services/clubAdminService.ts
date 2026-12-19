@@ -1,5 +1,6 @@
 import { ClubType, MembershipStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor } from './pointsService';
 import {
   PortalAccess,
   isDistrictLevel,
@@ -299,14 +300,31 @@ export async function listClubVolunteers(
     prisma.clubMembership.count({ where: { clubId, status: 'PENDING' } }),
   ]);
   const previousNames = await clubNames(items.map((m) => m.previousClubId));
+  const totals = await addedTotals(items.map((m) => m.userId));
+  const closeToNextLevel = await countCloseToNextLevel(clubId);
   return {
-    items: items.map((m) => volunteerView(m, previousNames)),
+    items: items.map((m) => {
+      const points = totals.get(m.userId)?.points ?? 0;
+      const { level, nextLevel } = levelFor(points);
+      return { ...volunteerView(m, previousNames), points, level: level.name, pointsToNextLevel: nextLevel?.pointsToGo ?? null };
+    }),
+    closeToNextLevel,
     total,
     page: query.page,
     pageSize: query.pageSize,
     // Sidebar badge / approvals strip.
     approvalsWaiting: pendingCount,
   };
+}
+
+/** Volunteers list metric: active Volunteers within CLOSE_TO_NEXT_LEVEL points of their next level. */
+async function countCloseToNextLevel(clubId: string) {
+  const members = await prisma.clubMembership.findMany({ where: { clubId, status: 'ACTIVE' }, select: { userId: true } });
+  const totals = await addedTotals(members.map((m) => m.userId));
+  return members.filter((m) => {
+    const next = levelFor(totals.get(m.userId)?.points ?? 0).nextLevel;
+    return !!next && next.pointsToGo <= CLOSE_TO_NEXT_LEVEL;
+  }).length;
 }
 
 type MembershipWithUser = Prisma.ClubMembershipGetPayload<{ include: { user: { include: { profile: true } } } }>;
