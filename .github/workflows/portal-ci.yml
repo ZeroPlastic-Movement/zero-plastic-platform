@@ -1,5 +1,7 @@
 # Web portal: lint, type-check and build the static site on every change under portal/.
-# Deploying to Azure Static Web Apps is added in the hosting step.
+# On main, the built site is deployed to Azure Static Web Apps (portal.zeroplasticmovement.org).
+# Deploying needs the repo secret AZURE_STATIC_WEB_APPS_API_TOKEN (the Static Web App's
+# deployment token); without it the deploy job is skipped.
 name: Portal CI
 
 on:
@@ -37,3 +39,27 @@ jobs:
           name: portal-site
           path: portal/out
           retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN != '' }}
+    steps:
+      - name: Deployment token not set yet
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::AZURE_STATIC_WEB_APPS_API_TOKEN is not set, so the portal was built but not deployed."
+      - uses: actions/download-artifact@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          name: portal-site
+          path: site
+      - uses: Azure/static-web-apps-deploy@v1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: site
+          skip_app_build: true
+          skip_api_build: true
