@@ -1,0 +1,261 @@
+import { NotificationChannel, Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { sendEmail } from '../config/mailer';
+import { env } from '../config/env';
+import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+
+// Notifications (plan build step 7). An in-app list for everyone, email for leaders and
+// District Directors who pick it, and push for Volunteers (tokens and switches are stored;
+// sending needs a push provider key, see sendPush). Alerts never break the action that
+// caused them: every send here catches its own errors.
+
+// ---------- alert catalogue (from the design's settings screens) ----------
+
+export const CLUB_ALERTS = {
+  VOLUNTEER_JOINED: { group: 'Volunteers', label: 'New volunteer joins', hint: 'Someone asks to join or joins your club.' },
+  VOLUNTEER_WAITING: {
+    group: 'Volunteers',
+    label: 'Volunteer waiting for approval',
+    hint: 'A new member needs your approval before they can RSVP.',
+    universityOnly: true,
+  },
+  PROJECT_REVIEWED: { group: 'Projects', label: 'Project reviewed', hint: 'The District Director approves or rejects a project.' },
+  PROJECT_TOMORROW: { group: 'Projects', label: 'Day before a project', hint: 'Reminder with RSVPs and check-in details. Coming soon.' },
+  REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date. Coming soon.' },
+  REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
+  GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
+} as const;
+export type ClubAlert = keyof typeof CLUB_ALERTS;
+
+export const DISTRICT_ALERTS = {
+  PROJECT_SUBMITTED: { group: 'Projects and reports', label: 'New project sent for review', hint: 'A chapter sends a project proposal for your approval.' },
+  REPORT_SUBMITTED: { group: 'Projects and reports', label: 'Report sent for review', hint: 'A chapter sends a project report for your review.' },
+} as const;
+export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
+
+export const VOLUNTEER_ALERTS = {
+  NEW_PROJECT: { group: 'Projects', label: 'New projects in your club', hint: 'When your leader posts a new project' },
+  PROJECT_REMINDER: { group: 'Projects', label: 'Reminders', hint: 'Day before, starting soon, check out (coming soon)' },
+  PROJECT_CANCELLED: { group: 'Projects', label: 'Cancellations', hint: 'Always on, so you never go to a cancelled project', locked: true },
+  POINTS_ADDED: { group: 'Points and levels', label: 'Points added', hint: 'When your points are approved' },
+  LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
+  GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
+  MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club approves you' },
+} as const;
+export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
+
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW']);
+
+export interface Message {
+  title: string;
+  body: string;
+  link?: string;
+}
+
+// ---------- sending ----------
+
+async function safely(what: string, fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (err) {
+    logger.error(`Notification failed (${what}): ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+async function toPortalUsers(portalUserIds: string[], type: string, msg: Message) {
+  const active = await prisma.portalUser.findMany({ where: { id: { in: [...new Set(portalUserIds)] }, status: 'ACTIVE' }, select: { id: true } });
+  const ids = active.map((u) => u.id);
+  if (!ids.length) return;
+  await prisma.notification.createMany({
+    data: ids.map((portalUserId) => ({ portalUserId, type, ...msg, needsAction: NEEDS_ACTION.has(type) })),
+  });
+  const emailTo = await prisma.portalUser.findMany({
+    where: { id: { in: ids }, status: 'ACTIVE', notificationChannel: 'EMAIL' },
+    select: { email: true },
+  });
+  for (const u of emailTo) {
+    const link = msg.link ? `\n\nOpen it in the portal: ${env.portal.url}${msg.link}` : '';
+    await safely(`email ${type}`, () => sendEmail(u.email, msg.title, `${msg.body}${link}\n\nZero Plastic portal`));
+  }
+}
+
+/** Alerts a chapter's leaders, unless the chapter switched this alert off. */
+export function notifyClubLeaders(clubId: string, type: ClubAlert, msg: Message) {
+  return safely(type, async () => {
+    const club = await prisma.club.findUnique({ where: { id: clubId }, select: { alertsOff: true } });
+    if (!club || club.alertsOff.includes(type)) return;
+    const roles = await prisma.portalRole.findMany({ where: { scope: 'CLUB', scopeId: clubId }, select: { portalUserId: true } });
+    await toPortalUsers(roles.map((r) => r.portalUserId), type, msg);
+  });
+}
+
+/** Alerts a district's team (District Directors), unless the district switched this alert off. */
+export function notifyDistrictTeam(districtId: string, type: DistrictAlert, msg: Message) {
+  return safely(type, async () => {
+    const district = await prisma.district.findUnique({ where: { id: districtId }, select: { alertsOff: true } });
+    if (!district || district.alertsOff.includes(type)) return;
+    const roles = await prisma.portalRole.findMany({ where: { scope: 'DISTRICT', scopeId: districtId }, select: { portalUserId: true } });
+    await toPortalUsers(roles.map((r) => r.portalUserId), type, msg);
+  });
+}
+
+/** Alerts Volunteers: always in the app list; a phone push unless they switched it off. */
+export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: Message) {
+  return safely(type, async () => {
+    const ids = [...new Set(userIds)];
+    if (!ids.length) return;
+    await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type, ...msg })) });
+    const locked = 'locked' in VOLUNTEER_ALERTS[type];
+    const pushTo = await prisma.user.findMany({
+      where: { id: { in: ids }, status: 'ACTIVE', ...(locked ? {} : { NOT: { pushOff: { has: type } } }) },
+      select: { pushTokens: { select: { token: true, platform: true } } },
+    });
+    await sendPush(pushTo.flatMap((u) => u.pushTokens), msg);
+  });
+}
+
+/** Removes an alert whose cause was taken back (e.g. a gem review undone within 10 minutes). */
+export function withdrawVolunteerAlert(userId: string, type: VolunteerAlert, link: string) {
+  return safely(`withdraw ${type}`, () => prisma.notification.deleteMany({ where: { userId, type, link } }));
+}
+
+/**
+ * Phone push. Needs a push provider (Firebase Cloud Messaging covers Android and iOS) and its
+ * server key in the environment; until then pushes are only logged.
+ */
+async function sendPush(tokens: { token: string; platform: string }[], msg: Message) {
+  if (!tokens.length) return;
+  logger.info(`Push not configured; would send "${msg.title}" to ${tokens.length} device(s)`);
+}
+
+// ---------- lists (portal and app) ----------
+
+type Owner = { portalUserId: string } | { userId: string };
+
+async function list(owner: Owner, filter: 'all' | 'action', before?: string, limit = 30) {
+  const where: Prisma.NotificationWhereInput = {
+    ...owner,
+    ...(filter === 'action' ? { needsAction: true, readAt: null } : {}),
+    ...(before ? { createdAt: { lt: new Date(before) } } : {}),
+  };
+  const [items, unread, needsAction] = await Promise.all([
+    prisma.notification.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit + 1 }),
+    prisma.notification.count({ where: { ...owner, readAt: null } }),
+    prisma.notification.count({ where: { ...owner, needsAction: true, readAt: null } }),
+  ]);
+  const page = items.slice(0, limit);
+  return {
+    items: page.map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      link: n.link,
+      needsAction: n.needsAction && !n.readAt,
+      read: !!n.readAt,
+      createdAt: n.createdAt,
+    })),
+    unread,
+    needsAction,
+    nextBefore: items.length > limit ? page[page.length - 1].createdAt.toISOString() : null,
+  };
+}
+
+async function markRead(owner: Owner, id: string | null, now = new Date()) {
+  if (id) {
+    const res = await prisma.notification.updateMany({ where: { id, ...owner, readAt: null }, data: { readAt: now } });
+    if (!res.count && !(await prisma.notification.count({ where: { id, ...owner } }))) throw new NotFoundError('Notification not found');
+  } else {
+    await prisma.notification.updateMany({ where: { ...owner, readAt: null }, data: { readAt: now } });
+  }
+}
+
+export const portalList = (portalUserId: string, filter: 'all' | 'action', before?: string) => list({ portalUserId }, filter, before);
+export const portalMarkRead = (portalUserId: string, id: string | null) => markRead({ portalUserId }, id);
+export const myList = (userId: string, before?: string) => list({ userId }, 'all', before);
+export const myMarkRead = (userId: string, id: string | null) => markRead({ userId }, id);
+
+// ---------- settings ----------
+
+export async function getPortalChannel(portalUserId: string) {
+  const u = await prisma.portalUser.findUniqueOrThrow({ where: { id: portalUserId }, select: { notificationChannel: true, email: true } });
+  return { channel: u.notificationChannel, email: u.email };
+}
+
+export async function setPortalChannel(portalUserId: string, channel: NotificationChannel) {
+  await prisma.portalUser.update({ where: { id: portalUserId }, data: { notificationChannel: channel } });
+  return getPortalChannel(portalUserId);
+}
+
+function switches<T extends Record<string, { group: string; label: string; hint: string }>>(catalogue: T, off: string[], skip: (k: string) => boolean = () => false) {
+  return Object.entries(catalogue)
+    .filter(([type]) => !skip(type))
+    .map(([type, a]) => ({ type, group: a.group, label: a.label, hint: a.hint, on: !off.includes(type), locked: 'locked' in a }));
+}
+
+export async function getClubAlerts(access: PortalAccess, clubId: string) {
+  const club = await requireManagedClub(access, clubId);
+  // District clubs have no approval step, so that alert is hidden there.
+  const skip = (t: string) => club.type !== 'UNIVERSITY' && 'universityOnly' in CLUB_ALERTS[t as ClubAlert];
+  return { canEdit: access.clubIds.includes(clubId) || access.superAdmin, alerts: switches(CLUB_ALERTS, club.alertsOff, skip) };
+}
+
+export async function setClubAlert(access: PortalAccess, clubId: string, type: string, on: boolean) {
+  await requireManagedClub(access, clubId);
+  if (!access.clubIds.includes(clubId) && !access.superAdmin) throw new ForbiddenError('Only the chapter’s leaders can change its alerts');
+  if (!(type in CLUB_ALERTS)) throw new BadRequestError('Unknown alert');
+  await setOff('club', clubId, type, on);
+  return getClubAlerts(access, clubId);
+}
+
+export async function getDistrictAlerts(access: PortalAccess, districtId: string) {
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can see its alerts');
+  const d = await prisma.district.findUnique({ where: { id: districtId } });
+  if (!d) throw new NotFoundError('District not found');
+  return { canEdit: true, alerts: switches(DISTRICT_ALERTS, d.alertsOff) };
+}
+
+export async function setDistrictAlert(access: PortalAccess, districtId: string, type: string, on: boolean) {
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can change its alerts');
+  if (!(type in DISTRICT_ALERTS)) throw new BadRequestError('Unknown alert');
+  await setOff('district', districtId, type, on);
+  return getDistrictAlerts(access, districtId);
+}
+
+async function setOff(kind: 'club' | 'district', id: string, type: string, on: boolean) {
+  const row = kind === 'club'
+    ? await prisma.club.findUniqueOrThrow({ where: { id }, select: { alertsOff: true } })
+    : await prisma.district.findUniqueOrThrow({ where: { id }, select: { alertsOff: true } });
+  const off = new Set(row.alertsOff);
+  if (on) off.delete(type);
+  else off.add(type);
+  const data = { alertsOff: [...off] };
+  if (kind === 'club') await prisma.club.update({ where: { id }, data });
+  else await prisma.district.update({ where: { id }, data });
+}
+
+export async function getMySettings(userId: string) {
+  const u = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { pushOff: true } });
+  return { alerts: switches(VOLUNTEER_ALERTS, u.pushOff) };
+}
+
+export async function setMySetting(userId: string, type: string, on: boolean) {
+  if (!(type in VOLUNTEER_ALERTS)) throw new BadRequestError('Unknown alert');
+  if ('locked' in VOLUNTEER_ALERTS[type as VolunteerAlert]) throw new BadRequestError('Cancellations are always on');
+  const u = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { pushOff: true } });
+  const off = new Set(u.pushOff);
+  if (on) off.delete(type);
+  else off.add(type);
+  await prisma.user.update({ where: { id: userId }, data: { pushOff: [...off] } });
+  return getMySettings(userId);
+}
+
+export async function savePushToken(userId: string, token: string, platform: string) {
+  await prisma.pushToken.upsert({ where: { token }, create: { userId, token, platform }, update: { userId, platform } });
+}
+
+export async function deletePushToken(userId: string, token: string) {
+  await prisma.pushToken.deleteMany({ where: { userId, token } });
+}

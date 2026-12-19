@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma';
 import { PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { notifyClubLeaders, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
 
 // Gems / Kindness Quest (plan build step 6; volunteer journey 7, chapter leader journey 8,
 // Volunteer profile Gems tab). Volunteers claim, chapter leaders review one by one, DDs only view.
@@ -131,6 +132,12 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
       resubmittedFromId,
     },
     include: claimInclude,
+  });
+  const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
+  await notifyClubLeaders(membership.clubId, 'GEM_CLAIM_NEW', {
+    title: 'New gem claim',
+    body: `${who}: ${claim.title}`,
+    link: `/gems/review/?id=${claim.id}`,
   });
   return claimView(claim);
 }
@@ -296,6 +303,11 @@ export async function approveClaim(access: PortalAccess, claimId: string, gems: 
   });
   if (!res.count) throw new ConflictError('This claim was already reviewed');
   logger.info(`Gem claim ${claim.id} approved with ${gems} gems`);
+  await notifyVolunteers([claim.userId], 'GEM_CLAIM_UPDATE', {
+    title: `You got ${gems} gem${gems === 1 ? '' : 's'}`,
+    body: `Your claim "${claim.title}" is approved.`,
+    link: `gem:${claim.id}`,
+  });
   return getClaim(access, claim.id, now);
 }
 
@@ -307,6 +319,11 @@ export async function rejectClaim(access: PortalAccess, claimId: string, reason:
     data: { status: 'REJECTED', rejectReason: reason, rejectNote: note?.trim() || null, reviewedById: access.portalUserId, reviewedAt: now },
   });
   if (!res.count) throw new ConflictError('This claim was already reviewed');
+  await notifyVolunteers([claim.userId], 'GEM_CLAIM_UPDATE', {
+    title: 'Gem claim not approved',
+    body: `Your claim "${claim.title}" wasn't approved. Open it to see why.`,
+    link: `gem:${claim.id}`,
+  });
   return getClaim(access, claim.id, now);
 }
 
@@ -321,6 +338,8 @@ export async function undoReview(access: PortalAccess, claimId: string, now = ne
     where: { id: claim.id },
     data: { status: 'WAITING', gems: null, rejectReason: null, rejectNote: null, reviewedById: null, reviewedAt: null },
   });
+  // The review is taken back, so its alert is too.
+  await withdrawVolunteerAlert(claim.userId, 'GEM_CLAIM_UPDATE', `gem:${claim.id}`);
   return getClaim(access, claim.id, now);
 }
 
@@ -336,6 +355,11 @@ export async function editGems(access: PortalAccess, claimId: string, gems: numb
     prisma.gemEdit.create({ data: { claimId, oldGems: claim.gems, newGems: gems, reason: reason.trim(), editedById: access.portalUserId, createdAt: now } }),
     prisma.gemClaim.update({ where: { id: claimId }, data: { gems } }),
   ]);
+  await notifyVolunteers([claim.userId], 'GEM_CLAIM_UPDATE', {
+    title: 'Your gems were changed',
+    body: `"${claim.title}" now has ${gems} gem${gems === 1 ? '' : 's'} (was ${claim.gems}). Reason: ${reason.trim()}`,
+    link: `gem:${claim.id}`,
+  });
   return getClaim(access, claimId, now);
 }
 

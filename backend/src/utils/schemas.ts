@@ -375,3 +375,32 @@ export const editGemsSchema: ObjectSchema = Joi.object({
   gems: Joi.number().integer().min(1).max(5).required(),
   reason: Joi.string().trim().min(1).max(500).required(),
 });
+
+// ---------- notifications ----------
+
+export const portalNotificationsQuerySchema: ObjectSchema = Joi.object({
+  filter: Joi.string().valid('all', 'action').default('all'),
+  before: Joi.date().iso(),
+});
+
+export const myNotificationsQuerySchema: ObjectSchema = Joi.object({
+  before: Joi.date().iso(),
+});
+
+export const notificationChannelSchema: ObjectSchema = Joi.object({
+  channel: Joi.string().valid('IN_APP', 'EMAIL').required(),
+});
+
+export const alertSwitchSchema: ObjectSchema = Joi.object({
+  type: Joi.string().trim().max(40).required(),
+  on: Joi.boolean().required(),
+});
+
+export const pushTokenSchema: ObjectSchema = Joi.object({
+  token: Joi.string().trim().min(10).max(4096).required(),
+  platform: Joi.string().valid('ios', 'android').required(),
+});
+
+export const deletePushTokenSchema: ObjectSchema = Joi.object({
+  token: Joi.string().trim().min(10).max(4096).required(),
+});

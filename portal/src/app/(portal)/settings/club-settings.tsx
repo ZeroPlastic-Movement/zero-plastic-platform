@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SettingsIcon } from "lucide-react";
+import { AlertSwitches } from "@/components/alert-switches";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -31,7 +33,7 @@ import type { ClubDetails, ClubListItem } from "@/lib/types";
 import { CoLeaders } from "./co-leaders";
 import { ClubProfileForm } from "./club-profile-form";
 
-type Tab = "profile" | "co-leaders";
+type Tab = "profile" | "co-leaders" | "notifications";
 
 export function ClubSettings() {
   const { user } = useAuth();
@@ -43,7 +45,11 @@ export function ClubSettings() {
   const [club, setClub] = useState<ClubDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(
-    params.get("tab") === "co-leaders" ? "co-leaders" : "profile",
+    params.get("tab") === "co-leaders"
+      ? "co-leaders"
+      : params.get("tab") === "notifications"
+        ? "notifications"
+        : "profile",
   );
   const [dirty, setDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<Tab | null>(null);
@@ -158,6 +164,7 @@ export function ClubSettings() {
         <TabsList>
           <TabsTrigger value="profile">Club profile</TabsTrigger>
           <TabsTrigger value="co-leaders">Co-leaders</TabsTrigger>
+          <TabsTrigger value="notifications">Notifications</TabsTrigger>
         </TabsList>
         <TabsContent value="profile" className="mt-4">
           {club ? (
@@ -177,6 +184,24 @@ export function ClubSettings() {
         <TabsContent value="co-leaders" className="mt-4">
           {clubId ? (
             <CoLeaders clubId={clubId} />
+          ) : (
+            <Skeleton className="h-64 w-full" />
+          )}
+        </TabsContent>
+        <TabsContent value="notifications" className="mt-4 space-y-4">
+          <p className="text-body-md text-muted-foreground">
+            Alerts for this chapter&apos;s leaders. Pick in-app or email for
+            yourself on the{" "}
+            <Link href="/notifications/" className="text-primary underline">
+              Notifications
+            </Link>{" "}
+            page.
+          </p>
+          {clubId ? (
+            <AlertSwitches
+              key={clubId}
+              path={`/portal/clubs/${clubId}/alerts`}
+            />
           ) : (
             <Skeleton className="h-64 w-full" />
           )}

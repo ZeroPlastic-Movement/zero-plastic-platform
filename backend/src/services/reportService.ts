@@ -5,7 +5,8 @@ import { displayStatus, endOf, loadForPortal, requireLeader } from './projectSer
 import { attendanceCounts, attendanceRows, pointsFor } from './participationService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { issueDueCertificates } from './pointsService';
+import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
+import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
 // Due 7 days after the project ends; overdue reports can still be sent.
@@ -239,6 +240,11 @@ export async function submitReport(access: PortalAccess, projectId: string, now 
     });
     await record(tx, projectId, access.portalUserId, resubmit ? 'REPORT_RESUBMITTED' : 'REPORT_SUBMITTED');
   });
+  await notifyDistrictTeam(project.club.districtId, 'REPORT_SUBMITTED', {
+    title: resubmit ? 'Report sent again for review' : 'Report sent for review',
+    body: `${project.title} · ${project.club.name}. Approve it or ask for changes.`,
+    link: `/reports/view/?projectId=${projectId}`,
+  });
   return getReport(access, projectId, now);
 }
 
@@ -285,6 +291,35 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
 
 // ---------- District Director ----------
 
+async function notifyApproved(
+  project: { id: string; title: string | null; clubId: string },
+  earners: Array<{ userId: string; minutes: number }>,
+  before: Map<string, { points: number }>,
+) {
+  await notifyClubLeaders(project.clubId, 'REPORT_REVIEWED', {
+    title: 'Report approved',
+    body: `${project.title} report is approved. ${earners.length} volunteer${earners.length === 1 ? '' : 's'} got their points.`,
+    link: `/reports/view/?projectId=${project.id}`,
+  });
+  const after = await addedTotals(earners.map((r) => r.userId));
+  for (const r of earners) {
+    await notifyVolunteers([r.userId], 'POINTS_ADDED', {
+      title: `${pointsFor(r.minutes)} points added`,
+      body: `Your points for ${project.title} are approved.`,
+      link: 'points',
+    });
+    const was = levelFor(before.get(r.userId)?.points ?? 0).level;
+    const now = levelFor(after.get(r.userId)?.points ?? 0).level;
+    if (now.min > was.min) {
+      await notifyVolunteers([r.userId], 'LEVEL_UP', {
+        title: `You reached ${now.name}`,
+        body: now.key === 'CERTIFIED' ? 'Your volunteer certificate is ready to download.' : `You are now a ${now.name}. Keep going!`,
+        link: now.key === 'CERTIFIED' ? 'certificate' : 'points',
+      });
+    }
+  }
+}
+
 export async function sendBack(
   access: PortalAccess,
   projectId: string,
@@ -302,6 +337,11 @@ export async function sendBack(
     await tx.projectReport.update({ where: { id: report.id }, data: { status: 'NEEDS_CHANGES', sendBackNote: input.note?.trim() || null } });
     await record(tx, projectId, access.portalUserId, 'REPORT_SENT_BACK', { comments: input.comments.length, note: input.note?.trim() || null });
   });
+  await notifyClubLeaders(project.clubId, 'REPORT_REVIEWED', {
+    title: 'Report needs changes',
+    body: `The District Director left ${input.comments.length} comment${input.comments.length === 1 ? '' : 's'} on the ${project.title} report.`,
+    link: `/reports/view/?projectId=${projectId}`,
+  });
   return getReport(access, projectId, now);
 }
 
@@ -313,6 +353,7 @@ export async function approveReport(access: PortalAccess, projectId: string, now
   if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved');
   const rows = await attendanceRows(project, now);
   const earners = rows.filter((r) => (r.status === 'ATTENDED' || r.status === 'LEFT_EARLY') && r.minutes > 0);
+  const before = await addedTotals(earners.map((r) => r.userId));
   await prisma.$transaction(async (tx) => {
     await tx.projectReport.update({ where: { id: report.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: access.portalUserId } });
     for (const r of earners) {
@@ -330,6 +371,7 @@ export async function approveReport(access: PortalAccess, projectId: string, now
   // 500 points unlocks the certificate; the app shows its popup on the next open.
   await issueDueCertificates(earners.map((r) => r.userId), now);
   logger.info(`Report for project ${projectId} approved; points for ${earners.length} volunteers`);
+  await notifyApproved(project, earners, before);
   return getReport(access, projectId, now);
 }
 

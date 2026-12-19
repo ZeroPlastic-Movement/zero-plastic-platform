@@ -163,6 +163,7 @@ export async function createDemoData(createdById: string) {
       volunteers: userIds.slice(0, 5),
       uniVolunteers: userIds.slice(6, 8),
     });
+    await createDemoNotifications(tx, portalIds, userIds.slice(0, 5), daysAgo);
   });
 
   logger.info(`Demo data created by ${createdById}`);
@@ -178,17 +179,18 @@ export async function createDemoData(createdById: string) {
       'Report waiting for review',
       'Report approved (points added)',
       'Older 3-day camp (one Volunteer past 500 points, with certificate)',
-    ],
-    gems: [
-      '4 claims waiting for review (one resubmitted)',
-      'Approved claims (one with edited gems)',
-      'Rejected claims (one can be resubmitted)',
       'Upcoming (RSVPs open)',
       'Waiting for review',
       'Rejected',
       'Cancelled',
       'Draft',
     ],
+    gems: [
+      '4 claims waiting for review (one resubmitted)',
+      'Approved claims (one with edited gems)',
+      'Rejected claims (one can be resubmitted)',
+    ],
+    notifications: 'A few alerts in each demo account’s bell',
   };
 }
 
@@ -494,6 +496,28 @@ async function createDemoGems(
 }
 
 /** Removes everything createDemoData made, including any memberships in the demo chapters. */
+/** A few bell alerts per demo account, so the bell and Notifications page have something to show. */
+async function createDemoNotifications(
+  tx: Prisma.TransactionClient,
+  portalIds: Record<string, string>,
+  volunteers: string[],
+  daysAgo: (d: number) => Date,
+) {
+  const hoursAgo = (h: number) => daysAgo(h / 24);
+  const rows: Prisma.NotificationCreateManyInput[] = [
+    { portalUserId: portalIds.districtDirector, type: 'REPORT_SUBMITTED', needsAction: true, createdAt: hoursAgo(2), title: 'Report sent for review', body: 'Demo: beach clean-up report · Demo District Club. Approve it or ask for changes.', link: '/reports/' },
+    { portalUserId: portalIds.districtDirector, type: 'PROJECT_SUBMITTED', needsAction: true, createdAt: hoursAgo(5), title: 'New project sent for review', body: 'Demo: a project from Demo University Chapter. Approve or reject it.', link: '/projects/' },
+    { portalUserId: portalIds.districtDirector, type: 'PROJECT_SUBMITTED', createdAt: daysAgo(3), readAt: daysAgo(2), title: 'New project sent for review', body: 'Demo: an earlier project you already looked at.', link: '/projects/' },
+    { portalUserId: portalIds.chapterLeader, type: 'GEM_CLAIM_NEW', needsAction: true, createdAt: hoursAgo(1), title: 'New gem claim', body: 'Demo: a Volunteer sent a gem claim to review.', link: '/gems/' },
+    { portalUserId: portalIds.chapterLeader, type: 'REPORT_REVIEWED', createdAt: hoursAgo(20), title: 'Report approved', body: 'Demo: your report is approved. Volunteers got their points.', link: '/reports/' },
+    { portalUserId: portalIds.chapterLeader, type: 'VOLUNTEER_JOINED', createdAt: daysAgo(1), readAt: daysAgo(1), title: 'New volunteer joined', body: 'Demo: a new Volunteer joined Demo District Club.', link: '/volunteers/' },
+    { portalUserId: portalIds.universityCoordinator, type: 'VOLUNTEER_WAITING', needsAction: true, createdAt: hoursAgo(3), title: 'Volunteer waiting for approval', body: 'Demo: a student asked to join Demo University Chapter.', link: '/volunteers/' },
+    { portalUserId: portalIds.universityCoordinator, type: 'PROJECT_REVIEWED', createdAt: daysAgo(2), title: 'Project not approved', body: 'Demo: a project needs changes before it can go live.', link: '/projects/' },
+    ...volunteers.map((userId) => ({ userId, type: 'NEW_PROJECT', createdAt: daysAgo(1), title: 'New project in your club', body: 'Demo: RSVP to save your spot.' })),
+  ];
+  await tx.notification.createMany({ data: rows });
+}
+
 export async function removeDemoData(removedById: string) {
   const district = await prisma.district.findUnique({ where: { name: DEMO_DISTRICT }, include: { clubs: true } });
   const portalEmails = PORTAL_ACCOUNTS.map((a) => a.email);
