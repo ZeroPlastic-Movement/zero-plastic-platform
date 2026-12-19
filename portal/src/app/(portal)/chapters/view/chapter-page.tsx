@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -134,6 +135,12 @@ export function ChapterPage() {
           <p className="text-body-md">{meta}</p>
         </div>
         <div className="flex gap-3">
+          <Button variant="outline" asChild>
+            <Link href={`/volunteers/?clubId=${club.id}`}>
+              <UsersIcon />
+              Volunteers
+            </Link>
+          </Button>
           {deactivated && districtLevel ? (
             <Button onClick={() => setOpen("activate")}>
               Activate chapter

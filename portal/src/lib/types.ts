@@ -79,3 +79,48 @@ export interface ClubDetails {
     phone: string | null;
   }>;
 }
+
+export type VolunteerStatus =
+  | "PENDING"
+  | "ACTIVE"
+  | "SUSPENDED"
+  | "REJECTED"
+  | "REMOVED"
+  | "LEFT";
+
+export interface ClubVolunteer {
+  membershipId: string;
+  userId: string;
+  status: VolunteerStatus;
+  name: string | null;
+  photoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  joinedAt: string | null;
+  requestedAt: string;
+  decidedAt: string | null;
+  faculty: string | null;
+  studyYear: number | null;
+  universityEmail: string | null;
+  previousClubId: string | null;
+  previousClubName: string | null;
+  reason: string | null;
+}
+
+export interface ClubVolunteerPage {
+  items: ClubVolunteer[];
+  total: number;
+  page: number;
+  pageSize: number;
+  approvalsWaiting: number;
+}
+
+export interface ClubVolunteerDetails extends ClubVolunteer {
+  club: {
+    id: string;
+    name: string;
+    type: "DISTRICT" | "UNIVERSITY";
+    districtId: string;
+    status: "ACTIVE" | "DEACTIVATED";
+  };
+}

@@ -280,29 +280,60 @@ export async function listClubVolunteers(
     prisma.clubMembership.count({ where }),
     prisma.clubMembership.count({ where: { clubId, status: 'PENDING' } }),
   ]);
+  const previousNames = await clubNames(items.map((m) => m.previousClubId));
   return {
-    items: items.map((m) => ({
-      membershipId: m.id,
-      userId: m.userId,
-      status: m.status,
-      name: m.user.profile?.name ?? null,
-      photoUrl: m.user.profile?.imageUrl ?? null,
-      // Leaders see phone and email (design: Volunteer profile).
-      email: m.user.email,
-      phone: m.user.phone,
-      joinedAt: m.joinedAt,
-      requestedAt: m.requestedAt,
-      faculty: m.faculty,
-      studyYear: m.studyYear,
-      universityEmail: m.universityEmail,
-      previousClubId: m.previousClubId,
-      reason: m.reason,
-    })),
+    items: items.map((m) => volunteerView(m, previousNames)),
     total,
     page: query.page,
     pageSize: query.pageSize,
     // Sidebar badge / approvals strip.
     approvalsWaiting: pendingCount,
+  };
+}
+
+type MembershipWithUser = Prisma.ClubMembershipGetPayload<{ include: { user: { include: { profile: true } } } }>;
+
+async function clubNames(ids: (string | null)[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!wanted.length) return new Map();
+  const clubs = await prisma.club.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true } });
+  return new Map(clubs.map((c) => [c.id, c.name]));
+}
+
+function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>) {
+  return {
+    membershipId: m.id,
+    userId: m.userId,
+    status: m.status,
+    name: m.user.profile?.name ?? null,
+    photoUrl: m.user.profile?.imageUrl ?? null,
+    // Leaders see phone and email (design: Volunteer profile).
+    email: m.user.email,
+    phone: m.user.phone,
+    joinedAt: m.joinedAt,
+    requestedAt: m.requestedAt,
+    decidedAt: m.decidedAt,
+    faculty: m.faculty,
+    studyYear: m.studyYear,
+    universityEmail: m.universityEmail,
+    previousClubId: m.previousClubId,
+    previousClubName: m.previousClubId ? (previousNames.get(m.previousClubId) ?? null) : null,
+    reason: m.reason,
+  };
+}
+
+/** One volunteer's membership in a chapter (portal Volunteer profile). */
+export async function getClubVolunteer(access: PortalAccess, clubId: string, membershipId: string) {
+  const club = await requireManagedClub(access, clubId);
+  const m = await prisma.clubMembership.findFirst({
+    where: { id: membershipId, clubId },
+    include: { user: { include: { profile: true } } },
+  });
+  if (!m) throw new NotFoundError('Volunteer not found in this chapter');
+  const names = await clubNames([m.previousClubId]);
+  return {
+    ...volunteerView(m, names),
+    club: { id: club.id, name: club.name, type: club.type, districtId: club.districtId, status: club.status },
   };
 }
 

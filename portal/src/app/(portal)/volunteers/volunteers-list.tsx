@@ -1,0 +1,630 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  EyeIcon,
+  SearchIcon,
+  UsersIcon,
+  XIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+import { FormError } from "@/components/form-error";
+import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  VolunteerAvatar,
+  VolunteerStatusBadge,
+  formatDate,
+  volunteerName,
+  volunteerStatusLabel,
+} from "@/components/volunteer-badges";
+import { canSeeVolunteers, clubIds } from "@/lib/access";
+import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type {
+  ClubListItem,
+  ClubVolunteer,
+  ClubVolunteerPage,
+} from "@/lib/types";
+import {
+  QuickViewDialog,
+  RejectDialog,
+  runVolunteerAction,
+} from "./volunteer-dialogs";
+
+const IN_CHAPTER = "IN_CHAPTER";
+const PAGE_SIZE = 25;
+
+const STATUS_OPTIONS = [
+  { value: IN_CHAPTER, label: "In the chapter" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "SUSPENDED", label: "Suspended" },
+  { value: "REMOVED", label: "Removed" },
+  { value: "LEFT", label: "Left" },
+  { value: "REJECTED", label: "Rejected" },
+];
+
+function volunteersPath(
+  clubId: string,
+  params: Record<string, string | number | undefined>,
+) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params))
+    if (v !== undefined && v !== "") qs.set(k, String(v));
+  return `/portal/clubs/${clubId}/volunteers${qs.size ? `?${qs}` : ""}`;
+}
+
+export function VolunteersList() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const params = useSearchParams();
+  const allowed = user ? canSeeVolunteers(user) : false;
+
+  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [status, setStatus] = useState(IN_CHAPTER);
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<ClubVolunteerPage | null>(null);
+  const [pending, setPending] = useState<ClubVolunteer[]>([]);
+  const [counts, setCounts] = useState<{
+    total: number;
+    active: number;
+    suspended: number;
+  } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [stripOpen, setStripOpen] = useState(false);
+  const [quickView, setQuickView] = useState<ClubVolunteer | null>(null);
+  const [rejecting, setRejecting] = useState<ClubVolunteer | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    if (user && !allowed) router.replace("/dashboard/");
+  }, [user, allowed, router]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    api<ClubListItem[]>("/portal/clubs")
+      .then(setClubs)
+      .catch((err) => setLoadError(errorMessage(err)));
+  }, [allowed]);
+
+  // Chapter shown: the one in the link, else the user's own chapter, else the first one they can see.
+  const requested = params.get("clubId");
+  const own = user ? clubIds(user) : [];
+  const club =
+    clubs?.find((c) => c.id === requested) ??
+    clubs?.find((c) => own.includes(c.id)) ??
+    clubs?.[0] ??
+    null;
+  const clubId = club?.id ?? null;
+  const university = club?.type === "UNIVERSITY";
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebounced(query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    if (!clubId) return;
+    let stale = false;
+    api<ClubVolunteerPage>(
+      volunteersPath(clubId, {
+        q: debounced,
+        status: status === IN_CHAPTER ? undefined : status,
+        page,
+        pageSize: PAGE_SIZE,
+      }),
+    )
+      .then((res) => {
+        if (stale) return;
+        setList(res);
+        setLoadError(null);
+      })
+      .catch((err) => {
+        if (!stale) setLoadError(errorMessage(err));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [clubId, debounced, status, page, reloadKey]);
+
+  useEffect(() => {
+    if (!clubId) return;
+    let stale = false;
+    const one = (s?: string) =>
+      api<ClubVolunteerPage>(
+        volunteersPath(clubId, { status: s, pageSize: 1 }),
+      ).then((r) => r.total);
+    Promise.all([
+      one(),
+      one("ACTIVE"),
+      one("SUSPENDED"),
+      university
+        ? api<ClubVolunteerPage>(
+            volunteersPath(clubId, { status: "PENDING", pageSize: 100 }),
+          ).then((r) => r.items)
+        : Promise.resolve([] as ClubVolunteer[]),
+    ])
+      .then(([total, active, suspended, waiting]) => {
+        if (stale) return;
+        setCounts({ total, active, suspended });
+        setPending(waiting);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [clubId, university, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  function pickChapter(id: string) {
+    setList(null);
+    setCounts(null);
+    setPending([]);
+    setPage(1);
+    setQuery("");
+    setStatus(IN_CHAPTER);
+    setStripOpen(false);
+    router.replace(`/volunteers/?clubId=${id}`);
+  }
+
+  async function approve(v: ClubVolunteer) {
+    if (!clubId) return;
+    setBusy(true);
+    try {
+      await runVolunteerAction(clubId, v, "approve");
+      setQuickView(null);
+      reload();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportCsv() {
+    if (!clubId || !club) return;
+    setExporting(true);
+    try {
+      const rows: ClubVolunteer[] = [];
+      for (let p = 1; ; p++) {
+        const res = await api<ClubVolunteerPage>(
+          volunteersPath(clubId, {
+            q: debounced,
+            status: status === IN_CHAPTER ? undefined : status,
+            page: p,
+            pageSize: 100,
+          }),
+        );
+        rows.push(...res.items);
+        if (rows.length >= res.total || res.items.length === 0) break;
+      }
+      const header = [
+        "Name",
+        "Email",
+        "Phone",
+        "Status",
+        "Joined",
+        "Faculty",
+        "Year",
+        "University email",
+      ];
+      const lines = rows.map((v) =>
+        [
+          v.name ?? "",
+          v.email ?? "",
+          v.phone ?? "",
+          volunteerStatusLabel(v.status),
+          v.joinedAt ? v.joinedAt.slice(0, 10) : "",
+          v.faculty ?? "",
+          v.studyYear?.toString() ?? "",
+          v.universityEmail ?? "",
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+      const blob = new Blob([[header.join(","), ...lines].join("\r\n")], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${club.name.replace(/[^\w-]+/g, "-")}-volunteers.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  if (!allowed) return null;
+
+  if (clubs && clubs.length === 0) {
+    return (
+      <div className="mx-auto max-w-[1100px] space-y-6">
+        <PageHeader title="Volunteers" />
+        <div className="rounded-md border bg-card px-6 py-16 text-center">
+          <UsersIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
+          <p className="text-heading-sm text-contrast">No chapter yet</p>
+          <p className="mx-auto mt-1 max-w-[420px] text-body-md text-muted-foreground">
+            Volunteers show here once you lead a chapter or there&apos;s a
+            chapter in your district.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const filtersOn = Boolean(debounced) || status !== IN_CHAPTER;
+  const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
+  const emptyChapter = list?.total === 0 && !filtersOn;
+
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-6">
+      <PageHeader
+        title="Volunteers"
+        description={
+          club ? `${club.name} · ${club.district.name} district` : " "
+        }
+        actions={
+          <>
+            {clubs && clubs.length > 1 && clubId ? (
+              <div className="w-[260px]">
+                <Select value={clubId} onValueChange={pickChapter}>
+                  <SelectTrigger aria-label="Chapter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clubs.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            <Button
+              variant="outline"
+              onClick={() => void exportCsv()}
+              disabled={!list || list.total === 0 || exporting}
+            >
+              <DownloadIcon />
+              {exporting ? "Exporting…" : "Export"}
+            </Button>
+          </>
+        }
+      />
+
+      <FormError message={loadError} />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="Total volunteers" value={counts?.total} />
+        <Metric label="Active volunteers" value={counts?.active} />
+        <Metric label="Suspended" value={counts?.suspended} />
+        {university ? (
+          <Metric
+            label="Waiting for approval"
+            value={counts ? pending.length : undefined}
+          />
+        ) : null}
+      </div>
+
+      {university && pending.length > 0 ? (
+        <section className="rounded-md border bg-card">
+          <button
+            type="button"
+            onClick={() => setStripOpen((o) => !o)}
+            className="flex w-full items-center gap-3 px-6 py-4 text-left"
+            aria-expanded={stripOpen}
+          >
+            <ChevronDownIcon
+              className={`size-5 transition-transform ${stripOpen ? "" : "-rotate-90"}`}
+            />
+            <span className="text-body-md text-contrast">
+              {pending.length}{" "}
+              {pending.length === 1 ? "volunteer" : "volunteers"} waiting for
+              approval
+            </span>
+          </button>
+          {stripOpen ? (
+            <ul className="divide-y border-t">
+              {pending.map((v) => (
+                <li
+                  key={v.membershipId}
+                  className="flex flex-wrap items-center gap-3 px-6 py-3"
+                >
+                  <VolunteerAvatar
+                    name={v.name}
+                    photoUrl={v.photoUrl}
+                    size={36}
+                  />
+                  <span className="min-w-[180px] flex-1">
+                    <span className="block text-body-md-strong text-contrast">
+                      {volunteerName(v)}
+                    </span>
+                    <span className="block text-body-sm text-muted-foreground">
+                      {[
+                        v.faculty,
+                        v.studyYear ? `Year ${v.studyYear}` : null,
+                        `Applied ${formatDate(v.requestedAt)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setQuickView(v)}
+                  >
+                    <EyeIcon />
+                    Quick view
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={`Reject ${volunteerName(v)}`}
+                    onClick={() => setRejecting(v)}
+                    disabled={busy}
+                  >
+                    <XIcon />
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void approve(v)}
+                    disabled={busy}
+                  >
+                    Approve
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
+      {emptyChapter ? (
+        <div className="rounded-md border bg-card px-6 py-16 text-center">
+          <UsersIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
+          <p className="text-heading-sm text-contrast">No volunteers yet</p>
+          <p className="mx-auto mt-1 max-w-[460px] text-body-md text-muted-foreground">
+            {university
+              ? "Volunteers join from the app. You approve each new volunteer here before they join."
+              : "Volunteers join this chapter from the app, and show here straight away."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-3">
+            <div className="relative min-w-[240px] flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name, email or phone"
+                style={{ paddingLeft: 48 }}
+                aria-label="Search volunteers"
+              />
+            </div>
+            <div className="w-[190px]">
+              <Select
+                value={status}
+                onValueChange={(v) => {
+                  setStatus(v);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-md border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-6">Volunteer</TableHead>
+                  <TableHead>Phone</TableHead>
+                  <TableHead>Joined</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="pr-6 text-right">Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list === null && !loadError
+                  ? Array.from({ length: 4 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={5} className="px-6 py-4">
+                          <Skeleton className="h-8 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : null}
+                {list?.items.length === 0 && filtersOn ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-16 text-center">
+                      <p className="text-heading-sm text-contrast">
+                        No matches
+                      </p>
+                      <p className="mt-1 text-body-md text-muted-foreground">
+                        Try another name, or clear the filters.
+                      </p>
+                      <Button
+                        variant="link"
+                        className="mt-3"
+                        onClick={() => {
+                          setQuery("");
+                          setStatus(IN_CHAPTER);
+                          setPage(1);
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {list?.items.map((v) => (
+                  <TableRow key={v.membershipId}>
+                    <TableCell className="py-3 pl-6">
+                      <div className="flex items-center gap-3">
+                        <VolunteerAvatar
+                          name={v.name}
+                          photoUrl={v.photoUrl}
+                          size={36}
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
+                            className="block truncate text-body-md-strong text-contrast hover:underline"
+                          >
+                            {volunteerName(v)}
+                          </Link>
+                          <p className="truncate text-body-sm text-muted-foreground">
+                            {v.email ?? ""}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-body-md">
+                      {v.phone ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-body-md">
+                      {formatDate(v.joinedAt)}
+                    </TableCell>
+                    <TableCell>
+                      <VolunteerStatusBadge status={v.status} />
+                    </TableCell>
+                    <TableCell className="pr-6 text-right">
+                      <Link
+                        href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
+                        className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                      >
+                        View profile
+                        <ChevronRightIcon className="size-4" />
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {list && pages > 1 ? (
+            <div className="flex items-center justify-between text-body-sm">
+              <span>
+                Showing {(page - 1) * PAGE_SIZE + 1}–
+                {Math.min(page * PAGE_SIZE, list.total)} of {list.total}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  <ChevronLeftIcon />
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= pages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                  <ChevronRightIcon />
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+
+      <QuickViewDialog
+        volunteer={quickView}
+        onOpenChange={(o) => !o && setQuickView(null)}
+        onApprove={(v) => void approve(v)}
+        onReject={(v) => {
+          setQuickView(null);
+          setRejecting(v);
+        }}
+        busy={busy}
+      />
+      {clubId ? (
+        <RejectDialog
+          clubId={clubId}
+          volunteer={rejecting}
+          onOpenChange={(o) => !o && setRejecting(null)}
+          onDone={reload}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Metric({
+  label,
+  value,
+}: {
+  label: string;
+  value: number | undefined;
+}) {
+  return (
+    <div className="rounded-md border bg-card p-4">
+      {value === undefined ? (
+        <Skeleton className="h-8 w-16" />
+      ) : (
+        <p className="text-number-md text-contrast">{value.toLocaleString()}</p>
+      )}
+      <p className="mt-1 text-body-sm">{label}</p>
+    </div>
+  );
+}
+
+function csvCell(value: string): string {
+  // Quote every cell, and stop spreadsheet apps from running values as formulas.
+  const safe = /^(=|@|[+\-](?!\d))/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}

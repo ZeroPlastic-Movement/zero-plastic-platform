@@ -95,6 +95,10 @@ export const portalListVolunteers = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.listClubVolunteers(await access(req), req.params.clubId, req.query as never));
 });
 
+export const portalGetVolunteer = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.getClubVolunteer(await access(req), req.params.clubId, req.params.membershipId));
+});
+
 type MembershipAction = (a: Awaited<ReturnType<typeof loadPortalAccess>>, clubId: string, id: string, body: Record<string, string>) => Promise<void>;
 
 function membershipAction(fn: MembershipAction) {
