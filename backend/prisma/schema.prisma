@@ -169,6 +169,7 @@ model User {
   feedback      Feedback[]
   points        PointsEntry[]
   certificate   Certificate?
+  gemClaims     GemClaim[]
 
   @@index([status])
   @@map("users")
@@ -462,6 +463,7 @@ model Club {
   district    District         @relation(fields: [districtId], references: [id])
   memberships ClubMembership[]
   projects    Project[]
+  gemClaims   GemClaim[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -777,4 +779,70 @@ model Certificate {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("certificates")
+}
+
+// ============ Gems (Kindness Quest) ============
+
+enum GemClaimStatus {
+  WAITING
+  APPROVED
+  REJECTED
+}
+
+// "Photos don't show the act" and "Other" let the Volunteer resubmit; the other two are final.
+enum GemRejectReason {
+  PHOTOS_DONT_SHOW_ACT
+  ALREADY_CLAIMED
+  NOT_KINDNESS
+  OTHER
+}
+
+// A Volunteer's claim for an act of kindness. Read-only once sent. A chapter leader grants 1 to 5 gems
+// or rejects it. Gems stay with the Volunteer when they switch club (clubId is where it was reviewed).
+model GemClaim {
+  id                String           @id @default(uuid()) @db.Uuid
+  userId            String           @db.Uuid
+  clubId            String           @db.Uuid
+  title             String
+  description       String
+  happenedOn        DateTime         @db.Date
+  locationName      String?
+  latitude          Float?
+  longitude         Float?
+  photoUrls         String[]
+  status            GemClaimStatus   @default(WAITING)
+  gems              Int?
+  rejectReason      GemRejectReason?
+  rejectNote        String?
+  resubmittedFromId String?          @unique @db.Uuid
+  reviewedById      String?          @db.Uuid
+  reviewedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club            Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  resubmittedFrom GemClaim? @relation("GemResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
+  resubmission    GemClaim? @relation("GemResubmit")
+  edits           GemEdit[]
+
+  @@index([clubId, status, createdAt])
+  @@index([userId, createdAt])
+  @@map("gem_claims")
+}
+
+// A leader changed the gems on a granted claim. The Volunteer sees only the new number.
+model GemEdit {
+  id         String   @id @default(uuid()) @db.Uuid
+  claimId    String   @db.Uuid
+  oldGems    Int
+  newGems    Int
+  reason     String
+  editedById String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  claim GemClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+
+  @@index([claimId])
+  @@map("gem_edits")
 }

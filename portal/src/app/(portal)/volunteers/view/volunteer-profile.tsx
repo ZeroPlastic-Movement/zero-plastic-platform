@@ -27,6 +27,7 @@ import { useAuth } from "@/lib/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
 import { PointsHistory, PointsSide } from "./volunteer-points";
+import { VolunteerGems } from "./volunteer-gems";
 import {
   MoveDialog,
   RejectDialog,
@@ -34,6 +35,9 @@ import {
   SuspendDialog,
   runVolunteerAction,
 } from "../volunteer-dialogs";
+
+const TABS = ["profile", "points", "gems"] as const;
+type Tab = (typeof TABS)[number];
 
 type Open = null | "reject" | "suspend" | "remove" | "move";
 
@@ -51,7 +55,11 @@ export function VolunteerProfile() {
   const [busy, setBusy] = useState(false);
   const [points, setPoints] = useState<PointsOverview | null>(null);
   const [pointsFailed, setPointsFailed] = useState(false);
-  const [tab, setTab] = useState<"profile" | "points">("profile");
+  const [tab, setTab] = useState<Tab>(
+    TABS.includes(params.get("tab") as Tab)
+      ? (params.get("tab") as Tab)
+      : "profile",
+  );
 
   const load = useCallback(() => {
     if (!clubId || !id) {
@@ -135,16 +143,18 @@ export function VolunteerProfile() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <section className="rounded-md border bg-card p-6">
-          <Tabs
-            value={tab}
-            onValueChange={(t) => setTab(t as "profile" | "points")}
-          >
+          <Tabs value={tab} onValueChange={(t) => setTab(t as Tab)}>
             <TabsList>
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="points">Points history</TabsTrigger>
+              <TabsTrigger value="gems">Gems</TabsTrigger>
             </TabsList>
           </Tabs>
-          {tab === "points" ? (
+          {tab === "gems" ? (
+            <div className="mt-6">
+              <VolunteerGems clubId={clubId} membershipId={id} />
+            </div>
+          ) : tab === "points" ? (
             <div className="mt-6">
               {pointsFailed ? (
                 <p className="text-body-md">

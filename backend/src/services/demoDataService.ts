@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
+import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -154,6 +155,14 @@ export async function createDemoData(createdById: string) {
       volunteers: userIds.slice(0, 5),
       uniVolunteers: userIds.slice(6, 8),
     });
+    await createDemoGems(tx, {
+      districtClubId: districtClub.id,
+      uniClubId: uniClub.id,
+      leaderId: portalIds.chapterLeader,
+      coordinatorId: portalIds.universityCoordinator,
+      volunteers: userIds.slice(0, 5),
+      uniVolunteers: userIds.slice(6, 8),
+    });
   });
 
   logger.info(`Demo data created by ${createdById}`);
@@ -169,6 +178,11 @@ export async function createDemoData(createdById: string) {
       'Report waiting for review',
       'Report approved (points added)',
       'Older 3-day camp (one Volunteer past 500 points, with certificate)',
+    ],
+    gems: [
+      '4 claims waiting for review (one resubmitted)',
+      'Approved claims (one with edited gems)',
+      'Rejected claims (one can be resubmitted)',
       'Upcoming (RSVPs open)',
       'Waiting for review',
       'Rejected',
@@ -426,6 +440,58 @@ async function createDemoProjects(
   await tx.certificate.create({ data: { userId: campers[0], issuedAt: campApprovedAt } });
 }
 
+/** Gem claims at every stage: waiting (one resubmitted), approved (one with edited gems), rejected. */
+async function createDemoGems(
+  tx: Prisma.TransactionClient,
+  ids: { districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; volunteers: string[]; uniVolunteers: string[] },
+) {
+  const now = Date.now();
+  const ago = (days: number) => new Date(now - days * 24 * HOUR);
+  const photo = (n: number) => `${env.portal.url}/demo/photo-${n}.jpg`;
+  const [v1, v2, v3, v4, v5] = ids.volunteers;
+  const base = { clubId: ids.districtClubId, locationName: 'Mount Lavinia', latitude: 6.8389, longitude: 79.8633 };
+  const approved = (userId: string, days: number, gems: number, title: string) =>
+    tx.gemClaim.create({
+      data: {
+        ...base, userId, title, description: `Demo: ${title.toLowerCase()}.`, happenedOn: ago(days + 1), photoUrls: [photo(1)],
+        status: 'APPROVED', gems, reviewedById: ids.leaderId, reviewedAt: ago(days - 1 > 0 ? days - 1 : 0), createdAt: ago(days),
+      },
+    });
+  await approved(v1, 40, 4, 'Taught my street to sort plastics');
+  const edited = await approved(v1, 10, 2, 'Brought reusable bags for a shop');
+  await tx.gemEdit.create({ data: { claimId: edited.id, oldGems: 3, newGems: 2, reason: 'Demo: one-off act, so 2 gems', editedById: ids.leaderId, createdAt: ago(8) } });
+  await approved(v2, 200, 3, 'Cleaned the bus stop');
+  await approved(v3, 400, 1, 'Picked up litter at the market');
+
+  const rejected = await tx.gemClaim.create({
+    data: {
+      ...base, userId: v2, title: 'Helped at the beach', description: 'Demo: photo shows only the sea.', happenedOn: ago(21), photoUrls: [photo(2)],
+      status: 'REJECTED', rejectReason: 'PHOTOS_DONT_SHOW_ACT', reviewedById: ids.leaderId, reviewedAt: ago(19), createdAt: ago(20),
+    },
+  });
+  await tx.gemClaim.create({
+    data: {
+      ...base, userId: v3, title: 'Gave water bottles away', description: 'Demo: claimed twice.', happenedOn: ago(16), photoUrls: [photo(3)],
+      status: 'REJECTED', rejectReason: 'ALREADY_CLAIMED', reviewedById: ids.leaderId, reviewedAt: ago(14), createdAt: ago(15),
+    },
+  });
+
+  // Waiting for review (oldest first in the queue).
+  await tx.gemClaim.createMany({
+    data: [
+      { ...base, userId: v4, title: 'Fixed a leaking water tap at school', description: 'Demo: saved water for a whole school.', happenedOn: ago(3), photoUrls: [photo(1), photo(2)], createdAt: ago(2) },
+      { ...base, userId: v5, title: 'Swapped plastic straws at a café', description: 'Demo: talked the owner into paper straws.', happenedOn: ago(2), photoUrls: [photo(3)], createdAt: ago(1) },
+      {
+        ...base, userId: v2, title: 'Helped at the beach (new photos)', description: 'Demo: resubmitted with photos of the clean-up.', happenedOn: ago(21),
+        photoUrls: [photo(1), photo(2), photo(3)], resubmittedFromId: rejected.id, createdAt: ago(0.1),
+      },
+    ],
+  });
+  const [u1] = ids.uniVolunteers;
+  await tx.gemClaim.create({
+    data: { clubId: ids.uniClubId, userId: u1, title: 'Ran a campus bottle swap', description: 'Demo: university chapter claim.', happenedOn: ago(4), photoUrls: [photo(2)], createdAt: ago(3) },
+  });
+}
 
 /** Removes everything createDemoData made, including any memberships in the demo chapters. */
 export async function removeDemoData(removedById: string) {

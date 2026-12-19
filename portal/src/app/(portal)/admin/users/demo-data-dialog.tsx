@@ -118,8 +118,8 @@ function DemoDataPanel({
           waiting for approval), and 10 projects at every stage: draft, waiting
           for review, rejected, upcoming, live now, cancelled, finished, report
           waiting, report approved, and an older camp that gives one Volunteer
-          enough points for the certificate. Everything is labelled
-          &quot;Demo&quot; and can be removed again here.
+          enough points for the certificate, plus gem claims to review.
+          Everything is labelled &quot;Demo&quot; and can be removed again here.
         </DialogDescription>
       </DialogHeader>
       <FormError message={error} />
@@ -183,6 +183,10 @@ function DemoDataPanel({
               Points and certificate: open Volunteers in the Demo District Club.
               The first Volunteer is past 500 points, so their profile has the
               certificate to download.
+            </li>
+            <li>
+              Gems: as the Demo Chapter Leader, open Gems and review the 3
+              claims waiting (one is a resubmit), then try Undo and Edit gems.
             </li>
           </ul>
         </div>
