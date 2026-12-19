@@ -1,6 +1,28 @@
 # Plan: Volunteers, Projects and Activities (next modules)
 
-Status: **proposal for review** — nothing here is migrated yet.
+Status: **proposal for review**. Nothing here is migrated yet.
+
+> **Update 2026-12-19: matched to the design handoff (README-zp-handoff-v2).**
+> The design has two products: a **volunteer mobile app** (80 screens) and a **chapter leader
+> web portal** (60 screens, Next.js + shadcn/ui + Tailwind v4). It changes the original sketch
+> below in these ways:
+>
+> - **There are no self-logged activities.** A volunteer finds a project, **RSVPs**, **checks in
+>   on event day**, and afterwards the **chapter leader submits a project report** (with
+>   attendance). Points stay **Pending** until that report is reviewed. So `VolunteerActivity`
+>   becomes `Rsvp` + `Attendance`, and approval moves to the report.
+> - **Projects have an approval workflow:** Draft → Pending review → Approved / Rejected →
+>   Live → Completed, or Cancelled.
+> - **Reports have their own states:** Report due → Overdue → Waiting for review →
+>   Needs changes → Report approved.
+> - **New concepts:** chapters/clubs (district and university paths), points and levels,
+>   gems, notifications, club settings, and roles (chapter leader now, district and national later).
+> - Wording: always "Volunteers", never "members". All form fields are required unless marked (Optional).
+>
+> The revised model is in **"Data model v2 (from the design)"** at the end. The field-level
+> rules (deadlines, limits, gem rules, points per action) are in the journey docs
+> `zp-volunteer-journeys-v2.md` and `zp-chapter-leader-journeys-v2.md`, which still need to be added
+> to the repo before the schema is final.
 
 ## Targets this has to handle
 
@@ -171,7 +193,7 @@ model VolunteerActivity {                     // what volunteers record (no phot
 | `POST /activities`, `GET /activities/me` | volunteer | record and view own activities |
 | `GET /activities?status=SUBMITTED`, `POST /activities/:id/approve\|reject` | project admin | review activities; approval updates `Profile.totalHours` |
 
-## Open questions for Nish
+## Open questions for Nish (original; see v2 below)
 
 1. Which volunteer details are required at sign-up? (Sketch above guesses DOB, gender,
    district, institution, emergency contact, consent.) Is NIC number needed?
@@ -187,3 +209,47 @@ model VolunteerActivity {                     // what volunteers record (no phot
 3. **M0.6 Projects + media**
 4. **M0.7 Activities + approval**
 5. Integration, then the mobile/web frontends
+
+
+## Data model v2 (from the design)
+
+```prisma
+enum ProjectStatus { DRAFT PENDING_REVIEW APPROVED REJECTED LIVE COMPLETED CANCELLED }
+enum ReportStatus  { DUE OVERDUE WAITING_FOR_REVIEW NEEDS_CHANGES APPROVED }
+enum RsvpStatus    { GOING CANCELLED WAITLISTED }
+enum PointsStatus  { PENDING CONFIRMED REVERSED }
+enum ClubType      { DISTRICT UNIVERSITY }            // journey paths A and B; more later
+
+model Club            { id, name, type, district, university?, logoUrl?, settings (JSON), leaders, volunteers }
+model ClubVolunteer   { clubId, userId, joinedAt }                  // a volunteer's club ("My club")
+model ClubLeader      { clubId, userId, role }                      // chapter leader; district/national later
+model Project         { id, clubId, title, description, category, status, startAt, endAt,
+                        location, lat/lng, capacity, rsvpDeadline, createdById,
+                        submittedAt, reviewedById, reviewedAt, rejectionReason }
+model ProjectMedia    { projectId, type PHOTO|FLYER, storageKey, url, sortOrder }
+model Rsvp            { projectId, userId, status, createdAt }          // mobile 03-rsvp
+model Attendance      { projectId, userId, checkedInAt, method (QR/manual), confirmedInReport }  // 04-event-day
+model ProjectReport   { projectId, status, dueAt, submittedAt, reviewedById, reviewNote,
+                        outcomes (kg collected, etc.), attendance fixes }  // web 05-reports
+model PointsEntry     { userId, projectId?, reason, points, status PENDING→CONFIRMED on report approval }
+model Level           { key, name, minPoints }                         // mobile 06-points-and-levels
+model Gem / UserGem   { gem definitions and who earned them }          // 07/08-gems (rules from journey docs)
+model Notification    { userId, type, title, body, readAt, link }      // mobile 10-notifications
+```
+
+### API surface by product
+
+**Mobile app (volunteers):** onboarding/profile, browse and search projects, RSVP / cancel,
+event-day check-in, after-project feedback, my points and level, my gems, my club, notifications.
+
+**Web portal (chapter leaders):** dashboard, projects list, create project (draft → submit for review),
+project details (RSVPs, attendance), reports (submit with attendance, fix, resubmit), volunteers list
+and profile, gems, club settings.
+
+### The 5 questions, updated by the design
+
+1. **Volunteer sign-up details:** set by mobile `01-onboarding` (15 screens). Need the journey doc to list the fields.
+2. **Approval:** answered. No self-logged activities; the chapter leader's project report confirms attendance, and points stay Pending until it's approved.
+3. **Activity types:** replaced by project categories and report outcomes. Need the list from the journey docs.
+4. **Who sees volunteer profiles:** chapter leaders see their club's volunteers (web `06/07`). Whether volunteers see each other isn't settled.
+5. **Where projects are created:** answered. In the chapter leader web portal, with a review step before they go live.
