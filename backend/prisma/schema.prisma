@@ -168,6 +168,7 @@ model User {
   attendances   Attendance[]
   feedback      Feedback[]
   points        PointsEntry[]
+  certificate   Certificate?
 
   @@index([status])
   @@map("users")
@@ -761,4 +762,19 @@ model PointsEntry {
   @@unique([userId, projectId])
   @@index([userId, addedAt])
   @@map("points_entries")
+}
+
+// 500 points unlocks a PDF certificate. Issued once; the app shows a popup until seenAt is set.
+// The PDF is drawn on request from the volunteer's locked name, so nothing is stored in R2.
+model Certificate {
+  id       String    @id @default(uuid()) @db.Uuid
+  userId   String    @unique @db.Uuid
+  // Short number printed on the certificate, e.g. ZPM-2026-000123.
+  number   Int       @unique @default(autoincrement())
+  issuedAt DateTime  @default(now())
+  seenAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("certificates")
 }

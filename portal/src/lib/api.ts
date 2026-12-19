@@ -142,6 +142,39 @@ export async function api<T>(
   return (await res.json()) as T;
 }
 
+/** Downloads a file the API sends (e.g. a certificate PDF) with the signed-in session. */
+export async function downloadFile(path: string, fallbackName: string) {
+  const send = () =>
+    fetch(`${API_URL}${path}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  let res: Response;
+  try {
+    if (!accessToken) await refreshSession();
+    res = await send();
+    if (res.status === 401 && (await refreshSession())) res = await send();
+  } catch {
+    throw new ApiError(
+      0,
+      "NETWORK",
+      "Can't reach the server. Check your connection and try again.",
+    );
+  }
+  if (!res.ok) throw await parseError(res);
+  const name =
+    /filename="([^"]+)"/.exec(
+      res.headers.get("Content-Disposition") ?? "",
+    )?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   return "Something went wrong. Please try again.";

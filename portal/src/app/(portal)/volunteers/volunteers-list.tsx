@@ -94,7 +94,7 @@ export function VolunteersList() {
   const [counts, setCounts] = useState<{
     total: number;
     active: number;
-    suspended: number;
+    closeToNextLevel: number;
   } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [stripOpen, setStripOpen] = useState(false);
@@ -163,20 +163,20 @@ export function VolunteersList() {
     const one = (s?: string) =>
       api<ClubVolunteerPage>(
         volunteersPath(clubId, { status: s, pageSize: 1 }),
-      ).then((r) => r.total);
+      );
     Promise.all([
-      one(),
-      one("ACTIVE"),
-      one("SUSPENDED"),
+      one().then((r) => r.total),
+      one("ACTIVE").then((r) => r.total),
+      one().then((r) => r.closeToNextLevel),
       university
         ? api<ClubVolunteerPage>(
             volunteersPath(clubId, { status: "PENDING", pageSize: 100 }),
           ).then((r) => r.items)
         : Promise.resolve([] as ClubVolunteer[]),
     ])
-      .then(([total, active, suspended, waiting]) => {
+      .then(([total, active, closeToNextLevel, waiting]) => {
         if (stale) return;
-        setCounts({ total, active, suspended });
+        setCounts({ total, active, closeToNextLevel });
         setPending(waiting);
       })
       .catch(() => undefined);
@@ -235,6 +235,8 @@ export function VolunteersList() {
         "Phone",
         "Status",
         "Joined",
+        "Points",
+        "Level",
         "Faculty",
         "Year",
         "University email",
@@ -246,6 +248,8 @@ export function VolunteersList() {
           v.phone ?? "",
           volunteerStatusLabel(v.status),
           v.joinedAt ? v.joinedAt.slice(0, 10) : "",
+          String(v.points ?? 0),
+          v.level ?? "",
           v.faculty ?? "",
           v.studyYear?.toString() ?? "",
           v.universityEmail ?? "",
@@ -333,7 +337,7 @@ export function VolunteersList() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Total volunteers" value={counts?.total} />
         <Metric label="Active volunteers" value={counts?.active} />
-        <Metric label="Suspended" value={counts?.suspended} />
+        <Metric label="Close to next level" value={counts?.closeToNextLevel} />
         {university ? (
           <Metric
             label="Waiting for approval"
@@ -468,6 +472,7 @@ export function VolunteersList() {
                   <TableHead className="pl-6">Volunteer</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Joined</TableHead>
+                  <TableHead>Points</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="pr-6 text-right">Action</TableHead>
                 </TableRow>
@@ -476,7 +481,7 @@ export function VolunteersList() {
                 {list === null && !loadError
                   ? Array.from({ length: 4 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={5} className="px-6 py-4">
+                        <TableCell colSpan={6} className="px-6 py-4">
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -484,7 +489,7 @@ export function VolunteersList() {
                   : null}
                 {list?.items.length === 0 && filtersOn ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-16 text-center">
+                    <TableCell colSpan={6} className="py-16 text-center">
                       <p className="text-heading-sm text-contrast">
                         No matches
                       </p>
@@ -532,6 +537,14 @@ export function VolunteersList() {
                     </TableCell>
                     <TableCell className="text-body-md">
                       {formatDate(v.joinedAt)}
+                    </TableCell>
+                    <TableCell>
+                      <p className="text-body-md text-contrast">
+                        {(v.points ?? 0).toLocaleString()}
+                      </p>
+                      <p className="text-body-sm text-muted-foreground">
+                        {v.level ?? ""}
+                      </p>
                     </TableCell>
                     <TableCell>
                       <VolunteerStatusBadge status={v.status} />

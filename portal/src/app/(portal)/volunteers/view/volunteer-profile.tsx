@@ -24,7 +24,9 @@ import {
 import { isDistrictLevel } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { ClubVolunteerDetails } from "@/lib/types";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
+import { PointsHistory, PointsSide } from "./volunteer-points";
 import {
   MoveDialog,
   RejectDialog,
@@ -47,6 +49,8 @@ export function VolunteerProfile() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
+  const [points, setPoints] = useState<PointsOverview | null>(null);
+  const [tab, setTab] = useState<"profile" | "points">("profile");
 
   const load = useCallback(() => {
     if (!clubId || !id) {
@@ -58,6 +62,10 @@ export function VolunteerProfile() {
         setV(res);
         setError(null);
       })
+      .then(() =>
+        api<PointsOverview>(`/portal/clubs/${clubId}/volunteers/${id}/points`),
+      )
+      .then(setPoints)
       .catch((err) => setError(errorMessage(err)));
   }, [clubId, id]);
 
@@ -125,71 +133,94 @@ export function VolunteerProfile() {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <section className="rounded-md border bg-card p-6">
-          <h2 className="text-heading-sm text-contrast">Profile</h2>
-          <dl className="mt-4 grid grid-cols-[170px_1fr] gap-x-4 gap-y-3 text-body-md">
-            <Row label="Email">{v.email ?? "—"}</Row>
-            <Row label="Phone">{v.phone ?? "—"}</Row>
-            {v.status === "PENDING" ? (
-              <Row label="Applied">{formatDate(v.requestedAt)}</Row>
-            ) : (
-              <Row label="Joined chapter">{formatDate(v.joinedAt)}</Row>
-            )}
-            {university ? (
-              <>
-                <Row label="Faculty and year">
-                  {[v.faculty, v.studyYear ? `Year ${v.studyYear}` : null]
-                    .filter(Boolean)
-                    .join(" · ") || "—"}
+          <Tabs
+            value={tab}
+            onValueChange={(t) => setTab(t as "profile" | "points")}
+          >
+            <TabsList>
+              <TabsTrigger value="profile">Profile</TabsTrigger>
+              <TabsTrigger value="points">Points history</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          {tab === "points" ? (
+            <div className="mt-6">
+              <PointsHistory points={points} />
+            </div>
+          ) : (
+            <>
+              <h2 className="mt-6 text-heading-sm text-contrast">Profile</h2>
+              <dl className="mt-4 grid grid-cols-[170px_1fr] gap-x-4 gap-y-3 text-body-md">
+                <Row label="Email">{v.email ?? "—"}</Row>
+                <Row label="Phone">{v.phone ?? "—"}</Row>
+                {v.status === "PENDING" ? (
+                  <Row label="Applied">{formatDate(v.requestedAt)}</Row>
+                ) : (
+                  <Row label="Joined chapter">{formatDate(v.joinedAt)}</Row>
+                )}
+                {university ? (
+                  <>
+                    <Row label="Faculty and year">
+                      {[v.faculty, v.studyYear ? `Year ${v.studyYear}` : null]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </Row>
+                    <Row label="University email">
+                      {v.universityEmail ?? "—"}
+                    </Row>
+                  </>
+                ) : null}
+                <Row label="Previous chapter">
+                  {v.previousClubName ?? "None"}
                 </Row>
-                <Row label="University email">{v.universityEmail ?? "—"}</Row>
-              </>
-            ) : null}
-            <Row label="Previous chapter">{v.previousClubName ?? "None"}</Row>
-          </dl>
-          <p className="mt-6 rounded-sm bg-muted px-4 py-3 text-body-sm">
-            Activity, projects, hours, points and gems show here once projects
-            and check-in are switched on.
-          </p>
+              </dl>
+            </>
+          )}
         </section>
 
-        {inChapter ? (
-          <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
-            <h2 className="px-2 pb-2 text-label-section text-contrast">
-              Actions
-            </h2>
-            {v.status === "ACTIVE" ? (
+        <div className="space-y-4">
+          <PointsSide
+            points={points}
+            certificatePath={`/portal/clubs/${clubId}/volunteers/${id}/certificate`}
+          />
+          {inChapter ? (
+            <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
+              <h2 className="px-2 pb-2 text-label-section text-contrast">
+                Actions
+              </h2>
+              {v.status === "ACTIVE" ? (
+                <ActionButton
+                  icon={CirclePauseIcon}
+                  onClick={() => setOpen("suspend")}
+                >
+                  Suspend
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  icon={CircleCheckIcon}
+                  onClick={() => void quick("activate")}
+                  disabled={busy}
+                >
+                  Activate
+                </ActionButton>
+              )}
+              {districtLevel ? (
+                <ActionButton
+                  icon={ArrowRightLeftIcon}
+                  onClick={() => setOpen("move")}
+                >
+                  Move to another chapter
+                </ActionButton>
+              ) : null}
               <ActionButton
-                icon={CirclePauseIcon}
-                onClick={() => setOpen("suspend")}
+                icon={UserMinusIcon}
+                destructive
+                onClick={() => setOpen("remove")}
               >
-                Suspend
+                Remove from chapter
               </ActionButton>
-            ) : (
-              <ActionButton
-                icon={CircleCheckIcon}
-                onClick={() => void quick("activate")}
-                disabled={busy}
-              >
-                Activate
-              </ActionButton>
-            )}
-            {districtLevel ? (
-              <ActionButton
-                icon={ArrowRightLeftIcon}
-                onClick={() => setOpen("move")}
-              >
-                Move to another chapter
-              </ActionButton>
-            ) : null}
-            <ActionButton
-              icon={UserMinusIcon}
-              destructive
-              onClick={() => setOpen("remove")}
-            >
-              Remove from chapter
-            </ActionButton>
-          </aside>
-        ) : null}
+            </aside>
+          ) : null}
+        </div>
       </div>
 
       <RejectDialog
