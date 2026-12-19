@@ -13,7 +13,7 @@ import { BadRequestError } from '../utils/errors';
  * presigned URL, so photos never pass through (or load) the API server.
  */
 
-export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers';
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files';
 
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -25,6 +25,15 @@ const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
   'profile-photos': IMAGE_TYPES,
   'project-photos': IMAGE_TYPES,
   'project-flyers': { ...IMAGE_TYPES, 'application/pdf': 'pdf' },
+  'report-photos': IMAGE_TYPES,
+  // Budget report: Word, PDF or Excel (chapter leader journey 5).
+  'report-files': {
+    'application/pdf': 'pdf',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  },
 };
 
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;

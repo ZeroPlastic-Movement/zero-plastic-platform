@@ -45,6 +45,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
+import { ReportCard } from "./report-card";
 
 type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
 
@@ -66,10 +67,12 @@ export function ProjectDetails() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id") ?? "";
-  const tab = params.get("tab") === "volunteers" ? "volunteers" : "overview";
+  const tabParam = params.get("tab");
+  const tab =
+    tabParam === "volunteers" || tabParam === "report" ? tabParam : "overview";
   const changeTab = (t: string) =>
     router.replace(
-      `/projects/view/?id=${id}${t === "volunteers" ? "&tab=volunteers" : ""}`,
+      `/projects/view/?id=${id}${t === "overview" ? "" : `&tab=${t}`}`,
       { scroll: false },
     );
   const [p, setP] = useState<PortalProject | null>(null);
@@ -264,6 +267,9 @@ export function ProjectDetails() {
           <TabsList>
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="volunteers">Volunteers</TabsTrigger>
+            {p.status === "COMPLETED" ? (
+              <TabsTrigger value="report">Report</TabsTrigger>
+            ) : null}
           </TabsList>
           <TabsContent value="overview" className="pt-4">
             <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -384,6 +390,11 @@ export function ProjectDetails() {
           <TabsContent value="volunteers" className="pt-4">
             <ProjectVolunteers projectId={p.id} clubId={p.club.id} />
           </TabsContent>
+          {p.status === "COMPLETED" ? (
+            <TabsContent value="report" className="pt-4">
+              <ReportCard projectId={p.id} leader={leader} />
+            </TabsContent>
+          ) : null}
         </Tabs>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">

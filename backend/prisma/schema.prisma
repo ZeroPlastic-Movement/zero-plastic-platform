@@ -75,6 +75,24 @@ enum CheckOutType {
   AUTO
 }
 
+enum AttendanceFixStatus {
+  ATTENDED
+  LEFT_EARLY
+  NO_SHOW
+}
+
+enum ReportStatus {
+  DRAFT
+  WAITING_FOR_REVIEW
+  NEEDS_CHANGES
+  APPROVED
+}
+
+enum PointsStatus {
+  ADDED
+  REVERSED
+}
+
 enum ProjectCancelReason {
   WEATHER
   LOCATION_NOT_AVAILABLE
@@ -148,6 +166,8 @@ model User {
   memberships   ClubMembership[]
   rsvps         Rsvp[]
   attendances   Attendance[]
+  feedback      Feedback[]
+  points        PointsEntry[]
 
   @@index([status])
   @@map("users")
@@ -515,6 +535,10 @@ model Project {
   history     ProjectEvent[]
   rsvps       Rsvp[]
   attendances Attendance[]
+  fixes       AttendanceFix[]
+  feedback    Feedback[]
+  report      ProjectReport?
+  points      PointsEntry[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -623,4 +647,118 @@ model Attendance {
   @@unique([projectId, userId])
   @@index([userId])
   @@map("attendances")
+}
+
+// Fix attendance (report section 1): a leader corrects one volunteer's attendance, with a
+// reason, because it changes their points. Overrides what check-ins say.
+model AttendanceFix {
+  id        String              @id @default(uuid()) @db.Uuid
+  projectId String              @db.Uuid
+  userId    String              @db.Uuid
+  status    AttendanceFixStatus
+  minutes   Int
+  reason    String
+  fixedById String              @db.Uuid
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("attendance_fixes")
+}
+
+// Star rating after the project (once), shown in the report. Leaders highlight quotes.
+model Feedback {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  userId      String   @db.Uuid
+  rating      Int
+  comment     String?
+  highlighted Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_feedback")
+}
+
+// ============ Reports ============
+
+// One report per completed project, due 7 days after it ends (chapter leader journey 5).
+model ProjectReport {
+  id             String       @id @default(uuid()) @db.Uuid
+  projectId      String       @unique @db.Uuid
+  status         ReportStatus @default(DRAFT)
+  // 2. Waste collected
+  plasticKg      Decimal?     @db.Decimal(10, 2)
+  bags           Int?
+  wasteSentTo    String?
+  // 3. Spending: [{ party, amount, gave }] in LKR, plus the budget report file
+  spending       Json?
+  budgetFileUrl  String?
+  budgetFileName String?
+  // 4. Awareness
+  peopleReached  Int?
+  // 5. Links: { social: [], blog: [], press: [] }
+  links          Json?
+  // 6. Photos
+  photoUrls      String[]
+  // 7. Summary
+  highlights     String?
+  problems       String?
+  // Review: round goes up on every submit, so comments stay tied to the version they were about.
+  round          Int          @default(0)
+  submittedAt    DateTime?
+  sendBackNote   String?
+  approvedAt     DateTime?
+  approvedById   String?      @db.Uuid
+  createdById    String       @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  project  Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  comments ReportComment[]
+
+  @@index([status])
+  @@map("project_reports")
+}
+
+// District Director comments, per report section, on one review round.
+model ReportComment {
+  id         String   @id @default(uuid()) @db.Uuid
+  reportId   String   @db.Uuid
+  section    String
+  body       String
+  round      Int
+  reviewerId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  report ProjectReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId, round])
+  @@map("report_comments")
+}
+
+// ============ Points ============
+
+// Points reach a volunteer when the project's report is approved: 10 per hour, 15-minute steps.
+// Before that the app shows them as Pending, worked out from attendance.
+model PointsEntry {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  projectId String       @db.Uuid
+  minutes   Int
+  points    Decimal      @db.Decimal(8, 2)
+  status    PointsStatus @default(ADDED)
+  addedAt   DateTime     @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([userId, addedAt])
+  @@map("points_entries")
 }

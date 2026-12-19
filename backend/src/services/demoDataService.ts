@@ -162,13 +162,13 @@ export async function createDemoData(createdById: string) {
     district: DEMO_DISTRICT,
     chapters: ['Demo District Club', 'Demo University Chapter'],
     volunteers: { districtClub: 6, universityChapter: 2, waitingForApproval: 3 },
-    projects: ['Live now (with check-ins)', 'Finished yesterday (attendance)', 'Upcoming (RSVPs open)', 'Waiting for review'],
+    projects: ['Live now (with check-ins)', 'Finished yesterday (attendance)', 'Report waiting for review', 'Upcoming (RSVPs open)', 'Waiting for review'],
   };
 }
 
 const HOUR = 60 * 60 * 1000;
 
-/** Four projects so every project screen has something to show (RSVP and event-day testing). */
+/** Five projects so every project screen has something to show (RSVP and event-day testing). */
 async function createDemoProjects(
   tx: Prisma.TransactionClient,
   ids: { districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; directorId: string; volunteers: string[] },
@@ -243,6 +243,43 @@ async function createDemoProjects(
       { projectId: past.id, userId: v4, checkedInAt: at(5), checkedOutAt: at(80), checkOutType: 'EARLY', distanceM: 25 },
     ],
   });
+
+  await tx.feedback.createMany({
+    data: [
+      { projectId: past.id, userId: v1, rating: 5, comment: 'Well organised, loved the team sorting.' },
+      { projectId: past.id, userId: v2, rating: 4, comment: 'Start earlier, it got very hot.' },
+    ],
+  });
+
+  // Ended 5 days ago; the report is waiting for the District Director.
+  const reportStart = new Date(now - 5 * 24 * HOUR);
+  const reported = await make({
+    clubId: ids.districtClubId, title: 'Demo: lagoon clean-up (report waiting)', description: 'Demo project with a report to review.',
+    startAt: reportStart, durationMinutes: 120, status: 'APPROVED', createdById: ids.leaderId,
+  });
+  await tx.rsvp.createMany({ data: [v1, v2].map((userId) => ({ projectId: reported.id, userId, status: 'GOING' as const })) });
+  await tx.attendance.createMany({
+    data: [v1, v2].map((userId) => ({ projectId: reported.id, userId, checkedInAt: reportStart, checkedOutAt: new Date(reportStart.getTime() + 2 * HOUR), checkOutType: 'NORMAL' as const, distanceM: 30 })),
+  });
+  await tx.projectReport.create({
+    data: {
+      projectId: reported.id,
+      status: 'WAITING_FOR_REVIEW',
+      round: 1,
+      submittedAt: new Date(now - 2 * 24 * HOUR),
+      plasticKg: 42.5,
+      bags: 12,
+      wasteSentTo: 'Demo recycler',
+      spending: [{ party: 'Demo District Club', amount: 3500, gave: 'Snacks' }],
+      peopleReached: 60,
+      links: { social: ['https://example.org/demo-post'], blog: [], press: [] },
+      photoUrls: [],
+      highlights: 'Demo report: most waste was bottles and food wrappers.',
+      problems: 'Not enough gloves.',
+      createdById: ids.leaderId,
+    },
+  });
+  await tx.projectEvent.create({ data: { projectId: reported.id, actorId: ids.leaderId, type: 'REPORT_SUBMITTED', createdAt: new Date(now - 2 * 24 * HOUR) } });
 
   // Upcoming in 10 days, RSVPs open.
   const soon = await make({

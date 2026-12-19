@@ -69,6 +69,11 @@ export function projectAction(p: PortalProject, user: PortalUser): string {
       return leader ? "Revise" : "View project";
     case "LIVE":
       return "Monitor";
+    case "COMPLETED":
+      if (leader && (p.reportStatus === "DUE" || p.reportStatus === "OVERDUE"))
+        return "Add report";
+      if (leader && p.reportStatus === "NEEDS_CHANGES") return "Fix report";
+      return "View report";
     default:
       return "View project";
   }
@@ -82,6 +87,9 @@ export function hasRsvps(p: PortalProject): boolean {
 function actionHref(p: PortalProject, action: string): string {
   if (action === "Revise") return `/projects/edit/?id=${p.id}`;
   if (action === "Monitor") return `/projects/view/?id=${p.id}&tab=volunteers`;
+  if (action === "Add report") return `/reports/edit/?projectId=${p.id}`;
+  if (action === "View report" || action === "Fix report")
+    return `/reports/view/?projectId=${p.id}`;
   return projectHref(p);
 }
 

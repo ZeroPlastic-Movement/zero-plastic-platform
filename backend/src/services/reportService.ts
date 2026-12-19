@@ -1,0 +1,417 @@
+import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { PortalAccess, isDistrictLevel } from './portalAccess';
+import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
+import { attendanceCounts, attendanceRows, pointsFor } from './participationService';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+
+// Project reports (chapter leader journey 5, District Director journey 3).
+// Due 7 days after the project ends; overdue reports can still be sent.
+// DRAFT -> WAITING_FOR_REVIEW -> NEEDS_CHANGES <-> resubmitted -> APPROVED.
+// Approving releases points to the Volunteers who attended.
+
+export const REPORT_DUE_DAYS = 7;
+export const MAX_REPORT_PHOTOS = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const REPORT_SECTIONS = ['ATTENDANCE', 'WASTE', 'SPENDING', 'AWARENESS', 'LINKS', 'PHOTOS', 'SUMMARY', 'FEEDBACK'] as const;
+export type ReportSection = (typeof REPORT_SECTIONS)[number];
+
+/** What the Reports list shows: Report due / Overdue come from the clock until the report is sent. */
+export type ReportListStatus = 'DUE' | 'OVERDUE' | 'WAITING_FOR_REVIEW' | 'NEEDS_CHANGES' | 'APPROVED';
+
+export interface SpendingRow {
+  party: string;
+  amount: number;
+  gave?: string;
+}
+export interface ReportLinks {
+  social: string[];
+  blog: string[];
+  press: string[];
+}
+export interface ReportFields {
+  plasticKg?: number | null;
+  bags?: number | null;
+  wasteSentTo?: string | null;
+  spending?: SpendingRow[];
+  budgetFileUrl?: string | null;
+  budgetFileName?: string | null;
+  peopleReached?: number | null;
+  links?: Partial<ReportLinks>;
+  photoUrls?: string[];
+  highlights?: string | null;
+  problems?: string | null;
+}
+
+export function dueAt(project: Pick<Project, 'startAt' | 'durationMinutes'>): Date | null {
+  const end = endOf(project);
+  return end ? new Date(end.getTime() + REPORT_DUE_DAYS * DAY_MS) : null;
+}
+
+export function listStatus(project: Pick<Project, 'startAt' | 'durationMinutes'>, report: Pick<ProjectReport, 'status'> | null, now = new Date()): ReportListStatus {
+  if (report && report.status !== 'DRAFT') return report.status;
+  const due = dueAt(project);
+  return due && now > due ? 'OVERDUE' : 'DUE';
+}
+
+function sentReport(report: ProjectReport | null): report is ProjectReport {
+  return !!report && report.status !== 'DRAFT';
+}
+
+async function loadCompleted(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('Reports are for projects that have ended');
+  return project;
+}
+
+function requireReviewer(access: PortalAccess, project: { club: { districtId: string } }) {
+  if (!isDistrictLevel(access, project.club.districtId)) throw new ForbiddenError('Only the District Director can review reports');
+}
+
+function isLeader(access: PortalAccess, project: { clubId: string }) {
+  return access.clubIds.includes(project.clubId) || access.superAdmin;
+}
+
+function toNumber(d: Prisma.Decimal | null): number | null {
+  return d === null ? null : Number(d);
+}
+
+function reportView(report: ProjectReport) {
+  const links = (report.links as Partial<ReportLinks> | null) ?? {};
+  return {
+    status: report.status,
+    plasticKg: toNumber(report.plasticKg),
+    bags: report.bags,
+    wasteSentTo: report.wasteSentTo,
+    spending: ((report.spending as SpendingRow[] | null) ?? []).map((r) => ({ party: r.party, amount: r.amount, gave: r.gave ?? null })),
+    spendingTotal: ((report.spending as SpendingRow[] | null) ?? []).reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
+    budgetFileUrl: report.budgetFileUrl,
+    budgetFileName: report.budgetFileName,
+    peopleReached: report.peopleReached,
+    links: { social: links.social ?? [], blog: links.blog ?? [], press: links.press ?? [] },
+    photoUrls: report.photoUrls,
+    highlights: report.highlights,
+    problems: report.problems,
+    round: report.round,
+    submittedAt: report.submittedAt,
+    sendBackNote: report.sendBackNote,
+    approvedAt: report.approvedAt,
+    updatedAt: report.updatedAt,
+  };
+}
+
+function commentView(c: ReportComment) {
+  return { id: c.id, section: c.section, body: c.body, round: c.round, createdAt: c.createdAt };
+}
+
+/** Everything the report page needs: the project, attendance, feedback, the report and its comments. */
+export async function getReport(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  const [report, rows, feedback] = await Promise.all([
+    prisma.projectReport.findUnique({ where: { projectId }, include: { comments: { orderBy: { createdAt: 'asc' } } } }),
+    attendanceRows(project, now),
+    prisma.feedback.findMany({
+      where: { projectId },
+      include: { user: { select: { profile: { select: { name: true } } } } },
+      orderBy: [{ highlighted: 'desc' }, { createdAt: 'desc' }],
+    }),
+  ]);
+  const leader = isLeader(access, project);
+  const reviewer = isDistrictLevel(access, project.club.districtId);
+  const status = listStatus(project, report, now);
+  const due = dueAt(project);
+  // Partners come from the project as spending rows (design: Reports 6).
+  const partnerNames = project.partners.map((p) => p.name);
+  return {
+    project: {
+      id: project.id,
+      title: project.title,
+      startAt: project.startAt,
+      endAt: endOf(project),
+      durationMinutes: project.durationMinutes,
+      locationName: project.locationName,
+      format: project.format,
+      club: { id: project.club.id, name: project.club.name },
+      district: project.club.district,
+      partners: partnerNames,
+    },
+    status,
+    dueAt: due,
+    overdue: !!due && now > due && !sentReport(report),
+    // Leaders write while it's a draft or sent back; the DD reviews while it's waiting.
+    canEdit: leader && (!report || report.status === 'DRAFT' || report.status === 'NEEDS_CHANGES'),
+    canReview: reviewer && report?.status === 'WAITING_FOR_REVIEW',
+    canFixAttendance: leader && (!report || report.status === 'DRAFT' || report.status === 'NEEDS_CHANGES'),
+    resubmitted: report?.status === 'WAITING_FOR_REVIEW' && report.round > 1,
+    report: report ? reportView(report) : null,
+    // Comments on the latest send-back are shown inline; older ones move to history.
+    comments: report ? report.comments.filter((c) => c.round === report.round).map(commentView) : [],
+    earlierComments: report ? report.comments.filter((c) => c.round < report.round).map(commentView) : [],
+    attendance: { counts: attendanceCounts(rows), volunteers: rows },
+    feedback: {
+      count: feedback.length,
+      average: feedback.length ? Math.round((feedback.reduce((s, f) => s + f.rating, 0) / feedback.length) * 10) / 10 : null,
+      items: feedback.map((f) => ({
+        id: f.id,
+        rating: f.rating,
+        comment: f.comment,
+        highlighted: f.highlighted,
+        name: f.user.profile?.name ?? 'Volunteer',
+        createdAt: f.createdAt,
+      })),
+    },
+  };
+}
+
+// ---------- leader ----------
+
+function fieldData(fields: ReportFields): Prisma.ProjectReportUncheckedUpdateInput {
+  const data: Prisma.ProjectReportUncheckedUpdateInput = {};
+  if (fields.plasticKg !== undefined) data.plasticKg = fields.plasticKg;
+  if (fields.bags !== undefined) data.bags = fields.bags;
+  if (fields.wasteSentTo !== undefined) data.wasteSentTo = fields.wasteSentTo;
+  if (fields.spending !== undefined) data.spending = fields.spending as unknown as Prisma.InputJsonValue;
+  if (fields.budgetFileUrl !== undefined) data.budgetFileUrl = fields.budgetFileUrl;
+  if (fields.budgetFileName !== undefined) data.budgetFileName = fields.budgetFileName;
+  if (fields.peopleReached !== undefined) data.peopleReached = fields.peopleReached;
+  if (fields.links !== undefined) {
+    data.links = { social: fields.links.social ?? [], blog: fields.links.blog ?? [], press: fields.links.press ?? [] };
+  }
+  if (fields.photoUrls !== undefined) {
+    if (fields.photoUrls.length > MAX_REPORT_PHOTOS) throw new BadRequestError(`Add up to ${MAX_REPORT_PHOTOS} photos`);
+    data.photoUrls = fields.photoUrls;
+  }
+  if (fields.highlights !== undefined) data.highlights = fields.highlights;
+  if (fields.problems !== undefined) data.problems = fields.problems;
+  return data;
+}
+
+async function record(tx: Prisma.TransactionClient, projectId: string, actorId: string, type: string, data?: object) {
+  await tx.projectEvent.create({ data: { projectId, actorId, type, data: data as Prisma.InputJsonValue } });
+}
+
+/** Save draft. Works for a new report, a draft, or one the District Director sent back. */
+export async function saveReport(access: PortalAccess, projectId: string, fields: ReportFields, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  requireLeader(access, project);
+  const existing = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (existing && (existing.status === 'WAITING_FOR_REVIEW' || existing.status === 'APPROVED')) {
+    throw new ConflictError(existing.status === 'APPROVED' ? 'This report is approved and can’t be changed' : 'This report is with the District Director');
+  }
+  const data = fieldData(fields);
+  if (existing) {
+    await prisma.projectReport.update({ where: { id: existing.id }, data });
+  } else {
+    await prisma.projectReport.create({
+      data: { ...(data as Prisma.ProjectReportUncheckedCreateInput), projectId, createdById: access.portalUserId },
+    });
+  }
+  return getReport(access, projectId, now);
+}
+
+export function missingForSubmit(r: ProjectReport): string[] {
+  const missing: string[] = [];
+  if (r.plasticKg === null) missing.push('plasticKg');
+  if (r.bags === null) missing.push('bags');
+  if (!r.wasteSentTo) missing.push('wasteSentTo');
+  if (r.peopleReached === null) missing.push('peopleReached');
+  if (!r.photoUrls.length) missing.push('photoUrls');
+  if (!r.highlights) missing.push('highlights');
+  return missing;
+}
+
+export async function submitReport(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  requireLeader(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (!report) throw new BadRequestError('Save the report before you submit it');
+  if (report.status !== 'DRAFT' && report.status !== 'NEEDS_CHANGES') throw new ConflictError('This report has already been sent');
+  const missing = missingForSubmit(report);
+  if (missing.length) throw new BadRequestError(`Fill in: ${missing.join(', ')}`);
+  const resubmit = report.status === 'NEEDS_CHANGES';
+  await prisma.$transaction(async (tx) => {
+    await tx.projectReport.update({
+      where: { id: report.id },
+      data: { status: 'WAITING_FOR_REVIEW', submittedAt: now, round: { increment: 1 } },
+    });
+    await record(tx, projectId, access.portalUserId, resubmit ? 'REPORT_RESUBMITTED' : 'REPORT_SUBMITTED');
+  });
+  return getReport(access, projectId, now);
+}
+
+/** Fix attendance (report section 1): needs a reason, since it changes the volunteer's points. */
+export async function fixAttendance(
+  access: PortalAccess,
+  projectId: string,
+  userId: string,
+  input: { status: AttendanceFixStatus; minutes?: number; reason: string },
+  now = new Date(),
+) {
+  const project = await loadCompleted(access, projectId, now);
+  requireLeader(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (report && (report.status === 'WAITING_FOR_REVIEW' || report.status === 'APPROVED')) {
+    throw new ConflictError('Attendance can only be fixed while the report is a draft or sent back');
+  }
+  const rsvp = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (!rsvp) throw new NotFoundError('This volunteer didn’t RSVP to the project');
+  const length = project.durationMinutes ?? 0;
+  let minutes = input.status === 'NO_SHOW' ? 0 : (input.minutes ?? length);
+  if (minutes < 0 || minutes > length) throw new BadRequestError(`Minutes must be between 0 and ${length}`);
+  minutes = Math.floor(minutes / 15) * 15;
+  if (input.status !== 'NO_SHOW' && minutes === 0) throw new BadRequestError('A volunteer who attended needs at least 15 minutes');
+  await prisma.$transaction(async (tx) => {
+    await tx.attendanceFix.upsert({
+      where: { projectId_userId: { projectId, userId } },
+      create: { projectId, userId, status: input.status, minutes, reason: input.reason, fixedById: access.portalUserId },
+      update: { status: input.status, minutes, reason: input.reason, fixedById: access.portalUserId },
+    });
+    await record(tx, projectId, access.portalUserId, 'ATTENDANCE_FIXED', { userId, status: input.status, minutes, reason: input.reason });
+  });
+  return getReport(access, projectId, now);
+}
+
+export async function setFeedbackHighlighted(access: PortalAccess, projectId: string, feedbackId: string, highlighted: boolean) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  const fb = await prisma.feedback.findFirst({ where: { id: feedbackId, projectId } });
+  if (!fb) throw new NotFoundError('Feedback not found');
+  await prisma.feedback.update({ where: { id: feedbackId }, data: { highlighted } });
+  return { id: feedbackId, highlighted };
+}
+
+// ---------- District Director ----------
+
+export async function sendBack(
+  access: PortalAccess,
+  projectId: string,
+  input: { comments: Array<{ section: ReportSection; body: string }>; note?: string },
+  now = new Date(),
+) {
+  const project = await loadCompleted(access, projectId, now);
+  requireReviewer(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be sent back');
+  await prisma.$transaction(async (tx) => {
+    await tx.reportComment.createMany({
+      data: input.comments.map((c) => ({ reportId: report.id, section: c.section, body: c.body, round: report.round, reviewerId: access.portalUserId })),
+    });
+    await tx.projectReport.update({ where: { id: report.id }, data: { status: 'NEEDS_CHANGES', sendBackNote: input.note?.trim() || null } });
+    await record(tx, projectId, access.portalUserId, 'REPORT_SENT_BACK', { comments: input.comments.length, note: input.note?.trim() || null });
+  });
+  return getReport(access, projectId, now);
+}
+
+/** Approve: points reach every Volunteer who attended (10 per hour, 15-minute steps). */
+export async function approveReport(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  requireReviewer(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved');
+  const rows = await attendanceRows(project, now);
+  const earners = rows.filter((r) => (r.status === 'ATTENDED' || r.status === 'LEFT_EARLY') && r.minutes > 0);
+  await prisma.$transaction(async (tx) => {
+    await tx.projectReport.update({ where: { id: report.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: access.portalUserId } });
+    for (const r of earners) {
+      await tx.pointsEntry.upsert({
+        where: { userId_projectId: { userId: r.userId, projectId } },
+        create: { userId: r.userId, projectId, minutes: r.minutes, points: pointsFor(r.minutes), addedAt: now },
+        update: { minutes: r.minutes, points: pointsFor(r.minutes), status: 'ADDED', addedAt: now },
+      });
+    }
+    await record(tx, projectId, access.portalUserId, 'REPORT_APPROVED', {
+      volunteers: earners.length,
+      points: earners.reduce((s, r) => s + pointsFor(r.minutes), 0),
+    });
+  });
+  logger.info(`Report for project ${projectId} approved; points for ${earners.length} volunteers`);
+  return getReport(access, projectId, now);
+}
+
+// ---------- Reports list ----------
+
+export async function listReports(
+  access: PortalAccess,
+  query: { clubId?: string; status?: ReportListStatus; q?: string; page: number; pageSize: number },
+  now = new Date(),
+) {
+  const scope: Prisma.ProjectWhereInput = access.national
+    ? {}
+    : { OR: [{ clubId: { in: access.clubIds } }, { club: { districtId: { in: access.districtIds } } }] };
+  // Rough cut (started before now); exact "has ended" check below.
+  const projects = await prisma.project.findMany({
+    where: {
+      deletedAt: null,
+      status: 'APPROVED',
+      startAt: { lte: now },
+      AND: [scope],
+      ...(query.clubId ? { clubId: query.clubId } : {}),
+      ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
+    },
+    include: { club: { select: { id: true, name: true } }, report: true },
+    orderBy: { startAt: 'desc' },
+  });
+  const ended = projects.filter((p) => displayStatus(p, now) === 'COMPLETED');
+  const all = ended.map((p) => ({
+    projectId: p.id,
+    title: p.title,
+    startAt: p.startAt,
+    coverUrl: p.coverUrl,
+    club: p.club,
+    status: listStatus(p, p.report, now),
+    hasDraft: p.report?.status === 'DRAFT',
+    dueAt: dueAt(p),
+    submittedAt: p.report?.submittedAt ?? null,
+    plasticKg: p.report ? toNumber(p.report.plasticKg) : null,
+  }));
+  const metrics = {
+    total: all.length,
+    waitingForReview: all.filter((r) => r.status === 'WAITING_FOR_REVIEW').length,
+    overdue: all.filter((r) => r.status === 'OVERDUE').length,
+    approved: all.filter((r) => r.status === 'APPROVED').length,
+    plasticKg: Math.round(all.reduce((s, r) => s + (r.status === 'APPROVED' ? (r.plasticKg ?? 0) : 0), 0) * 100) / 100,
+  };
+  // Waiting strip: oldest first (DD journey 3).
+  const waiting = all
+    .filter((r) => r.status === 'WAITING_FOR_REVIEW')
+    .sort((a, b) => (a.submittedAt?.getTime() ?? 0) - (b.submittedAt?.getTime() ?? 0));
+  const filtered = query.status ? all.filter((r) => r.status === query.status) : all;
+  const start = (query.page - 1) * query.pageSize;
+  return {
+    items: filtered.slice(start, start + query.pageSize),
+    total: filtered.length,
+    page: query.page,
+    pageSize: query.pageSize,
+    metrics,
+    waiting,
+  };
+}
+
+/** Report status per project, for the Projects list action ("Add report" / "View report"). */
+export async function reportStatuses(projects: Array<Pick<Project, 'id' | 'startAt' | 'durationMinutes'>>, now = new Date()) {
+  if (!projects.length) return new Map<string, ReportListStatus>();
+  const reports = await prisma.projectReport.findMany({ where: { projectId: { in: projects.map((p) => p.id) } }, select: { projectId: true, status: true } });
+  const by = new Map(reports.map((r) => [r.projectId, r]));
+  return new Map(projects.map((p) => [p.id, listStatus(p, by.get(p.id) ?? null, now)]));
+}
+
+// ---------- volunteer app ----------
+
+/** Star rating and optional comment, once, after the project, for Volunteers who attended. */
+export async function giveFeedback(userId: string, projectId: string, rating: number, comment: string | undefined, now = new Date()) {
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: 'APPROVED' } });
+  if (!project) throw new NotFoundError('Project not found');
+  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('You can rate a project once it has ended');
+  const [att, fix] = await Promise.all([
+    prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } }),
+    prisma.attendanceFix.findUnique({ where: { projectId_userId: { projectId, userId } } }),
+  ]);
+  const attended = fix ? fix.status !== 'NO_SHOW' : !!att;
+  if (!attended) throw new ForbiddenError('Only Volunteers who attended can rate this project');
+  const existing = await prisma.feedback.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (existing) throw new ConflictError('You have already rated this project');
+  const fb = await prisma.feedback.create({ data: { projectId, userId, rating, comment: comment?.trim() || null } });
+  return { id: fb.id, rating: fb.rating, comment: fb.comment, createdAt: fb.createdAt };
+}

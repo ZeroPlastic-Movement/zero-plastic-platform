@@ -116,10 +116,14 @@ async function requireActiveVolunteer(userId: string) {
 
 /** What the volunteer app shows for "my" part of a project. */
 export async function myParticipation(userId: string, project: Project, now = new Date()) {
-  const [rsvp, att, goingCount] = await Promise.all([
-    prisma.rsvp.findUnique({ where: { projectId_userId: { projectId: project.id, userId } } }),
-    prisma.attendance.findUnique({ where: { projectId_userId: { projectId: project.id, userId } } }),
+  const key = { projectId_userId: { projectId: project.id, userId } };
+  const [rsvp, att, goingCount, fix, feedback, points] = await Promise.all([
+    prisma.rsvp.findUnique({ where: key }),
+    prisma.attendance.findUnique({ where: key }),
     prisma.rsvp.count({ where: { projectId: project.id, status: 'GOING' } }),
+    prisma.attendanceFix.findUnique({ where: key }),
+    prisma.feedback.findUnique({ where: key }),
+    prisma.pointsEntry.findUnique({ where: { userId_projectId: { userId, projectId: project.id } } }),
   ]);
   const status = displayStatus(project, now);
   const start = project.startAt;
@@ -129,7 +133,16 @@ export async function myParticipation(userId: string, project: Project, now = ne
     goingCount,
     myRsvp: rsvp ? { status: rsvp.status, cantGoReason: rsvp.cantGoReason } : null,
     myAttendance: attendanceView(project, att, now),
-    myStatus: attendanceStatus(project, rsvp, att, now),
+    myStatus: fix ? fix.status : attendanceStatus(project, rsvp, att, now),
+    // Points stay Pending ("possible points") until the report is approved.
+    myPoints: points
+      ? { status: 'ADDED' as const, points: Number(points.points), minutes: points.minutes }
+      : (() => {
+          const minutes = fix ? fix.minutes : att ? attendedMinutes(project, att, now) : 0;
+          return minutes ? { status: 'PENDING' as const, points: pointsFor(minutes), minutes } : null;
+        })(),
+    myFeedback: feedback ? { rating: feedback.rating, comment: feedback.comment } : null,
+    canGiveFeedback: status === 'COMPLETED' && !feedback && (fix ? fix.status !== 'NO_SHOW' : !!att),
     canRsvp: status === 'APPROVED' && !project.rsvpClosed,
     canCheckIn:
       inPerson && !att && !!start && status !== 'CANCELLED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
@@ -207,28 +220,33 @@ export async function checkOut(userId: string, projectId: string, confirmEarly: 
 
 // ---------- web portal ----------
 
-/** Volunteers tab on the project page: RSVPs, check-ins and attendance. */
-export async function projectVolunteers(access: PortalAccess, projectId: string, now = new Date()) {
-  const project = await loadForPortal(access, projectId);
-  const [rsvps, atts] = await Promise.all([
+/** One row per RSVP, with check-ins and any leader fix applied. Used by the Volunteers tab and the report. */
+export async function attendanceRows(project: Project, now = new Date()) {
+  const projectId = project.id;
+  const [rsvps, atts, fixes] = await Promise.all([
     prisma.rsvp.findMany({
       where: { projectId },
       include: { user: { select: { id: true, email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } } },
     }),
     prisma.attendance.findMany({ where: { projectId } }),
+    prisma.attendanceFix.findMany({ where: { projectId } }),
   ]);
   const attBy = new Map(atts.map((a) => [a.userId, a]));
+  const fixBy = new Map(fixes.map((f) => [f.userId, f]));
   // Volunteers in the hosting chapter link to their profile; others are guests ("Hosted by" on their side).
   const memberships = await prisma.clubMembership.findMany({
     where: { clubId: project.clubId, userId: { in: rsvps.map((r) => r.userId) }, status: { in: ['ACTIVE', 'SUSPENDED'] } },
     select: { id: true, userId: true },
   });
   const membershipBy = new Map(memberships.map((m) => [m.userId, m.id]));
-  const status = displayStatus(project, now);
 
-  const rows = rsvps
+  return rsvps
     .map((r) => {
       const att = attBy.get(r.userId) ?? null;
+      const fix = fixBy.get(r.userId) ?? null;
+      const view = attendanceView(project, att, now);
+      const status: AttendanceStatus | null = fix ? fix.status : attendanceStatus(project, r, att, now);
+      const minutes = fix ? fix.minutes : (view?.minutes ?? 0);
       return {
         userId: r.userId,
         membershipId: membershipBy.get(r.userId) ?? null,
@@ -239,29 +257,49 @@ export async function projectVolunteers(access: PortalAccess, projectId: string,
         rsvp: r.status,
         cantGoReason: r.cantGoReason,
         rsvpAt: r.updatedAt,
-        status: attendanceStatus(project, r, att, now),
-        attendance: attendanceView(project, att, now),
+        status,
+        attendance: view,
+        minutes,
+        possiblePoints: pointsFor(minutes),
+        fix: fix ? { status: fix.status, minutes: fix.minutes, reason: fix.reason, fixedAt: fix.updatedAt } : null,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
 
+export type AttendanceRow = Awaited<ReturnType<typeof attendanceRows>>[number];
+
+export function attendanceCounts(rows: AttendanceRow[]) {
   const count = (s: string) => rows.filter((r) => r.status === s).length;
-  const totalMinutes = rows.reduce((sum, r) => sum + (r.attendance?.minutes ?? 0), 0);
+  const totalMinutes = rows.reduce((sum, r) => sum + r.minutes, 0);
+  const going = rows.filter((r) => r.rsvp === 'GOING').length;
+  const attended = count('ATTENDED');
+  const leftEarly = count('LEFT_EARLY');
+  return {
+    going,
+    cantGo: count('CANT_GO'),
+    checkedIn: rows.filter((r) => r.attendance).length,
+    checkedOut: rows.filter((r) => r.attendance?.checkedOutAt).length,
+    earlyCheckOuts: rows.filter((r) => r.attendance?.checkOutType === 'EARLY').length,
+    attended,
+    leftEarly,
+    noShow: count('NO_SHOW'),
+    volunteerHours: Math.round((totalMinutes / 60) * 100) / 100,
+    // Share of Volunteers who said they were going and came (report section 1).
+    turnoutPercent: going ? Math.round(((attended + leftEarly) / going) * 100) : 0,
+  };
+}
+
+/** Volunteers tab on the project page: RSVPs, check-ins and attendance. */
+export async function projectVolunteers(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  const status = displayStatus(project, now);
+  const rows = await attendanceRows(project, now);
   return {
     projectStatus: status,
     format: project.format,
     canMarkHere: canMarkHere(access, project, status),
-    counts: {
-      going: rows.filter((r) => r.rsvp === 'GOING').length,
-      cantGo: count('CANT_GO'),
-      checkedIn: rows.filter((r) => r.attendance).length,
-      checkedOut: rows.filter((r) => r.attendance?.checkedOutAt).length,
-      earlyCheckOuts: rows.filter((r) => r.attendance?.checkOutType === 'EARLY').length,
-      attended: count('ATTENDED'),
-      leftEarly: count('LEFT_EARLY'),
-      noShow: count('NO_SHOW'),
-      volunteerHours: Math.round((totalMinutes / 60) * 100) / 100,
-    },
+    counts: attendanceCounts(rows),
     volunteers: rows,
   };
 }

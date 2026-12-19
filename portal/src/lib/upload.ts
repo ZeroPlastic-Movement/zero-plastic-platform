@@ -1,6 +1,10 @@
 import { ApiError, api } from "./api";
 
-export type UploadFolder = "project-photos" | "project-flyers";
+export type UploadFolder =
+  | "project-photos"
+  | "project-flyers"
+  | "report-photos"
+  | "report-files";
 
 export const MAX_UPLOAD_MB = 5;
 

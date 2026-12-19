@@ -272,3 +272,69 @@ export const checkInSchema: ObjectSchema = Joi.object({
 });
 
 export const checkOutSchema: ObjectSchema = Joi.object({ confirmEarly: Joi.boolean().default(false) });
+
+// ---------- reports ----------
+
+const optionalCount = Joi.number().integer().min(0).max(10_000_000).allow(null);
+const link = Joi.string().trim().max(500);
+
+export const reportFieldsSchema: ObjectSchema = Joi.object({
+  plasticKg: Joi.number().min(0).max(1_000_000).precision(2).allow(null),
+  bags: optionalCount,
+  wasteSentTo: Joi.string().trim().max(200).allow('', null),
+  spending: Joi.array()
+    .max(30)
+    .items(
+      Joi.object({
+        party: Joi.string().trim().max(200).required(),
+        amount: Joi.number().min(0).max(1_000_000_000).required(),
+        gave: Joi.string().trim().max(200).allow(''),
+      }),
+    ),
+  budgetFileUrl: Joi.string().uri().max(1000).allow(null),
+  budgetFileName: Joi.string().trim().max(255).allow(null),
+  peopleReached: optionalCount,
+  links: Joi.object({
+    social: Joi.array().max(10).items(link),
+    blog: Joi.array().max(10).items(link),
+    press: Joi.array().max(10).items(link),
+  }),
+  photoUrls: Joi.array().max(10).items(Joi.string().uri().max(1000)),
+  highlights: Joi.string().trim().max(5000).allow('', null),
+  problems: Joi.string().trim().max(5000).allow('', null),
+}).min(1);
+
+export const fixAttendanceSchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('ATTENDED', 'LEFT_EARLY', 'NO_SHOW').required(),
+  minutes: Joi.number().integer().min(0).max(24 * 60),
+  reason: Joi.string().trim().min(3).max(500).required(),
+});
+
+export const highlightSchema: ObjectSchema = Joi.object({ highlighted: Joi.boolean().required() });
+
+export const sendBackSchema: ObjectSchema = Joi.object({
+  comments: Joi.array()
+    .min(1)
+    .max(40)
+    .items(
+      Joi.object({
+        section: Joi.string().valid('ATTENDANCE', 'WASTE', 'SPENDING', 'AWARENESS', 'LINKS', 'PHOTOS', 'SUMMARY', 'FEEDBACK').required(),
+        body: Joi.string().trim().min(1).max(2000).required(),
+      }),
+    )
+    .required(),
+  note: Joi.string().trim().max(2000).allow(''),
+});
+
+export const listReportsQuerySchema: ObjectSchema = Joi.object({
+  clubId: uuid,
+  status: Joi.string().valid('DUE', 'OVERDUE', 'WAITING_FOR_REVIEW', 'NEEDS_CHANGES', 'APPROVED'),
+  q: Joi.string().trim().max(100).allow(''),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const feedbackSchema: ObjectSchema = Joi.object({
+  rating: Joi.number().integer().min(1).max(5).required(),
+  comment: Joi.string().trim().max(1000).allow(''),
+});
