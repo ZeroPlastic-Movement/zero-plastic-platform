@@ -104,3 +104,25 @@ export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket>
 export async function deleteObject(key: string): Promise<void> {
   await getClient().send(new DeleteObjectCommand({ Bucket: env.storage.bucket, Key: key }));
 }
+
+/**
+ * Web portal uploads go through the API instead of a presigned URL, so the bucket needs
+ * no browser CORS rule for the portal's address. Files are small (cover images, PDFs).
+ */
+export async function uploadDirect(folder: MediaFolder, contentType: string, body: Buffer): Promise<{ key: string; publicUrl: string }> {
+  const allowed = ALLOWED_TYPES[folder];
+  if (!allowed) throw new BadRequestError(`Unknown upload folder: ${folder}`);
+  const ext = allowed[contentType];
+  if (!ext) {
+    throw new BadRequestError(`File type ${contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}`);
+  }
+  if (!body.length) throw new BadRequestError('The file is empty');
+  if (body.length > env.storage.maxUploadBytes) {
+    throw new BadRequestError(`File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`);
+  }
+  const key = `${folder}/${randomUUID()}.${ext}`;
+  await getClient().send(
+    new PutObjectCommand({ Bucket: env.storage.bucket, Key: key, ContentType: contentType, Body: body, ContentLength: body.length }),
+  );
+  return { key, publicUrl: publicUrlFor(key) };
+}

@@ -1,0 +1,681 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  CalendarIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  FileTextIcon,
+  InfoIcon,
+  MapPinIcon,
+  TriangleAlertIcon,
+  UsersIcon,
+  VideoIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Breadcrumb } from "@/components/breadcrumb";
+import { FormError } from "@/components/form-error";
+import {
+  CANCEL_REASONS,
+  ProjectStatusBadge,
+  REJECT_REASONS,
+  SDG_GOALS,
+  formatDateTime,
+  formatDuration,
+  formatLabel,
+} from "@/components/project-badges";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { canCreateProjects, isReviewer } from "@/lib/access";
+import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { PortalProject, ProjectEvent } from "@/lib/types";
+
+type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
+
+const HISTORY: Record<string, string> = {
+  CREATED: "Draft created",
+  SUBMITTED: "Sent for review",
+  RESUBMITTED: "Sent again after changes",
+  WITHDRAWN: "Withdrawn by the chapter",
+  APPROVED: "Approved by the District Director",
+  REJECTED: "Changes requested by the District Director",
+  CANCELLED: "Cancelled by the chapter",
+  RSVP_CLOSED: "RSVP closed",
+  RSVP_OPENED: "RSVP opened again",
+  CHAPTER_DEACTIVATED: "Chapter deactivated",
+};
+
+export function ProjectDetails() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
+  const [p, setP] = useState<PortalProject | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (!id) {
+      setError("This project link is incomplete.");
+      return;
+    }
+    api<PortalProject>(`/portal/projects/${id}`)
+      .then((res) => {
+        if (res.status === "DRAFT") {
+          router.replace(`/projects/edit/?id=${res.id}`);
+          return;
+        }
+        setP(res);
+        setError(null);
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [id, router]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(load, [load]);
+
+  async function act(path: string, body: unknown, done: string) {
+    setBusy(true);
+    try {
+      const res = await api<PortalProject | undefined>(
+        `/portal/projects/${id}${path}`,
+        { method: "POST", body },
+      );
+      toast.success(done);
+      setOpen(null);
+      if (res) setP(res);
+      else load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setRsvp(closed: boolean) {
+    setBusy(true);
+    try {
+      setP(
+        await api<PortalProject>(`/portal/projects/${id}/rsvp-closed`, {
+          method: "PUT",
+          body: { closed },
+        }),
+      );
+      toast.success(closed ? "RSVP closed" : "RSVP open again");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await api(`/portal/projects/${id}`, { method: "DELETE" });
+      toast.success("Project deleted");
+      router.push("/projects/");
+    } catch (err) {
+      toast.error(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-[1000px] space-y-6">
+        <Breadcrumb parent="Projects" href="/projects/" />
+        <FormError message={error} />
+      </div>
+    );
+  }
+  if (!p || !user) {
+    return (
+      <div className="mx-auto max-w-[1000px] space-y-6">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-12 w-96" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  const leader =
+    canCreateProjects(user) &&
+    (user.isSuperAdmin ||
+      user.roles.some((r) => r.scope === "CLUB" && r.scopeId === p.club.id));
+  const reviewer = isReviewer(user, p.district.id);
+  const pending = p.status === "PENDING_REVIEW";
+
+  const actions: React.ReactNode[] = [];
+  if (reviewer && pending) {
+    actions.push(
+      <Button key="reject" variant="outline" onClick={() => setOpen("reject")}>
+        Reject
+      </Button>,
+      <Button
+        key="approve"
+        onClick={() => setOpen("approve")}
+        disabled={p.datePassed}
+      >
+        Approve
+      </Button>,
+    );
+  }
+  if (leader) {
+    if (pending)
+      actions.push(
+        <Button
+          key="withdraw"
+          variant="outline"
+          onClick={() => setOpen("withdraw")}
+        >
+          Withdraw
+        </Button>,
+      );
+    if (p.status === "REJECTED" || p.status === "WITHDRAWN")
+      actions.push(
+        <Button
+          key="delete"
+          variant="outline"
+          onClick={() => setOpen("delete")}
+        >
+          Delete
+        </Button>,
+        <Button key="revise" asChild>
+          <Link href={`/projects/edit/?id=${p.id}`}>Revise</Link>
+        </Button>,
+      );
+    if (p.status === "APPROVED")
+      actions.push(
+        <Button
+          key="rsvp"
+          variant="outline"
+          onClick={() => void setRsvp(!p.rsvpClosed)}
+          disabled={busy}
+        >
+          {p.rsvpClosed ? "Open RSVP" : "Close RSVP"}
+        </Button>,
+      );
+    if (p.status === "APPROVED" || p.status === "LIVE")
+      actions.push(
+        <Button
+          key="cancel"
+          variant="destructive"
+          onClick={() => setOpen("cancel")}
+        >
+          Cancel project
+        </Button>,
+      );
+  }
+
+  return (
+    <div className="mx-auto max-w-[1000px] space-y-6">
+      <Breadcrumb
+        parent="Projects"
+        href="/projects/"
+        current={p.title ?? "Project"}
+      />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-display-md text-contrast">
+            {p.title ?? "Untitled project"}
+          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <ProjectStatusBadge status={p.status} />
+            <span className="text-body-md">
+              {p.club.name} · {formatDateTime(p.startAt)}
+            </span>
+          </div>
+        </div>
+        {actions.length ? (
+          <div className="flex flex-wrap gap-3">{actions}</div>
+        ) : null}
+      </header>
+
+      <StatusBanner p={p} reviewer={reviewer} />
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6">
+          {p.coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={p.coverUrl}
+              alt=""
+              className="max-h-80 w-full rounded-md object-cover"
+            />
+          ) : null}
+          <section className="rounded-md border bg-card p-6">
+            <h2 className="text-heading-sm text-contrast">
+              About this project
+            </h2>
+            <p className="mt-3 text-body-md whitespace-pre-line">
+              {p.description ?? "No description."}
+            </p>
+            {p.sdgGoals.length ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {p.sdgGoals.map((g) => (
+                  <span
+                    key={g}
+                    className="rounded-full border px-3 py-1 text-body-sm"
+                  >
+                    {g}. {SDG_GOALS[g]}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </section>
+          {p.partners.length || p.documents.length ? (
+            <section className="rounded-md border bg-card p-6">
+              <h2 className="text-heading-sm text-contrast">
+                Partners and documents
+              </h2>
+              {p.partners.length ? (
+                <p className="mt-3 text-body-md">
+                  Partners: {p.partners.map((x) => x.name).join(", ")}
+                </p>
+              ) : null}
+              <ul className="mt-3 space-y-2">
+                {p.documents.map((d) => (
+                  <li key={d.url} className="flex items-center gap-2">
+                    <FileTextIcon className="size-4 text-icon-subtle" />
+                    <a
+                      href={d.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-body-md text-link hover:underline"
+                    >
+                      {d.fileName}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <History events={p.history ?? []} />
+        </div>
+        <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
+          <Fact icon={CalendarIcon} label="Date">
+            {formatDateTime(p.startAt)}
+          </Fact>
+          <Fact icon={ClockIcon} label="Duration">
+            {formatDuration(p.durationMinutes)}
+          </Fact>
+          {p.format === "ONLINE" ? (
+            <Fact icon={VideoIcon} label="Online">
+              {p.meetingUrl ? (
+                <a
+                  href={p.meetingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-all text-link hover:underline"
+                >
+                  {p.meetingUrl}
+                </a>
+              ) : (
+                "—"
+              )}
+            </Fact>
+          ) : (
+            <Fact icon={MapPinIcon} label={formatLabel(p.format)}>
+              {p.locationName ?? "—"}
+              {p.latitude !== null && p.longitude !== null ? (
+                <>
+                  <br />
+                  <a
+                    className="text-body-sm text-link hover:underline"
+                    href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open in Google Maps
+                  </a>
+                  <span className="block text-body-sm text-muted-foreground">
+                    Check-in radius {p.checkInRadiusM ?? "—"} m
+                  </span>
+                </>
+              ) : null}
+            </Fact>
+          )}
+          <Fact icon={UsersIcon} label="Expected">
+            {p.expectedParticipants
+              ? `${p.expectedParticipants} volunteers`
+              : "—"}
+          </Fact>
+          {p.status === "APPROVED" ? (
+            <Fact icon={InfoIcon} label="RSVP">
+              {p.rsvpClosed ? "Closed" : "Open"}
+            </Fact>
+          ) : null}
+        </aside>
+      </div>
+
+      <ConfirmDialog
+        open={open === "approve"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Approve this project?"
+        text="It goes live in the volunteer app straight away, and Volunteers can RSVP."
+        confirm="Approve"
+        busy={busy}
+        onConfirm={() =>
+          void act(
+            "/approve",
+            undefined,
+            "Project approved. It's now live in the volunteer app.",
+          )
+        }
+      />
+      <ConfirmDialog
+        open={open === "withdraw"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Withdraw this project?"
+        text="It goes back to you, out of the District Director's queue. You can change it and send it again."
+        confirm="Withdraw"
+        busy={busy}
+        onConfirm={() => void act("/withdraw", undefined, "Project withdrawn")}
+      />
+      <ConfirmDialog
+        open={open === "delete"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Delete this project?"
+        text="It's removed from your projects. This can't be undone."
+        confirm="Delete project"
+        destructive
+        busy={busy}
+        onConfirm={() => void remove()}
+      />
+      <ReasonDialog
+        open={open === "reject"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Reject this project?"
+        text="The chapter leader sees your reason and note, and can change the project and send it again."
+        reasons={REJECT_REASONS}
+        confirm="Reject project"
+        busy={busy}
+        onConfirm={(reason, note) =>
+          void act(
+            "/reject",
+            { reason, note },
+            "Project sent back to the chapter",
+          )
+        }
+      />
+      <ReasonDialog
+        open={open === "cancel"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Cancel this project?"
+        text="This can't be undone. Your note goes to the Volunteers who RSVP'd."
+        reasons={CANCEL_REASONS}
+        confirm="Cancel project"
+        destructive
+        busy={busy}
+        onConfirm={(reason, note) =>
+          void act("/cancel", { reason, note }, "Project cancelled")
+        }
+      />
+    </div>
+  );
+}
+
+function StatusBanner({
+  p,
+  reviewer,
+}: {
+  p: PortalProject;
+  reviewer: boolean;
+}) {
+  const days = p.daysToEvent;
+  const when =
+    days === null
+      ? ""
+      : days > 1
+        ? ` The event is in ${days} days.`
+        : days === 1
+          ? " The event is tomorrow."
+          : "";
+  let tone = "bg-info-light text-info";
+  let Icon = InfoIcon;
+  let text: React.ReactNode = null;
+  switch (p.status) {
+    case "PENDING_REVIEW":
+      if (p.datePassed) {
+        tone = "bg-warning-light text-warning";
+        Icon = TriangleAlertIcon;
+        text = reviewer
+          ? "The event date has passed while this was waiting. You can only reject it, so the leader can pick a new date."
+          : "The event date passed before it was reviewed. Withdraw it, pick a new date and send it again.";
+      } else {
+        text = `${p.resubmitted ? "Resubmitted after changes. " : ""}${reviewer ? "Waiting for your review." : "Waiting for the District Director to review it."}${when}`;
+      }
+      break;
+    case "REJECTED":
+      tone = "bg-error-light text-error";
+      Icon = TriangleAlertIcon;
+      text = (
+        <>
+          Changes requested
+          {p.latestReview?.reason
+            ? `: ${REJECT_REASONS[p.latestReview.reason]}`
+            : ""}
+          .{p.latestReview?.note ? ` "${p.latestReview.note}"` : ""}{" "}
+          {reviewer
+            ? "Waiting for the leader to revise it."
+            : "Revise it and send it again."}
+        </>
+      );
+      break;
+    case "APPROVED":
+      tone = "bg-success-light text-success";
+      Icon = CircleCheckIcon;
+      text = `Approved. It's live in the volunteer app, and Volunteers can RSVP${p.rsvpClosed ? " (RSVP is closed now)" : ""}.${when}`;
+      break;
+    case "LIVE":
+      tone = "bg-success-light text-success";
+      Icon = CircleCheckIcon;
+      text = "This project is happening now.";
+      break;
+    case "COMPLETED":
+      text =
+        "This project has ended. The report is due 7 days after the project.";
+      break;
+    case "WITHDRAWN":
+      text = "The chapter withdrew this project. It's not waiting for review.";
+      break;
+    case "CANCELLED":
+      tone = "bg-muted text-foreground";
+      text = `Cancelled${p.cancelReason ? `: ${CANCEL_REASONS[p.cancelReason]}` : ""}.${p.cancelNote ? ` "${p.cancelNote}"` : ""}`;
+      break;
+    default:
+      return null;
+  }
+  return (
+    <div className={`flex gap-3 rounded-md p-4 ${tone}`} role="status">
+      <Icon className="size-5 shrink-0" />
+      <p className="text-body-md">{text}</p>
+    </div>
+  );
+}
+
+function History({ events }: { events: ProjectEvent[] }) {
+  if (!events.length) return null;
+  return (
+    <section className="rounded-md border bg-card p-6">
+      <h2 className="text-heading-sm text-contrast">History</h2>
+      <ol className="mt-4 space-y-3">
+        {[...events].reverse().map((e, i) => (
+          <li key={i} className="flex gap-3">
+            <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
+            <div>
+              <p className="text-body-md text-contrast">
+                {HISTORY[e.type] ?? e.type}
+              </p>
+              {e.data?.note ? (
+                <p className="text-body-sm">&ldquo;{e.data.note}&rdquo;</p>
+              ) : null}
+              <p className="text-body-sm text-muted-foreground">
+                {formatDateTime(e.createdAt)}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Fact({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex gap-3">
+      <Icon className="mt-0.5 size-5 shrink-0 text-icon-subtle" />
+      <div className="min-w-0">
+        <p className="text-body-sm text-muted-foreground">{label}</p>
+        <div className="text-contrast">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmDialog(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  text: string;
+  confirm: string;
+  destructive?: boolean;
+  busy: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle className="text-heading-md">{props.title}</DialogTitle>
+          <DialogDescription>{props.text}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => props.onOpenChange(false)}
+            disabled={props.busy}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant={props.destructive ? "destructive" : "default"}
+            onClick={props.onConfirm}
+            disabled={props.busy}
+          >
+            {props.busy ? "Saving…" : props.confirm}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReasonDialog<R extends string>(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  text: string;
+  reasons: Record<R, string>;
+  confirm: string;
+  destructive?: boolean;
+  busy: boolean;
+  onConfirm: (reason: R, note: string) => void;
+}) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        {props.open ? <ReasonForm {...props} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ReasonForm<R extends string>(props: {
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  text: string;
+  reasons: Record<R, string>;
+  confirm: string;
+  destructive?: boolean;
+  busy: boolean;
+  onConfirm: (reason: R, note: string) => void;
+}) {
+  const [reason, setReason] = useState<R | "">("");
+  const [note, setNote] = useState("");
+  const ready = reason !== "" && note.trim().length >= 2;
+  return (
+    <div className="space-y-6">
+      <DialogHeader>
+        <DialogTitle className="text-heading-md">{props.title}</DialogTitle>
+        <DialogDescription>{props.text}</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-2">
+        <Label>Reason</Label>
+        <RadioGroup value={reason} onValueChange={(v) => setReason(v as R)}>
+          {(Object.entries(props.reasons) as Array<[R, string]>).map(
+            ([value, label]) => (
+              <label
+                key={value}
+                className="flex items-center gap-3 text-body-md"
+              >
+                <RadioGroupItem value={value} />
+                {label}
+              </label>
+            ),
+          )}
+        </RadioGroup>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="reason-note">Note</Label>
+        <Textarea
+          id="reason-note"
+          rows={4}
+          maxLength={1000}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          onClick={() => props.onOpenChange(false)}
+          disabled={props.busy}
+        >
+          Back
+        </Button>
+        <Button
+          variant={props.destructive ? "destructive" : "default"}
+          disabled={!ready || props.busy}
+          onClick={() => reason && props.onConfirm(reason as R, note.trim())}
+        >
+          {props.busy ? "Saving…" : props.confirm}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}

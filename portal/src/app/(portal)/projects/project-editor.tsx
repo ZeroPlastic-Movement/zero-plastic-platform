@@ -1,0 +1,1106 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  CheckIcon,
+  FileTextIcon,
+  ImageIcon,
+  InfoIcon,
+  PlusIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  UploadIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+import { Breadcrumb } from "@/components/breadcrumb";
+import { FormError } from "@/components/form-error";
+import {
+  ProjectStatusBadge,
+  SDG_GOALS,
+  formatDateTime,
+  formatDuration,
+  formatLabel,
+} from "@/components/project-badges";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { canCreateProjects } from "@/lib/access";
+import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { ClubListItem, PortalProject, ProjectFormat } from "@/lib/types";
+import { uploadFile } from "@/lib/upload";
+import { cn } from "@/lib/utils";
+
+const MIN_DAYS_BEFORE = 7;
+const STEPS = ["Details", "Date and location", "Partners", "Review and submit"];
+const PARTICIPANT_CHIPS = [10, 25, 50, 100];
+const DURATIONS = [30, 60, 90, 120, 150, 180, 240, 300, 360, 480];
+
+interface Draft {
+  clubId: string;
+  title: string;
+  coverUrl: string;
+  description: string;
+  format: ProjectFormat | "";
+  sdgGoals: number[];
+  date: string;
+  time: string;
+  durationMinutes: string;
+  locationName: string;
+  latitude: string;
+  longitude: string;
+  checkInRadiusM: number;
+  meetingUrl: string;
+  expectedParticipants: string;
+  partners: Array<{ name: string; logoUrl: string }>;
+  documents: Array<{ fileName: string; url: string }>;
+}
+
+const EMPTY: Draft = {
+  clubId: "",
+  title: "",
+  coverUrl: "",
+  description: "",
+  format: "",
+  sdgGoals: [],
+  date: "",
+  time: "09:00",
+  durationMinutes: "180",
+  locationName: "",
+  latitude: "",
+  longitude: "",
+  checkInRadiusM: 100,
+  meetingUrl: "",
+  expectedParticipants: "",
+  partners: [],
+  documents: [],
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const localDate = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+function earliestDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + MIN_DAYS_BEFORE);
+  return localDate(d);
+}
+
+function fromProject(p: PortalProject): Draft {
+  const start = p.startAt ? new Date(p.startAt) : null;
+  return {
+    clubId: p.club.id,
+    title: p.title ?? "",
+    coverUrl: p.coverUrl ?? "",
+    description: p.description ?? "",
+    format: p.format ?? "",
+    sdgGoals: p.sdgGoals ?? [],
+    date: start ? localDate(start) : "",
+    time: start
+      ? `${pad(start.getHours())}:${pad(start.getMinutes())}`
+      : "09:00",
+    durationMinutes: p.durationMinutes ? String(p.durationMinutes) : "180",
+    locationName: p.locationName ?? "",
+    latitude: p.latitude?.toString() ?? "",
+    longitude: p.longitude?.toString() ?? "",
+    checkInRadiusM: p.checkInRadiusM ?? 100,
+    meetingUrl: p.meetingUrl ?? "",
+    expectedParticipants: p.expectedParticipants?.toString() ?? "",
+    partners: p.partners.map((x) => ({
+      name: x.name,
+      logoUrl: x.logoUrl ?? "",
+    })),
+    documents: p.documents,
+  };
+}
+
+/** Only fields that have a value are sent, so a half-filled draft can be saved. */
+function toBody(d: Draft, step: number): Record<string, unknown> {
+  const body: Record<string, unknown> = { lastSavedStep: step };
+  if (d.title.trim()) body.title = d.title.trim();
+  if (d.coverUrl) body.coverUrl = d.coverUrl;
+  if (d.description.trim()) body.description = d.description.trim();
+  if (d.format) body.format = d.format;
+  body.sdgGoals = d.sdgGoals;
+  if (d.date && d.time)
+    body.startAt = new Date(`${d.date}T${d.time}`).toISOString();
+  if (d.durationMinutes) body.durationMinutes = Number(d.durationMinutes);
+  if (d.format === "IN_PERSON") {
+    if (d.locationName.trim()) body.locationName = d.locationName.trim();
+    if (d.latitude !== "" && !Number.isNaN(Number(d.latitude)))
+      body.latitude = Number(d.latitude);
+    if (d.longitude !== "" && !Number.isNaN(Number(d.longitude)))
+      body.longitude = Number(d.longitude);
+    body.checkInRadiusM = d.checkInRadiusM;
+  }
+  if (d.format === "ONLINE" && d.meetingUrl.trim())
+    body.meetingUrl = d.meetingUrl.trim();
+  if (d.expectedParticipants)
+    body.expectedParticipants = Number(d.expectedParticipants);
+  body.partners = d.partners
+    .filter((p) => p.name.trim())
+    .map((p) => ({
+      name: p.name.trim(),
+      ...(p.logoUrl ? { logoUrl: p.logoUrl } : {}),
+    }));
+  body.documents = d.documents;
+  return body;
+}
+
+type Errors = Partial<Record<string, string>>;
+
+/** Mirrors what the API needs before a project can be sent (projectService.missingForSubmit). */
+function stepErrors(d: Draft, step: number): Errors {
+  const e: Errors = {};
+  if (step === 1) {
+    if (!d.title.trim()) e.title = "Enter a title";
+    if (!d.coverUrl) e.coverUrl = "Add a cover image";
+    if (!d.description.trim()) e.description = "Write a short description";
+    if (!d.format) e.format = "Choose in person or online";
+    if (d.sdgGoals.length === 0) e.sdgGoals = "Pick at least one goal";
+  }
+  if (step === 2) {
+    if (!d.date) e.date = "Pick a date";
+    else if (d.date < earliestDate())
+      e.date = `Pick a date at least ${MIN_DAYS_BEFORE} days from today`;
+    if (!d.time) e.time = "Pick a start time";
+    if (!d.expectedParticipants || Number(d.expectedParticipants) < 1)
+      e.expectedParticipants = "Enter how many volunteers you expect";
+    if (d.format === "IN_PERSON") {
+      if (!d.locationName.trim()) e.locationName = "Enter the location";
+      const lat = Number(d.latitude);
+      const lng = Number(d.longitude);
+      if (d.latitude === "" || Number.isNaN(lat) || lat < -90 || lat > 90)
+        e.latitude = "Enter a latitude between -90 and 90";
+      if (d.longitude === "" || Number.isNaN(lng) || lng < -180 || lng > 180)
+        e.longitude = "Enter a longitude between -180 and 180";
+    }
+    if (d.format === "ONLINE" && !/^https?:\/\/\S+$/.test(d.meetingUrl.trim()))
+      e.meetingUrl = "Enter the meeting link (starting with https://)";
+  }
+  return e;
+}
+
+export function ProjectEditor() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const params = useSearchParams();
+  const id = params.get("id");
+
+  const [project, setProject] = useState<PortalProject | null>(null);
+  const [clubs, setClubs] = useState<ClubListItem[]>([]);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [step, setStep] = useState(1);
+  const [showErrors, setShowErrors] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(id));
+  const [saving, setSaving] = useState(false);
+  const allowed = user ? canCreateProjects(user) : false;
+
+  useEffect(() => {
+    if (user && !allowed) router.replace("/projects/");
+  }, [user, allowed, router]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    api<ClubListItem[]>("/portal/clubs")
+      .then((list) => {
+        const own = user!.isSuperAdmin
+          ? list
+          : list.filter((c) =>
+              user!.roles.some((r) => r.scope === "CLUB" && r.scopeId === c.id),
+            );
+        const active = own.filter((c) => c.status === "ACTIVE");
+        setClubs(active);
+        setDraft((d) =>
+          d.clubId || active.length === 0 ? d : { ...d, clubId: active[0].id },
+        );
+      })
+      .catch(() => setClubs([]));
+  }, [allowed, user]);
+
+  useEffect(() => {
+    if (!id || !allowed) return;
+    api<PortalProject>(`/portal/projects/${id}`)
+      .then((p) => {
+        if (!["DRAFT", "REJECTED", "WITHDRAWN"].includes(p.status)) {
+          router.replace(`/projects/view/?id=${p.id}`);
+          return;
+        }
+        setProject(p);
+        setDraft(fromProject(p));
+        // Drafts reopen at the last saved step (design: Create Project 8 to 11); revisions start at step 1.
+        setStep(
+          p.status === "DRAFT" ? Math.min(Math.max(p.lastSavedStep, 1), 4) : 1,
+        );
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false));
+  }, [id, allowed, router]);
+
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const errors = showErrors ? stepErrors(draft, step) : {};
+
+  async function save(nextStep: number): Promise<PortalProject | null> {
+    setSaving(true);
+    setError(null);
+    try {
+      const body = toBody(draft, nextStep);
+      const saved = project
+        ? await api<PortalProject>(`/portal/projects/${project.id}`, {
+            method: "PATCH",
+            body,
+          })
+        : await api<PortalProject>("/portal/projects", {
+            method: "POST",
+            body: { ...body, clubId: draft.clubId },
+          });
+      setProject(saved);
+      if (!project) router.replace(`/projects/edit/?id=${saved.id}`);
+      return saved;
+    } catch (err) {
+      setError(errorMessage(err));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveDraft() {
+    if (!draft.clubId) {
+      setError("Pick the chapter first.");
+      return;
+    }
+    if (await save(step)) toast.success("Draft saved");
+  }
+
+  async function next() {
+    setShowErrors(true);
+    if (Object.keys(stepErrors(draft, step)).length > 0) return;
+    if (!draft.clubId) {
+      setError("Pick the chapter first.");
+      return;
+    }
+    const saved = await save(step + 1);
+    if (saved) {
+      setShowErrors(false);
+      setStep(step + 1);
+      window.scrollTo({ top: 0 });
+    }
+  }
+
+  async function submit() {
+    for (const s of [1, 2]) {
+      if (Object.keys(stepErrors(draft, s)).length > 0) {
+        setStep(s);
+        setShowErrors(true);
+        setError("Some details are missing. Fill them in, then send again.");
+        return;
+      }
+    }
+    const saved = await save(4);
+    if (!saved) return;
+    setSaving(true);
+    try {
+      await api(`/portal/projects/${saved.id}/submit`, { method: "POST" });
+      toast.success(
+        "Sent for approval. Your District Director will review it.",
+      );
+      router.push(`/projects/view/?id=${saved.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!allowed) return null;
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-[900px] space-y-6">
+        <Skeleton className="h-6 w-40" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  const revising = project && project.status !== "DRAFT";
+  const clubName =
+    clubs.find((c) => c.id === draft.clubId)?.name ?? project?.club.name;
+
+  return (
+    <div className="mx-auto max-w-[900px] space-y-6">
+      <Breadcrumb
+        parent="Projects"
+        href="/projects/"
+        current={project?.title ?? "New project"}
+      />
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-heading-lg text-contrast">
+            {revising
+              ? "Revise project"
+              : project
+                ? "Continue project"
+                : "Create project"}
+          </h1>
+          <div className="flex items-center gap-3">
+            {project ? <ProjectStatusBadge status={project.status} /> : null}
+            {clubName ? <span className="text-body-md">{clubName}</span> : null}
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => void saveDraft()}
+          disabled={saving}
+        >
+          {revising ? "Save changes" : "Save draft"}
+        </Button>
+      </header>
+
+      {project?.status === "REJECTED" && project.latestReview ? (
+        <div
+          className="flex gap-3 rounded-md bg-error-light p-4 text-error"
+          role="status"
+        >
+          <TriangleAlertIcon className="size-5 shrink-0" />
+          <p className="text-body-md">
+            Your District Director asked for changes:{" "}
+            {project.latestReview.note}
+          </p>
+        </div>
+      ) : null}
+
+      <ol className="grid grid-cols-4 gap-2" aria-label="Steps">
+        {STEPS.map((label, i) => {
+          const n = i + 1;
+          const done = n < step;
+          return (
+            <li key={label}>
+              <button
+                type="button"
+                disabled={n > step || saving}
+                onClick={() => setStep(n)}
+                className="w-full text-left disabled:cursor-default"
+                aria-current={n === step ? "step" : undefined}
+              >
+                <span
+                  className={cn(
+                    "mb-2 block h-1 rounded-full",
+                    n <= step ? "bg-primary" : "bg-muted",
+                  )}
+                />
+                <span
+                  className={cn(
+                    "flex items-center gap-1 text-body-sm",
+                    n === step ? "font-semibold text-contrast" : "",
+                  )}
+                >
+                  {done ? <CheckIcon className="size-4" /> : null}
+                  Step {n}: {label}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      <FormError message={error} />
+
+      <section className="space-y-6 rounded-md border bg-card p-6">
+        {step === 1 ? (
+          <StepDetails
+            draft={draft}
+            set={set}
+            errors={errors}
+            clubs={clubs}
+            canPickClub={!project && clubs.length > 1}
+          />
+        ) : null}
+        {step === 2 ? (
+          <StepDate draft={draft} set={set} errors={errors} />
+        ) : null}
+        {step === 3 ? <StepPartners draft={draft} set={set} /> : null}
+        {step === 4 ? (
+          <StepReview draft={draft} clubName={clubName} goTo={setStep} />
+        ) : null}
+      </section>
+
+      <div className="flex justify-between gap-3">
+        <Button
+          variant="outline"
+          onClick={() => setStep(step - 1)}
+          disabled={step === 1 || saving}
+        >
+          Back
+        </Button>
+        {step < 4 ? (
+          <Button onClick={() => void next()} disabled={saving}>
+            {saving ? "Saving…" : "Next"}
+          </Button>
+        ) : (
+          <Button onClick={() => void submit()} disabled={saving}>
+            {saving
+              ? "Sending…"
+              : revising
+                ? "Send again for approval"
+                : "Submit for approval"}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FieldError({ message }: { message?: string }) {
+  return message ? <p className="text-body-sm text-error">{message}</p> : null;
+}
+
+function StepDetails({
+  draft,
+  set,
+  errors,
+  clubs,
+  canPickClub,
+}: {
+  draft: Draft;
+  set: (p: Partial<Draft>) => void;
+  errors: Errors;
+  clubs: ClubListItem[];
+  canPickClub: boolean;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function onFile(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      set({ coverUrl: await uploadFile("project-photos", file) });
+    } catch (err) {
+      setUploadError(errorMessage(err));
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  return (
+    <>
+      <h2 className="text-heading-sm text-contrast">Project details</h2>
+      {canPickClub ? (
+        <div className="space-y-2">
+          <Label htmlFor="project-club">Chapter</Label>
+          <Select
+            value={draft.clubId}
+            onValueChange={(v) => set({ clubId: v })}
+          >
+            <SelectTrigger id="project-club">
+              <SelectValue placeholder="Pick a chapter" />
+            </SelectTrigger>
+            <SelectContent>
+              {clubs.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      <div className="space-y-2">
+        <Label htmlFor="project-title">Title</Label>
+        <Input
+          id="project-title"
+          value={draft.title}
+          maxLength={120}
+          onChange={(e) => set({ title: e.target.value })}
+          placeholder="e.g. Mount Lavinia beach cleanup"
+          aria-invalid={Boolean(errors.title)}
+        />
+        <FieldError message={errors.title} />
+      </div>
+      <div className="space-y-2">
+        <Label>Cover image</Label>
+        <div className="flex flex-wrap items-center gap-4">
+          {draft.coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={draft.coverUrl}
+              alt="Cover"
+              className="h-28 w-48 rounded-md object-cover"
+            />
+          ) : (
+            <span className="flex h-28 w-48 items-center justify-center rounded-md border border-dashed bg-muted">
+              <ImageIcon className="size-7 text-icon-subtle" />
+            </span>
+          )}
+          <div className="space-y-1">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+            >
+              <UploadIcon />
+              {uploading
+                ? "Uploading…"
+                : draft.coverUrl
+                  ? "Replace image"
+                  : "Upload image"}
+            </Button>
+            <p className="text-body-sm text-muted-foreground">
+              JPG, PNG or WebP, up to 5 MB.
+            </p>
+          </div>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            data-testid="cover-input"
+            onChange={(e) => void onFile(e.target.files?.[0])}
+          />
+        </div>
+        <FieldError message={uploadError ?? errors.coverUrl} />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="project-description">Description</Label>
+        <Textarea
+          id="project-description"
+          rows={6}
+          value={draft.description}
+          maxLength={5000}
+          onChange={(e) => set({ description: e.target.value })}
+          placeholder="What will volunteers do, and why does it matter?"
+          aria-invalid={Boolean(errors.description)}
+        />
+        <FieldError message={errors.description} />
+      </div>
+      <div className="space-y-2">
+        <Label>Format</Label>
+        <div
+          className="grid gap-3 sm:grid-cols-2"
+          role="radiogroup"
+          aria-label="Format"
+        >
+          {(["IN_PERSON", "ONLINE"] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="radio"
+              aria-checked={draft.format === f}
+              onClick={() => set({ format: f })}
+              className={cn(
+                "rounded-md border p-4 text-left transition-colors",
+                draft.format === f
+                  ? "border-primary bg-accent"
+                  : "hover:bg-accent",
+              )}
+            >
+              <span className="block text-body-md-strong text-contrast">
+                {formatLabel(f)}
+              </span>
+              <span className="block text-body-sm">
+                {f === "IN_PERSON"
+                  ? "Volunteers check in at the location."
+                  : "Volunteers join with a meeting link."}
+              </span>
+            </button>
+          ))}
+        </div>
+        <FieldError message={errors.format} />
+      </div>
+      <div className="space-y-2">
+        <Label>SDG goals</Label>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(SDG_GOALS).map(([n, name]) => {
+            const num = Number(n);
+            const on = draft.sdgGoals.includes(num);
+            return (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={on}
+                onClick={() =>
+                  set({
+                    sdgGoals: on
+                      ? draft.sdgGoals.filter((g) => g !== num)
+                      : [...draft.sdgGoals, num].sort((a, b) => a - b),
+                  })
+                }
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-body-sm transition-colors",
+                  on
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "hover:bg-accent",
+                )}
+              >
+                {n}. {name}
+              </button>
+            );
+          })}
+        </div>
+        <FieldError message={errors.sdgGoals} />
+      </div>
+    </>
+  );
+}
+
+function StepDate({
+  draft,
+  set,
+  errors,
+}: {
+  draft: Draft;
+  set: (p: Partial<Draft>) => void;
+  errors: Errors;
+}) {
+  return (
+    <>
+      <h2 className="text-heading-sm text-contrast">Date and location</h2>
+      <p className="flex gap-2 rounded-sm bg-muted px-4 py-3 text-body-sm">
+        <InfoIcon className="size-4 shrink-0" />
+        Projects need to be sent at least {MIN_DAYS_BEFORE} days before the
+        event, so the next {MIN_DAYS_BEFORE} days can&apos;t be picked.
+      </p>
+      <div className="grid gap-5 sm:grid-cols-3">
+        <div className="space-y-2">
+          <Label htmlFor="project-date">Date</Label>
+          <Input
+            id="project-date"
+            type="date"
+            min={earliestDate()}
+            value={draft.date}
+            onChange={(e) => set({ date: e.target.value })}
+            aria-invalid={Boolean(errors.date)}
+          />
+          <FieldError message={errors.date} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="project-time">Start time</Label>
+          <Input
+            id="project-time"
+            type="time"
+            value={draft.time}
+            onChange={(e) => set({ time: e.target.value })}
+            aria-invalid={Boolean(errors.time)}
+          />
+          <FieldError message={errors.time} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="project-duration">Duration</Label>
+          <Select
+            value={draft.durationMinutes}
+            onValueChange={(v) => set({ durationMinutes: v })}
+          >
+            <SelectTrigger id="project-duration">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DURATIONS.map((m) => (
+                <SelectItem key={m} value={String(m)}>
+                  {formatDuration(m)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {draft.format === "ONLINE" ? (
+        <div className="space-y-2">
+          <Label htmlFor="project-meeting">Meeting link</Label>
+          <Input
+            id="project-meeting"
+            type="url"
+            value={draft.meetingUrl}
+            onChange={(e) => set({ meetingUrl: e.target.value })}
+            placeholder="https://meet.google.com/…"
+            aria-invalid={Boolean(errors.meetingUrl)}
+          />
+          <p className="text-body-sm text-muted-foreground">
+            Volunteers see the link after they RSVP.
+          </p>
+          <FieldError message={errors.meetingUrl} />
+        </div>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="project-location">Location</Label>
+            <Input
+              id="project-location"
+              value={draft.locationName}
+              maxLength={300}
+              onChange={(e) => set({ locationName: e.target.value })}
+              placeholder="e.g. Mount Lavinia Beach, near the lifeguard tower"
+              aria-invalid={Boolean(errors.locationName)}
+            />
+            <FieldError message={errors.locationName} />
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="project-lat">Latitude</Label>
+              <Input
+                id="project-lat"
+                inputMode="decimal"
+                value={draft.latitude}
+                onChange={(e) => set({ latitude: e.target.value.trim() })}
+                placeholder="6.8389"
+                aria-invalid={Boolean(errors.latitude)}
+              />
+              <FieldError message={errors.latitude} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="project-lng">Longitude</Label>
+              <Input
+                id="project-lng"
+                inputMode="decimal"
+                value={draft.longitude}
+                onChange={(e) => set({ longitude: e.target.value.trim() })}
+                placeholder="79.8633"
+                aria-invalid={Boolean(errors.longitude)}
+              />
+              <FieldError message={errors.longitude} />
+            </div>
+          </div>
+          <p className="text-body-sm text-muted-foreground">
+            Tip: in Google Maps, right-click the meeting point and click the
+            numbers at the top to copy them. Paste the first number as latitude
+            and the second as longitude.
+            {draft.latitude && draft.longitude ? (
+              <>
+                {" "}
+                <a
+                  className="text-link underline"
+                  href={`https://www.google.com/maps?q=${encodeURIComponent(`${draft.latitude},${draft.longitude}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Check the pin on a map
+                </a>
+              </>
+            ) : null}
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="project-radius">
+              Check-in radius: {draft.checkInRadiusM} m
+            </Label>
+            <input
+              id="project-radius"
+              type="range"
+              min={25}
+              max={400}
+              step={25}
+              value={draft.checkInRadiusM}
+              onChange={(e) => set({ checkInRadiusM: Number(e.target.value) })}
+              className="w-full accent-[var(--brand)]"
+            />
+            <p className="text-body-sm text-muted-foreground">
+              Volunteers can check in when they are this close to the pin (25 m
+              to 400 m).
+            </p>
+          </div>
+        </>
+      )}
+
+      <div className="space-y-2">
+        <Label htmlFor="project-participants">Expected participants</Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            id="project-participants"
+            type="number"
+            min={1}
+            className="w-32"
+            value={draft.expectedParticipants}
+            onChange={(e) => set({ expectedParticipants: e.target.value })}
+            aria-invalid={Boolean(errors.expectedParticipants)}
+          />
+          {PARTICIPANT_CHIPS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => set({ expectedParticipants: String(n) })}
+              className="rounded-full border px-3 py-1.5 text-body-sm hover:bg-accent"
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <FieldError message={errors.expectedParticipants} />
+      </div>
+    </>
+  );
+}
+
+function StepPartners({
+  draft,
+  set,
+}: {
+  draft: Draft;
+  set: (p: Partial<Draft>) => void;
+}) {
+  const docRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  async function onDoc(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const url = await uploadFile("project-flyers", file);
+      set({
+        documents: [
+          ...draft.documents,
+          { fileName: file.name.slice(0, 200), url },
+        ],
+      });
+    } catch (err) {
+      setUploadError(errorMessage(err));
+    } finally {
+      setUploading(false);
+      if (docRef.current) docRef.current.value = "";
+    }
+  }
+
+  return (
+    <>
+      <h2 className="text-heading-sm text-contrast">
+        Partners and documents (Optional)
+      </h2>
+      <p className="flex gap-2 rounded-sm bg-warning-light px-4 py-3 text-body-sm text-warning">
+        <TriangleAlertIcon className="size-4 shrink-0" />
+        Projects with tobacco or alcohol brands as partners are rejected.
+      </p>
+      <div className="space-y-3">
+        <Label>Partners (Optional)</Label>
+        {draft.partners.map((p, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <Input
+              aria-label={`Partner ${i + 1}`}
+              value={p.name}
+              maxLength={120}
+              onChange={(e) =>
+                set({
+                  partners: draft.partners.map((x, j) =>
+                    j === i ? { ...x, name: e.target.value } : x,
+                  ),
+                })
+              }
+              placeholder="Partner name"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove partner ${i + 1}`}
+              onClick={() =>
+                set({ partners: draft.partners.filter((_, j) => j !== i) })
+              }
+            >
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            set({ partners: [...draft.partners, { name: "", logoUrl: "" }] })
+          }
+          disabled={draft.partners.length >= 20}
+        >
+          <PlusIcon />
+          Add partner
+        </Button>
+      </div>
+      <div className="space-y-3">
+        <Label>Documents (Optional)</Label>
+        {draft.documents.map((d, i) => (
+          <div
+            key={d.url}
+            className="flex items-center gap-3 rounded-md border px-4 py-2"
+          >
+            <FileTextIcon className="size-5 text-icon-subtle" />
+            <a
+              href={d.url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex-1 truncate text-body-md text-link hover:underline"
+            >
+              {d.fileName}
+            </a>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove ${d.fileName}`}
+              onClick={() =>
+                set({ documents: draft.documents.filter((_, j) => j !== i) })
+              }
+            >
+              <Trash2Icon />
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => docRef.current?.click()}
+          disabled={uploading || draft.documents.length >= 10}
+        >
+          <UploadIcon />
+          {uploading ? "Uploading…" : "Upload document"}
+        </Button>
+        <p className="text-body-sm text-muted-foreground">
+          PDF or image, up to 5 MB. For example a permit, or a letter from the
+          venue.
+        </p>
+        <input
+          ref={docRef}
+          type="file"
+          accept="application/pdf,image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => void onDoc(e.target.files?.[0])}
+        />
+        <FieldError message={uploadError ?? undefined} />
+      </div>
+    </>
+  );
+}
+
+function StepReview({
+  draft,
+  clubName,
+  goTo,
+}: {
+  draft: Draft;
+  clubName?: string;
+  goTo: (s: number) => void;
+}) {
+  const startIso =
+    draft.date && draft.time
+      ? new Date(`${draft.date}T${draft.time}`).toISOString()
+      : null;
+  return (
+    <>
+      <h2 className="text-heading-sm text-contrast">Review and submit</h2>
+      <SummaryCard title="Details" onEdit={() => goTo(1)}>
+        {draft.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={draft.coverUrl}
+            alt=""
+            className="mb-3 h-36 w-full rounded-md object-cover"
+          />
+        ) : null}
+        <Row label="Title">{draft.title || "—"}</Row>
+        <Row label="Chapter">{clubName ?? "—"}</Row>
+        <Row label="Format">{formatLabel(draft.format || null)}</Row>
+        <Row label="SDG goals">
+          {draft.sdgGoals.map((g) => `${g}. ${SDG_GOALS[g]}`).join(", ") || "—"}
+        </Row>
+        <Row label="Description">{draft.description || "—"}</Row>
+      </SummaryCard>
+      <SummaryCard title="Date and location" onEdit={() => goTo(2)}>
+        <Row label="When">{formatDateTime(startIso)}</Row>
+        <Row label="Duration">
+          {formatDuration(Number(draft.durationMinutes))}
+        </Row>
+        {draft.format === "ONLINE" ? (
+          <Row label="Meeting link">{draft.meetingUrl || "—"}</Row>
+        ) : (
+          <>
+            <Row label="Location">{draft.locationName || "—"}</Row>
+            <Row label="Pin">
+              {draft.latitude && draft.longitude
+                ? `${draft.latitude}, ${draft.longitude}`
+                : "—"}
+            </Row>
+            <Row label="Check-in radius">{draft.checkInRadiusM} m</Row>
+          </>
+        )}
+        <Row label="Expected">
+          {draft.expectedParticipants
+            ? `${draft.expectedParticipants} volunteers`
+            : "—"}
+        </Row>
+      </SummaryCard>
+      <SummaryCard title="Partners and documents" onEdit={() => goTo(3)}>
+        <Row label="Partners">
+          {draft.partners
+            .filter((p) => p.name.trim())
+            .map((p) => p.name)
+            .join(", ") || "None"}
+        </Row>
+        <Row label="Documents">
+          {draft.documents.map((d) => d.fileName).join(", ") || "None"}
+        </Row>
+      </SummaryCard>
+      <div className="rounded-md bg-info-light p-4 text-body-md text-info">
+        <p className="font-semibold">What happens next</p>
+        <p className="mt-1">
+          Your District Director reviews the project. Once it&apos;s approved,
+          it goes live in the volunteer app and Volunteers can RSVP. If they ask
+          for changes, you&apos;ll see their note here and can send it again.
+        </p>
+      </div>
+    </>
+  );
+}
+
+function SummaryCard({
+  title,
+  onEdit,
+  children,
+}: {
+  title: string;
+  onEdit: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-md border p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="text-body-md-strong text-contrast">{title}</h3>
+        <Button variant="link" size="sm" onClick={onEdit}>
+          Edit
+        </Button>
+      </div>
+      <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 text-body-md">
+        {children}
+      </dl>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words whitespace-pre-line text-contrast">
+        {children}
+      </dd>
+    </>
+  );
+}

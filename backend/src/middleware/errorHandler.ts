@@ -11,6 +11,17 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
+  // Body parser errors (too large, broken JSON) are the caller's mistake, not a server fault.
+  const parserError = err as { type?: string; status?: number };
+  if (parserError?.type === 'entity.too.large') {
+    res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'The file or request is too large' } });
+    return;
+  }
+  if (parserError?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'The request body is not valid JSON' } });
+    return;
+  }
+
   const message = err instanceof Error ? err.message : 'Unknown error';
   logger.error(`Unhandled error on ${req.method} ${req.path}: ${message}`, {
     stack: err instanceof Error ? err.stack : undefined,
