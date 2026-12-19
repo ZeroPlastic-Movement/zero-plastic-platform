@@ -1,0 +1,46 @@
+# Production on ANY Linux server with Docker (DigitalOcean, Hetzner, AWS EC2/Lightsail,
+# Google Compute Engine, Azure VM, an office server...).
+#   cp .env.example .env   # fill in values
+#   docker compose -f docker-compose.prod.yml up -d                      # managed database elsewhere
+#   docker compose -f docker-compose.prod.yml --profile local-db up -d   # database on this server too
+services:
+  api:
+    image: ghcr.io/zeroplastic-movement/zeroplastic-api:${IMAGE_TAG:-latest}
+    env_file: ../backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Reverse proxy with automatic HTTPS certificates (Let's Encrypt).
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+
+  # Optional self-hosted PostgreSQL. Use a managed database instead if you can;
+  # if you use this, run deploy/scripts/backup-db.sh nightly (cron) to off-site storage.
+  db:
+    profiles: [local-db]
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-zeroplastic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-zeroplastic}
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+volumes:
+  caddy_data:
+  pgdata:

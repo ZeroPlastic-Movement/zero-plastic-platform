@@ -12,6 +12,9 @@ import mediaRoutes from './routes/mediaRoutes';
 
 const app: Application = express();
 
+// Behind a load balancer / reverse proxy on every host; needed for correct client IPs and https detection.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors());
 app.use(express.json());

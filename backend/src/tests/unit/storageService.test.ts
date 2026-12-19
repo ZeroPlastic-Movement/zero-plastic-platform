@@ -59,3 +59,19 @@ describe('storageService', () => {
     expect(send.mock.calls[0][0].input).toEqual({ Bucket: 'zeroplastic-media', Key: 'project-photos/abc.jpg' });
   });
 });
+
+describe('missingRequiredEnv', () => {
+  it('lists the variables a host must provide', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { missingRequiredEnv } = require('../../config/env');
+    expect(missingRequiredEnv({})).toEqual(
+      expect.arrayContaining(['DATABASE_URL', 'JWT_ACCESS_SECRET', 'STORAGE_PUBLIC_URL']),
+    );
+    expect(
+      missingRequiredEnv({
+        DATABASE_URL: 'x', JWT_ACCESS_SECRET: 'x', JWT_REFRESH_SECRET: 'x', STORAGE_ENDPOINT: 'x',
+        STORAGE_ACCESS_KEY_ID: 'x', STORAGE_SECRET_ACCESS_KEY: 'x', STORAGE_PUBLIC_URL: 'x',
+      }),
+    ).toEqual([]);
+  });
+});

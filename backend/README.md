@@ -8,11 +8,12 @@ Backend API foundation for the ZeroPlastic Platform.
 - TypeScript
 - Express.js
 - dotenv, cors, helmet, morgan
-- Prisma ORM (Azure PostgreSQL)
+- Prisma ORM (PostgreSQL 16, any provider)
+- Runs as a Docker container on any host — see ../docs/DEPLOYMENT.md
 
 ## Getting Started
 
-1. Copy the environment file and set `DATABASE_URL` to the Azure PostgreSQL connection string:
+1. Copy the environment file and set `DATABASE_URL` to your PostgreSQL connection string (or run `docker compose up` for a local database and storage):
 
    ```bash
    cp .env.example .env

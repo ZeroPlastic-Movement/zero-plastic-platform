@@ -26,3 +26,19 @@ export const env = {
     maxUploadBytes: Number(process.env.STORAGE_MAX_UPLOAD_MB || 5) * 1024 * 1024,
   },
 };
+
+// Required in production. Everything provider-specific (database host, storage
+// bucket, SMS) comes from these variables, so moving provider = new values here.
+const REQUIRED = [
+  'DATABASE_URL',
+  'JWT_ACCESS_SECRET',
+  'JWT_REFRESH_SECRET',
+  'STORAGE_ENDPOINT',
+  'STORAGE_ACCESS_KEY_ID',
+  'STORAGE_SECRET_ACCESS_KEY',
+  'STORAGE_PUBLIC_URL',
+];
+
+export function missingRequiredEnv(source: NodeJS.ProcessEnv = process.env): string[] {
+  return REQUIRED.filter((name) => !source[name]);
+}
