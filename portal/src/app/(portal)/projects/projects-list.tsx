@@ -73,6 +73,11 @@ export function projectAction(p: PortalProject, user: PortalUser): string {
       if (leader && (p.reportStatus === "DUE" || p.reportStatus === "OVERDUE"))
         return "Add report";
       if (leader && p.reportStatus === "NEEDS_CHANGES") return "Fix report";
+      if (
+        isReviewer(user, p.district.id) &&
+        p.reportStatus === "WAITING_FOR_REVIEW"
+      )
+        return "Review report";
       return "View report";
     default:
       return "View project";
@@ -88,7 +93,11 @@ function actionHref(p: PortalProject, action: string): string {
   if (action === "Revise") return `/projects/edit/?id=${p.id}`;
   if (action === "Monitor") return `/projects/view/?id=${p.id}&tab=volunteers`;
   if (action === "Add report") return `/reports/edit/?projectId=${p.id}`;
-  if (action === "View report" || action === "Fix report")
+  if (
+    action === "View report" ||
+    action === "Fix report" ||
+    action === "Review report"
+  )
     return `/reports/view/?projectId=${p.id}`;
   return projectHref(p);
 }

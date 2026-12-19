@@ -114,9 +114,11 @@ function DemoDataPanel({
         <DialogTitle className="text-heading-md">Demo data</DialogTitle>
         <DialogDescription>
           Test data for trying the portal: Demo District with a district club
-          and a university chapter, three portal accounts, and 11 Volunteers (3
-          waiting for approval). Everything is labelled &quot;Demo&quot; and can
-          be removed again here.
+          and a university chapter, three portal accounts, 11 Volunteers (3
+          waiting for approval), and 9 projects at every stage: draft, waiting
+          for review, rejected, upcoming, live now, cancelled, finished, report
+          waiting and report approved. Everything is labelled &quot;Demo&quot;
+          and can be removed again here.
         </DialogDescription>
       </DialogHeader>
       <FormError message={error} />
@@ -157,6 +159,27 @@ function DemoDataPanel({
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {created ? (
+        <div className="space-y-2 rounded-md border p-4">
+          <p className="text-body-md-strong text-contrast">What to try</p>
+          <ul className="list-disc space-y-1 pl-5 text-body-md">
+            <li>
+              Demo Chapter Leader: Projects, then Monitor the live project and
+              mark someone as here. In Reports, add the report for the finished
+              mangrove project.
+            </li>
+            <li>
+              Demo District Director: review the campus audit project and the
+              lagoon report, then approve or send them back.
+            </li>
+            <li>
+              Demo University Coordinator: approve new Volunteers, continue the
+              draft, and create a new project.
+            </li>
+          </ul>
+        </div>
       ) : null}
 
       {status?.exists && !created ? (
