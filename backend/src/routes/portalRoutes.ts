@@ -44,6 +44,7 @@ router.param('districtId', requireUuidParam);
 router.param('id', requireUuidParam);
 router.param('roleId', requireUuidParam);
 router.param('projectId', requireUuidParam);
+router.param('userId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -104,6 +105,8 @@ router.post(`${project}/approve`, authenticatePortal, projects.approve);
 router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
 router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
 router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);
+router.get(`${project}/volunteers`, authenticatePortal, projects.portalVolunteers);
+router.post(`${project}/volunteers/:userId/mark-here`, authenticatePortal, projects.markHere);
 
 // Portal uploads (project cover, partner logos, documents): the file is the raw request body.
 const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers'] as const;

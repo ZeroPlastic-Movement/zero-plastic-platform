@@ -168,6 +168,8 @@ export interface PortalProject {
   status: ProjectStatus;
   club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
   district: { id: string; name: string };
+  /** Volunteers going (list only). */
+  rsvpCount?: number;
   title: string | null;
   coverUrl: string | null;
   description: string | null;
@@ -204,4 +206,55 @@ export interface ProjectPage {
   page: number;
   pageSize: number;
   waitingForReview: number;
+}
+
+export type AttendanceStatus =
+  | "CANT_GO"
+  | "GOING"
+  | "CHECKED_IN"
+  | "CHECKED_OUT"
+  | "ATTENDED"
+  | "LEFT_EARLY"
+  | "NO_SHOW";
+
+export interface ProjectAttendance {
+  checkedInAt: string;
+  checkedOutAt: string | null;
+  checkOutType: "NORMAL" | "EARLY" | "AUTO" | null;
+  markedByLeader: boolean;
+  distanceM: number | null;
+  minutes: number;
+  possiblePoints: number;
+}
+
+export interface ProjectVolunteerRow {
+  userId: string;
+  membershipId: string | null;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  imageUrl: string | null;
+  rsvp: "GOING" | "CANT_GO";
+  cantGoReason: string | null;
+  rsvpAt: string;
+  status: AttendanceStatus | null;
+  attendance: ProjectAttendance | null;
+}
+
+export interface ProjectVolunteers {
+  projectStatus: ProjectStatus;
+  format: ProjectFormat | null;
+  canMarkHere: boolean;
+  counts: {
+    going: number;
+    cantGo: number;
+    checkedIn: number;
+    checkedOut: number;
+    earlyCheckOuts: number;
+    attended: number;
+    leftEarly: number;
+    noShow: number;
+    volunteerHours: number;
+  };
+  volunteers: ProjectVolunteerRow[];
 }

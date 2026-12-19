@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma';
 import { PortalAccess, canManageClub, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { goingCounts, myParticipation } from './participationService';
 
 // Projects (design: chapter leader journeys 2-4, District Director journey 2,
 // volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
@@ -111,7 +112,7 @@ async function record(tx: Prisma.TransactionClient, projectId: string, actorId: 
   await tx.projectEvent.create({ data: { projectId, actorId, type, data: data as Prisma.InputJsonValue } });
 }
 
-async function loadForPortal(access: PortalAccess, projectId: string) {
+export async function loadForPortal(access: PortalAccess, projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: detailInclude });
   if (!project) throw new NotFoundError('Project not found');
   if (!canManageClub(access, project.club)) throw new ForbiddenError('You can only see projects of your own chapter');
@@ -121,7 +122,7 @@ async function loadForPortal(access: PortalAccess, projectId: string) {
   return project;
 }
 
-function requireLeader(access: PortalAccess, project: { clubId: string }) {
+export function requireLeader(access: PortalAccess, project: { clubId: string }) {
   if (!access.clubIds.includes(project.clubId) && !access.superAdmin) {
     throw new ForbiddenError("Only the chapter's leaders can do this");
   }
@@ -368,7 +369,8 @@ export async function listForPortal(
     // Review queue: soonest event first (DD journey 2).
     orderBy: tab === 'WAITING' ? { startAt: 'asc' } : [{ startAt: 'desc' }, { updatedAt: 'desc' }],
   });
-  let items = rows.map((p) => toPortalDto(p, now));
+  const going = await goingCounts(rows.map((p) => p.id));
+  let items = rows.map((p) => ({ ...toPortalDto(p, now), rsvpCount: going.get(p.id) ?? 0 }));
   if (tab === 'LIVE') items = items.filter((p) => p.status === 'LIVE');
   if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED');
 
@@ -411,7 +413,7 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     hostedByOtherClub: myClubId !== null && p.clubId !== myClubId,
     cancelReason: full.cancelReason,
     cancelNote: full.cancelNote,
-    // The meeting link is only shown after RSVP (added with the RSVP module).
+    // Lists never carry the meeting link; the detail shows it once the volunteer is going.
     meetingUrl: null as string | null,
   };
 }
@@ -457,7 +459,14 @@ export async function listForVolunteer(
     include: detailInclude,
     orderBy: { startAt: (query.when ?? 'UPCOMING') === 'UPCOMING' ? 'asc' : 'desc' },
   });
-  const items = rows.map((p) => toVolunteerDto(p, mine?.clubId ?? null, now));
+  const myRsvps = await prisma.rsvp.findMany({ where: { userId, projectId: { in: rows.map((p) => p.id) } } });
+  const rsvpBy = new Map(myRsvps.map((r) => [r.projectId, r.status]));
+  const going = await goingCounts(rows.map((p) => p.id));
+  const items = rows.map((p) => ({
+    ...toVolunteerDto(p, mine?.clubId ?? null, now),
+    myRsvp: rsvpBy.get(p.id) ?? null,
+    goingCount: going.get(p.id) ?? 0,
+  }));
   return (query.when ?? 'UPCOMING') === 'UPCOMING'
     ? items.filter((p) => (p.status === 'APPROVED' || p.status === 'LIVE' || p.status === 'CANCELLED') && p.endAt && p.endAt > now)
     : items.filter((p) => p.status === 'COMPLETED' || (p.status === 'CANCELLED' && p.endAt && p.endAt <= now));
@@ -470,5 +479,5 @@ export async function getForVolunteer(userId: string, projectId: string) {
   });
   if (!project) throw new NotFoundError('Project not found');
   const mine = await myClubId(userId);
-  return toVolunteerDto(project, mine?.clubId ?? null);
+  return { ...toVolunteerDto(project, mine?.clubId ?? null), ...(await myParticipation(userId, project)) };
 }

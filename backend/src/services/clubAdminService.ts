@@ -8,6 +8,7 @@ import {
 } from './portalAccess';
 import { getClubDetails } from './clubService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
 
 // Portal side of districts, chapters and volunteers (design: chapter leader journeys 6, 7, 9;
@@ -424,6 +425,7 @@ export async function removeVolunteer(access: PortalAccess, clubId: string, memb
     where: { id: membershipId },
     data: decided(access, { status: 'REMOVED', reason: reason ?? null, endedAt: new Date() }),
   });
+  await cancelUpcomingRsvps(membership.userId);
 }
 
 /** District Director only: move a volunteer to another chapter in the same district. */
@@ -457,7 +459,8 @@ export async function moveVolunteer(access: PortalAccess, clubId: string, member
       },
     }),
   ]);
-  // Upcoming RSVPs are cancelled here once the RSVP module exists (decided 2026-12-19).
+  // Upcoming RSVPs are cancelled (decided 2026-12-19).
+  await cancelUpcomingRsvps(membership.userId, now);
 }
 
 // ---------- co-leaders (chapter leader journey 9, Club Settings) ----------

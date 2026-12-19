@@ -74,6 +74,17 @@ export function projectAction(p: PortalProject, user: PortalUser): string {
   }
 }
 
+/** RSVPs open once a project is approved. */
+export function hasRsvps(p: PortalProject): boolean {
+  return ["APPROVED", "LIVE", "COMPLETED", "CANCELLED"].includes(p.status);
+}
+
+function actionHref(p: PortalProject, action: string): string {
+  if (action === "Revise") return `/projects/edit/?id=${p.id}`;
+  if (action === "Monitor") return `/projects/view/?id=${p.id}&tab=volunteers`;
+  return projectHref(p);
+}
+
 function lastMonths(n: number): Array<{ value: string; label: string }> {
   const out = [];
   const d = new Date();
@@ -356,6 +367,7 @@ export function ProjectsList() {
                 <TableHead className="pl-6">Project</TableHead>
                 {showChapter ? <TableHead>Chapter</TableHead> : null}
                 <TableHead>Format</TableHead>
+                <TableHead>RSVPs</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="pr-6 text-right">Action</TableHead>
               </TableRow>
@@ -364,7 +376,10 @@ export function ProjectsList() {
               {list === null && !error
                 ? Array.from({ length: 4 }).map((_, i) => (
                     <TableRow key={i}>
-                      <TableCell colSpan={5} className="px-6 py-4">
+                      <TableCell
+                        colSpan={showChapter ? 7 : 6}
+                        className="px-6 py-4"
+                      >
                         <Skeleton className="h-10 w-full" />
                       </TableCell>
                     </TableRow>
@@ -372,7 +387,10 @@ export function ProjectsList() {
                 : null}
               {list?.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-14 text-center">
+                  <TableCell
+                    colSpan={showChapter ? 7 : 6}
+                    className="py-14 text-center"
+                  >
                     <p className="text-heading-sm text-contrast">
                       No projects here
                     </p>
@@ -435,16 +453,15 @@ export function ProjectsList() {
                   <TableCell className="text-body-md">
                     {formatLabel(p.format)}
                   </TableCell>
+                  <TableCell className="text-body-md">
+                    {hasRsvps(p) ? p.rsvpCount : "—"}
+                  </TableCell>
                   <TableCell>
                     <ProjectStatusBadge status={p.status} />
                   </TableCell>
                   <TableCell className="pr-6 text-right">
                     <Link
-                      href={
-                        projectAction(p, user) === "Revise"
-                          ? `/projects/edit/?id=${p.id}`
-                          : projectHref(p)
-                      }
+                      href={actionHref(p, projectAction(p, user))}
                       className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
                     >
                       {projectAction(p, user)}

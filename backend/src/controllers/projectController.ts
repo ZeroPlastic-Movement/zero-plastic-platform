@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as projects from '../services/projectService';
+import * as participation from '../services/participationService';
 import { loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -70,4 +71,26 @@ export const list = asyncHandler(async (req, res) => {
 
 export const get = asyncHandler(async (req, res) => {
   res.json(await projects.getForVolunteer(req.user!.sub, req.params.projectId));
+});
+
+// ---------- RSVP and event day ----------
+
+export const rsvp = asyncHandler(async (req, res) => {
+  res.json(await participation.setRsvp(req.user!.sub, req.params.projectId, req.body.status, req.body.cantGoReason));
+});
+
+export const checkIn = asyncHandler(async (req, res) => {
+  res.json(await participation.checkIn(req.user!.sub, req.params.projectId, req.body.latitude, req.body.longitude));
+});
+
+export const checkOut = asyncHandler(async (req, res) => {
+  res.json(await participation.checkOut(req.user!.sub, req.params.projectId, req.body.confirmEarly));
+});
+
+export const portalVolunteers = asyncHandler(async (req, res) => {
+  res.json(await participation.projectVolunteers(await access(req), req.params.projectId));
+});
+
+export const markHere = asyncHandler(async (req, res) => {
+  res.json(await participation.markHere(await access(req), req.params.projectId, req.params.userId));
 });

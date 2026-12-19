@@ -1,0 +1,300 @@
+import { Attendance, Project, Rsvp, RsvpStatus } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { PortalAccess } from './portalAccess';
+import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+
+// RSVP and event day (plan section 2, build step 4).
+// Volunteers RSVP until the start, check in inside the project's radius, and check out.
+// Statuses (Attended, Left early, No-show) come from the attendance row and the project clock,
+// so no background job is needed: a volunteer who forgets to check out counts as checked out at the end.
+
+/** Check-in opens this long before the start, so early arrivals can check in. */
+export const CHECK_IN_OPENS_MIN = 30;
+/** "Join now" for online projects unlocks this long before the start. */
+export const JOIN_OPENS_MIN = 15;
+/** Points: 10 per hour attended, counted in 15-minute steps (decided 2026-12-19). */
+export const POINTS_PER_HOUR = 10;
+const STEP_MIN = 15;
+const MIN = 60 * 1000;
+
+export class EarlyCheckOutError extends AppError {
+  constructor() {
+    super('The project hasn’t ended yet. Confirm to check out early.', 409, 'CONFIRM_EARLY_CHECK_OUT');
+  }
+}
+
+export type AttendanceStatus =
+  | 'CANT_GO'
+  | 'GOING' // RSVP'd, project not started or not checked in yet
+  | 'CHECKED_IN'
+  | 'CHECKED_OUT'
+  | 'ATTENDED'
+  | 'LEFT_EARLY'
+  | 'NO_SHOW';
+
+/** Distance in metres between two points (haversine). */
+export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6_371_000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+type Clock = Pick<Project, 'startAt' | 'durationMinutes'>;
+
+/** When the volunteer counts as checked out: their own check-out, or the end time if they forgot. */
+function effectiveCheckOut(project: Clock, att: Pick<Attendance, 'checkedOutAt'>, now: Date): Date | null {
+  if (att.checkedOutAt) return att.checkedOutAt;
+  const end = endOf(project);
+  return end && now >= end ? end : null;
+}
+
+/** Minutes inside the project window, rounded down to 15-minute steps. */
+export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedInAt' | 'checkedOutAt'>, now = new Date()): number {
+  const start = project.startAt;
+  const end = endOf(project);
+  if (!start || !end) return 0;
+  const from = Math.max(att.checkedInAt.getTime(), start.getTime());
+  const out = effectiveCheckOut(project, att, now) ?? now;
+  const to = Math.min(out.getTime(), end.getTime());
+  if (to <= from) return 0;
+  return Math.floor((to - from) / MIN / STEP_MIN) * STEP_MIN;
+}
+
+export function pointsFor(minutes: number): number {
+  return Math.round((minutes / 60) * POINTS_PER_HOUR * 100) / 100;
+}
+
+export function attendanceStatus(
+  project: Clock,
+  rsvp: Pick<Rsvp, 'status'> | null,
+  att: Pick<Attendance, 'checkedOutAt' | 'checkOutType'> | null,
+  now = new Date(),
+): AttendanceStatus | null {
+  const end = endOf(project);
+  const ended = !!end && now >= end;
+  if (att) {
+    if (att.checkOutType === 'EARLY') return ended ? 'LEFT_EARLY' : 'CHECKED_OUT';
+    if (ended) return 'ATTENDED';
+    return att.checkedOutAt ? 'CHECKED_OUT' : 'CHECKED_IN';
+  }
+  if (!rsvp) return null;
+  if (rsvp.status === 'CANT_GO') return 'CANT_GO';
+  return ended ? 'NO_SHOW' : 'GOING';
+}
+
+function attendanceView(project: Clock, att: Attendance | null, now: Date) {
+  if (!att) return null;
+  const minutes = attendedMinutes(project, att, now);
+  return {
+    checkedInAt: att.checkedInAt,
+    checkedOutAt: effectiveCheckOut(project, att, now),
+    checkOutType: att.checkedOutAt ? att.checkOutType : effectiveCheckOut(project, att, now) ? 'AUTO' : null,
+    markedByLeader: !!att.markedById,
+    distanceM: att.distanceM,
+    minutes,
+    possiblePoints: pointsFor(minutes),
+  };
+}
+
+// ---------- volunteer app ----------
+
+async function loadForVolunteer(projectId: string) {
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED'] } } });
+  if (!project) throw new NotFoundError('Project not found');
+  return project;
+}
+
+async function requireActiveVolunteer(userId: string) {
+  const m = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
+  if (!m || m.status === 'PENDING') throw new ForbiddenError('Join a chapter before you RSVP to projects');
+  if (m.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
+}
+
+/** What the volunteer app shows for "my" part of a project. */
+export async function myParticipation(userId: string, project: Project, now = new Date()) {
+  const [rsvp, att, goingCount] = await Promise.all([
+    prisma.rsvp.findUnique({ where: { projectId_userId: { projectId: project.id, userId } } }),
+    prisma.attendance.findUnique({ where: { projectId_userId: { projectId: project.id, userId } } }),
+    prisma.rsvp.count({ where: { projectId: project.id, status: 'GOING' } }),
+  ]);
+  const status = displayStatus(project, now);
+  const start = project.startAt;
+  const going = rsvp?.status === 'GOING';
+  const inPerson = project.format === 'IN_PERSON';
+  return {
+    goingCount,
+    myRsvp: rsvp ? { status: rsvp.status, cantGoReason: rsvp.cantGoReason } : null,
+    myAttendance: attendanceView(project, att, now),
+    myStatus: attendanceStatus(project, rsvp, att, now),
+    canRsvp: status === 'APPROVED' && !project.rsvpClosed,
+    canCheckIn:
+      inPerson && !att && !!start && status !== 'CANCELLED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
+    canCheckOut: inPerson && !!att && !att.checkedOutAt && status === 'LIVE',
+    // The meeting link stays hidden until the volunteer says they're going.
+    meetingUrl: !inPerson && going ? project.meetingUrl : null,
+    joinOpensAt: !inPerson && start ? new Date(start.getTime() - JOIN_OPENS_MIN * MIN) : null,
+  };
+}
+
+export async function setRsvp(userId: string, projectId: string, status: RsvpStatus, cantGoReason?: string, now = new Date()) {
+  const project = await loadForVolunteer(projectId);
+  await requireActiveVolunteer(userId);
+  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('RSVP is closed: this project has started, ended or been cancelled');
+  if (project.rsvpClosed) throw new ConflictError('The chapter has closed RSVP for this project');
+  const reason = status === 'CANT_GO' ? (cantGoReason?.trim() || null) : null;
+  await prisma.rsvp.upsert({
+    where: { projectId_userId: { projectId, userId } },
+    create: { projectId, userId, status, cantGoReason: reason },
+    update: { status, cantGoReason: reason },
+  });
+  return myParticipation(userId, project, now);
+}
+
+export async function checkIn(userId: string, projectId: string, lat: number, lng: number, now = new Date()) {
+  const project = await loadForVolunteer(projectId);
+  await requireActiveVolunteer(userId);
+  if (project.format !== 'IN_PERSON') throw new BadRequestError('Online projects have no check-in');
+  const status = displayStatus(project, now);
+  if (status === 'CANCELLED') throw new ConflictError('This project was cancelled');
+  if (status === 'COMPLETED') throw new ConflictError('This project has ended');
+  if (!project.startAt || now.getTime() < project.startAt.getTime() - CHECK_IN_OPENS_MIN * MIN) {
+    throw new ConflictError(`Check-in opens ${CHECK_IN_OPENS_MIN} minutes before the start`);
+  }
+  const existing = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (existing) throw new ConflictError('You have already checked in');
+  if (project.latitude === null || project.longitude === null || !project.checkInRadiusM) {
+    throw new ConflictError('This project has no check-in location');
+  }
+  const distance = Math.round(distanceMeters(Number(project.latitude), Number(project.longitude), lat, lng));
+  if (distance > project.checkInRadiusM) {
+    throw new AppError(
+      `You're ${distance} m from the project. Move within ${project.checkInRadiusM} m to check in, or ask your leader to mark you as here.`,
+      422,
+      'OUTSIDE_CHECK_IN_AREA',
+    );
+  }
+  await prisma.$transaction([
+    prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, checkInLat: lat, checkInLng: lng, distanceM: distance } }),
+    // Walk-ins count as going.
+    prisma.rsvp.upsert({
+      where: { projectId_userId: { projectId, userId } },
+      create: { projectId, userId, status: 'GOING' },
+      update: { status: 'GOING', cantGoReason: null },
+    }),
+  ]);
+  return myParticipation(userId, project, now);
+}
+
+export async function checkOut(userId: string, projectId: string, confirmEarly: boolean, now = new Date()) {
+  const project = await loadForVolunteer(projectId);
+  const att = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (!att) throw new ConflictError('You haven’t checked in');
+  if (att.checkedOutAt) throw new ConflictError('You have already checked out');
+  const end = endOf(project);
+  if (!end || now >= end) throw new ConflictError('This project has ended. You were checked out at the end time.');
+  const early = now < new Date(end.getTime() - STEP_MIN * MIN);
+  if (early && !confirmEarly) throw new EarlyCheckOutError();
+  await prisma.attendance.update({
+    where: { id: att.id },
+    data: { checkedOutAt: now, checkOutType: early ? 'EARLY' : 'NORMAL' },
+  });
+  return myParticipation(userId, project, now);
+}
+
+// ---------- web portal ----------
+
+/** Volunteers tab on the project page: RSVPs, check-ins and attendance. */
+export async function projectVolunteers(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  const [rsvps, atts] = await Promise.all([
+    prisma.rsvp.findMany({
+      where: { projectId },
+      include: { user: { select: { id: true, email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } } },
+    }),
+    prisma.attendance.findMany({ where: { projectId } }),
+  ]);
+  const attBy = new Map(atts.map((a) => [a.userId, a]));
+  // Volunteers in the hosting chapter link to their profile; others are guests ("Hosted by" on their side).
+  const memberships = await prisma.clubMembership.findMany({
+    where: { clubId: project.clubId, userId: { in: rsvps.map((r) => r.userId) }, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+    select: { id: true, userId: true },
+  });
+  const membershipBy = new Map(memberships.map((m) => [m.userId, m.id]));
+  const status = displayStatus(project, now);
+
+  const rows = rsvps
+    .map((r) => {
+      const att = attBy.get(r.userId) ?? null;
+      return {
+        userId: r.userId,
+        membershipId: membershipBy.get(r.userId) ?? null,
+        name: r.user.profile?.name ?? r.user.email ?? 'Volunteer',
+        email: r.user.email,
+        phone: r.user.phone,
+        imageUrl: r.user.profile?.imageUrl ?? null,
+        rsvp: r.status,
+        cantGoReason: r.cantGoReason,
+        rsvpAt: r.updatedAt,
+        status: attendanceStatus(project, r, att, now),
+        attendance: attendanceView(project, att, now),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const count = (s: string) => rows.filter((r) => r.status === s).length;
+  const totalMinutes = rows.reduce((sum, r) => sum + (r.attendance?.minutes ?? 0), 0);
+  return {
+    projectStatus: status,
+    format: project.format,
+    canMarkHere: canMarkHere(access, project, status),
+    counts: {
+      going: rows.filter((r) => r.rsvp === 'GOING').length,
+      cantGo: count('CANT_GO'),
+      checkedIn: rows.filter((r) => r.attendance).length,
+      checkedOut: rows.filter((r) => r.attendance?.checkedOutAt).length,
+      earlyCheckOuts: rows.filter((r) => r.attendance?.checkOutType === 'EARLY').length,
+      attended: count('ATTENDED'),
+      leftEarly: count('LEFT_EARLY'),
+      noShow: count('NO_SHOW'),
+      volunteerHours: Math.round((totalMinutes / 60) * 100) / 100,
+    },
+    volunteers: rows,
+  };
+}
+
+function canMarkHere(access: PortalAccess, project: Project, status: string) {
+  const leader = access.clubIds.includes(project.clubId) || access.superAdmin;
+  return leader && status === 'LIVE';
+}
+
+/** Weak GPS: a leader marks an RSVP'd volunteer as here while the project is live. */
+export async function markHere(access: PortalAccess, projectId: string, userId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (displayStatus(project, now) !== 'LIVE') throw new ConflictError('You can only mark volunteers as here while the project is live');
+  const rsvp = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (!rsvp) throw new NotFoundError('This volunteer hasn’t RSVP’d to the project');
+  const existing = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
+  if (existing) throw new ConflictError('This volunteer is already checked in');
+  await prisma.$transaction([
+    prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, markedById: access.portalUserId } }),
+    prisma.rsvp.update({ where: { id: rsvp.id }, data: { status: 'GOING', cantGoReason: null } }),
+  ]);
+  return projectVolunteers(access, projectId, now);
+}
+
+/** RSVP counts for the portal list ("RSVPs" column). */
+export async function goingCounts(projectIds: string[]): Promise<Map<string, number>> {
+  if (!projectIds.length) return new Map();
+  const groups = await prisma.rsvp.groupBy({ by: ['projectId'], where: { projectId: { in: projectIds }, status: 'GOING' }, _count: true });
+  return new Map(groups.map((g) => [g.projectId, g._count]));
+}
+
+/** Moving or removing a volunteer cancels their RSVPs to projects that haven't started (decided 2026-12-19). */
+export async function cancelUpcomingRsvps(userId: string, now = new Date()) {
+  await prisma.rsvp.deleteMany({ where: { userId, project: { startAt: { gt: now } } } });
+}
