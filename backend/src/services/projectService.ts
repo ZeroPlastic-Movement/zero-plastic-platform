@@ -4,6 +4,7 @@ import { PortalAccess, canManageClub, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
+import { reportStatuses } from './reportService';
 
 // Projects (design: chapter leader journeys 2-4, District Director journey 2,
 // volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
@@ -370,7 +371,8 @@ export async function listForPortal(
     orderBy: tab === 'WAITING' ? { startAt: 'asc' } : [{ startAt: 'desc' }, { updatedAt: 'desc' }],
   });
   const going = await goingCounts(rows.map((p) => p.id));
-  let items = rows.map((p) => ({ ...toPortalDto(p, now), rsvpCount: going.get(p.id) ?? 0 }));
+  const reports = await reportStatuses(rows.filter((p) => displayStatus(p, now) === 'COMPLETED'), now);
+  let items = rows.map((p) => ({ ...toPortalDto(p, now), rsvpCount: going.get(p.id) ?? 0, reportStatus: reports.get(p.id) ?? null }));
   if (tab === 'LIVE') items = items.filter((p) => p.status === 'LIVE');
   if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED');
 

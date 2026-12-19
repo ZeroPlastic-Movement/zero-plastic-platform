@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   BriefcaseIcon,
   Building2Icon,
+  ClipboardCheckIcon,
   HouseIcon,
   LogOutIcon,
   MapIcon,
@@ -59,6 +60,12 @@ const NAV: NavItem[] = [
     href: "/volunteers/",
     label: "Volunteers",
     icon: UsersIcon,
+    show: canSeeVolunteers,
+  },
+  {
+    href: "/reports/",
+    label: "Reports",
+    icon: ClipboardCheckIcon,
     show: canSeeVolunteers,
   },
   {

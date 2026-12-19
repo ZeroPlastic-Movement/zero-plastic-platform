@@ -5,6 +5,7 @@ import { BadRequestError } from '../utils/errors';
 import * as portal from '../controllers/portalController';
 import * as clubs from '../controllers/clubController';
 import * as projects from '../controllers/projectController';
+import * as reports from '../controllers/reportController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -26,6 +27,11 @@ import {
   rejectRequestSchema,
   optionalReasonSchema,
   moveVolunteerSchema,
+  listReportsQuerySchema,
+  reportFieldsSchema,
+  sendBackSchema,
+  fixAttendanceSchema,
+  highlightSchema,
   addLeaderSchema,
   updateLeaderSchema,
   createProjectSchema,
@@ -45,6 +51,7 @@ router.param('id', requireUuidParam);
 router.param('roleId', requireUuidParam);
 router.param('projectId', requireUuidParam);
 router.param('userId', requireUuidParam);
+router.param('feedbackId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -108,16 +115,26 @@ router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosed
 router.get(`${project}/volunteers`, authenticatePortal, projects.portalVolunteers);
 router.post(`${project}/volunteers/:userId/mark-here`, authenticatePortal, projects.markHere);
 
+// Reports (chapter leader journey 5, District Director journey 3)
+router.get('/reports', authenticatePortal, validateQuery(listReportsQuerySchema), reports.list);
+router.get(`${project}/report`, authenticatePortal, reports.get);
+router.put(`${project}/report`, authenticatePortal, validateBody(reportFieldsSchema), reports.save);
+router.post(`${project}/report/submit`, authenticatePortal, reports.submit);
+router.post(`${project}/report/send-back`, authenticatePortal, validateBody(sendBackSchema), reports.sendBack);
+router.post(`${project}/report/approve`, authenticatePortal, reports.approve);
+router.put(`${project}/attendance/:userId`, authenticatePortal, validateBody(fixAttendanceSchema), reports.fixAttendance);
+router.put(`${project}/feedback/:feedbackId`, authenticatePortal, validateBody(highlightSchema), reports.highlight);
+
 // Portal uploads (project cover, partner logos, documents): the file is the raw request body.
-const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers'] as const;
+const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files'] as const;
 router.post(
   '/media/upload',
   authenticatePortal,
-  express.raw({ type: ['image/*', 'application/pdf'], limit: env.storage.maxUploadBytes }),
+  express.raw({ type: ['image/*', 'application/pdf', 'application/msword', 'application/vnd.*'], limit: env.storage.maxUploadBytes }),
   (req, res, next) => {
     const folder = String(req.query.folder ?? '');
     if (!(PORTAL_UPLOAD_FOLDERS as readonly string[]).includes(folder)) {
-      next(new BadRequestError('folder must be project-photos or project-flyers'));
+      next(new BadRequestError(`folder must be one of: ${PORTAL_UPLOAD_FOLDERS.join(', ')}`));
       return;
     }
     if (!Buffer.isBuffer(req.body)) {

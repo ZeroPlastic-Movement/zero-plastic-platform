@@ -170,6 +170,8 @@ export interface PortalProject {
   district: { id: string; name: string };
   /** Volunteers going (list only). */
   rsvpCount?: number;
+  /** Report status of a completed project (list only). */
+  reportStatus?: ReportListStatus | null;
   title: string | null;
   coverUrl: string | null;
   description: string | null;
@@ -239,6 +241,14 @@ export interface ProjectVolunteerRow {
   rsvpAt: string;
   status: AttendanceStatus | null;
   attendance: ProjectAttendance | null;
+  minutes: number;
+  possiblePoints: number;
+  fix: {
+    status: "ATTENDED" | "LEFT_EARLY" | "NO_SHOW";
+    minutes: number;
+    reason: string;
+    fixedAt: string;
+  } | null;
 }
 
 export interface ProjectVolunteers {
@@ -255,6 +265,136 @@ export interface ProjectVolunteers {
     leftEarly: number;
     noShow: number;
     volunteerHours: number;
+    turnoutPercent: number;
   };
   volunteers: ProjectVolunteerRow[];
+}
+
+export type ReportListStatus =
+  | "DUE"
+  | "OVERDUE"
+  | "WAITING_FOR_REVIEW"
+  | "NEEDS_CHANGES"
+  | "APPROVED";
+
+export type ReportSection =
+  | "ATTENDANCE"
+  | "WASTE"
+  | "SPENDING"
+  | "AWARENESS"
+  | "LINKS"
+  | "PHOTOS"
+  | "SUMMARY"
+  | "FEEDBACK";
+
+export interface SpendingRow {
+  party: string;
+  amount: number;
+  gave: string | null;
+}
+
+export interface ReportLinks {
+  social: string[];
+  blog: string[];
+  press: string[];
+}
+
+export interface ProjectReport {
+  status: "DRAFT" | "WAITING_FOR_REVIEW" | "NEEDS_CHANGES" | "APPROVED";
+  plasticKg: number | null;
+  bags: number | null;
+  wasteSentTo: string | null;
+  spending: SpendingRow[];
+  spendingTotal: number;
+  budgetFileUrl: string | null;
+  budgetFileName: string | null;
+  peopleReached: number | null;
+  links: ReportLinks;
+  photoUrls: string[];
+  highlights: string | null;
+  problems: string | null;
+  round: number;
+  submittedAt: string | null;
+  sendBackNote: string | null;
+  approvedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ReportComment {
+  id: string;
+  section: ReportSection;
+  body: string;
+  round: number;
+  createdAt: string;
+}
+
+export interface ReportFeedback {
+  id: string;
+  rating: number;
+  comment: string | null;
+  highlighted: boolean;
+  name: string;
+  createdAt: string;
+}
+
+export interface ReportPage {
+  project: {
+    id: string;
+    title: string | null;
+    startAt: string | null;
+    endAt: string | null;
+    durationMinutes: number | null;
+    locationName: string | null;
+    format: ProjectFormat | null;
+    club: { id: string; name: string };
+    district: { id: string; name: string };
+    partners: string[];
+  };
+  status: ReportListStatus;
+  dueAt: string | null;
+  overdue: boolean;
+  canEdit: boolean;
+  canReview: boolean;
+  canFixAttendance: boolean;
+  resubmitted: boolean;
+  report: ProjectReport | null;
+  comments: ReportComment[];
+  earlierComments: ReportComment[];
+  attendance: {
+    counts: ProjectVolunteers["counts"];
+    volunteers: ProjectVolunteerRow[];
+  };
+  feedback: {
+    count: number;
+    average: number | null;
+    items: ReportFeedback[];
+  };
+}
+
+export interface ReportListItem {
+  projectId: string;
+  title: string | null;
+  startAt: string | null;
+  coverUrl: string | null;
+  club: { id: string; name: string };
+  status: ReportListStatus;
+  hasDraft: boolean;
+  dueAt: string | null;
+  submittedAt: string | null;
+  plasticKg: number | null;
+}
+
+export interface ReportListPage {
+  items: ReportListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  metrics: {
+    total: number;
+    waitingForReview: number;
+    overdue: number;
+    approved: number;
+    plasticKg: number;
+  };
+  waiting: ReportListItem[];
 }
