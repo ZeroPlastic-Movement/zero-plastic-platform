@@ -177,6 +177,8 @@ describeDb('Districts, chapters and membership (database)', () => {
     expect(state.state).toBe('ACTIVE');
     expect(state.pendingRequest.clubName).toBe('U');
 
+    const quick = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(admin.auth);
+    expect(quick.body.items[0].previousClubName).toBe('B');
     await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req.body.membershipId}/approve`).set(admin.auth).expect(204);
     expect((await request(app).get('/clubs/me').set(v.auth)).body.name).toBe('U');
   });
@@ -194,6 +196,14 @@ describeDb('Districts, chapters and membership (database)', () => {
     const list = await request(app).get(`/portal/clubs/${a.id}/volunteers`).query({ q: 'v@exam' }).set(leaderA.auth);
     expect(list.body.items).toHaveLength(1);
     expect(list.body.items[0].email).toBe('v@example.org');
+
+    // One volunteer's profile; other chapters' leaders and unknown ids are refused.
+    const one = await request(app).get(path).set(leaderA.auth);
+    expect(one.status).toBe(200);
+    expect(one.body).toEqual(expect.objectContaining({ membershipId: joined.membershipId, status: 'ACTIVE', email: 'v@example.org' }));
+    expect(one.body.club).toEqual(expect.objectContaining({ id: a.id, name: 'A', type: 'DISTRICT' }));
+    expect((await request(app).get(`/portal/clubs/${b.id}/volunteers/${joined.membershipId}`).set(leaderA.auth)).status).toBe(403);
+    expect((await request(app).get(`/portal/clubs/${b.id}/volunteers/${joined.membershipId}`).set(admin.auth)).status).toBe(404);
 
     await request(app).post(`${path}/suspend`).set(leaderA.auth).send({ reason: 'Conduct' }).expect(204);
     expect((await request(app).get('/clubs/me/state').set(v.auth)).body.state).toBe('SUSPENDED');

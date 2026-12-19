@@ -62,6 +62,7 @@ router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchem
 
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);
+router.get(member, authenticatePortal, clubs.portalGetVolunteer);
 router.post(`${member}/approve`, authenticatePortal, clubs.approve);
 router.post(`${member}/reject`, authenticatePortal, validateBody(rejectRequestSchema), clubs.reject);
 router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReasonSchema), clubs.suspend);

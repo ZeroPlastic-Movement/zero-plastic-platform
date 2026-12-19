@@ -6,8 +6,9 @@ import {
   ChevronRightIcon,
   MapIcon,
   UserCogIcon,
+  UsersIcon,
 } from "lucide-react";
-import { canManageChapters, isNational } from "@/lib/access";
+import { canManageChapters, canSeeVolunteers, isNational } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
 
 export default function DashboardPage() {
@@ -25,6 +26,14 @@ export default function DashboardPage() {
       </header>
 
       <div className="grid gap-4">
+        {canSeeVolunteers(user) ? (
+          <ShortcutCard
+            href="/volunteers/"
+            icon={UsersIcon}
+            title="Volunteers"
+            text="See who's in the chapter, approve new university Volunteers, and suspend, remove or move a Volunteer."
+          />
+        ) : null}
         {canManageChapters(user) ? (
           <ShortcutCard
             href="/chapters/"
@@ -54,8 +63,8 @@ export default function DashboardPage() {
       <section className="rounded-md border bg-card p-6">
         <h2 className="text-label-section text-contrast">Coming next</h2>
         <p className="mt-2 text-body-md">
-          Projects, reports and Volunteers will appear here as each part of the
-          portal is switched on.
+          Projects, reports and gems will appear here as each part of the portal
+          is switched on.
         </p>
       </section>
     </div>

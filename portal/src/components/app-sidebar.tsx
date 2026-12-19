@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   Building2Icon,
@@ -9,11 +10,19 @@ import {
   LogOutIcon,
   MapIcon,
   UserCogIcon,
+  UsersIcon,
 } from "lucide-react";
-import { canManageChapters, isNational } from "@/lib/access";
+import {
+  canManageChapters,
+  canSeeVolunteers,
+  clubIds,
+  isNational,
+} from "@/lib/access";
+import { api } from "@/lib/api";
+import { VOLUNTEERS_CHANGED } from "@/lib/events";
 import { cn } from "@/lib/utils";
 import { roleLabel, useAuth } from "@/lib/auth";
-import type { PortalUser } from "@/lib/types";
+import type { ClubVolunteerPage, PortalUser } from "@/lib/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,13 +39,19 @@ interface NavItem {
   show: (user: PortalUser) => boolean;
 }
 
-// More items (Projects, Reports, Volunteers, Settings) arrive with their build steps.
+// More items (Projects, Reports, Gems, Club Settings) arrive with their build steps.
 const NAV: NavItem[] = [
   {
     href: "/dashboard/",
     label: "Dashboard",
     icon: HouseIcon,
     show: () => true,
+  },
+  {
+    href: "/volunteers/",
+    label: "Volunteers",
+    icon: UsersIcon,
+    show: canSeeVolunteers,
   },
   {
     href: "/chapters/",
@@ -53,6 +68,34 @@ const NAV: NavItem[] = [
   },
 ];
 
+/** Sidebar badge: Volunteers waiting for approval in a chapter leader's own chapter. */
+function useApprovalsWaiting(user: PortalUser, pathname: string): number {
+  const [count, setCount] = useState(0);
+  const [tick, setTick] = useState(0);
+  const own = clubIds(user);
+  const clubId = own.length === 1 ? own[0] : null;
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener(VOLUNTEERS_CHANGED, bump);
+    return () => window.removeEventListener(VOLUNTEERS_CHANGED, bump);
+  }, []);
+  useEffect(() => {
+    if (!clubId) return;
+    let stale = false;
+    api<ClubVolunteerPage>(
+      `/portal/clubs/${clubId}/volunteers?status=PENDING&pageSize=1`,
+    )
+      .then((r) => {
+        if (!stale) setCount(r.approvalsWaiting);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [clubId, pathname, tick]);
+  return clubId ? count : 0;
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   return (
@@ -63,6 +106,7 @@ export function initials(name: string): string {
 export function AppSidebar({ user }: { user: PortalUser }) {
   const pathname = usePathname();
   const { signOut } = useAuth();
+  const approvals = useApprovalsWaiting(user, pathname);
 
   return (
     <aside className="sticky top-0 flex h-screen w-[260px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -96,7 +140,15 @@ export function AppSidebar({ user }: { user: PortalUser }) {
                   )}
                 >
                   <Icon className="size-6" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.href === "/volunteers/" && approvals > 0 ? (
+                    <span
+                      className="min-w-6 rounded-full bg-sidebar-primary px-2 py-0.5 text-center text-body-sm-strong text-sidebar-primary-foreground"
+                      aria-label={`${approvals} waiting for approval`}
+                    >
+                      {approvals}
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );

@@ -1,0 +1,335 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowRightLeftIcon,
+  BanIcon,
+  CircleCheckIcon,
+  CirclePauseIcon,
+  InfoIcon,
+  UserMinusIcon,
+} from "lucide-react";
+import { Breadcrumb } from "@/components/breadcrumb";
+import { FormError } from "@/components/form-error";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  VolunteerAvatar,
+  VolunteerStatusBadge,
+  formatDate,
+  volunteerName,
+} from "@/components/volunteer-badges";
+import { isDistrictLevel } from "@/lib/access";
+import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type { ClubVolunteerDetails } from "@/lib/types";
+import {
+  MoveDialog,
+  RejectDialog,
+  RemoveDialog,
+  SuspendDialog,
+  runVolunteerAction,
+} from "../volunteer-dialogs";
+
+type Open = null | "reject" | "suspend" | "remove" | "move";
+
+export function VolunteerProfile() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const params = useSearchParams();
+  const clubId = params.get("clubId") ?? "";
+  const id = params.get("id") ?? "";
+  const listHref = `/volunteers/?clubId=${clubId}`;
+
+  const [v, setV] = useState<ClubVolunteerDetails | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    if (!clubId || !id) {
+      setError("This Volunteer link is incomplete.");
+      return;
+    }
+    api<ClubVolunteerDetails>(`/portal/clubs/${clubId}/volunteers/${id}`)
+      .then((res) => {
+        setV(res);
+        setError(null);
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [clubId, id]);
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(load, [load]);
+
+  async function quick(action: "approve" | "activate") {
+    if (!v) return;
+    setBusy(true);
+    try {
+      await runVolunteerAction(clubId, v, action);
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto max-w-[1100px] space-y-6">
+        <Breadcrumb parent="Volunteers" href={listHref} />
+        <FormError message={error} />
+      </div>
+    );
+  }
+  if (!v || !user) {
+    return (
+      <div className="mx-auto max-w-[1100px] space-y-6">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  const inChapter = v.status === "ACTIVE" || v.status === "SUSPENDED";
+  const districtLevel = isDistrictLevel(user, v.club.districtId);
+  const university = v.club.type === "UNIVERSITY";
+  const name = volunteerName(v);
+
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-6">
+      <Breadcrumb parent="Volunteers" href={listHref} current={name} />
+
+      <header className="flex flex-wrap items-center gap-4">
+        <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} size={72} />
+        <div className="space-y-2">
+          <h1 className="text-display-md text-contrast">{name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <VolunteerStatusBadge status={v.status} />
+            <span className="text-body-md">{v.club.name}</span>
+          </div>
+        </div>
+      </header>
+
+      <StatusBanner
+        v={v}
+        busy={busy}
+        onApprove={() => void quick("approve")}
+        onReject={() => setOpen("reject")}
+        onActivate={() => void quick("activate")}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <section className="rounded-md border bg-card p-6">
+          <h2 className="text-heading-sm text-contrast">Profile</h2>
+          <dl className="mt-4 grid grid-cols-[170px_1fr] gap-x-4 gap-y-3 text-body-md">
+            <Row label="Email">{v.email ?? "—"}</Row>
+            <Row label="Phone">{v.phone ?? "—"}</Row>
+            {v.status === "PENDING" ? (
+              <Row label="Applied">{formatDate(v.requestedAt)}</Row>
+            ) : (
+              <Row label="Joined chapter">{formatDate(v.joinedAt)}</Row>
+            )}
+            {university ? (
+              <>
+                <Row label="Faculty and year">
+                  {[v.faculty, v.studyYear ? `Year ${v.studyYear}` : null]
+                    .filter(Boolean)
+                    .join(" · ") || "—"}
+                </Row>
+                <Row label="University email">{v.universityEmail ?? "—"}</Row>
+              </>
+            ) : null}
+            <Row label="Previous chapter">{v.previousClubName ?? "None"}</Row>
+          </dl>
+          <p className="mt-6 rounded-sm bg-muted px-4 py-3 text-body-sm">
+            Activity, projects, hours, points and gems show here once projects
+            and check-in are switched on.
+          </p>
+        </section>
+
+        {inChapter ? (
+          <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
+            <h2 className="px-2 pb-2 text-label-section text-contrast">
+              Actions
+            </h2>
+            {v.status === "ACTIVE" ? (
+              <ActionButton
+                icon={CirclePauseIcon}
+                onClick={() => setOpen("suspend")}
+              >
+                Suspend
+              </ActionButton>
+            ) : (
+              <ActionButton
+                icon={CircleCheckIcon}
+                onClick={() => void quick("activate")}
+                disabled={busy}
+              >
+                Activate
+              </ActionButton>
+            )}
+            {districtLevel ? (
+              <ActionButton
+                icon={ArrowRightLeftIcon}
+                onClick={() => setOpen("move")}
+              >
+                Move to another chapter
+              </ActionButton>
+            ) : null}
+            <ActionButton
+              icon={UserMinusIcon}
+              destructive
+              onClick={() => setOpen("remove")}
+            >
+              Remove from chapter
+            </ActionButton>
+          </aside>
+        ) : null}
+      </div>
+
+      <RejectDialog
+        clubId={clubId}
+        volunteer={open === "reject" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <SuspendDialog
+        clubId={clubId}
+        volunteer={open === "suspend" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <RemoveDialog
+        clubId={clubId}
+        volunteer={open === "remove" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <MoveDialog
+        clubId={clubId}
+        districtId={v.club.districtId}
+        volunteer={open === "move" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={() => router.push(listHref)}
+      />
+    </div>
+  );
+}
+
+function StatusBanner({
+  v,
+  busy,
+  onApprove,
+  onReject,
+  onActivate,
+}: {
+  v: ClubVolunteerDetails;
+  busy: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+  onActivate: () => void;
+}) {
+  if (v.status === "PENDING") {
+    return (
+      <div
+        className="flex flex-wrap items-center gap-4 rounded-md bg-info-light p-4 text-info"
+        role="status"
+      >
+        <InfoIcon className="size-5 shrink-0" />
+        <p className="flex-1 text-body-md">
+          {volunteerName(v)} asked to join on {formatDate(v.requestedAt)}.
+          Approve to add them to the chapter.
+        </p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={onReject} disabled={busy}>
+            Reject
+          </Button>
+          <Button onClick={onApprove} disabled={busy}>
+            Approve
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (v.status === "SUSPENDED") {
+    return (
+      <div
+        className="flex flex-wrap items-center gap-4 rounded-md bg-warning-light p-4 text-warning"
+        role="status"
+      >
+        <CirclePauseIcon className="size-5 shrink-0" />
+        <p className="flex-1 text-body-md">
+          Suspended since {formatDate(v.decidedAt)}.
+          {v.reason ? ` Reason: ${sentence(v.reason)}` : ""} There&apos;s no end
+          date, so activate them when they can take part again.
+        </p>
+        <Button onClick={onActivate} disabled={busy}>
+          Activate
+        </Button>
+      </div>
+    );
+  }
+  if (v.status === "ACTIVE") return null;
+  const text =
+    v.status === "REJECTED"
+      ? "This join request was rejected."
+      : v.status === "REMOVED"
+        ? "This Volunteer was removed from the chapter. Their account, points and gems stay."
+        : "This Volunteer left the chapter.";
+  return (
+    <div className="flex gap-3 rounded-md bg-muted p-4" role="status">
+      <BanIcon className="size-5 shrink-0" />
+      <p className="text-body-md">
+        {text}
+        {v.reason ? ` Reason: ${sentence(v.reason)}` : ""}
+      </p>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-contrast">{children}</dd>
+    </>
+  );
+}
+
+function ActionButton({
+  icon: Icon,
+  children,
+  destructive,
+  ...props
+}: React.ComponentProps<"button"> & {
+  icon: React.ComponentType<{ className?: string }>;
+  destructive?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={`flex w-full items-center gap-3 rounded-sm px-2 py-2.5 text-left text-body-md hover:bg-accent disabled:opacity-50 ${
+        destructive ? "text-destructive" : "text-contrast"
+      }`}
+      {...props}
+    >
+      <Icon className="size-5" />
+      {children}
+    </button>
+  );
+}
+
+function sentence(text: string): string {
+  return /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
+}

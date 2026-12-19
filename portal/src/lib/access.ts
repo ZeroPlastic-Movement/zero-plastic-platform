@@ -21,3 +21,15 @@ export function canManageChapters(user: PortalUser): boolean {
 export function isDistrictLevel(user: PortalUser, districtId: string): boolean {
   return isNational(user) || districtIds(user).includes(districtId);
 }
+
+/** Chapter ids where the user is a chapter leader. */
+export function clubIds(user: PortalUser): string[] {
+  return user.roles
+    .filter((r) => r.scope === "CLUB" && r.scopeId)
+    .map((r) => r.scopeId!);
+}
+
+/** Can see a chapter's Volunteers: chapter leaders, District Directors and national. */
+export function canSeeVolunteers(user: PortalUser): boolean {
+  return canManageChapters(user) || clubIds(user).length > 0;
+}
