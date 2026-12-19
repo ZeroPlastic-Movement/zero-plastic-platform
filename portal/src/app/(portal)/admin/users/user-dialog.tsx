@@ -54,6 +54,8 @@ interface Props {
   districts: District[];
   clubs: ClubSummary[];
   onSaved: (user: PortalUser) => void;
+  /** Roles to start a new account with, e.g. a chapter's leader role. */
+  initialRoles?: RoleDraft[];
 }
 
 export function UserDialog(props: Props) {
@@ -74,6 +76,7 @@ function UserForm({
   districts,
   clubs,
   onSaved,
+  initialRoles,
 }: Props) {
   const editing = user !== null;
   const [name, setName] = useState(user?.name ?? "");
@@ -81,7 +84,7 @@ function UserForm({
   const [phone, setPhone] = useState(user?.phone ?? "");
   const [isSuperAdmin, setIsSuperAdmin] = useState(user?.isSuperAdmin ?? false);
   const [roles, setRoles] = useState<RoleDraft[]>(() =>
-    user ? toDrafts(user) : [newRoleDraft()],
+    user ? toDrafts(user) : (initialRoles ?? [newRoleDraft()]),
   );
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);

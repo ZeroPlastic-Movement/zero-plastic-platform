@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRightIcon, UserCogIcon } from "lucide-react";
+import {
+  Building2Icon,
+  ChevronRightIcon,
+  MapIcon,
+  UserCogIcon,
+} from "lucide-react";
+import { canManageChapters, isNational } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
 
 export default function DashboardPage() {
@@ -18,34 +24,68 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      {user.isSuperAdmin ? (
-        <Link
-          href="/admin/users/"
-          className="flex items-center gap-4 rounded-md border bg-card p-6 transition-colors hover:bg-accent"
-        >
-          <span className="flex size-12 items-center justify-center rounded-full bg-accent text-icon-default">
-            <UserCogIcon className="size-6" />
-          </span>
-          <span className="flex-1">
-            <span className="block text-heading-sm text-contrast">
-              Portal users
-            </span>
-            <span className="block text-body-md text-muted-foreground">
-              Create accounts for District Directors and chapter leaders, and
-              choose what they can manage.
-            </span>
-          </span>
-          <ChevronRightIcon className="size-5 text-icon-default" />
-        </Link>
-      ) : null}
+      <div className="grid gap-4">
+        {canManageChapters(user) ? (
+          <ShortcutCard
+            href="/chapters/"
+            icon={Building2Icon}
+            title="Chapters"
+            text="Create chapters, see who leads them, and deactivate a chapter when needed."
+          />
+        ) : null}
+        {isNational(user) ? (
+          <ShortcutCard
+            href="/districts/"
+            icon={MapIcon}
+            title="Districts"
+            text="Create and rename districts. District Directors manage the chapters in their district."
+          />
+        ) : null}
+        {user.isSuperAdmin ? (
+          <ShortcutCard
+            href="/admin/users/"
+            icon={UserCogIcon}
+            title="Portal users"
+            text="Create accounts for District Directors and chapter leaders, and choose what they can manage."
+          />
+        ) : null}
+      </div>
 
       <section className="rounded-md border bg-card p-6">
         <h2 className="text-label-section text-contrast">Coming next</h2>
         <p className="mt-2 text-body-md">
-          Chapters, projects, reports and Volunteers will appear here as each
-          part of the portal is switched on.
+          Projects, reports and Volunteers will appear here as each part of the
+          portal is switched on.
         </p>
       </section>
     </div>
+  );
+}
+
+function ShortcutCard({
+  href,
+  icon: Icon,
+  title,
+  text,
+}: {
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  text: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-4 rounded-md border bg-card p-6 transition-colors hover:bg-accent"
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-accent text-icon-default">
+        <Icon className="size-6" />
+      </span>
+      <span className="flex-1">
+        <span className="block text-heading-sm text-contrast">{title}</span>
+        <span className="block text-body-md text-muted-foreground">{text}</span>
+      </span>
+      <ChevronRightIcon className="size-5 text-icon-default" />
+    </Link>
   );
 }

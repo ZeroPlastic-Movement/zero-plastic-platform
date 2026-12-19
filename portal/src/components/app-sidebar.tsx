@@ -3,7 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HouseIcon, LogOutIcon, UserCogIcon } from "lucide-react";
+import {
+  Building2Icon,
+  HouseIcon,
+  LogOutIcon,
+  MapIcon,
+  UserCogIcon,
+} from "lucide-react";
+import { canManageChapters, isNational } from "@/lib/access";
 import { cn } from "@/lib/utils";
 import { roleLabel, useAuth } from "@/lib/auth";
 import type { PortalUser } from "@/lib/types";
@@ -23,7 +30,7 @@ interface NavItem {
   show: (user: PortalUser) => boolean;
 }
 
-// More items (Chapters, Projects, Reports, Volunteers, Settings) arrive with their build steps.
+// More items (Projects, Reports, Volunteers, Settings) arrive with their build steps.
 const NAV: NavItem[] = [
   {
     href: "/dashboard/",
@@ -31,6 +38,13 @@ const NAV: NavItem[] = [
     icon: HouseIcon,
     show: () => true,
   },
+  {
+    href: "/chapters/",
+    label: "Chapters",
+    icon: Building2Icon,
+    show: canManageChapters,
+  },
+  { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },
   {
     href: "/admin/users/",
     label: "Portal users",
