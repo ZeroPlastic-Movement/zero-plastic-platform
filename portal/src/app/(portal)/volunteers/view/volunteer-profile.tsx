@@ -50,6 +50,7 @@ export function VolunteerProfile() {
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [points, setPoints] = useState<PointsOverview | null>(null);
+  const [pointsFailed, setPointsFailed] = useState(false);
   const [tab, setTab] = useState<"profile" | "points">("profile");
 
   const load = useCallback(() => {
@@ -62,11 +63,12 @@ export function VolunteerProfile() {
         setV(res);
         setError(null);
       })
-      .then(() =>
-        api<PointsOverview>(`/portal/clubs/${clubId}/volunteers/${id}/points`),
-      )
-      .then(setPoints)
       .catch((err) => setError(errorMessage(err)));
+    // Points load on their own, so the profile still shows if they fail.
+    setPointsFailed(false);
+    api<PointsOverview>(`/portal/clubs/${clubId}/volunteers/${id}/points`)
+      .then(setPoints)
+      .catch(() => setPointsFailed(true));
   }, [clubId, id]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -144,7 +146,13 @@ export function VolunteerProfile() {
           </Tabs>
           {tab === "points" ? (
             <div className="mt-6">
-              <PointsHistory points={points} />
+              {pointsFailed ? (
+                <p className="text-body-md">
+                  Points couldn&apos;t load. Refresh the page to try again.
+                </p>
+              ) : (
+                <PointsHistory points={points} />
+              )}
             </div>
           ) : (
             <>
@@ -178,10 +186,16 @@ export function VolunteerProfile() {
         </section>
 
         <div className="space-y-4">
-          <PointsSide
-            points={points}
-            certificatePath={`/portal/clubs/${clubId}/volunteers/${id}/certificate`}
-          />
+          {pointsFailed ? (
+            <p className="rounded-md border bg-card p-4 text-body-sm">
+              Points couldn&apos;t load. Refresh the page to try again.
+            </p>
+          ) : (
+            <PointsSide
+              points={points}
+              certificatePath={`/portal/clubs/${clubId}/volunteers/${id}/certificate`}
+            />
+          )}
           {inChapter ? (
             <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
               <h2 className="px-2 pb-2 text-label-section text-contrast">
