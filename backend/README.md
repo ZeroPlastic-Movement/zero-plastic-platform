@@ -59,6 +59,8 @@ Health: `GET /health`, `GET /db-health`.
   `POST /clubs/:id/join` (district club: joins at once; university club: `{ faculty, studyYear, universityEmail? }`,
   sends a request), `GET /clubs/me/state` (NONE, ACTIVE, SUSPENDED, PENDING, REJECTED or REMOVED, with the reason),
   `GET /clubs/me` (My Club: info, leaders, stats), `DELETE /clubs/me/request`
+- Projects: `GET /projects?when=UPCOMING|PAST&where=MY_CLUB|DISTRICT|ALL&districtId=&from=&to=&format=&q=`
+  (approved and cancelled only; `hostedByOtherClub` flag), `GET /projects/:id`
 
 **Web portal** (separate login and tokens; volunteer tokens are refused):
 - `POST /portal/auth/login` `{ email, password }`, `/refresh`, `/logout`, `GET /portal/auth/me`
@@ -71,6 +73,11 @@ Health: `GET /health`, `GET /db-health`.
 - Chapter volunteers: `GET /portal/clubs/:id/volunteers?status=&q=&page=`, and on
   `/portal/clubs/:id/volunteers/:membershipId`: `approve`, `reject {reason}`, `suspend`, `activate`, `remove`,
   `move {toClubId}` (District Director only)
+- Projects: `GET /portal/projects?tab=ALL|UPCOMING|LIVE|PAST|DRAFTS|WAITING&month=YYYY-MM&clubId=&districtId=&format=&q=&page=`
+  (includes `waitingForReview` count), `POST /portal/projects` `{ clubId, ...fields }` (saves a draft, any fields),
+  `GET/PATCH/DELETE /portal/projects/:id`, and on `/portal/projects/:id`: `submit` (all details filled in, 7+ days
+  ahead), `withdraw`, `approve` and `reject {reason, note}` (District Director), `cancel {reason, note}`,
+  `PUT .../rsvp-closed {closed}`. LIVE and COMPLETED come from the clock; District Directors never see drafts.
 - Access follows portal roles: CLUB role = that chapter, DISTRICT role = every chapter in the district,
   NATIONAL role or super admin = everything.
 - Super admin: volunteer admin routes under `/users` (list, search, suspend, activate, tier, delete)

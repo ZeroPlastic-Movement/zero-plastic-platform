@@ -162,6 +162,8 @@ export async function removeDemoData(removedById: string) {
   await prisma.$transaction(async (tx) => {
     await tx.portalUser.deleteMany({ where: { email: { in: portalEmails } } });
     if (clubIds.length) {
+      // Projects (and their partners, documents, reviews, history by cascade) in demo chapters.
+      await tx.project.deleteMany({ where: { clubId: { in: clubIds } } });
       await tx.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: { in: clubIds } } });
       await tx.clubMembership.deleteMany({ where: { clubId: { in: clubIds } } });
     }

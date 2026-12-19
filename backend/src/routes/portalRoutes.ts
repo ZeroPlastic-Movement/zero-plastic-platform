@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as portal from '../controllers/portalController';
 import * as clubs from '../controllers/clubController';
+import * as projects from '../controllers/projectController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -24,6 +25,12 @@ import {
   moveVolunteerSchema,
   addLeaderSchema,
   updateLeaderSchema,
+  createProjectSchema,
+  updateProjectSchema,
+  rejectProjectSchema,
+  cancelProjectSchema,
+  rsvpClosedSchema,
+  portalListProjectsQuerySchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -33,6 +40,7 @@ router.param('membershipId', requireUuidParam);
 router.param('districtId', requireUuidParam);
 router.param('id', requireUuidParam);
 router.param('roleId', requireUuidParam);
+router.param('projectId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -80,5 +88,18 @@ router.get('/clubs/:clubId/leaders', authenticatePortal, clubs.portalListLeaders
 router.post('/clubs/:clubId/leaders', authenticatePortal, validateBody(addLeaderSchema), clubs.portalAddLeader);
 router.patch('/clubs/:clubId/leaders/:roleId', authenticatePortal, validateBody(updateLeaderSchema), clubs.portalUpdateLeader);
 router.delete('/clubs/:clubId/leaders/:roleId', authenticatePortal, clubs.portalRemoveLeader);
+// Projects: chapter leaders draft and send; District Directors approve or reject.
+const project = '/projects/:projectId';
+router.get('/projects', authenticatePortal, validateQuery(portalListProjectsQuerySchema), projects.portalList);
+router.post('/projects', authenticatePortal, validateBody(createProjectSchema), projects.create);
+router.get(project, authenticatePortal, projects.portalGet);
+router.patch(project, authenticatePortal, validateBody(updateProjectSchema), projects.update);
+router.delete(project, authenticatePortal, projects.remove);
+router.post(`${project}/submit`, authenticatePortal, projects.submit);
+router.post(`${project}/withdraw`, authenticatePortal, projects.withdraw);
+router.post(`${project}/approve`, authenticatePortal, projects.approve);
+router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
+router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
+router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);
 
 export default router;
