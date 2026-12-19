@@ -1,4 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { env } from '../config/env';
+import * as storage from '../services/storageService';
+import { BadRequestError } from '../utils/errors';
 import * as portal from '../controllers/portalController';
 import * as clubs from '../controllers/clubController';
 import * as projects from '../controllers/projectController';
@@ -101,5 +104,28 @@ router.post(`${project}/approve`, authenticatePortal, projects.approve);
 router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
 router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
 router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);
+
+// Portal uploads (project cover, partner logos, documents): the file is the raw request body.
+const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers'] as const;
+router.post(
+  '/media/upload',
+  authenticatePortal,
+  express.raw({ type: ['image/*', 'application/pdf'], limit: env.storage.maxUploadBytes }),
+  (req, res, next) => {
+    const folder = String(req.query.folder ?? '');
+    if (!(PORTAL_UPLOAD_FOLDERS as readonly string[]).includes(folder)) {
+      next(new BadRequestError('folder must be project-photos or project-flyers'));
+      return;
+    }
+    if (!Buffer.isBuffer(req.body)) {
+      next(new BadRequestError('Send the file as the request body with its Content-Type'));
+      return;
+    }
+    storage
+      .uploadDirect(folder as storage.MediaFolder, String(req.headers['content-type'] ?? '').split(';')[0], req.body)
+      .then((file) => res.status(201).json(file))
+      .catch(next);
+  },
+);
 
 export default router;

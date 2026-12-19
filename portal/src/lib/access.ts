@@ -33,3 +33,13 @@ export function clubIds(user: PortalUser): string[] {
 export function canSeeVolunteers(user: PortalUser): boolean {
   return canManageChapters(user) || clubIds(user).length > 0;
 }
+
+/** Chapter leaders create and send projects (the super admin can too, for support). */
+export function canCreateProjects(user: PortalUser): boolean {
+  return user.isSuperAdmin || clubIds(user).length > 0;
+}
+
+/** District Director (or national) for this district: reviews its projects. */
+export function isReviewer(user: PortalUser, districtId: string): boolean {
+  return isDistrictLevel(user, districtId);
+}

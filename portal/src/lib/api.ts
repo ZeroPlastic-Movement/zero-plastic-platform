@@ -93,23 +93,29 @@ export function refreshSession(): Promise<boolean> {
 interface RequestOptions {
   method?: string;
   body?: unknown;
+  /** A file sent as-is with its own Content-Type (uploads). */
+  rawBody?: Blob;
   auth?: boolean;
 }
 
 export async function api<T>(
   path: string,
-  { method = "GET", body, auth = true }: RequestOptions = {},
+  { method = "GET", body, rawBody, auth = true }: RequestOptions = {},
 ): Promise<T> {
   const send = () =>
     fetch(`${API_URL}${path}`, {
       method,
       headers: {
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(rawBody
+          ? { "Content-Type": rawBody.type || "application/octet-stream" }
+          : body !== undefined
+            ? { "Content-Type": "application/json" }
+            : {}),
         ...(auth && accessToken
           ? { Authorization: `Bearer ${accessToken}` }
           : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
     });
 
   let res: Response;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
+  BriefcaseIcon,
   Building2Icon,
   HouseIcon,
   LogOutIcon,
@@ -40,13 +41,19 @@ interface NavItem {
   show: (user: PortalUser) => boolean;
 }
 
-// More items (Projects, Reports, Gems) arrive with their build steps.
+// More items (Reports, Gems) arrive with their build steps.
 const NAV: NavItem[] = [
   {
     href: "/dashboard/",
     label: "Dashboard",
     icon: HouseIcon,
     show: () => true,
+  },
+  {
+    href: "/projects/",
+    label: "Projects",
+    icon: BriefcaseIcon,
+    show: canSeeVolunteers,
   },
   {
     href: "/volunteers/",

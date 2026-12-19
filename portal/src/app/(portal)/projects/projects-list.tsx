@@ -1,0 +1,491 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  BriefcaseIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
+import { FormError } from "@/components/form-error";
+import { PageHeader } from "@/components/page-header";
+import {
+  ProjectStatusBadge,
+  formatDateTime,
+  formatLabel,
+} from "@/components/project-badges";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { canCreateProjects, canSeeVolunteers, isReviewer } from "@/lib/access";
+import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import type {
+  ClubListItem,
+  PortalProject,
+  PortalUser,
+  ProjectPage,
+} from "@/lib/types";
+
+const ALL = "ALL";
+const PAGE_SIZE = 25;
+type Tab = "ALL" | "UPCOMING" | "LIVE" | "PAST" | "DRAFTS";
+
+export function projectHref(p: PortalProject): string {
+  return p.status === "DRAFT"
+    ? `/projects/edit/?id=${p.id}`
+    : `/projects/view/?id=${p.id}`;
+}
+
+/** Row action by status (design: Projects 1). */
+export function projectAction(p: PortalProject, user: PortalUser): string {
+  const leader = canCreateProjects(user);
+  switch (p.status) {
+    case "DRAFT":
+      return "Continue";
+    case "PENDING_REVIEW":
+      return isReviewer(user, p.district.id) ? "Review" : "View project";
+    case "REJECTED":
+      return leader ? "Revise" : "View project";
+    case "LIVE":
+      return "Monitor";
+    default:
+      return "View project";
+  }
+}
+
+function lastMonths(n: number): Array<{ value: string; label: string }> {
+  const out = [];
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + 3);
+  for (let i = 0; i < n; i++) {
+    out.push({
+      value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
+    });
+    d.setMonth(d.getMonth() - 1);
+  }
+  return out;
+}
+
+export function ProjectsList() {
+  const { user } = useAuth();
+  const router = useRouter();
+  const allowed = user ? canSeeVolunteers(user) : false;
+
+  const [clubs, setClubs] = useState<ClubListItem[]>([]);
+  const [tab, setTab] = useState<Tab>("ALL");
+  const [query, setQuery] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [clubId, setClubId] = useState(ALL);
+  const [format, setFormat] = useState(ALL);
+  const [month, setMonth] = useState(ALL);
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<ProjectPage | null>(null);
+  const [waiting, setWaiting] = useState<PortalProject[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [stripOpen, setStripOpen] = useState(true);
+
+  useEffect(() => {
+    if (user && !allowed) router.replace("/dashboard/");
+  }, [user, allowed, router]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    api<ClubListItem[]>("/portal/clubs")
+      .then(setClubs)
+      .catch(() => setClubs([]));
+  }, [allowed]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebounced(query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    if (!allowed) return;
+    const qs = new URLSearchParams({
+      tab,
+      page: String(page),
+      pageSize: String(PAGE_SIZE),
+    });
+    if (debounced) qs.set("q", debounced);
+    if (clubId !== ALL) qs.set("clubId", clubId);
+    if (format !== ALL) qs.set("format", format);
+    if (month !== ALL) qs.set("month", month);
+    let stale = false;
+    api<ProjectPage>(`/portal/projects?${qs}`)
+      .then((res) => {
+        if (stale) return;
+        setList(res);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!stale) setError(errorMessage(err));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [allowed, tab, debounced, clubId, format, month, page]);
+
+  const reviewer = user
+    ? user.isSuperAdmin || user.roles.some((r) => r.scope !== "CLUB")
+    : false;
+  useEffect(() => {
+    if (!allowed || !reviewer) return;
+    api<ProjectPage>("/portal/projects?tab=WAITING&pageSize=100")
+      .then((res) => setWaiting(res.items))
+      .catch(() => setWaiting([]));
+  }, [allowed, reviewer]);
+
+  if (!allowed || !user) return null;
+  const leader = canCreateProjects(user);
+  const filtersOn =
+    Boolean(debounced) || clubId !== ALL || format !== ALL || month !== ALL;
+  const showChapter = clubs.length > 1;
+  const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
+
+  return (
+    <div className="mx-auto max-w-[1100px] space-y-6">
+      <PageHeader
+        title="Projects"
+        description={
+          leader
+            ? "Plan projects and send them to your District Director for approval."
+            : "Review project proposals from your chapters."
+        }
+        actions={
+          leader ? (
+            <Button asChild>
+              <Link href="/projects/new/">
+                <PlusIcon />
+                Create project
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
+      <FormError message={error} />
+
+      {reviewer && waiting.length > 0 ? (
+        <section className="rounded-md border bg-card">
+          <button
+            type="button"
+            onClick={() => setStripOpen((o) => !o)}
+            className="flex w-full items-center gap-3 px-6 py-4 text-left"
+            aria-expanded={stripOpen}
+          >
+            <ChevronDownIcon
+              className={`size-5 transition-transform ${stripOpen ? "" : "-rotate-90"}`}
+            />
+            <span className="text-body-md text-contrast">
+              {waiting.length} {waiting.length === 1 ? "project" : "projects"}{" "}
+              waiting for your review
+            </span>
+          </button>
+          {stripOpen ? (
+            <ul className="divide-y border-t">
+              {waiting.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-center gap-3 px-6 py-3"
+                >
+                  <span className="min-w-[200px] flex-1">
+                    <span className="block text-body-md-strong text-contrast">
+                      {p.title ?? "Untitled project"}
+                    </span>
+                    <span className="block text-body-sm text-muted-foreground">
+                      {p.club.name} · {formatDateTime(p.startAt)}
+                      {p.resubmitted ? " · Resubmitted" : ""}
+                      {p.datePassed ? " · Date passed" : ""}
+                    </span>
+                  </span>
+                  <Link
+                    href={`/projects/view/?id=${p.id}`}
+                    className="flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                  >
+                    Review
+                    <ChevronRightIcon className="size-4" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          setTab(v as Tab);
+          setPage(1);
+          setList(null);
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="ALL">All</TabsTrigger>
+          <TabsTrigger value="UPCOMING">Upcoming</TabsTrigger>
+          <TabsTrigger value="LIVE">Live</TabsTrigger>
+          <TabsTrigger value="PAST">Past</TabsTrigger>
+          {leader ? <TabsTrigger value="DRAFTS">Drafts</TabsTrigger> : null}
+        </TabsList>
+      </Tabs>
+
+      <div className="flex flex-wrap gap-3">
+        <div className="relative min-w-[220px] flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search projects"
+            style={{ paddingLeft: 48 }}
+            aria-label="Search projects"
+          />
+        </div>
+        {showChapter ? (
+          <div className="w-[200px]">
+            <Select
+              value={clubId}
+              onValueChange={(v) => {
+                setClubId(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Chapter">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All chapters</SelectItem>
+                {clubs.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+        <div className="w-[150px]">
+          <Select
+            value={format}
+            onValueChange={(v) => {
+              setFormat(v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Format">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All formats</SelectItem>
+              <SelectItem value="IN_PERSON">In person</SelectItem>
+              <SelectItem value="ONLINE">Online</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="w-[180px]">
+          <Select
+            value={month}
+            onValueChange={(v) => {
+              setMonth(v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Month">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any month</SelectItem>
+              {lastMonths(15).map((m) => (
+                <SelectItem key={m.value} value={m.value}>
+                  {m.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {list?.total === 0 && !filtersOn && tab === "ALL" ? (
+        <div className="rounded-md border bg-card px-6 py-16 text-center">
+          <BriefcaseIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
+          <p className="text-heading-sm text-contrast">No projects yet</p>
+          <p className="mx-auto mt-1 max-w-[440px] text-body-md text-muted-foreground">
+            {leader
+              ? "Create your first project. Send it at least 7 days before the event so your District Director can review it."
+              : "Projects show here once chapter leaders send them for review."}
+          </p>
+          {leader ? (
+            <Button asChild className="mt-6">
+              <Link href="/projects/new/">
+                <PlusIcon />
+                Create project
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-md border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-6">Project</TableHead>
+                {showChapter ? <TableHead>Chapter</TableHead> : null}
+                <TableHead>Format</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="pr-6 text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {list === null && !error
+                ? Array.from({ length: 4 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={5} className="px-6 py-4">
+                        <Skeleton className="h-10 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                : null}
+              {list?.items.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="py-14 text-center">
+                    <p className="text-heading-sm text-contrast">
+                      No projects here
+                    </p>
+                    <p className="mt-1 text-body-md text-muted-foreground">
+                      {filtersOn
+                        ? "Try another search, or clear the filters."
+                        : "Nothing in this tab yet."}
+                    </p>
+                    {filtersOn ? (
+                      <Button
+                        variant="link"
+                        className="mt-3"
+                        onClick={() => {
+                          setQuery("");
+                          setClubId(ALL);
+                          setFormat(ALL);
+                          setMonth(ALL);
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {list?.items.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="py-3 pl-6">
+                    <div className="flex items-center gap-3">
+                      {p.coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={p.coverUrl}
+                          alt=""
+                          className="size-12 shrink-0 rounded-sm object-cover"
+                        />
+                      ) : (
+                        <span className="flex size-12 shrink-0 items-center justify-center rounded-sm bg-muted">
+                          <BriefcaseIcon className="size-5 text-icon-subtle" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <Link
+                          href={projectHref(p)}
+                          className="block truncate text-body-md-strong text-contrast hover:underline"
+                        >
+                          {p.title ?? "Untitled project"}
+                        </Link>
+                        <p className="text-body-sm text-muted-foreground">
+                          {formatDateTime(p.startAt)}
+                        </p>
+                      </div>
+                    </div>
+                  </TableCell>
+                  {showChapter ? (
+                    <TableCell className="text-body-md">
+                      {p.club.name}
+                    </TableCell>
+                  ) : null}
+                  <TableCell className="text-body-md">
+                    {formatLabel(p.format)}
+                  </TableCell>
+                  <TableCell>
+                    <ProjectStatusBadge status={p.status} />
+                  </TableCell>
+                  <TableCell className="pr-6 text-right">
+                    <Link
+                      href={
+                        projectAction(p, user) === "Revise"
+                          ? `/projects/edit/?id=${p.id}`
+                          : projectHref(p)
+                      }
+                      className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                    >
+                      {projectAction(p, user)}
+                      <ChevronRightIcon className="size-4" />
+                    </Link>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {list && pages > 1 ? (
+        <div className="flex items-center justify-between text-body-sm">
+          <span>
+            Showing {(page - 1) * PAGE_SIZE + 1}–
+            {Math.min(page * PAGE_SIZE, list.total)} of {list.total}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              <ChevronLeftIcon />
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= pages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+              <ChevronRightIcon />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

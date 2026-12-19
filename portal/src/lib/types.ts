@@ -124,3 +124,84 @@ export interface ClubVolunteerDetails extends ClubVolunteer {
     status: "ACTIVE" | "DEACTIVATED";
   };
 }
+
+export type ProjectStatus =
+  | "DRAFT"
+  | "PENDING_REVIEW"
+  | "APPROVED"
+  | "LIVE"
+  | "COMPLETED"
+  | "REJECTED"
+  | "WITHDRAWN"
+  | "CANCELLED";
+
+export type ProjectFormat = "IN_PERSON" | "ONLINE";
+export type ProjectRejectReason =
+  | "BRAND_NOT_ALLOWED"
+  | "MISSING_DETAILS"
+  | "DATE_OR_LOCATION"
+  | "OTHER";
+export type ProjectCancelReason =
+  | "WEATHER"
+  | "LOCATION_NOT_AVAILABLE"
+  | "NOT_ENOUGH_VOLUNTEERS"
+  | "OTHER";
+
+export interface ProjectReview {
+  id: string;
+  reviewerId: string;
+  approved: boolean;
+  reason: ProjectRejectReason | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface ProjectEvent {
+  type: string;
+  actorId: string | null;
+  data: { reason?: string; note?: string } | null;
+  createdAt: string;
+}
+
+export interface PortalProject {
+  id: string;
+  status: ProjectStatus;
+  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
+  district: { id: string; name: string };
+  title: string | null;
+  coverUrl: string | null;
+  description: string | null;
+  format: ProjectFormat | null;
+  sdgGoals: number[];
+  startAt: string | null;
+  endAt: string | null;
+  durationMinutes: number | null;
+  locationName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  checkInRadiusM: number | null;
+  meetingUrl: string | null;
+  expectedParticipants: number | null;
+  lastSavedStep: number;
+  rsvpClosed: boolean;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: ProjectCancelReason | null;
+  cancelNote: string | null;
+  partners: Array<{ name: string; logoUrl: string | null }>;
+  documents: Array<{ fileName: string; url: string }>;
+  latestReview: ProjectReview | null;
+  datePassed: boolean;
+  daysToEvent: number | null;
+  resubmitted: boolean;
+  history?: ProjectEvent[];
+}
+
+export interface ProjectPage {
+  items: PortalProject[];
+  total: number;
+  page: number;
+  pageSize: number;
+  waitingForReview: number;
+}
