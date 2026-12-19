@@ -5,6 +5,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
 import { reportStatuses } from './reportService';
+import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
 
 // Projects (design: chapter leader journeys 2-4, District Director journey 2,
 // volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
@@ -234,7 +235,11 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
     await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED');
   });
   logger.info(`Project ${projectId} sent for review`);
-  // District Directors are notified here once the notifications module exists.
+  await notifyDistrictTeam(project.club.districtId, 'PROJECT_SUBMITTED', {
+    title: resubmit ? 'Project sent again for review' : 'New project sent for review',
+    body: `${project.title} · ${project.club.name}. Approve or reject it.`,
+    link: `/projects/view/?id=${projectId}`,
+  });
   return getProject(access, projectId);
 }
 
@@ -273,6 +278,17 @@ export async function approve(access: PortalAccess, projectId: string, now = new
     await record(tx, projectId, access.portalUserId, 'APPROVED');
   });
   logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
+  await notifyClubLeaders(project.clubId, 'PROJECT_REVIEWED', {
+    title: 'Project approved',
+    body: `${project.title} is approved and now open for RSVPs.`,
+    link: `/projects/view/?id=${projectId}`,
+  });
+  const volunteers = await prisma.clubMembership.findMany({ where: { clubId: project.clubId, status: 'ACTIVE' }, select: { userId: true } });
+  await notifyVolunteers(volunteers.map((m) => m.userId), 'NEW_PROJECT', {
+    title: 'New project in your club',
+    body: `${project.title}. RSVP to save your spot.`,
+    link: `project:${projectId}`,
+  });
   return getProject(access, projectId);
 }
 
@@ -285,12 +301,17 @@ export async function reject(access: PortalAccess, projectId: string, reason: Pr
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: false, reason, note } });
     await record(tx, projectId, access.portalUserId, 'REJECTED', { reason, note });
   });
+  await notifyClubLeaders(project.clubId, 'PROJECT_REVIEWED', {
+    title: 'Project not approved',
+    body: `${project.title} needs changes before it can go live.${note ? ` Note: ${note}` : ''}`,
+    link: `/projects/view/?id=${projectId}`,
+  });
   return getProject(access, projectId);
 }
 
 // ---------- leader: after approval ----------
 
-/** Can't be undone. RSVP'd volunteers are told (once notifications exist). */
+/** Can't be undone. Volunteers who RSVP'd going are told (this alert is always on). */
 export async function cancel(access: PortalAccess, projectId: string, reason: ProjectCancelReason, note: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
@@ -302,6 +323,12 @@ export async function cancel(access: PortalAccess, projectId: string, reason: Pr
       data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, cancelNote: note },
     });
     await record(tx, projectId, access.portalUserId, 'CANCELLED', { reason, note });
+  });
+  const going = await prisma.rsvp.findMany({ where: { projectId, status: 'GOING' }, select: { userId: true } });
+  await notifyVolunteers(going.map((r) => r.userId), 'PROJECT_CANCELLED', {
+    title: 'Project cancelled',
+    body: `${project.title} has been cancelled.${note ? ` ${note}` : ''}`,
+    link: `project:${projectId}`,
   });
   return getProject(access, projectId);
 }

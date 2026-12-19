@@ -11,6 +11,7 @@ import { getClubDetails } from './clubService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
+import { notifyVolunteers } from './notificationService';
 
 // Portal side of districts, chapters and volunteers (design: chapter leader journeys 6, 7, 9;
 // District Director journeys 4, 5, 7). Every call is scoped by the caller's portal roles.
@@ -386,7 +387,7 @@ function decided(access: PortalAccess, extra: Prisma.ClubMembershipUpdateInput =
 
 /** University join request approved: the volunteer leaves any previous club and joins this one. */
 export async function approveRequest(access: PortalAccess, clubId: string, membershipId: string) {
-  const { membership } = await requireMembership(access, clubId, membershipId);
+  const { club, membership } = await requireMembership(access, clubId, membershipId);
   if (membership.status !== 'PENDING') throw new ConflictError('This request was already handled');
   const now = new Date();
   await prisma.$transaction(async (tx) => {
@@ -404,14 +405,24 @@ export async function approveRequest(access: PortalAccess, clubId: string, membe
       data: decided(access, { status: 'ACTIVE', joinedAt: now }),
     });
   });
+  await notifyVolunteers([membership.userId], 'MEMBERSHIP_UPDATE', {
+    title: `Welcome to ${club.name}`,
+    body: 'Your join request is approved. You can now RSVP to projects.',
+    link: 'club',
+  });
 }
 
 export async function rejectRequest(access: PortalAccess, clubId: string, membershipId: string, reason: string) {
-  const { membership } = await requireMembership(access, clubId, membershipId);
+  const { club, membership } = await requireMembership(access, clubId, membershipId);
   if (membership.status !== 'PENDING') throw new ConflictError('This request was already handled');
   await prisma.clubMembership.update({
     where: { id: membershipId },
     data: decided(access, { status: 'REJECTED', reason, endedAt: new Date() }),
+  });
+  await notifyVolunteers([membership.userId], 'MEMBERSHIP_UPDATE', {
+    title: `${club.name} didn't approve your request`,
+    body: `Reason: ${reason}. You can pick another club in the app.`,
+    link: 'club',
   });
 }
 

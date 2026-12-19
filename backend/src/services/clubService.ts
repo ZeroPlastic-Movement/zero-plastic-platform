@@ -2,6 +2,7 @@ import { ClubType, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { notifyClubLeaders } from './notificationService';
 
 // Volunteer side of clubs (design: Onboarding 7-15, My Club, My Profile switch/removed).
 
@@ -197,6 +198,12 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
       },
     });
     logger.info(`Join request ${request.id} for club ${clubId}`);
+    const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
+    await notifyClubLeaders(clubId, 'VOLUNTEER_WAITING', {
+      title: 'Volunteer waiting for approval',
+      body: `${who} asked to join ${club.name}.`,
+      link: `/volunteers/view/?clubId=${clubId}&id=${request.id}`,
+    });
     return { status: 'PENDING' as const, membershipId: request.id };
   }
 
@@ -208,6 +215,12 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     return tx.clubMembership.create({
       data: { clubId, userId, status: 'ACTIVE', joinedAt: now, previousClubId: current?.clubId },
     });
+  });
+  const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
+  await notifyClubLeaders(clubId, 'VOLUNTEER_JOINED', {
+    title: 'New volunteer joined',
+    body: `${who} joined ${club.name}.`,
+    link: `/volunteers/view/?clubId=${clubId}&id=${created.id}`,
   });
   return { status: 'ACTIVE' as const, membershipId: created.id };
 }

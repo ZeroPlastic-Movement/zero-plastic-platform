@@ -170,6 +170,10 @@ model User {
   points        PointsEntry[]
   certificate   Certificate?
   gemClaims     GemClaim[]
+  notifications Notification[]
+  pushTokens    PushToken[]
+  // Phone alert switches (app Notification settings). Everything still shows in the list.
+  pushOff       String[]
 
   @@index([status])
   @@map("users")
@@ -351,23 +355,26 @@ model UserRole {
 // only by a super admin; nobody can sign up to the portal themselves.
 
 model PortalUser {
-  id                  String           @id @default(uuid()) @db.Uuid
-  email               String           @unique
+  id                  String              @id @default(uuid()) @db.Uuid
+  email               String              @unique
   name                String
   // Shown to volunteers on "My Club" so they can call their leaders.
   phone               String?
   // Null until the person opens their "set your password" link.
   passwordHash        String?
-  status              PortalUserStatus @default(ACTIVE)
-  isSuperAdmin        Boolean          @default(false)
-  failedLoginAttempts Int              @default(0)
+  status              PortalUserStatus    @default(ACTIVE)
+  isSuperAdmin        Boolean             @default(false)
+  failedLoginAttempts Int                 @default(0)
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
-  createdById         String?          @db.Uuid
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  createdById         String?             @db.Uuid
+  // Each leader picks how they get alerts: in-app only, or in-app and email.
+  notificationChannel NotificationChannel @default(IN_APP)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   roles          PortalRole[]
+  notifications  Notification[]
   refreshTokens  PortalRefreshToken[]
   passwordTokens PortalPasswordToken[]
 
@@ -433,6 +440,8 @@ model District {
   coverUrl     String?
   contactEmail String?
   contactPhone String?
+  // District alert switches (District settings, Notifications): types switched off for the district team.
+  alertsOff    String[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -454,6 +463,8 @@ model Club {
   contactEmail  String?
   contactPhone  String?
   status        ClubStatus @default(ACTIVE)
+  // Club alert switches (Club Settings, Notifications): types switched off for the club's leaders.
+  alertsOff     String[]
   deactivatedAt DateTime?
   createdById   String?    @db.Uuid
   createdAt     DateTime   @default(now())
@@ -845,4 +856,49 @@ model GemEdit {
 
   @@index([claimId])
   @@map("gem_edits")
+}
+
+// ============ Notifications ============
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+// One row per recipient: a Volunteer (userId) or a portal user (portalUserId).
+model Notification {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String?   @db.Uuid
+  portalUserId String?   @db.Uuid
+  type         String
+  title        String
+  body         String
+  // Where tapping it goes: a portal path ("/gems/review/?id=...") or an app route ("project:<id>").
+  link         String?
+  // Shows under "Needs action" until it's read.
+  needsAction  Boolean   @default(false)
+  readAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portalUser PortalUser? @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([portalUserId, createdAt])
+  @@map("notifications")
+}
+
+// Phone push tokens for the volunteer app (FCM / APNs). Sending needs a push provider key.
+model PushToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  platform  String
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
 }

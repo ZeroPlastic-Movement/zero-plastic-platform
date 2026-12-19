@@ -42,7 +42,6 @@ export function VolunteerGems({
       .catch((err) => setError(errorMessage(err)));
   }, [clubId, membershipId]);
 
-   
   useEffect(load, [load]);
 
   if (error) return <FormError message={error} />;

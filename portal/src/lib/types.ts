@@ -551,3 +551,42 @@ export interface VolunteerGems {
     canEditGems: boolean;
   })[];
 }
+
+// ---------- notifications ----------
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string | null;
+  needsAction: boolean;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationPage {
+  items: NotificationItem[];
+  unread: number;
+  needsAction: number;
+  nextBefore: string | null;
+}
+
+export interface AlertSwitch {
+  type: string;
+  group: string;
+  label: string;
+  hint: string;
+  on: boolean;
+  locked: boolean;
+}
+
+export interface AlertSettings {
+  canEdit: boolean;
+  alerts: AlertSwitch[];
+}
+
+export interface NotificationChannelSetting {
+  channel: "IN_APP" | "EMAIL";
+  email: string;
+}

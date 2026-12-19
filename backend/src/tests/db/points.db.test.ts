@@ -106,6 +106,10 @@ describeDb('Points, levels and certificate (database)', () => {
     res = await request(app).get('/users/me/points').set(v.auth).expect(200);
     expect(res.body).toMatchObject({ points: 520, pendingPoints: 0, level: { key: 'CERTIFIED' }, certificate: { unlocked: true, showPopup: true } });
     expect(res.body.certificate.number).toMatch(/^ZPM-\d{4}-\d{6}$/);
+    // The Volunteer is told: points added, then the new level with the certificate.
+    const alerts = await request(app).get('/notifications').set(v.auth).expect(200);
+    expect(alerts.body.items.map((n: { type: string }) => n.type).sort()).toEqual(['LEVEL_UP', 'POINTS_ADDED']);
+    expect(alerts.body.items.find((n: { type: string }) => n.type === 'LEVEL_UP')).toMatchObject({ title: 'You reached Certified', link: 'certificate' });
     expect(res.body.history[0].items[0]).toMatchObject({ status: 'ADDED', points: 30 });
 
     await request(app).post('/users/me/certificate/seen').set(v.auth).expect(204);

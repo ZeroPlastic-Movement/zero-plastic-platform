@@ -8,9 +8,13 @@ import * as projects from '../controllers/projectController';
 import * as reports from '../controllers/reportController';
 import * as points from '../controllers/pointsController';
 import * as gems from '../controllers/gemController';
+import * as notifications from '../controllers/notificationController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  portalNotificationsQuerySchema,
+  notificationChannelSchema,
+  alertSwitchSchema,
   clubGemsQuerySchema,
   approveGemSchema,
   rejectGemSchema,
@@ -165,5 +169,16 @@ router.post('/gem-claims/:claimId/approve', authenticatePortal, validateBody(app
 router.post('/gem-claims/:claimId/reject', authenticatePortal, validateBody(rejectGemSchema), gems.reject);
 router.post('/gem-claims/:claimId/undo', authenticatePortal, gems.undo);
 router.put('/gem-claims/:claimId/gems', authenticatePortal, validateBody(editGemsSchema), gems.editGems);
+
+// Notifications: bell list, personal channel (in-app or email), chapter and district alert switches.
+router.get('/notifications', authenticatePortal, validateQuery(portalNotificationsQuerySchema), notifications.portalList);
+router.post('/notifications/read-all', authenticatePortal, notifications.portalReadAll);
+router.post('/notifications/:id/read', authenticatePortal, notifications.portalReadOne);
+router.get('/me/notification-channel', authenticatePortal, notifications.getChannel);
+router.put('/me/notification-channel', authenticatePortal, validateBody(notificationChannelSchema), notifications.setChannel);
+router.get('/clubs/:clubId/alerts', authenticatePortal, notifications.getClubAlerts);
+router.put('/clubs/:clubId/alerts', authenticatePortal, validateBody(alertSwitchSchema), notifications.setClubAlert);
+router.get('/districts/:districtId/alerts', authenticatePortal, notifications.getDistrictAlerts);
+router.put('/districts/:districtId/alerts', authenticatePortal, validateBody(alertSwitchSchema), notifications.setDistrictAlert);
 
 export default router;
