@@ -20,6 +20,52 @@ enum RoleCategory {
   CLUB_LEADERSHIP
 }
 
+enum ClubType {
+  DISTRICT
+  UNIVERSITY
+}
+
+enum ClubStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+// A volunteer's link to one club over time. At most one ACTIVE/SUSPENDED and one
+// PENDING row per volunteer (partial unique indexes in the migration SQL).
+enum MembershipStatus {
+  PENDING // university join request waiting for leaders
+  ACTIVE
+  SUSPENDED // set by leaders: app is view-only
+  REJECTED // join request turned down (reason shown to the volunteer)
+  REMOVED // removed by leaders, or chapter deactivated with "let each volunteer pick"
+  LEFT // switched to another club, or moved by a District Director
+  CANCELLED // volunteer withdrew a pending request
+}
+
+enum AuthProvider {
+  EMAIL
+  GOOGLE
+  APPLE
+}
+
+enum PortalUserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum PortalRoleScope {
+  NATIONAL
+  DISTRICT
+  CLUB
+}
+
+enum PortalTokenPurpose {
+  SET_PASSWORD
+  RESET_PASSWORD
+}
+
+// Deprecated: phone SMS sign-in was replaced by email code / Google / Apple (Dec 2026).
+// Kept so the migration is additive; drop in a later migration.
 enum OtpPurpose {
   REGISTRATION
   LOGIN
@@ -36,11 +82,16 @@ enum UserTier {
 
 // ============ Authentication ============
 
+// Volunteer account (mobile app). Signs in with an email code, Google or Apple.
+// Web portal accounts are a separate table (PortalUser) with a separate login.
 model User {
   id                  String     @id @default(uuid()) @db.Uuid
   email               String?    @unique
   phone               String?    @unique
-  passwordHash        String
+  // Deprecated: volunteers no longer use passwords. Kept nullable for existing rows.
+  passwordHash        String?
+  // Set when the volunteer finishes "Your details" in onboarding.
+  detailsCompletedAt  DateTime?
   status              UserStatus @default(ACTIVE)
   failedLoginAttempts Int        @default(0)
   lockedUntil         DateTime?
@@ -53,6 +104,8 @@ model User {
   userRoles     UserRole[]
   refreshTokens RefreshToken[]
   profile       Profile?
+  identities    AuthIdentity[]
+  memberships   ClubMembership[]
 
   @@index([status])
   @@map("users")
@@ -62,14 +115,17 @@ model User {
 // credentials, and so a future EmployeeProfile can sit alongside this one
 // without redesigning User.
 model Profile {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @unique @db.Uuid
-  name      String?
-  bio       String?
-  imageUrl  String?
-  tier      UserTier @default(ROOKIE)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @unique @db.Uuid
+  name         String?
+  // Name locks once onboarding is done: it prints on the volunteer's certificate.
+  nameLockedAt DateTime?
+  birthday     DateTime? @db.Date
+  bio          String?
+  imageUrl     String?
+  tier         UserTier  @default(ROOKIE)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievements UserAchievement[]
@@ -118,6 +174,39 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+// One row per way a volunteer can sign in (email code, Google, Apple).
+model AuthIdentity {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  provider       AuthProvider
+  // EMAIL: the lower-cased email. GOOGLE/APPLE: the provider's stable user id ("sub").
+  providerUserId String
+  email          String?
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+// 6-digit sign-in codes sent by email. Stored hashed.
+model EmailCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@map("email_codes")
+}
+
+// Deprecated with phone SMS sign-in (see OtpPurpose).
 model OtpCode {
   id         String     @id @default(uuid()) @db.Uuid
   phone      String
@@ -191,4 +280,153 @@ model UserRole {
   @@index([userId])
   @@index([roleId])
   @@map("user_roles")
+}
+
+// ============ Web portal (separate login) ============
+// Chapter leaders, District Directors and the super admin. Accounts are created
+// only by a super admin; nobody can sign up to the portal themselves.
+
+model PortalUser {
+  id                  String           @id @default(uuid()) @db.Uuid
+  email               String           @unique
+  name                String
+  // Shown to volunteers on "My Club" so they can call their leaders.
+  phone               String?
+  // Null until the person opens their "set your password" link.
+  passwordHash        String?
+  status              PortalUserStatus @default(ACTIVE)
+  isSuperAdmin        Boolean          @default(false)
+  failedLoginAttempts Int              @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdById         String?          @db.Uuid
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  roles          PortalRole[]
+  refreshTokens  PortalRefreshToken[]
+  passwordTokens PortalPasswordToken[]
+
+  @@map("portal_users")
+}
+
+// What a portal user can manage. scopeId points at a club or district once those
+// modules exist (no FK yet). title is free text ("President", "Co-leader", ...).
+model PortalRole {
+  id           String          @id @default(uuid()) @db.Uuid
+  portalUserId String          @db.Uuid
+  scope        PortalRoleScope
+  scopeId      String?         @db.Uuid
+  title        String?
+  isClubAdmin  Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+
+  portalUser PortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
+
+  @@index([portalUserId])
+  @@index([scope, scopeId])
+  @@map("portal_roles")
+}
+
+model PortalRefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  portalUserId String    @db.Uuid
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  portalUser PortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
+
+  @@index([portalUserId])
+  @@map("portal_refresh_tokens")
+}
+
+// One-time links for "set your password" (new account) and "reset password".
+model PortalPasswordToken {
+  id           String             @id @default(uuid()) @db.Uuid
+  portalUserId String             @db.Uuid
+  tokenHash    String             @unique
+  purpose      PortalTokenPurpose
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime           @default(now())
+
+  portalUser PortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
+
+  @@index([portalUserId])
+  @@map("portal_password_tokens")
+}
+
+// ============ Districts, clubs (chapters) and membership ============
+// "Club" and "chapter" mean the same thing in the design.
+
+model District {
+  id           String   @id @default(uuid()) @db.Uuid
+  // Set by the national team (super admin); locked for District Directors.
+  name         String   @unique
+  about        String?
+  coverUrl     String?
+  contactEmail String?
+  contactPhone String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  clubs Club[]
+
+  @@map("districts")
+}
+
+model Club {
+  id            String     @id @default(uuid()) @db.Uuid
+  districtId    String     @db.Uuid
+  // Type and district are locked for chapter leaders (set when the chapter is created).
+  type          ClubType
+  name          String
+  university    String?
+  about         String?
+  coverUrl      String?
+  logoUrl       String?
+  contactEmail  String?
+  contactPhone  String?
+  status        ClubStatus @default(ACTIVE)
+  deactivatedAt DateTime?
+  createdById   String?    @db.Uuid
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  deletedAt     DateTime?
+
+  district    District         @relation(fields: [districtId], references: [id])
+  memberships ClubMembership[]
+
+  @@index([districtId, type, status])
+  @@map("clubs")
+}
+
+model ClubMembership {
+  id              String           @id @default(uuid()) @db.Uuid
+  clubId          String           @db.Uuid
+  userId          String           @db.Uuid
+  status          MembershipStatus
+  // University join request details (shown in the leaders' quick view).
+  faculty         String?
+  studyYear       Int?
+  universityEmail String?
+  previousClubId  String?          @db.Uuid
+  requestedAt     DateTime         @default(now())
+  joinedAt        DateTime?
+  decidedAt       DateTime?
+  // Portal user who approved, rejected, suspended, removed or moved.
+  decidedById     String?          @db.Uuid
+  reason          String?
+  endedAt         DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, status])
+  @@index([userId, status])
+  @@map("club_memberships")
 }

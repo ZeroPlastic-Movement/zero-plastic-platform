@@ -2,6 +2,7 @@ jest.mock('../../config/prisma', () => ({
   prisma: {
     user: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
@@ -9,6 +10,7 @@ jest.mock('../../config/prisma', () => ({
     profile: {
       update: jest.fn(),
     },
+    $transaction: jest.fn(),
   },
 }));
 
@@ -18,6 +20,7 @@ import * as userRepository from '../../repositories/userRepository';
 const mockPrisma = prisma as unknown as {
   user: Record<string, jest.Mock>;
   profile: Record<string, jest.Mock>;
+  $transaction: jest.Mock;
 };
 
 beforeEach(() => {
@@ -62,15 +65,35 @@ describe('updateProfile', () => {
   });
 });
 
-describe('updatePasswordHash', () => {
-  it('sets the new hash and stamps passwordChangedAt', async () => {
+describe('updatePhone / findUserByPhone', () => {
+  it('updates and looks up by phone', async () => {
     mockPrisma.user.update.mockResolvedValue({});
+    mockPrisma.user.findUnique.mockResolvedValue(null);
 
-    await userRepository.updatePasswordHash('user-1', 'hashed:new');
+    await userRepository.updatePhone('user-1', '+94771234567');
+    await userRepository.findUserByPhone('+94771234567');
 
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'user-1' },
-      data: { passwordHash: 'hashed:new', passwordChangedAt: expect.any(Date) },
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { phone: '+94771234567' } });
+    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({ where: { phone: '+94771234567' } });
+  });
+});
+
+describe('completeDetails', () => {
+  it('saves phone and profile details in one transaction and locks the name', async () => {
+    mockPrisma.user.update.mockReturnValue('user-op');
+    mockPrisma.profile.update.mockReturnValue('profile-op');
+    mockPrisma.$transaction.mockResolvedValue([]);
+
+    await userRepository.completeDetails('user-1', {
+      name: 'Nish',
+      phone: '+94771234567',
+      birthday: new Date('1995-05-01'),
+    });
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(['user-op', 'profile-op']);
+    expect(mockPrisma.profile.update).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+      data: expect.objectContaining({ name: 'Nish', nameLockedAt: expect.any(Date) }),
     });
   });
 });

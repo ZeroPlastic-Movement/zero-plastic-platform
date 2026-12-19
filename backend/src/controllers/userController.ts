@@ -31,9 +31,9 @@ export const updateMe = asyncHandler(async (req, res) => {
   res.status(200).json(profile);
 });
 
-export const changePassword = asyncHandler(async (req, res) => {
-  await userService.changePassword(requireUserId(req), req.body);
-  res.status(204).send();
+export const completeDetails = asyncHandler(async (req, res) => {
+  const profile = await userService.completeDetails(requireUserId(req), req.body);
+  res.status(200).json(profile);
 });
 
 export const listUsers = asyncHandler(async (req, res) => {

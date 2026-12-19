@@ -1,54 +1,47 @@
 import { Router } from 'express';
 import * as userController from '../controllers/userController';
-import { authenticate, requireRole } from '../middleware/authMiddleware';
+import { authenticate } from '../middleware/authMiddleware';
+import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { validateBody, validateQuery } from '../utils/validators';
 import {
   updateProfileSchema,
-  changePasswordSchema,
+  completeDetailsSchema,
   listUsersQuerySchema,
   searchUsersQuerySchema,
   updateTierSchema,
 } from '../utils/schemas';
 
-// Not seeded in the database yet — admin routes are unreachable until Role rows
-// with these keys exist and are assigned via UserRole.
-const ADMIN_ROLES = ['SUPER_ADMIN', 'SYSTEM_ADMIN'];
+// Volunteer admin actions are done from the web portal (separate login), by the super admin
+// for now. Chapter leader / District Director scoping comes with the Clubs module.
+const portalAdmin = [authenticatePortal, requireSuperAdmin];
 
 const router = Router();
 
 router.get('/me', authenticate, userController.getMe);
 router.patch('/me', authenticate, validateBody(updateProfileSchema), userController.updateMe);
-router.post(
-  '/me/change-password',
-  authenticate,
-  validateBody(changePasswordSchema),
-  userController.changePassword,
-);
+router.post('/me/details', authenticate, validateBody(completeDetailsSchema), userController.completeDetails);
 
 router.get(
   '/search',
-  authenticate,
-  requireRole(...ADMIN_ROLES),
+  ...portalAdmin,
   validateQuery(searchUsersQuerySchema),
   userController.searchUsers,
 );
 router.get(
   '/',
-  authenticate,
-  requireRole(...ADMIN_ROLES),
+  ...portalAdmin,
   validateQuery(listUsersQuerySchema),
   userController.listUsers,
 );
-router.get('/:userId', authenticate, requireRole(...ADMIN_ROLES), userController.getUserById);
-router.post('/:userId/suspend', authenticate, requireRole(...ADMIN_ROLES), userController.suspendUser);
-router.post('/:userId/activate', authenticate, requireRole(...ADMIN_ROLES), userController.activateUser);
+router.get('/:userId', ...portalAdmin, userController.getUserById);
+router.post('/:userId/suspend', ...portalAdmin, userController.suspendUser);
+router.post('/:userId/activate', ...portalAdmin, userController.activateUser);
 router.patch(
   '/:userId/tier',
-  authenticate,
-  requireRole(...ADMIN_ROLES),
+  ...portalAdmin,
   validateBody(updateTierSchema),
   userController.setTier,
 );
-router.delete('/:userId', authenticate, requireRole(...ADMIN_ROLES), userController.deleteUser);
+router.delete('/:userId', ...portalAdmin, userController.deleteUser);
 
 export default router;

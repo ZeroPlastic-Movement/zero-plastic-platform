@@ -1,7 +1,6 @@
 import { UserStatus, UserTier } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
-import { hashPassword, verifyPassword } from '../utils/password';
-import { BadRequestError, NotFoundError, UnauthorizedError } from '../utils/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 
 export interface UserProfileDto {
@@ -9,8 +8,11 @@ export interface UserProfileDto {
   email: string | null;
   phone: string | null;
   status: UserStatus;
+  detailsCompleted: boolean;
   profile: {
     name: string | null;
+    nameLocked: boolean;
+    birthday: Date | null;
     bio: string | null;
     imageUrl: string | null;
     tier: UserTier;
@@ -43,9 +45,12 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
     email: user.email,
     phone: user.phone,
     status: user.status,
+    detailsCompleted: Boolean(user.detailsCompletedAt),
     profile: user.profile
       ? {
           name: user.profile.name,
+          nameLocked: Boolean(user.profile.nameLockedAt),
+          birthday: user.profile.birthday,
           bio: user.profile.bio,
           imageUrl: user.profile.imageUrl,
           tier: user.profile.tier,
@@ -81,38 +86,49 @@ export async function getProfile(userId: string): Promise<UserProfileDto> {
 
 export async function updateProfile(
   userId: string,
-  input: { name?: string; bio?: string; imageUrl?: string },
+  input: { name?: string; bio?: string; imageUrl?: string; phone?: string },
+): Promise<UserProfileDto> {
+  const existing = await userRepository.findUserWithProfile(userId);
+  if (!existing) {
+    throw new NotFoundError('User not found');
+  }
+
+  // Email changes need a verification step (not built yet): an unverified email could
+  // otherwise be linked to someone else's Google/Apple sign-in.
+  const { phone, ...profileFields } = input;
+  if (profileFields.name !== undefined && existing.profile?.nameLockedAt && profileFields.name !== existing.profile.name) {
+    throw new BadRequestError('Your name can\'t be changed because it prints on your certificate');
+  }
+  if (phone && phone !== existing.phone) {
+    const taken = await userRepository.findUserByPhone(phone);
+    if (taken && taken.id !== userId) throw new ConflictError('This mobile number is already used by another account');
+    await userRepository.updatePhone(userId, phone);
+  }
+  if (Object.keys(profileFields).length > 0) {
+    await userRepository.updateProfile(userId, profileFields);
+  }
+  return getProfile(userId);
+}
+
+/** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
+export async function completeDetails(
+  userId: string,
+  input: { name: string; phone: string; birthday: Date; imageUrl?: string },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
   if (!existing) {
     throw new NotFoundError('User not found');
   }
-
-  await userRepository.updateProfile(userId, input);
+  if (existing.detailsCompletedAt) {
+    throw new ConflictError('Details were already completed. Use profile edit instead');
+  }
+  const taken = await userRepository.findUserByPhone(input.phone);
+  if (taken && taken.id !== userId) {
+    throw new ConflictError('This mobile number is already used by another account');
+  }
+  await userRepository.completeDetails(userId, input);
+  logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);
-}
-
-export async function changePassword(
-  userId: string,
-  input: { oldPassword: string; newPassword: string },
-): Promise<void> {
-  const user = await userRepository.findUserById(userId);
-  if (!user) {
-    throw new NotFoundError('User not found');
-  }
-
-  const valid = await verifyPassword(input.oldPassword, user.passwordHash);
-  if (!valid) {
-    throw new UnauthorizedError('Current password is incorrect');
-  }
-
-  if (input.oldPassword === input.newPassword) {
-    throw new BadRequestError('New password must be different from the current password');
-  }
-
-  const passwordHash = await hashPassword(input.newPassword);
-  await userRepository.updatePasswordHash(userId, passwordHash);
-  logger.info(`Password changed for user ${userId}`);
 }
 
 export async function listUsers(

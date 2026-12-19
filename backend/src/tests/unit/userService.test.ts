@@ -5,9 +5,8 @@ jest.mock('../../utils/password', () => ({
 }));
 
 import * as userRepository from '../../repositories/userRepository';
-import { verifyPassword } from '../../utils/password';
 import * as userService from '../../services/userService';
-import { BadRequestError, NotFoundError, UnauthorizedError } from '../../utils/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
 
 const mockRepo = userRepository as jest.Mocked<typeof userRepository>;
 
@@ -78,63 +77,98 @@ describe('getProfile', () => {
 
 describe('updateProfile', () => {
   it('updates and returns the refreshed profile', async () => {
-    mockRepo.findUserById.mockResolvedValue(baseUser as never);
-    mockRepo.updateProfile.mockResolvedValue({} as never);
     mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
+    mockRepo.updateProfile.mockResolvedValue({} as never);
 
-    const result = await userService.updateProfile('user-1', { name: 'New Name' });
+    const result = await userService.updateProfile('user-1', { bio: 'Hello' });
 
-    expect(mockRepo.updateProfile).toHaveBeenCalledWith('user-1', { name: 'New Name' });
+    expect(mockRepo.updateProfile).toHaveBeenCalledWith('user-1', { bio: 'Hello' });
     expect(result.id).toBe('user-1');
   });
 
-  it('throws NotFoundError when the user does not exist', async () => {
-    mockRepo.findUserById.mockResolvedValue(null);
+  it('allows a name change while the name is not locked yet', async () => {
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
+    mockRepo.updateProfile.mockResolvedValue({} as never);
 
-    await expect(userService.updateProfile('missing', { name: 'X' })).rejects.toBeInstanceOf(
-      NotFoundError,
+    await userService.updateProfile('user-1', { name: 'New Name' });
+
+    expect(mockRepo.updateProfile).toHaveBeenCalledWith('user-1', { name: 'New Name' });
+  });
+
+  it('refuses to change a locked name', async () => {
+    const locked = { ...userWithProfile, profile: { ...userWithProfile.profile, nameLockedAt: new Date() } };
+    mockRepo.findUserWithProfile.mockResolvedValue(locked as never);
+
+    await expect(userService.updateProfile('user-1', { name: 'Other' })).rejects.toBeInstanceOf(BadRequestError);
+    expect(mockRepo.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('accepts the same locked name unchanged', async () => {
+    const locked = { ...userWithProfile, profile: { ...userWithProfile.profile, nameLockedAt: new Date() } };
+    mockRepo.findUserWithProfile.mockResolvedValue(locked as never);
+    mockRepo.updateProfile.mockResolvedValue({} as never);
+
+    await userService.updateProfile('user-1', { name: 'Nish', bio: 'x' });
+    expect(mockRepo.updateProfile).toHaveBeenCalled();
+  });
+
+  it('updates the mobile number when it is free', async () => {
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
+    mockRepo.findUserByPhone.mockResolvedValue(null);
+    mockRepo.updatePhone.mockResolvedValue({} as never);
+
+    await userService.updateProfile('user-1', { phone: '+94771234567' });
+
+    expect(mockRepo.updatePhone).toHaveBeenCalledWith('user-1', '+94771234567');
+    expect(mockRepo.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('rejects a mobile number used by another account', async () => {
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
+    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser, id: 'user-2' } as never);
+
+    await expect(userService.updateProfile('user-1', { phone: '+94771234567' })).rejects.toBeInstanceOf(
+      ConflictError,
     );
+  });
+
+  it('throws NotFoundError when the user does not exist', async () => {
+    mockRepo.findUserWithProfile.mockResolvedValue(null);
+
+    await expect(userService.updateProfile('missing', { name: 'X' })).rejects.toBeInstanceOf(NotFoundError);
     expect(mockRepo.updateProfile).not.toHaveBeenCalled();
   });
 });
 
-describe('changePassword', () => {
-  it('hashes and stores the new password on success', async () => {
-    mockRepo.findUserById.mockResolvedValue(baseUser as never);
-    mockRepo.updatePasswordHash.mockResolvedValue({} as never);
+describe('completeDetails', () => {
+  const details = { name: 'Nish Perera', phone: '+94771234567', birthday: new Date('1995-05-01') };
 
-    await userService.changePassword('user-1', {
-      oldPassword: 'OldPassword1!',
-      newPassword: 'NewPassword1!',
-    });
+  it('saves the details once and returns the profile', async () => {
+    mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: null } as never);
+    mockRepo.findUserByPhone.mockResolvedValue(null);
+    mockRepo.completeDetails.mockResolvedValue([] as never);
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
 
-    expect(mockRepo.updatePasswordHash).toHaveBeenCalledWith('user-1', 'hashed:NewPassword1!');
+    const result = await userService.completeDetails('user-1', details);
+
+    expect(mockRepo.completeDetails).toHaveBeenCalledWith('user-1', details);
+    expect(result.id).toBe('user-1');
   });
 
-  it('throws NotFoundError when the user does not exist', async () => {
+  it('refuses a second time', async () => {
+    mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: new Date() } as never);
+    await expect(userService.completeDetails('user-1', details)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('refuses a mobile number used by someone else', async () => {
+    mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: null } as never);
+    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser, id: 'user-2' } as never);
+    await expect(userService.completeDetails('user-1', details)).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it('throws NotFoundError for an unknown user', async () => {
     mockRepo.findUserById.mockResolvedValue(null);
-
-    await expect(
-      userService.changePassword('missing', { oldPassword: 'a', newPassword: 'b12345678' }),
-    ).rejects.toBeInstanceOf(NotFoundError);
-  });
-
-  it('throws UnauthorizedError when the old password is wrong', async () => {
-    mockRepo.findUserById.mockResolvedValue(baseUser as never);
-    (verifyPassword as jest.Mock).mockResolvedValueOnce(false);
-
-    await expect(
-      userService.changePassword('user-1', { oldPassword: 'wrong', newPassword: 'NewPassword1!' }),
-    ).rejects.toBeInstanceOf(UnauthorizedError);
-    expect(mockRepo.updatePasswordHash).not.toHaveBeenCalled();
-  });
-
-  it('throws BadRequestError when the new password matches the old one', async () => {
-    mockRepo.findUserById.mockResolvedValue(baseUser as never);
-
-    await expect(
-      userService.changePassword('user-1', { oldPassword: 'SamePassword1!', newPassword: 'SamePassword1!' }),
-    ).rejects.toBeInstanceOf(BadRequestError);
+    await expect(userService.completeDetails('missing', details)).rejects.toBeInstanceOf(NotFoundError);
   });
 });
 

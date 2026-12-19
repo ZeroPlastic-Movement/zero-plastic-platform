@@ -1,0 +1,196 @@
+# Backend plan v2, built from the design handoff
+
+Status: **proposal for review**. Nothing here is migrated yet. (Replaces the earlier
+VOLUNTEER-PROJECT-ACTIVITY-PLAN.md, which was written before the design was available.)
+
+Sources (design handoff v2, Dec 2026): `zp-volunteer-journeys-v2`, `zp-chapter-leader-journeys-v2`,
+`zp-district-director-journeys-v1`, `README-zp-handoff-v2`. Where this plan and a journey doc
+disagree, the journey doc wins for behaviour.
+
+## 1. Products and roles
+
+| Product | Users | Notes |
+|---|---|---|
+| Volunteer mobile app (80 screens) | Volunteers | Tabs: Home, Projects, Club, Gems, Profile. Push notifications. |
+| Web portal (60 screens + District Director screens) | Chapter leaders, District Directors (national later) | Next.js + shadcn/ui + Tailwind v4. Email and in-app notifications, no push. |
+
+**Two separate account systems** (decided 2026-12-19):
+
+- **Volunteer accounts** (mobile app): self sign-up with Apple, Google or email code.
+- **Portal accounts** (web portal): created only by the **super admin**. Separate login, separate table,
+  separate tokens. A portal account can optionally be linked to a volunteer account (so a co-leader's
+  volunteer points/profile can be shown), but signing in to one never signs in to the other.
+
+Roles are scoped, not global:
+
+- **Super admin** (portal): creates portal accounts, districts and clubs, and assigns portal roles.
+
+- **Volunteer**: belongs to exactly one club (chapter) at a time.
+- **Chapter leader**: the club admin plus co-leaders (free-text role, e.g. "Vice president"), picked from the club's volunteers or invited by email. Sees only their own club.
+- **District Director (DD)**: a district team, all with equal access (free-text position). Sees every chapter in one district. Reviews projects and reports, and creates or deactivates chapters.
+- **National team**: sets club type and district (locked for leaders). Later.
+
+"Club" and "chapter" mean the same thing. In the API and UI, always say "Volunteers", never "members".
+
+## 2. Core flows the backend must enforce
+
+**Onboarding.** Sign in with Apple, Google or a 6-digit email code. New users give their name (locked
+after sign-up because it prints on the certificate), mobile and birthday, plus an optional photo. Then they pick a volunteer type:
+District (joins instantly), University (sends a join request; leaders approve, or reject with a reason; no
+app access while pending) or Independent (coming soon). Location permission is asked once.
+
+**Project lifecycle.**
+`DRAFT → PENDING_REVIEW → APPROVED → LIVE → COMPLETED`, with these side exits:
+`REJECTED` (DD gives a reason and note; the leader revises and resubmits), `WITHDRAWN` (by the leader, while pending) and
+`CANCELLED` (by the leader, after approval, with a reason and a note to RSVP'd volunteers; can't be undone).
+- Must be submitted at least 7 days before the event date.
+- Approved and completed projects can't be edited.
+- If the event date passes while still pending, the project stays pending, Approve is disabled and the DD gets reminder emails.
+- Approval makes the project visible in the volunteer app. LIVE and COMPLETED follow the clock (scheduled job).
+
+**RSVP.** "I'm going" or "Can't go" (optional reason to the leader), until the start time. No participant
+cap; the leader can close RSVP manually. For online projects, the meeting link stays hidden until RSVP, and "Join now"
+unlocks 15 minutes before the start. Volunteers can RSVP to other clubs' projects ("Hosted by").
+
+**Event day (in person).** Check-in works only inside the project's radius (25 to 400 m, with GPS checked on
+the server against the project pin). Check-out works any time; an early check-out asks to confirm. If a volunteer forgets to check
+out, the system checks them out at the end time. With weak GPS, the leader can mark them as here. A volunteer who never checks
+in is Missed. Attendance statuses: Attended, Left early, No-show. Online projects have no check-in.
+
+**After the project.** The volunteer gives a star rating and an optional comment (once). Points show as
+**Pending** ("possible points") until the report is approved.
+
+**Report.** Due 7 days after the project (overdue reports can still be sent). One page with 8 sections:
+Attendance (from check-ins, with Fix attendance and a reason), Waste collected, Spending (plus a budget file in
+Word, PDF or Excel), Awareness, Links, Photos, Summary, and Volunteer feedback (the leader highlights quotes).
+States: `DUE → (OVERDUE) → WAITING_FOR_REVIEW → NEEDS_CHANGES ↔ resubmitted → APPROVED`.
+The DD comments per section and can't edit numbers. **Approving releases points** to volunteers who attended.
+
+**Points and levels.** 500 points unlocks a PDF certificate (shown in a popup once, downloadable any time).
+1,000 is Hero, 2,000 Super Hero, and 3,000+ Legendary. Points are based on time spent. History is grouped by
+month, showing Pending and then Added. Points and gems stay when a volunteer switches club.
+
+**Gems (Kindness Quest).** A volunteer submits a claim with the required fields, 1 to 10 photos and an optional
+location, and can't edit it after sending. A chapter leader reviews claims one by one and grants 1 to 5 gems, or rejects
+with a preset reason. "Photos don't show the act" and "Other" allow a resubmit; "Already claimed
+before" and "Not an act of kindness" are final. A leader can later change the gems on a granted claim, with
+a reason (the volunteer sees only the new number). DDs can only view.
+
+**Club membership.** Volunteers switch club from Profile (instant). Leaders can suspend a volunteer (view-only app, no end
+date) or remove them (the volunteer picks a new club on next login; points and gems are kept). A DD can also move
+a volunteer and assign core leaders. Account deletion is permanent.
+
+**Chapters (DD).** Create a chapter (details and type, then optional email invites that expire after 7 days).
+Deactivate it (hidden from sign-up, can't create projects; the DD chooses whether to keep volunteers paused, move
+them all, or let each one pick). Delete only works if the chapter has no projects. If a university chapter has no
+President, volunteer approvals go to the DD.
+
+**Notifications.** An in-app list for everyone, push for volunteers, and email for leaders and DDs.
+Club-level and district-level switches decide which alerts exist; each person picks their own channel.
+The "Cancellations" push is always on for volunteers.
+
+**Dashboards.** Month-filtered metrics (projects, hours, new volunteers, plastic collected, turnout),
+engagement buckets (Active ≤ 30 days, Slowing 31 to 60, Inactive 60+), gem activity buckets
+(Collecting ≤ 3 months, Quiet 3 to 12, Stopped > 12), "needs attention" strips, and exports.
+
+## 3. Data model (Prisma sketch)
+
+```prisma
+// ---- portal accounts (separate login, created by super admin) ----
+model PortalUser       { id, email (unique), name, passwordHash, status ACTIVE|DISABLED, isSuperAdmin,
+                         linkedVolunteerId?, lastLoginAt, createdById }
+model PortalRole       { portalUserId, scope CLUB|DISTRICT|NATIONAL, clubId?, districtId?, title (free text), isClubAdmin }
+model PortalSession    { portalUserId, refreshTokenHash, expiresAt }   // own JWT secret/audience
+
+// ---- volunteer accounts (mobile app) ----
+model User             { id, email (unique), phone, name (locked), birthday, photoUrl, status, deletedAt }
+model AuthIdentity     { userId, provider APPLE|GOOGLE|EMAIL, providerUserId }
+model EmailCode        { email, codeHash, expiresAt, attempts }             // 6-digit sign-in code
+model District         { id, name (national-set), about, coverUrl, contacts }
+model Club             { id, districtId, type DISTRICT|UNIVERSITY, name, university?, about, coverUrl,
+                         contactEmail, contactPhone, status ACTIVE|DEACTIVATED, notificationSettings JSON }
+model ClubVolunteer    { clubId, userId, status PENDING|ACTIVE|REJECTED|SUSPENDED|REMOVED,
+                         faculty?, year?, universityEmail?, rejectReason?, joinedAt, decidedById }
+
+// ---- projects ----
+model Project          { id, clubId, title, description, coverUrl, format IN_PERSON|ONLINE, sdgGoals[],
+                         startAt, durationMinutes, locationName, lat, lng, checkInRadiusM (25..400),
+                         meetingUrl?, expectedParticipants, rsvpClosed, status, lastSavedStep,
+                         submittedAt, cancelReason?, cancelNote? }
+model ProjectPartner   { projectId, name, logoUrl? }
+model ProjectDocument  { projectId, storageKey, url, fileName }
+model ProjectReview    { projectId, reviewerId, decision APPROVED|REJECTED, reason?, note?, createdAt }
+model ProjectEvent     { projectId, actorId, type, data JSON, createdAt }    // the History card
+
+// ---- participation ----
+model Rsvp             { projectId, userId, status GOING|CANT_GO, cantGoReason?, updatedAt }
+model Attendance       { projectId, userId, checkedInAt, checkInLat/Lng, checkedOutAt,
+                         checkOutType NORMAL|EARLY|AUTO, markedByLeader, status ATTENDED|LEFT_EARLY|NO_SHOW,
+                         minutes, fixedById?, fixReason? }
+model Feedback         { projectId, userId, rating 1..5, comment?, highlighted }
+
+// ---- reports ----
+model ProjectReport    { projectId (unique), status, dueAt, submittedAt, wasteCollectedKg, wasteBreakdown JSON,
+                         spendingAmount, budgetFileUrl?, awareness JSON, links JSON, summary, approvedAt, approvedById }
+model ReportPhoto      { reportId, storageKey, url, sortOrder }             // the ~10 photos per project
+model ReportComment    { reportId, section, reviewerId, body, round, createdAt }
+
+// ---- rewards ----
+model PointsEntry      { userId, projectId, points, status PENDING|ADDED|REVERSED, createdAt, addedAt }
+model Certificate      { userId, issuedAt, pdfUrl }
+model GemClaim         { id, userId, clubId, title, description, happenedAt, location?, status WAITING|APPROVED|REJECTED,
+                         gems (1..5)?, rejectReason?, rejectNote?, canResubmit, resubmittedFromId?, reviewedById }
+model GemClaimPhoto    { claimId, storageKey, url }                         // 1..10 per claim
+model GemEdit          { claimId, oldGems, newGems, reason, editedById }
+
+// ---- notifications ----
+model Notification     { userId, type, title, body, link, readAt, createdAt }
+model PushToken        { userId, platform, token }
+model NotificationPref { userId, type, push, email, inApp }
+```
+
+The existing `Profile`, `UserTier` (ROOKIE..CHAMPION), `Achievement`, `Role`/`Permission` and
+phone-OTP tables don't match the design. The first migration replaces them with the models above
+(they hold no production data yet; confirm before dropping them).
+
+## 4. Storage estimate update
+
+The design adds photos that the first estimate didn't include: **gem claims** (1 to 10 photos each) and
+**report photos**. Assuming 15,000 volunteers in 2027, each sending about 2 claims a year with 3 photos at
+about 300 KB, that's roughly 27 GB a year extra. On Cloudflare R2 that comes to about $0.50 a month, so it stays
+cheap, but the app must compress photos before upload.
+
+## 5. Background jobs
+
+- Project status clock: APPROVED → LIVE at the start, LIVE → COMPLETED at the end, auto check-out at the end, and marking volunteers as Missed.
+- Report due and overdue flags (7 days after the project).
+- Reminder emails: DD reviews still pending after the event date, and invitation expiry (7 days).
+- Certificate PDF generation at 500 points.
+- Engagement and gem-activity buckets (nightly).
+
+## 6. Build order
+
+Done so far (PR 2): auth rework (step 1 sign-in part) and clubs/districts/membership (step 2).
+
+1. **Auth rework**: volunteer sign-in (Apple, Google, email code), user details, club join; separate portal login with super-admin account management.
+2. **Clubs and districts**: leaders, co-leaders, invites, club settings.
+3. **Projects**: create, draft and submit; DD review; cancel and withdraw; media and documents.
+4. **RSVP and event day**: geofenced check-in and check-out, auto check-out, leader mark-as-here.
+5. **Reports and review**, then **points, levels and certificate**.
+6. **Gems**.
+7. **Notifications** (in-app, push and email), then dashboards and exports.
+
+## 7. Decisions (all confirmed by Nish on 2026-12-19; bracketed defaults were accepted)
+
+1. **Sign-in method.** The design uses Apple, Google and email codes. The current code uses
+   phone SMS codes and passwords. [Switch to the design and drop SMS login, which also removes most of the Twilio cost.]
+2. **Points formula.** The design says points use time spent. [10 points per hour attended,
+   counted in 15-minute steps. So a 3-hour project gives 30 points, and the 500-point certificate takes about 50 hours.]
+3. **Switching to a university club.** The design says switching is instant, but joining a
+   university club at sign-up needs approval. [Switching into a university club also needs approval.]
+4. **Leaders on the web portal.** DECIDED (Nish, 2026-12-19): the web portal has its **own
+   separate login**, not the volunteer app account. Portal access is created by the super admin.
+   [Portal sign-in is email + password with a reset link. The design's in-portal "invite leader",
+   "add co-leader" and "invite District team member" actions only work for users who already have a portal account.]
+5. **DD open points.** [Invites expire after 7 days. A deactivated chapter's upcoming projects are
+   cancelled with a notice. Moving a volunteer cancels their upcoming RSVPs. No "nudge leader" in v1.]

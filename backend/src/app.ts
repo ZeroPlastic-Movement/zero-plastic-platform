@@ -8,8 +8,14 @@ import healthRoute from './routes/health.route';
 import dbHealthRoute from './routes/dbHealth.route';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
+import mediaRoutes from './routes/mediaRoutes';
+import portalRoutes from './routes/portalRoutes';
+import clubRoutes from './routes/clubRoutes';
 
 const app: Application = express();
+
+// Behind a load balancer / reverse proxy on every host; needed for correct client IPs and https detection.
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(cors());
@@ -21,6 +27,10 @@ app.use('/health', healthRoute);
 app.use('/db-health', dbHealthRoute);
 app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
+app.use('/media', mediaRoutes);
+app.use('/portal', portalRoutes);
+// Mounted at the root: /districts, /clubs. Keep last so it doesn't shadow other routes.
+app.use('/', clubRoutes);
 
 // Must be registered last — Express recognizes it as error-handling middleware by its 4-argument signature.
 app.use(errorHandler);

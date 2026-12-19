@@ -3,19 +3,20 @@ import * as authController from '../controllers/authController';
 import { authenticate } from '../middleware/authMiddleware';
 import {
   validateBody,
-  registerSchema,
-  loginSchema,
-  otpRequestSchema,
-  otpVerifySchema,
+  emailCodeRequestSchema,
+  emailCodeVerifySchema,
+  googleSignInSchema,
+  appleSignInSchema,
   refreshSchema,
 } from '../utils/validators';
 
+// Volunteer (mobile app) sign-in. The web portal has its own routes under /portal/auth.
 const router = Router();
 
-router.post('/register', validateBody(registerSchema), authController.register);
-router.post('/login', validateBody(loginSchema), authController.login);
-router.post('/otp/request', validateBody(otpRequestSchema), authController.requestOtp);
-router.post('/otp/verify', validateBody(otpVerifySchema), authController.verifyOtp);
+router.post('/email/request-code', validateBody(emailCodeRequestSchema), authController.requestEmailCode);
+router.post('/email/verify', validateBody(emailCodeVerifySchema), authController.verifyEmailCode);
+router.post('/google', validateBody(googleSignInSchema), authController.google);
+router.post('/apple', validateBody(appleSignInSchema), authController.apple);
 router.post('/refresh', validateBody(refreshSchema), authController.refresh);
 router.post('/logout', validateBody(refreshSchema), authController.logout);
 router.get('/me', authenticate, authController.me);

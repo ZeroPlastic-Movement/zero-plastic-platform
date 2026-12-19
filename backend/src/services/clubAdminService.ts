@@ -1,0 +1,413 @@
+import { ClubType, MembershipStatus, Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import {
+  PortalAccess,
+  isDistrictLevel,
+  requireDistrictClub,
+  requireManagedClub,
+} from './portalAccess';
+import { getClubDetails } from './clubService';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+
+// Portal side of districts, chapters and volunteers (design: chapter leader journeys 6, 7, 9;
+// District Director journeys 4, 5, 7). Every call is scoped by the caller's portal roles.
+
+// ---------- districts (super admin / national team) ----------
+
+export async function createDistrict(access: PortalAccess, input: { name: string }) {
+  if (!access.national) throw new ForbiddenError('Only the national team can create districts');
+  const exists = await prisma.district.findUnique({ where: { name: input.name.trim() } });
+  if (exists) throw new ConflictError('A district with this name already exists');
+  return prisma.district.create({ data: { name: input.name.trim() } });
+}
+
+export async function listDistricts(access: PortalAccess) {
+  return prisma.district.findMany({
+    where: access.national ? {} : { id: { in: access.districtIds } },
+    orderBy: { name: 'asc' },
+    include: { _count: { select: { clubs: { where: { deletedAt: null } } } } },
+  });
+}
+
+export async function updateDistrict(
+  access: PortalAccess,
+  districtId: string,
+  input: { name?: string; about?: string; coverUrl?: string; contactEmail?: string; contactPhone?: string },
+) {
+  const district = await prisma.district.findUnique({ where: { id: districtId } });
+  if (!district) throw new NotFoundError('District not found');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('You can only edit your own district');
+  if (input.name !== undefined && !access.national) {
+    throw new ForbiddenError('The district name is set by the national team');
+  }
+  return prisma.district.update({ where: { id: districtId }, data: input });
+}
+
+// ---------- chapters ----------
+
+export async function listClubs(
+  access: PortalAccess,
+  filters: { districtId?: string; status?: 'ACTIVE' | 'DEACTIVATED'; type?: ClubType; q?: string },
+) {
+  const scope: Prisma.ClubWhereInput = access.national
+    ? {}
+    : { OR: [{ districtId: { in: access.districtIds } }, { id: { in: access.clubIds } }] };
+  const clubs = await prisma.club.findMany({
+    where: {
+      deletedAt: null,
+      ...scope,
+      ...(filters.districtId ? { districtId: filters.districtId } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.type ? { type: filters.type } : {}),
+      ...(filters.q ? { name: { contains: filters.q, mode: 'insensitive' as const } } : {}),
+    },
+    include: {
+      district: { select: { id: true, name: true } },
+      _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
+    },
+    orderBy: { name: 'asc' },
+  });
+  const leaderCounts = await prisma.portalRole.groupBy({
+    by: ['scopeId'],
+    where: { scope: 'CLUB', scopeId: { in: clubs.map((c) => c.id) }, portalUser: { status: 'ACTIVE' } },
+    _count: true,
+  });
+  const leaders = new Map(leaderCounts.map((l) => [l.scopeId, l._count]));
+  return clubs.map((club) => ({
+    id: club.id,
+    name: club.name,
+    type: club.type,
+    university: club.university,
+    status: club.status,
+    district: club.district,
+    volunteerCount: club._count.memberships,
+    leaderCount: leaders.get(club.id) ?? 0,
+    // "Needs attention" strip: chapters with no leader.
+    needsLeader: (leaders.get(club.id) ?? 0) === 0,
+  }));
+}
+
+export async function createClub(
+  access: PortalAccess,
+  input: {
+    districtId: string;
+    type: ClubType;
+    name: string;
+    university?: string;
+    about?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+  },
+) {
+  const district = await prisma.district.findUnique({ where: { id: input.districtId } });
+  if (!district) throw new NotFoundError('District not found');
+  if (!isDistrictLevel(access, input.districtId)) {
+    throw new ForbiddenError('You can only create chapters in your own district');
+  }
+  if (input.type === 'UNIVERSITY' && !input.university) {
+    throw new BadRequestError('A university chapter needs the university name');
+  }
+  const club = await prisma.club.create({ data: { ...input, createdById: access.portalUserId } });
+  logger.info(`Chapter created: ${club.id} by ${access.portalUserId}`);
+  return getClubDetails(club.id);
+}
+
+export async function getClub(access: PortalAccess, clubId: string) {
+  await requireManagedClub(access, clubId);
+  return getClubDetails(clubId);
+}
+
+/** Chapter leaders edit the profile; type and district stay locked unless national. */
+export async function updateClub(
+  access: PortalAccess,
+  clubId: string,
+  input: {
+    name?: string;
+    about?: string;
+    coverUrl?: string;
+    logoUrl?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    type?: ClubType;
+    university?: string;
+    districtId?: string;
+  },
+) {
+  const club = await requireManagedClub(access, clubId);
+  const { type, districtId, university, ...profile } = input;
+  const locked: Prisma.ClubUpdateInput = {};
+  if (type !== undefined || districtId !== undefined || university !== undefined) {
+    if (!isDistrictLevel(access, club.districtId)) {
+      throw new ForbiddenError('Chapter type, university and district are set by the District Director');
+    }
+    if (districtId !== undefined && !access.national) {
+      throw new ForbiddenError('Only the national team can move a chapter to another district');
+    }
+    if (type !== undefined) locked.type = type;
+    if (university !== undefined) locked.university = university;
+    if (districtId !== undefined) locked.district = { connect: { id: districtId } };
+  }
+  await prisma.club.update({ where: { id: clubId }, data: { ...profile, ...locked } });
+  return getClubDetails(clubId);
+}
+
+export type DeactivateVolunteers = 'KEEP' | 'MOVE' | 'LET_PICK';
+
+/**
+ * District Director deactivates a chapter: hidden from sign-up. Volunteers either stay
+ * (chapter paused), move to another chapter, or are released to pick a new one.
+ */
+export async function deactivateClub(
+  access: PortalAccess,
+  clubId: string,
+  input: { volunteers: DeactivateVolunteers; moveToClubId?: string },
+) {
+  const club = await requireDistrictClub(access, clubId);
+  if (club.status === 'DEACTIVATED') throw new ConflictError('This chapter is already deactivated');
+
+  let target: { id: string } | null = null;
+  if (input.volunteers === 'MOVE') {
+    if (!input.moveToClubId || input.moveToClubId === clubId) {
+      throw new BadRequestError('Pick another chapter to move the volunteers to');
+    }
+    target = await prisma.club.findFirst({
+      where: { id: input.moveToClubId, districtId: club.districtId, status: 'ACTIVE', deletedAt: null },
+    });
+    if (!target) throw new BadRequestError('The chapter to move volunteers to must be an active chapter in this district');
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.club.update({ where: { id: clubId }, data: { status: 'DEACTIVATED', deactivatedAt: now } });
+    // Open join requests are closed either way.
+    await tx.clubMembership.updateMany({
+      where: { clubId, status: 'PENDING' },
+      data: { status: 'REJECTED', reason: 'This chapter was deactivated', decidedAt: now, decidedById: access.portalUserId },
+    });
+    if (input.volunteers === 'KEEP') return;
+
+    const members = await tx.clubMembership.findMany({ where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
+    for (const m of members) {
+      if (input.volunteers === 'MOVE') {
+        await tx.clubMembership.update({
+          where: { id: m.id },
+          data: { status: 'LEFT', endedAt: now, decidedAt: now, decidedById: access.portalUserId, reason: 'Chapter deactivated' },
+        });
+        await tx.clubMembership.create({
+          data: {
+            clubId: target!.id,
+            userId: m.userId,
+            // A suspension carries over with the volunteer.
+            status: m.status,
+            joinedAt: now,
+            previousClubId: clubId,
+            decidedById: access.portalUserId,
+            decidedAt: now,
+          },
+        });
+      } else {
+        await tx.clubMembership.update({
+          where: { id: m.id },
+          data: { status: 'REMOVED', endedAt: now, decidedAt: now, decidedById: access.portalUserId, reason: 'Chapter deactivated' },
+        });
+      }
+    }
+  });
+  logger.info(`Chapter ${clubId} deactivated (${input.volunteers}) by ${access.portalUserId}`);
+  return getClubDetails(clubId);
+}
+
+export async function activateClub(access: PortalAccess, clubId: string) {
+  const club = await requireDistrictClub(access, clubId);
+  if (club.status === 'ACTIVE') throw new ConflictError('This chapter is already active');
+  await prisma.club.update({ where: { id: clubId }, data: { status: 'ACTIVE', deactivatedAt: null } });
+  return getClubDetails(clubId);
+}
+
+/**
+ * Only for chapters created by mistake. The design allows delete only when the chapter
+ * has no projects; projects don't exist yet, so for now: no volunteer has ever joined.
+ */
+export async function deleteClub(access: PortalAccess, clubId: string, confirmName: string) {
+  const club = await requireDistrictClub(access, clubId);
+  if (confirmName.trim() !== club.name) throw new BadRequestError('Type the chapter name exactly to confirm');
+  const history = await prisma.clubMembership.count({ where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED', 'LEFT', 'REMOVED'] } } });
+  if (history > 0) throw new ConflictError('This chapter has history, so it can only be deactivated');
+
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.clubMembership.updateMany({
+      where: { clubId, status: 'PENDING' },
+      data: { status: 'REJECTED', reason: 'This chapter was closed', decidedAt: now },
+    }),
+    prisma.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: clubId } }),
+    prisma.club.update({ where: { id: clubId }, data: { deletedAt: now, status: 'DEACTIVATED' } }),
+  ]);
+}
+
+// ---------- volunteers of a chapter ----------
+
+export async function listClubVolunteers(
+  access: PortalAccess,
+  clubId: string,
+  query: { status?: MembershipStatus; q?: string; page: number; pageSize: number },
+) {
+  await requireManagedClub(access, clubId);
+  const where: Prisma.ClubMembershipWhereInput = {
+    clubId,
+    status: query.status ?? { in: ['ACTIVE', 'SUSPENDED'] },
+    ...(query.q
+      ? {
+          user: {
+            OR: [
+              { email: { contains: query.q, mode: 'insensitive' as const } },
+              { phone: { contains: query.q } },
+              { profile: { name: { contains: query.q, mode: 'insensitive' as const } } },
+            ],
+          },
+        }
+      : {}),
+  };
+  const [items, total, pendingCount] = await Promise.all([
+    prisma.clubMembership.findMany({
+      where,
+      include: { user: { include: { profile: true } } },
+      orderBy: query.status === 'PENDING' ? { requestedAt: 'asc' } : { joinedAt: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+    prisma.clubMembership.count({ where }),
+    prisma.clubMembership.count({ where: { clubId, status: 'PENDING' } }),
+  ]);
+  return {
+    items: items.map((m) => ({
+      membershipId: m.id,
+      userId: m.userId,
+      status: m.status,
+      name: m.user.profile?.name ?? null,
+      photoUrl: m.user.profile?.imageUrl ?? null,
+      // Leaders see phone and email (design: Volunteer profile).
+      email: m.user.email,
+      phone: m.user.phone,
+      joinedAt: m.joinedAt,
+      requestedAt: m.requestedAt,
+      faculty: m.faculty,
+      studyYear: m.studyYear,
+      universityEmail: m.universityEmail,
+      previousClubId: m.previousClubId,
+      reason: m.reason,
+    })),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+    // Sidebar badge / approvals strip.
+    approvalsWaiting: pendingCount,
+  };
+}
+
+async function requireMembership(access: PortalAccess, clubId: string, membershipId: string) {
+  const club = await requireManagedClub(access, clubId);
+  const membership = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
+  if (!membership) throw new NotFoundError('Volunteer not found in this chapter');
+  return { club, membership };
+}
+
+function decided(access: PortalAccess, extra: Prisma.ClubMembershipUpdateInput = {}): Prisma.ClubMembershipUpdateInput {
+  return { decidedAt: new Date(), decidedById: access.portalUserId, ...extra };
+}
+
+/** University join request approved: the volunteer leaves any previous club and joins this one. */
+export async function approveRequest(access: PortalAccess, clubId: string, membershipId: string) {
+  const { membership } = await requireMembership(access, clubId, membershipId);
+  if (membership.status !== 'PENDING') throw new ConflictError('This request was already handled');
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const current = await tx.clubMembership.findFirst({
+      where: { userId: membership.userId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+    });
+    if (current?.status === 'SUSPENDED') {
+      throw new ConflictError('This volunteer is suspended in their current club');
+    }
+    if (current) {
+      await tx.clubMembership.update({ where: { id: current.id }, data: { status: 'LEFT', endedAt: now } });
+    }
+    await tx.clubMembership.update({
+      where: { id: membershipId },
+      data: decided(access, { status: 'ACTIVE', joinedAt: now }),
+    });
+  });
+}
+
+export async function rejectRequest(access: PortalAccess, clubId: string, membershipId: string, reason: string) {
+  const { membership } = await requireMembership(access, clubId, membershipId);
+  if (membership.status !== 'PENDING') throw new ConflictError('This request was already handled');
+  await prisma.clubMembership.update({
+    where: { id: membershipId },
+    data: decided(access, { status: 'REJECTED', reason, endedAt: new Date() }),
+  });
+}
+
+export async function suspendVolunteer(access: PortalAccess, clubId: string, membershipId: string, reason?: string) {
+  const { membership } = await requireMembership(access, clubId, membershipId);
+  if (membership.status !== 'ACTIVE') throw new ConflictError('Only active volunteers can be suspended');
+  await prisma.clubMembership.update({
+    where: { id: membershipId },
+    data: decided(access, { status: 'SUSPENDED', reason: reason ?? null }),
+  });
+}
+
+export async function activateVolunteer(access: PortalAccess, clubId: string, membershipId: string) {
+  const { membership } = await requireMembership(access, clubId, membershipId);
+  if (membership.status !== 'SUSPENDED') throw new ConflictError('This volunteer is not suspended');
+  await prisma.clubMembership.update({
+    where: { id: membershipId },
+    data: decided(access, { status: 'ACTIVE', reason: null }),
+  });
+}
+
+/** The volunteer keeps their account, points and gems, and picks a new club next time they open the app. */
+export async function removeVolunteer(access: PortalAccess, clubId: string, membershipId: string, reason?: string) {
+  const { membership } = await requireMembership(access, clubId, membershipId);
+  if (!['ACTIVE', 'SUSPENDED'].includes(membership.status)) {
+    throw new ConflictError('This volunteer is not in the chapter');
+  }
+  await prisma.clubMembership.update({
+    where: { id: membershipId },
+    data: decided(access, { status: 'REMOVED', reason: reason ?? null, endedAt: new Date() }),
+  });
+}
+
+/** District Director only: move a volunteer to another chapter in the same district. */
+export async function moveVolunteer(access: PortalAccess, clubId: string, membershipId: string, toClubId: string) {
+  const club = await requireDistrictClub(access, clubId);
+  const membership = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
+  if (!membership || !['ACTIVE', 'SUSPENDED'].includes(membership.status)) {
+    throw new NotFoundError('Volunteer not found in this chapter');
+  }
+  const target = await prisma.club.findFirst({
+    where: { id: toClubId, districtId: club.districtId, status: 'ACTIVE', deletedAt: null },
+  });
+  if (!target || target.id === clubId) {
+    throw new BadRequestError('Pick another active chapter in this district');
+  }
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.clubMembership.update({
+      where: { id: membershipId },
+      data: decided(access, { status: 'LEFT', endedAt: now, reason: `Moved to ${target.name}` }),
+    }),
+    prisma.clubMembership.create({
+      data: {
+        clubId: toClubId,
+        userId: membership.userId,
+        status: membership.status,
+        joinedAt: now,
+        previousClubId: clubId,
+        decidedAt: now,
+        decidedById: access.portalUserId,
+      },
+    }),
+  ]);
+  // Upcoming RSVPs are cancelled here once the RSVP module exists (decided 2026-12-19).
+}

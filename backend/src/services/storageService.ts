@@ -1,0 +1,106 @@
+import { randomUUID } from 'crypto';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { env } from '../config/env';
+import { BadRequestError } from '../utils/errors';
+
+/**
+ * Provider-neutral file storage. Talks the S3 API, so the same code works with
+ * Cloudflare R2, AWS S3, Google Cloud Storage (interop mode) and MinIO — moving
+ * clouds is a config change (STORAGE_* env vars), not a code change.
+ *
+ * Uploads go straight from the mobile app to the bucket via a short-lived
+ * presigned URL, so photos never pass through (or load) the API server.
+ */
+
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers';
+
+const IMAGE_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
+  'profile-photos': IMAGE_TYPES,
+  'project-photos': IMAGE_TYPES,
+  'project-flyers': { ...IMAGE_TYPES, 'application/pdf': 'pdf' },
+};
+
+const UPLOAD_URL_TTL_SECONDS = 10 * 60;
+
+let client: S3Client | null = null;
+
+export function getClient(): S3Client {
+  if (!client) {
+    client = new S3Client({
+      region: env.storage.region,
+      endpoint: env.storage.endpoint || undefined,
+      // Path-style addressing is what MinIO needs and R2/S3 both accept.
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: env.storage.accessKeyId,
+        secretAccessKey: env.storage.secretAccessKey,
+      },
+    });
+  }
+  return client;
+}
+
+/** For tests. */
+export function setClient(c: S3Client | null): void {
+  client = c;
+}
+
+export function publicUrlFor(key: string): string {
+  return `${env.storage.publicUrl}/${key}`;
+}
+
+export interface UploadRequest {
+  folder: MediaFolder;
+  contentType: string;
+  sizeBytes: number;
+}
+
+export interface UploadTicket {
+  key: string;
+  uploadUrl: string;
+  publicUrl: string;
+  expiresInSeconds: number;
+}
+
+export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket> {
+  const allowed = ALLOWED_TYPES[req.folder];
+  if (!allowed) {
+    throw new BadRequestError(`Unknown upload folder: ${req.folder}`);
+  }
+  const ext = allowed[req.contentType];
+  if (!ext) {
+    throw new BadRequestError(
+      `File type ${req.contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}`,
+    );
+  }
+  if (!Number.isInteger(req.sizeBytes) || req.sizeBytes <= 0) {
+    throw new BadRequestError('sizeBytes must be a positive whole number');
+  }
+  if (req.sizeBytes > env.storage.maxUploadBytes) {
+    throw new BadRequestError(
+      `File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`,
+    );
+  }
+
+  const key = `${req.folder}/${randomUUID()}.${ext}`;
+  const command = new PutObjectCommand({
+    Bucket: env.storage.bucket,
+    Key: key,
+    ContentType: req.contentType,
+    ContentLength: req.sizeBytes,
+  });
+  const uploadUrl = await getSignedUrl(getClient(), command, { expiresIn: UPLOAD_URL_TTL_SECONDS });
+
+  return { key, uploadUrl, publicUrl: publicUrlFor(key), expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
+}
+
+export async function deleteObject(key: string): Promise<void> {
+  await getClient().send(new DeleteObjectCommand({ Bucket: env.storage.bucket, Key: key }));
+}

@@ -31,11 +31,27 @@ export async function updateProfile(
   return prisma.profile.update({ where: { userId }, data });
 }
 
-export async function updatePasswordHash(userId: string, passwordHash: string) {
-  return prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash, passwordChangedAt: new Date() },
-  });
+export async function findUserByPhone(phone: string) {
+  return prisma.user.findUnique({ where: { phone } });
+}
+
+export async function updatePhone(userId: string, phone: string) {
+  return prisma.user.update({ where: { id: userId }, data: { phone } });
+}
+
+/** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
+export async function completeDetails(
+  userId: string,
+  data: { name: string; phone: string; birthday: Date; imageUrl?: string },
+) {
+  const now = new Date();
+  return prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { phone: data.phone, detailsCompletedAt: now } }),
+    prisma.profile.update({
+      where: { userId },
+      data: { name: data.name, birthday: data.birthday, imageUrl: data.imageUrl, nameLockedAt: now },
+    }),
+  ]);
 }
 
 export async function updateStatus(userId: string, status: UserStatus) {

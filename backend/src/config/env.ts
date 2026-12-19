@@ -2,6 +2,13 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+function list(value: string | undefined): string[] {
+  return (value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export const env = {
   port: process.env.PORT || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -10,10 +17,57 @@ export const env = {
     refreshSecret: process.env.JWT_REFRESH_SECRET || '',
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+    // The web portal signs people out sooner than the mobile app.
+    portalAccessExpiresIn: process.env.PORTAL_JWT_ACCESS_EXPIRES_IN || '15m',
+    portalRefreshExpiresIn: process.env.PORTAL_JWT_REFRESH_EXPIRES_IN || '7d',
   },
-  twilio: {
-    accountSid: process.env.TWILIO_ACCOUNT_SID || '',
-    authToken: process.env.TWILIO_AUTH_TOKEN || '',
-    fromNumber: process.env.TWILIO_FROM_NUMBER || '',
+  // Outgoing email (sign-in codes, portal password links). Any SMTP provider works:
+  // Amazon SES, SendGrid, Mailgun, Brevo, Google Workspace, Microsoft 365...
+  email: {
+    smtpHost: process.env.SMTP_HOST || '',
+    smtpPort: Number(process.env.SMTP_PORT || 587),
+    smtpUser: process.env.SMTP_USER || '',
+    smtpPassword: process.env.SMTP_PASSWORD || '',
+    from: process.env.EMAIL_FROM || 'Zero Plastic <no-reply@example.org>',
+  },
+  // OAuth client IDs the mobile app uses (comma-separated: iOS, Android, web).
+  google: {
+    clientIds: list(process.env.GOOGLE_CLIENT_IDS),
+  },
+  // Apple "Sign in with Apple" audiences: the iOS bundle id and/or Services ID.
+  apple: {
+    clientIds: list(process.env.APPLE_CLIENT_IDS),
+  },
+  portal: {
+    // Base URL of the web portal; used to build "set your password" links.
+    url: (process.env.PORTAL_URL || 'http://localhost:3001').replace(/\/+$/, ''),
+  },
+  storage: {
+    endpoint: process.env.STORAGE_ENDPOINT || '',
+    region: process.env.STORAGE_REGION || 'auto',
+    bucket: process.env.STORAGE_BUCKET || 'zeroplastic-media',
+    accessKeyId: process.env.STORAGE_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.STORAGE_SECRET_ACCESS_KEY || '',
+    publicUrl: (process.env.STORAGE_PUBLIC_URL || '').replace(/\/+$/, ''),
+    maxUploadBytes: Number(process.env.STORAGE_MAX_UPLOAD_MB || 5) * 1024 * 1024,
   },
 };
+
+// Required in production. Everything provider-specific (database host, storage
+// bucket, SMS) comes from these variables, so moving provider = new values here.
+const REQUIRED = [
+  'DATABASE_URL',
+  'JWT_ACCESS_SECRET',
+  'JWT_REFRESH_SECRET',
+  'STORAGE_ENDPOINT',
+  'STORAGE_ACCESS_KEY_ID',
+  'STORAGE_SECRET_ACCESS_KEY',
+  'STORAGE_PUBLIC_URL',
+  'SMTP_HOST',
+  'EMAIL_FROM',
+  'PORTAL_URL',
+];
+
+export function missingRequiredEnv(source: NodeJS.ProcessEnv = process.env): string[] {
+  return REQUIRED.filter((name) => !source[name]);
+}
