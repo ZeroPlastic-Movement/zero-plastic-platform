@@ -1,0 +1,474 @@
+import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { PortalAccess, canManageClub, isDistrictLevel } from './portalAccess';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+
+// Projects (design: chapter leader journeys 2-4, District Director journey 2,
+// volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
+
+export const MIN_DAYS_BEFORE_EVENT = 7;
+export const MIN_RADIUS_M = 25;
+export const MAX_RADIUS_M = 400;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type DisplayStatus =
+  | 'DRAFT'
+  | 'PENDING_REVIEW'
+  | 'APPROVED'
+  | 'LIVE'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'WITHDRAWN'
+  | 'CANCELLED';
+
+const EDITABLE = ['DRAFT', 'REJECTED', 'WITHDRAWN'] as const;
+
+export function endOf(project: Pick<Project, 'startAt' | 'durationMinutes'>): Date | null {
+  if (!project.startAt || !project.durationMinutes) return null;
+  return new Date(project.startAt.getTime() + project.durationMinutes * 60 * 1000);
+}
+
+/** LIVE and COMPLETED come from the clock, so no background job is needed to flip them. */
+export function displayStatus(project: Project, now = new Date()): DisplayStatus {
+  if (project.status !== 'APPROVED') return project.status;
+  const end = endOf(project);
+  if (project.startAt && now >= project.startAt && end && now < end) return 'LIVE';
+  if (end && now >= end) return 'COMPLETED';
+  return 'APPROVED';
+}
+
+export interface ProjectFields {
+  title?: string;
+  coverUrl?: string;
+  description?: string;
+  format?: ProjectFormat;
+  sdgGoals?: number[];
+  startAt?: Date;
+  durationMinutes?: number;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  checkInRadiusM?: number;
+  meetingUrl?: string;
+  expectedParticipants?: number;
+  lastSavedStep?: number;
+  partners?: Array<{ name: string; logoUrl?: string }>;
+  documents?: Array<{ fileName: string; url: string }>;
+}
+
+const detailInclude = {
+  club: { select: { id: true, name: true, type: true, districtId: true, district: { select: { id: true, name: true } } } },
+  partners: { orderBy: { sortOrder: 'asc' as const } },
+  documents: { orderBy: { createdAt: 'asc' as const } },
+  reviews: { orderBy: { createdAt: 'asc' as const } },
+  history: { orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.ProjectInclude;
+
+type ProjectDetail = Prisma.ProjectGetPayload<{ include: typeof detailInclude }>;
+
+function toPortalDto(p: ProjectDetail, now = new Date()) {
+  const status = displayStatus(p, now);
+  const daysToEvent = p.startAt ? Math.ceil((p.startAt.getTime() - now.getTime()) / DAY_MS) : null;
+  return {
+    id: p.id,
+    status,
+    club: { id: p.club.id, name: p.club.name, type: p.club.type },
+    district: p.club.district,
+    title: p.title,
+    coverUrl: p.coverUrl,
+    description: p.description,
+    format: p.format,
+    sdgGoals: p.sdgGoals,
+    startAt: p.startAt,
+    endAt: endOf(p),
+    durationMinutes: p.durationMinutes,
+    locationName: p.locationName,
+    latitude: p.latitude === null ? null : Number(p.latitude),
+    longitude: p.longitude === null ? null : Number(p.longitude),
+    checkInRadiusM: p.checkInRadiusM,
+    meetingUrl: p.meetingUrl,
+    expectedParticipants: p.expectedParticipants,
+    lastSavedStep: p.lastSavedStep,
+    rsvpClosed: p.rsvpClosed,
+    submittedAt: p.submittedAt,
+    approvedAt: p.approvedAt,
+    cancelledAt: p.cancelledAt,
+    cancelReason: p.cancelReason,
+    cancelNote: p.cancelNote,
+    partners: p.partners.map(({ name, logoUrl }) => ({ name, logoUrl })),
+    documents: p.documents.map(({ fileName, url }) => ({ fileName, url })),
+    latestReview: p.reviews.length ? p.reviews[p.reviews.length - 1] : null,
+    // Pending past its date: approve is disabled, only reject (DD journey 2, screen 8).
+    datePassed: p.status === 'PENDING_REVIEW' && !!p.startAt && p.startAt <= now,
+    daysToEvent,
+    resubmitted: p.status === 'PENDING_REVIEW' && p.reviews.some((r) => !r.approved),
+    history: p.history.map(({ type, actorId, data, createdAt }) => ({ type, actorId, data, createdAt })),
+  };
+}
+
+async function record(tx: Prisma.TransactionClient, projectId: string, actorId: string | null, type: string, data?: object) {
+  await tx.projectEvent.create({ data: { projectId, actorId, type, data: data as Prisma.InputJsonValue } });
+}
+
+async function loadForPortal(access: PortalAccess, projectId: string) {
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: detailInclude });
+  if (!project) throw new NotFoundError('Project not found');
+  if (!canManageClub(access, project.club)) throw new ForbiddenError('You can only see projects of your own chapter');
+  // District Directors never see drafts (DD journey, status tags).
+  const ownClub = access.clubIds.includes(project.clubId);
+  if (project.status === 'DRAFT' && !ownClub && !access.superAdmin) throw new NotFoundError('Project not found');
+  return project;
+}
+
+function requireLeader(access: PortalAccess, project: { clubId: string }) {
+  if (!access.clubIds.includes(project.clubId) && !access.superAdmin) {
+    throw new ForbiddenError("Only the chapter's leaders can do this");
+  }
+}
+
+function requireReviewer(access: PortalAccess, project: { club: { districtId: string } }) {
+  if (!isDistrictLevel(access, project.club.districtId)) {
+    throw new ForbiddenError('Only the District Director can review projects');
+  }
+}
+
+function fieldData(fields: ProjectFields): Prisma.ProjectUncheckedUpdateInput {
+  const { partners: _p, documents: _d, ...rest } = fields;
+  return rest;
+}
+
+async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, fields: ProjectFields) {
+  if (fields.partners) {
+    await tx.projectPartner.deleteMany({ where: { projectId } });
+    await tx.projectPartner.createMany({
+      data: fields.partners.map((p, i) => ({ projectId, name: p.name, logoUrl: p.logoUrl, sortOrder: i })),
+    });
+  }
+  if (fields.documents) {
+    await tx.projectDocument.deleteMany({ where: { projectId } });
+    await tx.projectDocument.createMany({ data: fields.documents.map((d) => ({ projectId, ...d })) });
+  }
+}
+
+function checkRadius(fields: ProjectFields) {
+  if (fields.checkInRadiusM !== undefined && (fields.checkInRadiusM < MIN_RADIUS_M || fields.checkInRadiusM > MAX_RADIUS_M)) {
+    throw new BadRequestError(`Check-in radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} m`);
+  }
+}
+
+// ---------- leader: create, edit, submit ----------
+
+export async function createDraft(access: PortalAccess, clubId: string, fields: ProjectFields) {
+  const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
+  if (!club) throw new NotFoundError('Chapter not found');
+  requireLeader(access, { clubId });
+  if (club.status !== 'ACTIVE') throw new ConflictError("A deactivated chapter can't create projects");
+  checkRadius(fields);
+
+  const id = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.create({
+      data: { ...(fieldData(fields) as Prisma.ProjectUncheckedCreateInput), clubId, createdById: access.portalUserId },
+    });
+    await replaceChildren(tx, project.id, fields);
+    await record(tx, project.id, access.portalUserId, 'CREATED');
+    return project.id;
+  });
+  return getProject(access, id);
+}
+
+export async function updateDraft(access: PortalAccess, projectId: string, fields: ProjectFields) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (!(EDITABLE as readonly string[]).includes(project.status)) {
+    throw new ConflictError('Approved, pending and completed projects can’t be edited');
+  }
+  checkRadius(fields);
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: fieldData(fields) });
+    await replaceChildren(tx, projectId, fields);
+  });
+  return getProject(access, projectId);
+}
+
+/** Everything the District Director needs must be filled in before submitting. */
+export function missingForSubmit(p: Project): string[] {
+  const missing: string[] = [];
+  const need = (ok: unknown, field: string) => {
+    if (ok === null || ok === undefined || ok === '' || (Array.isArray(ok) && ok.length === 0)) missing.push(field);
+  };
+  need(p.title, 'title');
+  need(p.coverUrl, 'coverUrl');
+  need(p.description, 'description');
+  need(p.format, 'format');
+  need(p.sdgGoals, 'sdgGoals');
+  need(p.startAt, 'startAt');
+  need(p.durationMinutes, 'durationMinutes');
+  need(p.expectedParticipants, 'expectedParticipants');
+  if (p.format === 'IN_PERSON') {
+    need(p.locationName, 'locationName');
+    need(p.latitude, 'latitude');
+    need(p.longitude, 'longitude');
+    need(p.checkInRadiusM, 'checkInRadiusM');
+  }
+  if (p.format === 'ONLINE') need(p.meetingUrl, 'meetingUrl');
+  return missing;
+}
+
+export async function submitForReview(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (!(EDITABLE as readonly string[]).includes(project.status)) {
+    throw new ConflictError('This project has already been sent');
+  }
+  const missing = missingForSubmit(project);
+  if (missing.length) throw new BadRequestError(`Please fill in: ${missing.join(', ')}`);
+  if (project.startAt!.getTime() < now.getTime() + MIN_DAYS_BEFORE_EVENT * DAY_MS) {
+    throw new BadRequestError(`Projects must be sent at least ${MIN_DAYS_BEFORE_EVENT} days before the event`);
+  }
+  const resubmit = project.status !== 'DRAFT';
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { status: 'PENDING_REVIEW', submittedAt: now } });
+    await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED');
+  });
+  logger.info(`Project ${projectId} sent for review`);
+  // District Directors are notified here once the notifications module exists.
+  return getProject(access, projectId);
+}
+
+export async function withdraw(access: PortalAccess, projectId: string) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('Only projects waiting for review can be withdrawn');
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { status: 'WITHDRAWN' } });
+    await record(tx, projectId, access.portalUserId, 'WITHDRAWN');
+  });
+  return getProject(access, projectId);
+}
+
+export async function deleteProject(access: PortalAccess, projectId: string) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (!(EDITABLE as readonly string[]).includes(project.status)) {
+    throw new ConflictError('Only drafts, rejected and withdrawn projects can be deleted');
+  }
+  await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+}
+
+// ---------- District Director: review ----------
+
+export async function approve(access: PortalAccess, projectId: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  requireReviewer(access, project);
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review');
+  if (project.startAt && project.startAt <= now) {
+    throw new ConflictError('The event date has passed. You can only reject it so the leader can pick a new date');
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', approvedAt: now } });
+    await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: true } });
+    await record(tx, projectId, access.portalUserId, 'APPROVED');
+  });
+  logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
+  return getProject(access, projectId);
+}
+
+export async function reject(access: PortalAccess, projectId: string, reason: ProjectRejectReason, note: string) {
+  const project = await loadForPortal(access, projectId);
+  requireReviewer(access, project);
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review');
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { status: 'REJECTED' } });
+    await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: false, reason, note } });
+    await record(tx, projectId, access.portalUserId, 'REJECTED', { reason, note });
+  });
+  return getProject(access, projectId);
+}
+
+// ---------- leader: after approval ----------
+
+/** Can't be undone. RSVP'd volunteers are told (once notifications exist). */
+export async function cancel(access: PortalAccess, projectId: string, reason: ProjectCancelReason, note: string, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  const status = displayStatus(project, now);
+  if (status !== 'APPROVED' && status !== 'LIVE') throw new ConflictError('Only approved projects that haven’t ended can be cancelled');
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({
+      where: { id: projectId },
+      data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, cancelNote: note },
+    });
+    await record(tx, projectId, access.portalUserId, 'CANCELLED', { reason, note });
+  });
+  return getProject(access, projectId);
+}
+
+export async function setRsvpClosed(access: PortalAccess, projectId: string, closed: boolean) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (displayStatus(project) !== 'APPROVED') throw new ConflictError('RSVP can only be changed before the project starts');
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { rsvpClosed: closed } });
+    await record(tx, projectId, access.portalUserId, closed ? 'RSVP_CLOSED' : 'RSVP_OPENED');
+  });
+  return getProject(access, projectId);
+}
+
+// ---------- portal reads ----------
+
+export async function getProject(access: PortalAccess, projectId: string) {
+  return toPortalDto(await loadForPortal(access, projectId));
+}
+
+export type PortalTab = 'ALL' | 'UPCOMING' | 'LIVE' | 'PAST' | 'DRAFTS' | 'WAITING';
+
+export async function listForPortal(
+  access: PortalAccess,
+  query: { tab?: PortalTab; clubId?: string; districtId?: string; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
+  now = new Date(),
+) {
+  const scope: Prisma.ProjectWhereInput = access.national
+    ? {}
+    : { OR: [{ clubId: { in: access.clubIds } }, { club: { districtId: { in: access.districtIds } } }] };
+  // Drafts only for the chapter's own leaders.
+  const draftsVisible: Prisma.ProjectWhereInput = access.superAdmin
+    ? {}
+    : { OR: [{ status: { not: 'DRAFT' } }, { clubId: { in: access.clubIds } }] };
+
+  const tab = query.tab ?? 'ALL';
+  const tabWhere: Record<PortalTab, Prisma.ProjectWhereInput> = {
+    ALL: {},
+    DRAFTS: { status: 'DRAFT' },
+    WAITING: { status: 'PENDING_REVIEW' },
+    UPCOMING: { status: { in: ['APPROVED', 'PENDING_REVIEW'] }, startAt: { gt: now } },
+    // Narrowed to "now inside start..end" below.
+    LIVE: { status: 'APPROVED', startAt: { lte: now } },
+    PAST: { OR: [{ status: 'APPROVED', startAt: { lte: now } }, { status: 'CANCELLED' }] },
+  };
+
+  let monthWhere: Prisma.ProjectWhereInput = {};
+  if (query.month) {
+    const [y, m] = query.month.split('-').map(Number);
+    monthWhere = { startAt: { gte: new Date(Date.UTC(y, m - 1, 1)), lt: new Date(Date.UTC(y, m, 1)) } };
+  }
+
+  const where: Prisma.ProjectWhereInput = {
+    deletedAt: null,
+    AND: [scope, draftsVisible, tabWhere[tab], monthWhere],
+    ...(query.clubId ? { clubId: query.clubId } : {}),
+    ...(query.districtId ? { club: { districtId: query.districtId } } : {}),
+    ...(query.format ? { format: query.format } : {}),
+    ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
+  };
+
+  const rows = await prisma.project.findMany({
+    where,
+    include: detailInclude,
+    // Review queue: soonest event first (DD journey 2).
+    orderBy: tab === 'WAITING' ? { startAt: 'asc' } : [{ startAt: 'desc' }, { updatedAt: 'desc' }],
+  });
+  let items = rows.map((p) => toPortalDto(p, now));
+  if (tab === 'LIVE') items = items.filter((p) => p.status === 'LIVE');
+  if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED');
+
+  const waitingForReview = await prisma.project.count({ where: { deletedAt: null, status: 'PENDING_REVIEW', AND: [scope] } });
+  const start = (query.page - 1) * query.pageSize;
+  return {
+    items: items.slice(start, start + query.pageSize).map(({ history: _h, ...rest }) => rest),
+    total: items.length,
+    page: query.page,
+    pageSize: query.pageSize,
+    waitingForReview,
+  };
+}
+
+// ---------- volunteer app ----------
+
+function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Date()) {
+  const full = toPortalDto(p, now);
+  return {
+    id: full.id,
+    status: full.status,
+    title: full.title,
+    coverUrl: full.coverUrl,
+    description: full.description,
+    format: full.format,
+    sdgGoals: full.sdgGoals,
+    startAt: full.startAt,
+    endAt: full.endAt,
+    durationMinutes: full.durationMinutes,
+    locationName: full.locationName,
+    latitude: full.latitude,
+    longitude: full.longitude,
+    checkInRadiusM: full.checkInRadiusM,
+    expectedParticipants: full.expectedParticipants,
+    rsvpClosed: full.rsvpClosed,
+    partners: full.partners,
+    club: full.club,
+    district: full.district,
+    // "Hosted by" tag when it's another club's project.
+    hostedByOtherClub: myClubId !== null && p.clubId !== myClubId,
+    cancelReason: full.cancelReason,
+    cancelNote: full.cancelNote,
+    // The meeting link is only shown after RSVP (added with the RSVP module).
+    meetingUrl: null as string | null,
+  };
+}
+
+async function myClubId(userId: string): Promise<{ clubId: string; districtId: string } | null> {
+  const m = await prisma.clubMembership.findFirst({
+    where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+    include: { club: { select: { districtId: true } } },
+  });
+  return m ? { clubId: m.clubId, districtId: m.club.districtId } : null;
+}
+
+export async function listForVolunteer(
+  userId: string,
+  query: { when?: 'UPCOMING' | 'PAST'; where?: 'MY_CLUB' | 'DISTRICT' | 'ALL'; districtId?: string; from?: Date; to?: Date; format?: ProjectFormat; q?: string },
+  now = new Date(),
+) {
+  const mine = await myClubId(userId);
+  const where = query.where ?? 'MY_CLUB';
+  if (!mine && where === 'MY_CLUB') return [];
+
+  const place: Prisma.ProjectWhereInput =
+    where === 'MY_CLUB'
+      ? { clubId: mine!.clubId }
+      : where === 'DISTRICT'
+        ? { club: { districtId: query.districtId ?? mine?.districtId ?? '00000000-0000-0000-0000-000000000000' } }
+        : {};
+  const rows = await prisma.project.findMany({
+    where: {
+      deletedAt: null,
+      status: { in: ['APPROVED', 'CANCELLED'] },
+      ...place,
+      ...(query.format ? { format: query.format } : {}),
+      ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
+      // Rough cut in the database (no event runs longer than a day); exact end check below.
+      AND: [
+        (query.when ?? 'UPCOMING') === 'UPCOMING'
+          ? { startAt: { gt: new Date(now.getTime() - DAY_MS) } }
+          : { startAt: { lte: now } },
+        query.from || query.to ? { startAt: { gte: query.from, lte: query.to } } : {},
+      ],
+    },
+    include: detailInclude,
+    orderBy: { startAt: (query.when ?? 'UPCOMING') === 'UPCOMING' ? 'asc' : 'desc' },
+  });
+  const items = rows.map((p) => toVolunteerDto(p, mine?.clubId ?? null, now));
+  return (query.when ?? 'UPCOMING') === 'UPCOMING'
+    ? items.filter((p) => (p.status === 'APPROVED' || p.status === 'LIVE' || p.status === 'CANCELLED') && p.endAt && p.endAt > now)
+    : items.filter((p) => p.status === 'COMPLETED' || (p.status === 'CANCELLED' && p.endAt && p.endAt <= now));
+}
+
+export async function getForVolunteer(userId: string, projectId: string) {
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED'] } },
+    include: detailInclude,
+  });
+  if (!project) throw new NotFoundError('Project not found');
+  const mine = await myClubId(userId);
+  return toVolunteerDto(project, mine?.clubId ?? null);
+}

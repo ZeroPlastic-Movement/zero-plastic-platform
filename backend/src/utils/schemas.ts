@@ -182,3 +182,68 @@ export const optionalReasonSchema: ObjectSchema = Joi.object({
 export const moveVolunteerSchema: ObjectSchema = Joi.object({
   toClubId: uuid.required(),
 });
+
+// ---- projects ----
+const url = Joi.string().uri({ scheme: ['https', 'http'] }).max(2048);
+const projectFormat = Joi.string().valid('IN_PERSON', 'ONLINE');
+
+// Drafts can be saved half-filled, so every field is optional here.
+// What a project needs before it can be sent for review is checked by the service.
+const projectFields = {
+  title: Joi.string().trim().min(1).max(120),
+  coverUrl: url,
+  description: Joi.string().trim().max(5000),
+  format: projectFormat,
+  sdgGoals: Joi.array().items(Joi.number().integer().min(1).max(17)).unique().max(17),
+  startAt: Joi.date().iso(),
+  durationMinutes: Joi.number().integer().min(15).max(24 * 60),
+  locationName: Joi.string().trim().max(300),
+  latitude: Joi.number().min(-90).max(90),
+  longitude: Joi.number().min(-180).max(180),
+  checkInRadiusM: Joi.number().integer(),
+  meetingUrl: url,
+  expectedParticipants: Joi.number().integer().min(1).max(100000),
+  lastSavedStep: Joi.number().integer().min(1).max(4),
+  partners: Joi.array()
+    .items(Joi.object({ name: Joi.string().trim().min(1).max(120).required(), logoUrl: url }))
+    .max(20),
+  documents: Joi.array()
+    .items(Joi.object({ fileName: Joi.string().trim().min(1).max(200).required(), url: url.required() }))
+    .max(10),
+};
+
+export const createProjectSchema: ObjectSchema = Joi.object({ clubId: uuid.required(), ...projectFields });
+export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
+
+export const rejectProjectSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().valid('BRAND_NOT_ALLOWED', 'MISSING_DETAILS', 'DATE_OR_LOCATION', 'OTHER').required(),
+  note: Joi.string().trim().min(2).max(1000).required(),
+});
+
+export const cancelProjectSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().valid('WEATHER', 'LOCATION_NOT_AVAILABLE', 'NOT_ENOUGH_VOLUNTEERS', 'OTHER').required(),
+  note: Joi.string().trim().min(2).max(1000).required(),
+});
+
+export const rsvpClosedSchema: ObjectSchema = Joi.object({ closed: Joi.boolean().required() });
+
+export const portalListProjectsQuerySchema: ObjectSchema = Joi.object({
+  tab: Joi.string().valid('ALL', 'UPCOMING', 'LIVE', 'PAST', 'DRAFTS', 'WAITING').default('ALL'),
+  clubId: uuid,
+  districtId: uuid,
+  format: projectFormat,
+  q: Joi.string().trim().max(100),
+  month: Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const listProjectsQuerySchema: ObjectSchema = Joi.object({
+  when: Joi.string().valid('UPCOMING', 'PAST').default('UPCOMING'),
+  where: Joi.string().valid('MY_CLUB', 'DISTRICT', 'ALL').default('MY_CLUB'),
+  districtId: uuid,
+  from: Joi.date().iso(),
+  to: Joi.date().iso(),
+  format: projectFormat,
+  q: Joi.string().trim().max(100),
+});

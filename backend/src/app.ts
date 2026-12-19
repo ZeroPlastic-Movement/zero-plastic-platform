@@ -11,6 +11,7 @@ import userRoutes from './routes/userRoutes';
 import mediaRoutes from './routes/mediaRoutes';
 import portalRoutes from './routes/portalRoutes';
 import clubRoutes from './routes/clubRoutes';
+import projectRoutes from './routes/projectRoutes';
 
 const app: Application = express();
 
@@ -29,6 +30,7 @@ app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/media', mediaRoutes);
 app.use('/portal', portalRoutes);
+app.use('/projects', projectRoutes);
 // Mounted at the root: /districts, /clubs. Keep last so it doesn't shadow other routes.
 app.use('/', clubRoutes);
 

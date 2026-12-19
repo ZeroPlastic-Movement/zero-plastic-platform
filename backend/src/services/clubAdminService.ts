@@ -185,6 +185,19 @@ export async function deactivateClub(
       where: { clubId, status: 'PENDING' },
       data: { status: 'REJECTED', reason: 'This chapter was deactivated', decidedAt: now, decidedById: access.portalUserId },
     });
+    // Upcoming projects are cancelled; projects waiting for review go back to the leaders as withdrawn.
+    const upcoming = await tx.project.findMany({
+      where: { clubId, deletedAt: null, status: 'APPROVED', startAt: { gt: now } },
+      select: { id: true },
+    });
+    for (const p of upcoming) {
+      await tx.project.update({
+        where: { id: p.id },
+        data: { status: 'CANCELLED', cancelledAt: now, cancelReason: 'OTHER', cancelNote: 'This chapter was deactivated' },
+      });
+      await tx.projectEvent.create({ data: { projectId: p.id, actorId: access.portalUserId, type: 'CANCELLED', data: { reason: 'CHAPTER_DEACTIVATED' } } });
+    }
+    await tx.project.updateMany({ where: { clubId, deletedAt: null, status: 'PENDING_REVIEW' }, data: { status: 'WITHDRAWN' } });
     if (input.volunteers === 'KEEP') return;
 
     const members = await tx.clubMembership.findMany({ where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
@@ -233,7 +246,10 @@ export async function deleteClub(access: PortalAccess, clubId: string, confirmNa
   const club = await requireDistrictClub(access, clubId);
   if (confirmName.trim() !== club.name) throw new BadRequestError('Type the chapter name exactly to confirm');
   const history = await prisma.clubMembership.count({ where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED', 'LEFT', 'REMOVED'] } } });
-  if (history > 0) throw new ConflictError('This chapter has history, so it can only be deactivated');
+  const projectHistory = await prisma.project.count({
+    where: { clubId, deletedAt: null, status: { notIn: ['DRAFT', 'REJECTED', 'WITHDRAWN'] } },
+  });
+  if (history > 0 || projectHistory > 0) throw new ConflictError('This chapter has history, so it can only be deactivated');
 
   const now = new Date();
   await prisma.$transaction([
@@ -241,6 +257,7 @@ export async function deleteClub(access: PortalAccess, clubId: string, confirmNa
       where: { clubId, status: 'PENDING' },
       data: { status: 'REJECTED', reason: 'This chapter was closed', decidedAt: now },
     }),
+    prisma.project.updateMany({ where: { clubId, deletedAt: null }, data: { deletedAt: now } }),
     prisma.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: clubId } }),
     prisma.club.update({ where: { id: clubId }, data: { deletedAt: now, status: 'DEACTIVATED' } }),
   ]);
