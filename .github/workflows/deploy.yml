@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Image tag to deploy (latest or sha-<commit>)
+        description: Image tag to deploy (latest or sha-<full 40-character commit sha>)
         required: true
         default: latest
       target:
@@ -21,6 +21,16 @@ jobs:
     if: inputs.target == 'azure-app-service'
     runs-on: ubuntu-latest
     steps:
+      # CI publishes only "latest" and "sha-<full 40-character commit sha>". A short sha
+      # doesn't exist, and deploying it leaves the app unable to pull its image.
+      - name: Check the image tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^(latest|sha-[0-9a-f]{40})$ ]]; then
+            echo "::error::Tag must be 'latest' or 'sha-' plus the full 40-character commit sha (got '$TAG')."
+            exit 1
+          fi
       - id: img
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/zeroplastic-api:${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
       # Needs the App Service switched to container mode once (docs/DEPLOYMENT.md)
@@ -35,6 +45,14 @@ jobs:
     if: inputs.target == 'vps-ssh'
     runs-on: ubuntu-latest
     steps:
+      - name: Check the image tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^(latest|sha-[0-9a-f]{40})$ ]]; then
+            echo "::error::Tag must be 'latest' or 'sha-' plus the full 40-character commit sha (got '$TAG')."
+            exit 1
+          fi
       # Any Linux server with Docker (DigitalOcean, Hetzner, AWS EC2/Lightsail,
       # Google Compute Engine, ...). Needs secrets VPS_HOST, VPS_USER, VPS_SSH_KEY
       # and the repo cloned at ~/zero-plastic-platform on the server.

@@ -56,6 +56,7 @@ import type {
   PortalUser,
 } from "@/lib/types";
 import { SCOPE_LABEL } from "./roles-editor";
+import { DemoDataButton } from "./demo-data-dialog";
 import { UserDialog } from "./user-dialog";
 
 type StatusFilter = "ALL" | "ACTIVE" | "DISABLED";
@@ -84,6 +85,8 @@ export default function PortalUsersPage() {
   const [editing, setEditing] = useState<PortalUser | null>(null);
   const [confirming, setConfirming] = useState<PortalUser | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   // Only super admins manage portal accounts.
   useEffect(() => {
@@ -114,7 +117,7 @@ export default function PortalUsersPage() {
     return () => {
       stale = true;
     };
-  }, [me, debounced, status]);
+  }, [me, debounced, status, reloadKey]);
 
   useEffect(() => {
     if (!me?.isSuperAdmin) return;
@@ -124,7 +127,7 @@ export default function PortalUsersPage() {
     api<ClubSummary[]>("/portal/clubs")
       .then(setClubs)
       .catch(() => setClubs([]));
-  }, [me]);
+  }, [me, reloadKey]);
 
   const placeName = useMemo(() => {
     const names = new Map<string, string>();
@@ -201,10 +204,13 @@ export default function PortalUsersPage() {
             mobile app separately.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <PlusIcon />
-          Create account
-        </Button>
+        <div className="flex gap-3">
+          <DemoDataButton onChanged={reload} />
+          <Button onClick={openCreate}>
+            <PlusIcon />
+            Create account
+          </Button>
+        </div>
       </header>
 
       <div className="flex flex-wrap gap-3">

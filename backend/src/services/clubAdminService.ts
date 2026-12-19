@@ -442,3 +442,86 @@ export async function moveVolunteer(access: PortalAccess, clubId: string, member
   ]);
   // Upcoming RSVPs are cancelled here once the RSVP module exists (decided 2026-12-19).
 }
+
+// ---------- co-leaders (chapter leader journey 9, Club Settings) ----------
+// Portal accounts are created only by the super admin (decided 2026-12-19), so a co-leader
+// is added by the email of an existing portal account, with a free-text role.
+
+async function requireLeaderManager(access: PortalAccess, clubId: string) {
+  const club = await requireManagedClub(access, clubId);
+  if (isDistrictLevel(access, club.districtId)) return club;
+  const admin = await prisma.portalRole.findFirst({
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: clubId, isClubAdmin: true },
+  });
+  if (!admin) throw new ForbiddenError('Only the club admin can change co-leaders');
+  return club;
+}
+
+async function canManageLeaders(access: PortalAccess, club: { id: string; districtId: string }) {
+  if (isDistrictLevel(access, club.districtId)) return true;
+  const admin = await prisma.portalRole.count({
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, isClubAdmin: true },
+  });
+  return admin > 0;
+}
+
+export async function listLeaders(access: PortalAccess, clubId: string) {
+  const club = await requireManagedClub(access, clubId);
+  const roles = await prisma.portalRole.findMany({
+    where: { scope: 'CLUB', scopeId: clubId },
+    include: { portalUser: true },
+    orderBy: [{ isClubAdmin: 'desc' }, { createdAt: 'asc' }],
+  });
+  return {
+    canManage: await canManageLeaders(access, club),
+    leaders: roles.map((r) => ({
+      roleId: r.id,
+      portalUserId: r.portalUserId,
+      name: r.portalUser.name,
+      email: r.portalUser.email,
+      phone: r.portalUser.phone,
+      title: r.title,
+      isClubAdmin: r.isClubAdmin,
+      accountStatus: r.portalUser.status,
+      addedAt: r.createdAt,
+    })),
+  };
+}
+
+export async function addLeader(access: PortalAccess, clubId: string, input: { email: string; title: string }) {
+  await requireLeaderManager(access, clubId);
+  const user = await prisma.portalUser.findUnique({ where: { email: input.email.trim().toLowerCase() } });
+  if (!user || user.status !== 'ACTIVE') {
+    throw new NotFoundError('No active portal account uses this email. Ask the super admin to create one first.');
+  }
+  const exists = await prisma.portalRole.findFirst({ where: { portalUserId: user.id, scope: 'CLUB', scopeId: clubId } });
+  if (exists) throw new ConflictError('This person is already a leader of this chapter');
+  await prisma.portalRole.create({
+    data: { portalUserId: user.id, scope: 'CLUB', scopeId: clubId, title: input.title.trim(), isClubAdmin: false },
+  });
+  logger.info(`Co-leader ${user.id} added to chapter ${clubId} by ${access.portalUserId}`);
+  return listLeaders(access, clubId);
+}
+
+async function requireCoLeaderRole(clubId: string, roleId: string) {
+  const role = await prisma.portalRole.findFirst({ where: { id: roleId, scope: 'CLUB', scopeId: clubId } });
+  if (!role) throw new NotFoundError('Leader not found in this chapter');
+  // Design: the club admin row has no actions here (the super admin changes it on Portal users).
+  if (role.isClubAdmin) throw new ForbiddenError('The club admin is changed by the super admin');
+  return role;
+}
+
+export async function updateLeader(access: PortalAccess, clubId: string, roleId: string, input: { title: string }) {
+  await requireLeaderManager(access, clubId);
+  await requireCoLeaderRole(clubId, roleId);
+  await prisma.portalRole.update({ where: { id: roleId }, data: { title: input.title.trim() } });
+  return listLeaders(access, clubId);
+}
+
+/** The person keeps their portal account (and any volunteer account, points and gems). */
+export async function removeLeader(access: PortalAccess, clubId: string, roleId: string) {
+  await requireLeaderManager(access, clubId);
+  await requireCoLeaderRole(clubId, roleId);
+  await prisma.portalRole.delete({ where: { id: roleId } });
+  logger.info(`Co-leader role ${roleId} removed from chapter ${clubId} by ${access.portalUserId}`);
+}

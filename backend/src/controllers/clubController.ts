@@ -114,3 +114,20 @@ export const suspend = membershipAction((a, c, id, b) => clubAdmin.suspendVolunt
 export const activate = membershipAction((a, c, id) => clubAdmin.activateVolunteer(a, c, id));
 export const remove = membershipAction((a, c, id, b) => clubAdmin.removeVolunteer(a, c, id, b.reason));
 export const move = membershipAction((a, c, id, b) => clubAdmin.moveVolunteer(a, c, id, b.toClubId));
+
+export const portalListLeaders = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.listLeaders(await access(req), req.params.clubId));
+});
+
+export const portalAddLeader = asyncHandler(async (req, res) => {
+  res.status(201).json(await clubAdmin.addLeader(await access(req), req.params.clubId, req.body));
+});
+
+export const portalUpdateLeader = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.updateLeader(await access(req), req.params.clubId, req.params.roleId, req.body));
+});
+
+export const portalRemoveLeader = asyncHandler(async (req, res) => {
+  await clubAdmin.removeLeader(await access(req), req.params.clubId, req.params.roleId);
+  res.status(204).send();
+});

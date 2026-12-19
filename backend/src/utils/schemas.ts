@@ -182,3 +182,14 @@ export const optionalReasonSchema: ObjectSchema = Joi.object({
 export const moveVolunteerSchema: ObjectSchema = Joi.object({
   toClubId: uuid.required(),
 });
+
+const leaderTitle = Joi.string().trim().min(2).max(60).required();
+
+export const addLeaderSchema: ObjectSchema = Joi.object({
+  email: Joi.string().trim().email().max(254).required(),
+  title: leaderTitle,
+});
+
+export const updateLeaderSchema: ObjectSchema = Joi.object({
+  title: leaderTitle,
+});

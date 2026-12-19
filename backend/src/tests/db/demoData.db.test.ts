@@ -1,0 +1,52 @@
+jest.mock('../../config/mailer', () => ({ sendEmail: jest.fn(async () => undefined) }));
+
+import request from 'supertest';
+import app from '../../app';
+import { prisma } from '../../config/prisma';
+import { signPortalAccessToken } from '../../utils/jwt';
+import { describeDb, resetDatabase } from './helpers';
+
+describeDb('Demo data (database)', () => {
+  let auth: Record<string, string>;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    const admin = await prisma.portalUser.create({ data: { email: 'admin@example.org', name: 'Admin', isSuperAdmin: true } });
+    auth = { Authorization: `Bearer ${signPortalAccessToken({ sub: admin.id, superAdmin: true })}` };
+  });
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('super admin creates demo data, signs in as a demo account, and removes it again', async () => {
+    const other = await prisma.portalUser.create({ data: { email: 'dd@example.org', name: 'DD' } });
+    const otherAuth = { Authorization: `Bearer ${signPortalAccessToken({ sub: other.id, superAdmin: false })}` };
+    expect((await request(app).post('/portal/admin/demo-data').set(otherAuth)).status).toBe(403);
+
+    expect((await request(app).get('/portal/admin/demo-data').set(auth)).body.exists).toBe(false);
+    const created = await request(app).post('/portal/admin/demo-data').set(auth);
+    expect(created.status).toBe(201);
+    expect(created.body.password).toHaveLength(16);
+    expect(created.body.accounts).toHaveLength(3);
+    expect((await request(app).post('/portal/admin/demo-data').set(auth)).status).toBe(409);
+
+    // A demo District Director can sign in and sees both demo chapters.
+    const login = await request(app)
+      .post('/portal/auth/login')
+      .send({ email: 'district.director.demo@example.org', password: created.body.password });
+    expect(login.status).toBe(200);
+    const ddAuth = { Authorization: `Bearer ${login.body.tokens.accessToken}` };
+    const clubs = (await request(app).get('/portal/clubs').set(ddAuth)).body as Array<{ id: string; name: string; type: string }>;
+    expect(clubs.map((c) => c.name)).toEqual(['Demo District Club', 'Demo University Chapter']);
+    const uni = clubs.find((c) => c.type === 'UNIVERSITY')!;
+    const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(ddAuth);
+    expect(waiting.body.approvalsWaiting).toBe(3);
+
+    await request(app).delete('/portal/admin/demo-data').set(auth).expect(204);
+    expect(await prisma.district.count()).toBe(0);
+    expect(await prisma.club.count()).toBe(0);
+    expect(await prisma.user.count()).toBe(0);
+    expect(await prisma.portalUser.count()).toBe(2);
+    expect((await request(app).delete('/portal/admin/demo-data').set(auth)).status).toBe(404);
+  });
+});
