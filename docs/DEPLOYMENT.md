@@ -27,12 +27,19 @@ In production the app refuses to start if any required one is missing.
 | `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET` | `https://<account>.r2.cloudflarestorage.com`, `auto`, `zeroplastic-media` |
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | bucket API keys |
 | `STORAGE_PUBLIC_URL` | `https://media.<your-domain>` |
-| `TWILIO_*` | SMS login codes |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | any SMTP service, for sign-in codes and portal password links |
+| `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | OAuth client ids of the mobile app (comma-separated) |
+| `PORTAL_URL` | web portal address, used in "set your password" links |
 | `PORT` | set by most hosts automatically; defaults to 8080 in the image |
 
 **Use your own domains** for both the API (`api.<your-domain>`) and photos
 (`media.<your-domain>`). The mobile app and saved photo URLs then never change when the
 provider does. You only re-point DNS.
+
+**First portal super admin** (once per new database): run
+`node dist/scripts/createSuperAdmin.js you@example.org "Your Name"` inside the container
+(`docker compose exec api ...` on a VPS, the SSH console on Azure). It prints and emails a
+"set your password" link. All other portal accounts are created by the super admin in the portal.
 
 On start the container runs `prisma migrate deploy` (applies any new database changes),
 then starts the API. Health checks: `GET /health` (app) and `GET /db-health` (database).

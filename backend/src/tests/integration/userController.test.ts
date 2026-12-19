@@ -3,20 +3,25 @@ jest.mock('../../services/userService');
 import request from 'supertest';
 import app from '../../app';
 import * as userService from '../../services/userService';
-import { signAccessToken } from '../../utils/jwt';
+import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 
 const mockUserService = userService as jest.Mocked<typeof userService>;
 
 const volunteerToken = signAccessToken({ sub: 'user-1', roles: [] });
-const adminToken = signAccessToken({ sub: 'admin-1', roles: ['SUPER_ADMIN'] });
+// Volunteer admin routes now need a web portal super admin token (separate login).
+const adminToken = signPortalAccessToken({ sub: 'admin-1', superAdmin: true });
+const portalLeaderToken = signPortalAccessToken({ sub: 'leader-1', superAdmin: false });
 
 const sampleProfile = {
   id: 'user-1',
   email: 'volunteer@example.com',
   phone: null,
   status: 'ACTIVE' as const,
+  detailsCompleted: true,
   profile: {
     name: 'Nish',
+    nameLocked: true,
+    birthday: null,
     bio: null,
     imageUrl: null,
     tier: 'ROOKIE' as const,
@@ -69,33 +74,48 @@ describe('PATCH /users/me', () => {
   });
 });
 
-describe('POST /users/me/change-password', () => {
-  it('returns 400 when the new password is too short', async () => {
+describe('POST /users/me/details', () => {
+  it('returns 400 when required details are missing', async () => {
     const res = await request(app)
-      .post('/users/me/change-password')
+      .post('/users/me/details')
       .set('Authorization', `Bearer ${volunteerToken}`)
-      .send({ oldPassword: 'OldPassword1!', newPassword: 'short' });
+      .send({ name: 'Nish' });
 
     expect(res.status).toBe(400);
+    expect(mockUserService.completeDetails).not.toHaveBeenCalled();
   });
 
-  it('returns 204 on success', async () => {
-    mockUserService.changePassword.mockResolvedValue(undefined);
+  it('returns 200 with the profile on success', async () => {
+    mockUserService.completeDetails.mockResolvedValue(sampleProfile);
 
     const res = await request(app)
-      .post('/users/me/change-password')
+      .post('/users/me/details')
       .set('Authorization', `Bearer ${volunteerToken}`)
-      .send({ oldPassword: 'OldPassword1!', newPassword: 'NewPassword1!' });
+      .send({ name: 'Nish Perera', phone: '+94771234567', birthday: '1995-05-01' });
 
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
+    expect(mockUserService.completeDetails).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ name: 'Nish Perera', phone: '+94771234567', birthday: expect.any(Date) }),
+    );
   });
 });
 
 describe('admin-only routes', () => {
-  it('rejects GET /users for a caller without an admin role', async () => {
+  it('rejects GET /users for a volunteer app token (separate login)', async () => {
     const res = await request(app).get('/users').set('Authorization', `Bearer ${volunteerToken}`);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(401);
     expect(mockUserService.listUsers).not.toHaveBeenCalled();
+  });
+
+  it('rejects GET /users for a portal user who is not super admin', async () => {
+    const res = await request(app).get('/users').set('Authorization', `Bearer ${portalLeaderToken}`);
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects a portal token on volunteer routes', async () => {
+    const res = await request(app).get('/users/me').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(401);
   });
 
   it('allows GET /users for a caller with SUPER_ADMIN', async () => {
@@ -110,7 +130,7 @@ describe('admin-only routes', () => {
   it('rejects POST /users/:userId/suspend for a non-admin', async () => {
     const res = await request(app)
       .post('/users/user-2/suspend')
-      .set('Authorization', `Bearer ${volunteerToken}`);
+      .set('Authorization', `Bearer ${portalLeaderToken}`);
     expect(res.status).toBe(403);
   });
 

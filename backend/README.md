@@ -45,9 +45,31 @@ Backend API foundation for the ZeroPlastic Platform.
 
 ## Endpoints
 
-- `GET /` — Returns `ZeroPlastic API Running`
-- `GET /health` — Returns service health status
-- `GET /db-health` — Checks the database connection via Prisma
+Health: `GET /health`, `GET /db-health`.
+
+**Volunteer app** (Bearer token from these routes):
+- `POST /auth/email/request-code` `{ email }` sends a 6-digit code (60 s between codes, 5 an hour)
+- `POST /auth/email/verify` `{ email, code }`
+- `POST /auth/google` `{ idToken }`, `POST /auth/apple` `{ identityToken, name? }`
+- All four return `{ user, tokens, isNewUser, needsDetails }`. New volunteers then call
+  `POST /users/me/details` `{ name, phone, birthday, imageUrl? }` (name locks after this).
+- `POST /auth/refresh`, `POST /auth/logout` `{ refreshToken }`, `GET /auth/me`
+- `GET/PATCH /users/me`, `POST /media/upload-url`
+
+**Web portal** (separate login and tokens; volunteer tokens are refused):
+- `POST /portal/auth/login` `{ email, password }`, `/refresh`, `/logout`, `GET /portal/auth/me`
+- `POST /portal/auth/forgot-password` `{ email }`, `POST /portal/auth/set-password` `{ token, password }`
+- Super admin: `GET/POST /portal/admin/users`, `PATCH /portal/admin/users/:id`,
+  `PUT /portal/admin/users/:id/roles`, `POST /portal/admin/users/:id/resend-link`
+- Super admin: volunteer admin routes under `/users` (list, search, suspend, activate, tier, delete)
+
+First super admin: `npm run create-super-admin -- you@example.org "Your Name"`.
+
+## Tests
+
+`npm test` runs unit tests. Sign-in tests use a real database: point `TEST_DATABASE_URL` at an
+empty PostgreSQL database, run `npx prisma migrate deploy` against it, then `npm test`
+(CI does this automatically).
 
 ## Project Structure
 

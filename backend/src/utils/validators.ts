@@ -2,37 +2,26 @@ import Joi, { ObjectSchema } from 'joi';
 import { Request, Response, NextFunction } from 'express';
 import { BadRequestError } from './errors';
 
-const phone = Joi.string().pattern(/^\+?[1-9]\d{7,14}$/);
-const password = Joi.string().min(8).max(72);
-const otpCode = Joi.string().length(6).pattern(/^\d+$/);
-const purpose = Joi.string().valid('REGISTRATION', 'LOGIN');
+const email = Joi.string().trim().lowercase().email().max(254);
+const code = Joi.string().length(6).pattern(/^\d+$/);
+export const password = Joi.string().min(10).max(72);
 
-export const registerSchema: ObjectSchema = Joi.object({
-  email: Joi.string().email(),
-  phone,
-  password: password.required(),
-})
-  .or('email', 'phone')
-  .messages({ 'object.missing': 'Either email or phone is required' });
-
-export const loginSchema: ObjectSchema = Joi.object({
-  email: Joi.string().email(),
-  phone,
-  password: Joi.string().required(),
-})
-  .or('email', 'phone')
-  .messages({ 'object.missing': 'Either email or phone is required' });
-
-export const otpRequestSchema: ObjectSchema = Joi.object({
-  phone: phone.required(),
-  purpose: purpose.required(),
+export const emailCodeRequestSchema: ObjectSchema = Joi.object({
+  email: email.required(),
 });
 
-export const otpVerifySchema: ObjectSchema = Joi.object({
-  phone: phone.required(),
-  code: otpCode.required(),
-  purpose: purpose.required(),
-  password: password.when('purpose', { is: 'REGISTRATION', then: Joi.required(), otherwise: Joi.forbidden() }),
+export const emailCodeVerifySchema: ObjectSchema = Joi.object({
+  email: email.required(),
+  code: code.required(),
+});
+
+export const googleSignInSchema: ObjectSchema = Joi.object({
+  idToken: Joi.string().max(4096).required(),
+});
+
+export const appleSignInSchema: ObjectSchema = Joi.object({
+  identityToken: Joi.string().max(4096).required(),
+  name: Joi.string().trim().max(120),
 });
 
 export const refreshSchema: ObjectSchema = Joi.object({

@@ -1,0 +1,247 @@
+jest.mock('../../config/mailer', () => ({ sendEmail: jest.fn(async () => undefined) }));
+jest.mock('../../services/identityProviders', () => ({
+  verifyGoogleIdToken: jest.fn(),
+  verifyAppleIdentityToken: jest.fn(),
+}));
+
+import request from 'supertest';
+import app from '../../app';
+import { prisma } from '../../config/prisma';
+import { sendEmail } from '../../config/mailer';
+import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../../services/identityProviders';
+import { UnauthorizedError } from '../../utils/errors';
+import { describeDb, resetDatabase } from './helpers';
+
+const mockSendEmail = sendEmail as jest.Mock;
+const mockGoogle = verifyGoogleIdToken as jest.Mock;
+const mockApple = verifyAppleIdentityToken as jest.Mock;
+
+function lastCodeSentTo(email: string): string {
+  const call = [...mockSendEmail.mock.calls].reverse().find(([to]) => to === email);
+  if (!call) throw new Error(`no email to ${email}`);
+  return /(\d{6})/.exec(call[1])![1];
+}
+
+/** Lets the "wait 60 seconds" rule pass by ageing earlier codes. */
+async function ageCodes(email: string): Promise<void> {
+  await prisma.emailCode.updateMany({ where: { email }, data: { createdAt: new Date(Date.now() - 61_000) } });
+}
+
+describeDb('Volunteer sign-in (database)', () => {
+  beforeEach(async () => {
+    await resetDatabase();
+    jest.clearAllMocks();
+  });
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  describe('email code', () => {
+    it('signs up a new volunteer, then signs them back in to the same account', async () => {
+      const email = 'New.Volunteer@Example.org';
+      const sent = await request(app).post('/auth/email/request-code').send({ email });
+      expect(sent.status).toBe(202);
+      expect(sent.body.resendAfterSeconds).toBe(60);
+
+      const code = lastCodeSentTo('new.volunteer@example.org');
+      const first = await request(app).post('/auth/email/verify').send({ email, code });
+      expect(first.status).toBe(200);
+      expect(first.body.isNewUser).toBe(true);
+      expect(first.body.needsDetails).toBe(true);
+      expect(first.body.user.email).toBe('new.volunteer@example.org');
+      expect(first.body.tokens.accessToken).toBeTruthy();
+
+      // Code is single-use.
+      const reuse = await request(app).post('/auth/email/verify').send({ email, code });
+      expect(reuse.status).toBe(400);
+
+      await ageCodes('new.volunteer@example.org');
+      await request(app).post('/auth/email/request-code').send({ email: 'new.volunteer@example.org' });
+      const again = await request(app)
+        .post('/auth/email/verify')
+        .send({ email, code: lastCodeSentTo('new.volunteer@example.org') });
+      expect(again.status).toBe(200);
+      expect(again.body.isNewUser).toBe(false);
+      expect(again.body.user.id).toBe(first.body.user.id);
+    });
+
+    it('rejects a wrong code and locks the code after 5 wrong tries', async () => {
+      const email = 'v@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const right = lastCodeSentTo(email);
+      const wrong = right === '000000' ? '111111' : '000000';
+
+      for (let i = 0; i < 5; i += 1) {
+        const res = await request(app).post('/auth/email/verify').send({ email, code: wrong });
+        expect(res.status).toBe(400);
+      }
+      const locked = await request(app).post('/auth/email/verify').send({ email, code: right });
+      expect(locked.status).toBe(429);
+    });
+
+    it('rejects an expired code', async () => {
+      const email = 'v@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      await prisma.emailCode.updateMany({ where: { email }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      const res = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+      expect(res.status).toBe(400);
+      expect(res.body.message ?? JSON.stringify(res.body)).toMatch(/expired/i);
+    });
+
+    it('makes people wait 60 seconds before a new code, and caps 5 codes an hour', async () => {
+      const email = 'v@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const tooSoon = await request(app).post('/auth/email/request-code').send({ email });
+      expect(tooSoon.status).toBe(429);
+
+      for (let i = 0; i < 4; i += 1) {
+        await ageCodes(email);
+        const ok = await request(app).post('/auth/email/request-code').send({ email });
+        expect(ok.status).toBe(202);
+      }
+      await ageCodes(email);
+      const capped = await request(app).post('/auth/email/request-code').send({ email });
+      expect(capped.status).toBe(429);
+    });
+
+    it('only the newest code works', async () => {
+      const email = 'v@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const oldCode = lastCodeSentTo(email);
+      await ageCodes(email);
+      await request(app).post('/auth/email/request-code').send({ email });
+      const newCode = lastCodeSentTo(email);
+      if (oldCode !== newCode) {
+        const old = await request(app).post('/auth/email/verify').send({ email, code: oldCode });
+        expect(old.status).toBe(400);
+      }
+      const ok = await request(app).post('/auth/email/verify').send({ email, code: newCode });
+      expect(ok.status).toBe(200);
+    });
+
+    it('validates input', async () => {
+      expect((await request(app).post('/auth/email/request-code').send({ email: 'nope' })).status).toBe(400);
+      expect(
+        (await request(app).post('/auth/email/verify').send({ email: 'a@b.org', code: '12ab56' })).status,
+      ).toBe(400);
+    });
+  });
+
+  describe('Google and Apple', () => {
+    it('links Google to an existing email account with the same verified email', async () => {
+      const email = 'same@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const viaEmail = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+
+      mockGoogle.mockResolvedValue({ providerUserId: 'g-123', email, emailVerified: true, name: 'Same Person' });
+      const viaGoogle = await request(app).post('/auth/google').send({ idToken: 'token' });
+      expect(viaGoogle.status).toBe(200);
+      expect(viaGoogle.body.isNewUser).toBe(false);
+      expect(viaGoogle.body.user.id).toBe(viaEmail.body.user.id);
+      expect(await prisma.authIdentity.count({ where: { userId: viaEmail.body.user.id } })).toBe(2);
+    });
+
+    it('does not link on an unverified email and creates a separate account', async () => {
+      const email = 'same@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const viaEmail = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+
+      mockGoogle.mockResolvedValue({ providerUserId: 'g-999', email, emailVerified: false, name: null });
+      const viaGoogle = await request(app).post('/auth/google').send({ idToken: 'token' });
+      expect(viaGoogle.body.isNewUser).toBe(true);
+      expect(viaGoogle.body.user.id).not.toBe(viaEmail.body.user.id);
+      expect(viaGoogle.body.user.email).toBeNull();
+    });
+
+    it('creates an Apple account using the name the app passes on first sign-in', async () => {
+      mockApple.mockResolvedValue({
+        providerUserId: 'apple-1',
+        email: 'relay@privaterelay.appleid.com',
+        emailVerified: true,
+        name: null,
+      });
+      const res = await request(app).post('/auth/apple').send({ identityToken: 't', name: 'Kasun Silva' });
+      expect(res.status).toBe(200);
+      expect(res.body.isNewUser).toBe(true);
+      const profile = await prisma.profile.findUnique({ where: { userId: res.body.user.id } });
+      expect(profile?.name).toBe('Kasun Silva');
+
+      const again = await request(app).post('/auth/apple').send({ identityToken: 't' });
+      expect(again.body.user.id).toBe(res.body.user.id);
+      expect(again.body.isNewUser).toBe(false);
+    });
+
+    it('returns 401 when the provider token is not valid', async () => {
+      mockGoogle.mockRejectedValue(new UnauthorizedError('Google sign-in could not be verified'));
+      const res = await request(app).post('/auth/google').send({ idToken: 'bad' });
+      expect(res.status).toBe(401);
+    });
+
+    it('blocks banned and deleted accounts, but lets suspended volunteers in (view only)', async () => {
+      mockGoogle.mockResolvedValue({ providerUserId: 'g-1', email: 'b@example.org', emailVerified: true, name: null });
+      const first = await request(app).post('/auth/google').send({ idToken: 't' });
+      const id = first.body.user.id;
+
+      await prisma.user.update({ where: { id }, data: { status: 'SUSPENDED' } });
+      const suspended = await request(app).post('/auth/google').send({ idToken: 't' });
+      expect(suspended.status).toBe(200);
+      expect(suspended.body.user.status).toBe('SUSPENDED');
+
+      await prisma.user.update({ where: { id }, data: { status: 'BANNED' } });
+      expect((await request(app).post('/auth/google').send({ idToken: 't' })).status).toBe(403);
+
+      await prisma.user.update({ where: { id }, data: { status: 'ACTIVE', deletedAt: new Date() } });
+      expect((await request(app).post('/auth/google').send({ idToken: 't' })).status).toBe(403);
+    });
+  });
+
+  describe('tokens and onboarding details', () => {
+    async function signIn() {
+      mockGoogle.mockResolvedValue({ providerUserId: 'g-7', email: 'd@example.org', emailVerified: true, name: null });
+      return (await request(app).post('/auth/google').send({ idToken: 't' })).body;
+    }
+
+    it('rotates refresh tokens and revokes on logout', async () => {
+      const { tokens } = await signIn();
+      const refreshed = await request(app).post('/auth/refresh').send({ refreshToken: tokens.refreshToken });
+      expect(refreshed.status).toBe(200);
+
+      const reused = await request(app).post('/auth/refresh').send({ refreshToken: tokens.refreshToken });
+      expect(reused.status).toBe(401);
+
+      await request(app).post('/auth/logout').send({ refreshToken: refreshed.body.refreshToken });
+      const afterLogout = await request(app).post('/auth/refresh').send({ refreshToken: refreshed.body.refreshToken });
+      expect(afterLogout.status).toBe(401);
+      expect((await request(app).post('/auth/refresh').send({ refreshToken: 'garbage' })).status).toBe(401);
+    });
+
+    it('completes "Your details" once, then locks the name', async () => {
+      const { tokens } = await signIn();
+      const auth = { Authorization: `Bearer ${tokens.accessToken}` };
+
+      const done = await request(app)
+        .post('/users/me/details')
+        .set(auth)
+        .send({ name: 'Dilini Fernando', phone: '+94771234567', birthday: '1999-03-15' });
+      expect(done.status).toBe(200);
+      expect(done.body.detailsCompleted).toBe(true);
+      expect(done.body.profile.nameLocked).toBe(true);
+
+      const twice = await request(app)
+        .post('/users/me/details')
+        .set(auth)
+        .send({ name: 'Other', phone: '+94771234568', birthday: '1999-03-15' });
+      expect(twice.status).toBe(409);
+
+      const rename = await request(app).patch('/users/me').set(auth).send({ name: 'Someone Else' });
+      expect(rename.status).toBe(400);
+
+      const photo = await request(app).patch('/users/me').set(auth).send({ imageUrl: 'https://media.example.org/p.jpg' });
+      expect(photo.status).toBe(200);
+      expect(photo.body.profile.imageUrl).toBe('https://media.example.org/p.jpg');
+
+      const me = await request(app).get('/auth/me').set(auth);
+      expect(me.status).toBe(200);
+    });
+  });
+});

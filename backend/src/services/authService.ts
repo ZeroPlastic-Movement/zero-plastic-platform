@@ -1,24 +1,20 @@
 import crypto from 'crypto';
-import { OtpPurpose, User } from '@prisma/client';
+import { AuthProvider, User } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { hashPassword, verifyPassword } from '../utils/password';
+import { sendEmail } from '../config/mailer';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, hashToken } from '../utils/jwt';
-import { sendSms } from '../config/twilio';
-import {
-  BadRequestError,
-  ConflictError,
-  ForbiddenError,
-  NotFoundError,
-  TooManyRequestsError,
-  UnauthorizedError,
-} from '../utils/errors';
+import { verifyAppleIdentityToken, verifyGoogleIdToken } from './identityProviders';
+import { BadRequestError, ForbiddenError, TooManyRequestsError, UnauthorizedError } from '../utils/errors';
 import { logger } from '../utils/logger';
 
-const OTP_LENGTH = 6;
-const OTP_TTL_MINUTES = 5;
-const OTP_MAX_ATTEMPTS = 5;
-const MAX_FAILED_LOGINS = 5;
-const LOCKOUT_MINUTES = 15;
+// Volunteer sign-in for the mobile app: 6-digit email code, Google or Apple.
+// The same flow signs up new volunteers and signs in returning ones (design: Onboarding 2-4).
+
+export const CODE_LENGTH = 6;
+export const CODE_TTL_MINUTES = 10;
+export const CODE_MAX_ATTEMPTS = 5;
+export const CODE_RESEND_SECONDS = 60;
+export const CODE_MAX_PER_HOUR = 5;
 const REFRESH_TOKEN_TTL_DAYS = 30;
 
 export interface AuthTokens {
@@ -33,6 +29,14 @@ export interface SafeUser {
   status: string;
 }
 
+export interface SignInResult {
+  user: SafeUser;
+  tokens: AuthTokens;
+  isNewUser: boolean;
+  /** True until the volunteer has filled in "Your details" (name, mobile, birthday). */
+  needsDetails: boolean;
+}
+
 function toSafeUser(user: User): SafeUser {
   return { id: user.id, email: user.email, phone: user.phone, status: user.status };
 }
@@ -45,187 +49,155 @@ function addDays(days: number): Date {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 }
 
-function generateOtp(): string {
-  const max = 10 ** OTP_LENGTH;
-  return crypto.randomInt(0, max).toString().padStart(OTP_LENGTH, '0');
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function generateCode(): string {
+  return crypto.randomInt(0, 10 ** CODE_LENGTH).toString().padStart(CODE_LENGTH, '0');
+}
+
+function codesMatch(code: string, codeHash: string): boolean {
+  const a = Buffer.from(hashToken(code));
+  const b = Buffer.from(codeHash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 async function issueTokens(userId: string): Promise<AuthTokens> {
-  const assignments = await prisma.userRole.findMany({
-    where: { userId, endedAt: null, deletedAt: null },
-    include: { role: true },
-  });
-  const roles = assignments.map((assignment) => assignment.role.key);
-
-  const accessToken = signAccessToken({ sub: userId, roles });
+  const accessToken = signAccessToken({ sub: userId, roles: [] });
   const refreshToken = signRefreshToken({ sub: userId });
-
   await prisma.refreshToken.create({
-    data: {
-      userId,
-      tokenHash: hashToken(refreshToken),
-      expiresAt: addDays(REFRESH_TOKEN_TTL_DAYS),
-    },
+    data: { userId, tokenHash: hashToken(refreshToken), expiresAt: addDays(REFRESH_TOKEN_TTL_DAYS) },
   });
-
   return { accessToken, refreshToken };
 }
 
-async function handleFailedLogin(userId: string, currentAttempts: number): Promise<void> {
-  const attempts = currentAttempts + 1;
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      failedLoginAttempts: attempts,
-      lockedUntil: attempts >= MAX_FAILED_LOGINS ? addMinutes(LOCKOUT_MINUTES) : undefined,
-    },
+/**
+ * Finds the volunteer for a verified identity, linking it to an existing account
+ * with the same verified email, or creating a new account.
+ */
+async function signInWithIdentity(input: {
+  provider: AuthProvider;
+  providerUserId: string;
+  email: string | null;
+  emailVerified: boolean;
+  name?: string | null;
+}): Promise<SignInResult> {
+  const { provider, providerUserId, email, emailVerified, name } = input;
+  let isNewUser = false;
+
+  const identity = await prisma.authIdentity.findUnique({
+    where: { provider_providerUserId: { provider, providerUserId } },
+    include: { user: true },
   });
-}
 
-export async function registerWithPassword(input: {
-  email?: string;
-  phone?: string;
-  password: string;
-}): Promise<{ user: SafeUser; tokens: AuthTokens }> {
-  const { email, phone, password } = input;
-
-  const orConditions: Array<{ email: string } | { phone: string }> = [];
-  if (email) orConditions.push({ email });
-  if (phone) orConditions.push({ phone });
-
-  const existing = await prisma.user.findFirst({ where: { OR: orConditions } });
-  if (existing) {
-    throw new ConflictError('An account with this email or phone already exists');
+  let user: User;
+  if (identity) {
+    user = identity.user;
+    await prisma.authIdentity.update({ where: { id: identity.id }, data: { lastUsedAt: new Date() } });
+  } else {
+    const trustedEmail = email && emailVerified ? email : null;
+    const existing = trustedEmail ? await prisma.user.findUnique({ where: { email: trustedEmail } }) : null;
+    if (existing) {
+      user = existing;
+      await prisma.authIdentity.create({
+        data: { userId: user.id, provider, providerUserId, email, lastUsedAt: new Date() },
+      });
+    } else {
+      user = await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({ data: { email: trustedEmail } });
+        await tx.profile.create({ data: { userId: created.id, name: name?.trim() || null } });
+        await tx.authIdentity.create({
+          data: { userId: created.id, provider, providerUserId, email, lastUsedAt: new Date() },
+        });
+        return created;
+      });
+      isNewUser = true;
+      logger.info(`Volunteer signed up via ${provider}: ${user.id}`);
+    }
   }
 
-  const passwordHash = await hashPassword(password);
-  const user = await prisma.$transaction(async (tx) => {
-    const created = await tx.user.create({ data: { email, phone, passwordHash } });
-    await tx.profile.create({ data: { userId: created.id } });
-    return created;
-  });
+  if (user.deletedAt) {
+    throw new ForbiddenError('This account has been deleted');
+  }
+  if (user.status === 'BANNED') {
+    throw new ForbiddenError('This account has been blocked');
+  }
+  // SUSPENDED volunteers can still sign in: the app is view-only for them (design: My Profile 6).
 
-  logger.info(`User registered via email/password: ${user.id}`);
+  const updated = await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   const tokens = await issueTokens(user.id);
-  return { user: toSafeUser(user), tokens };
+  return { user: toSafeUser(updated), tokens, isNewUser, needsDetails: !updated.detailsCompletedAt };
 }
 
-export async function login(input: {
-  email?: string;
-  phone?: string;
-  password: string;
-}): Promise<{ user: SafeUser; tokens: AuthTokens }> {
-  const { email, phone, password } = input;
+export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterSeconds: number }> {
+  const email = normalizeEmail(rawEmail);
 
-  const user = await prisma.user.findFirst({
-    where: email ? { email } : { phone },
+  const recent = await prisma.emailCode.findMany({
+    where: { email, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
   });
-  if (!user) {
-    throw new UnauthorizedError('Invalid credentials');
+  if (recent.length > 0) {
+    const secondsSinceLast = (Date.now() - recent[0].createdAt.getTime()) / 1000;
+    if (secondsSinceLast < CODE_RESEND_SECONDS) {
+      throw new TooManyRequestsError(
+        `Please wait ${Math.ceil(CODE_RESEND_SECONDS - secondsSinceLast)} seconds before asking for a new code`,
+      );
+    }
+  }
+  if (recent.length >= CODE_MAX_PER_HOUR) {
+    throw new TooManyRequestsError('Too many codes requested. Please try again in an hour');
   }
 
-  if (user.lockedUntil && user.lockedUntil > new Date()) {
-    throw new TooManyRequestsError('Account temporarily locked due to repeated failed logins');
-  }
-
-  const valid = await verifyPassword(password, user.passwordHash);
-  if (!valid) {
-    await handleFailedLogin(user.id, user.failedLoginAttempts);
-    throw new UnauthorizedError('Invalid credentials');
-  }
-
-  if (user.status !== 'ACTIVE') {
-    throw new ForbiddenError('Account is not active');
-  }
-
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+  const code = generateCode();
+  // A new code replaces any earlier one.
+  await prisma.emailCode.updateMany({ where: { email, consumedAt: null }, data: { consumedAt: new Date() } });
+  await prisma.emailCode.create({
+    data: { email, codeHash: hashToken(code), expiresAt: addMinutes(CODE_TTL_MINUTES) },
   });
 
-  const tokens = await issueTokens(user.id);
-  return { user: toSafeUser(user), tokens };
-}
-
-export async function requestOtp(input: { phone: string; purpose: OtpPurpose }): Promise<void> {
-  const { phone, purpose } = input;
-
-  const existing = await prisma.user.findUnique({ where: { phone } });
-  if (purpose === 'REGISTRATION' && existing) {
-    throw new ConflictError('An account with this phone already exists');
-  }
-  if (purpose === 'LOGIN' && !existing) {
-    throw new NotFoundError('No account found for this phone number');
-  }
-
-  const code = generateOtp();
-  await prisma.otpCode.create({
-    data: {
-      phone,
-      purpose,
-      codeHash: hashToken(code),
-      expiresAt: addMinutes(OTP_TTL_MINUTES),
-    },
-  });
-
-  await sendSms(
-    phone,
-    `Your Zero Plastic verification code is ${code}. It expires in ${OTP_TTL_MINUTES} minutes.`,
+  await sendEmail(
+    email,
+    `${code} is your Zero Plastic code`,
+    `Your Zero Plastic sign-in code is ${code}.\n\nIt expires in ${CODE_TTL_MINUTES} minutes. ` +
+      `If you didn't ask for it, you can ignore this email.`,
   );
+
+  return { resendAfterSeconds: CODE_RESEND_SECONDS };
 }
 
-export async function verifyOtp(input: {
-  phone: string;
-  code: string;
-  purpose: OtpPurpose;
-  password?: string;
-}): Promise<{ user: SafeUser; tokens: AuthTokens }> {
-  const { phone, code, purpose, password } = input;
+export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
+  const email = normalizeEmail(rawEmail);
 
-  const otp = await prisma.otpCode.findFirst({
-    where: { phone, purpose, consumedAt: null },
+  const pending = await prisma.emailCode.findFirst({
+    where: { email, consumedAt: null },
     orderBy: { createdAt: 'desc' },
   });
-
-  if (!otp) {
-    throw new BadRequestError('No pending verification code for this phone number');
+  if (!pending || pending.expiresAt < new Date()) {
+    throw new BadRequestError('This code has expired. Please ask for a new one');
   }
-  if (otp.expiresAt < new Date()) {
-    throw new BadRequestError('Verification code has expired');
+  if (pending.attempts >= CODE_MAX_ATTEMPTS) {
+    throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code');
   }
-  if (otp.attempts >= OTP_MAX_ATTEMPTS) {
-    throw new TooManyRequestsError('Too many incorrect attempts — request a new code');
-  }
-
-  if (otp.codeHash !== hashToken(code)) {
-    await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: otp.attempts + 1 } });
-    throw new BadRequestError('Incorrect verification code');
+  if (!codesMatch(code, pending.codeHash)) {
+    await prisma.emailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
+    throw new BadRequestError('Wrong code. Please check the email and try again');
   }
 
-  await prisma.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
+  await prisma.emailCode.update({ where: { id: pending.id }, data: { consumedAt: new Date() } });
+  return signInWithIdentity({ provider: 'EMAIL', providerUserId: email, email, emailVerified: true });
+}
 
-  if (purpose === 'REGISTRATION') {
-    if (!password) {
-      throw new BadRequestError('Password is required to complete registration');
-    }
-    const passwordHash = await hashPassword(password);
-    const user = await prisma.$transaction(async (tx) => {
-      const created = await tx.user.create({ data: { phone, passwordHash } });
-      await tx.profile.create({ data: { userId: created.id } });
-      return created;
-    });
-    logger.info(`User registered via phone OTP: ${user.id}`);
-    const tokens = await issueTokens(user.id);
-    return { user: toSafeUser(user), tokens };
-  }
+export async function signInWithGoogle(idToken: string): Promise<SignInResult> {
+  const identity = await verifyGoogleIdToken(idToken);
+  return signInWithIdentity({ provider: 'GOOGLE', ...identity });
+}
 
-  const user = await prisma.user.findUnique({ where: { phone } });
-  if (!user) {
-    throw new NotFoundError('No account found for this phone number');
-  }
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
-  const tokens = await issueTokens(user.id);
-  return { user: toSafeUser(user), tokens };
+/** Apple sends the name only to the app, on first sign-in, so the app passes it along. */
+export async function signInWithApple(identityToken: string, name?: string): Promise<SignInResult> {
+  const identity = await verifyAppleIdentityToken(identityToken);
+  return signInWithIdentity({ provider: 'APPLE', ...identity, name: name ?? null });
 }
 
 export async function refreshTokens(rawRefreshToken: string): Promise<AuthTokens> {
@@ -236,22 +208,18 @@ export async function refreshTokens(rawRefreshToken: string): Promise<AuthTokens
     throw new UnauthorizedError('Invalid or expired refresh token');
   }
 
-  const tokenHash = hashToken(rawRefreshToken);
-  const stored = await prisma.refreshToken.findUnique({ where: { tokenHash } });
-
+  const stored = await prisma.refreshToken.findUnique({ where: { tokenHash: hashToken(rawRefreshToken) } });
   if (!stored || stored.revokedAt || stored.expiresAt < new Date() || stored.userId !== payload.sub) {
     throw new UnauthorizedError('Invalid or expired refresh token');
   }
 
   await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
-
   return issueTokens(payload.sub);
 }
 
 export async function logout(rawRefreshToken: string): Promise<void> {
-  const tokenHash = hashToken(rawRefreshToken);
   await prisma.refreshToken.updateMany({
-    where: { tokenHash, revokedAt: null },
+    where: { tokenHash: hashToken(rawRefreshToken), revokedAt: null },
     data: { revokedAt: new Date() },
   });
 }

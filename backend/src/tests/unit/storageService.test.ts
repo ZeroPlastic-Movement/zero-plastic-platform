@@ -71,6 +71,7 @@ describe('missingRequiredEnv', () => {
       missingRequiredEnv({
         DATABASE_URL: 'x', JWT_ACCESS_SECRET: 'x', JWT_REFRESH_SECRET: 'x', STORAGE_ENDPOINT: 'x',
         STORAGE_ACCESS_KEY_ID: 'x', STORAGE_SECRET_ACCESS_KEY: 'x', STORAGE_PUBLIC_URL: 'x',
+        SMTP_HOST: 'x', EMAIL_FROM: 'x', PORTAL_URL: 'x',
       }),
     ).toEqual([]);
   });
