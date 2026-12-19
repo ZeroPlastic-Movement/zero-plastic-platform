@@ -38,11 +38,13 @@ import {
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { canCreateProjects, isReviewer } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
+import { ProjectVolunteers } from "./project-volunteers";
 
 type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
 
@@ -64,6 +66,12 @@ export function ProjectDetails() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id") ?? "";
+  const tab = params.get("tab") === "volunteers" ? "volunteers" : "overview";
+  const changeTab = (t: string) =>
+    router.replace(
+      `/projects/view/?id=${id}${t === "volunteers" ? "&tab=volunteers" : ""}`,
+      { scroll: false },
+    );
   const [p, setP] = useState<PortalProject | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
@@ -160,6 +168,8 @@ export function ProjectDetails() {
       user.roles.some((r) => r.scope === "CLUB" && r.scopeId === p.club.id));
   const reviewer = isReviewer(user, p.district.id);
   const pending = p.status === "PENDING_REVIEW";
+  // Volunteers tab from Approved (chapter leader journey 4).
+  const tabbed = ["APPROVED", "LIVE", "COMPLETED"].includes(p.status);
 
   const actions: React.ReactNode[] = [];
   if (reviewer && pending) {
@@ -249,120 +259,248 @@ export function ProjectDetails() {
 
       <StatusBanner p={p} reviewer={reviewer} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
-          {p.coverUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={p.coverUrl}
-              alt=""
-              className="max-h-80 w-full rounded-md object-cover"
-            />
-          ) : null}
-          <section className="rounded-md border bg-card p-6">
-            <h2 className="text-heading-sm text-contrast">
-              About this project
-            </h2>
-            <p className="mt-3 text-body-md whitespace-pre-line">
-              {p.description ?? "No description."}
-            </p>
-            {p.sdgGoals.length ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {p.sdgGoals.map((g) => (
-                  <span
-                    key={g}
-                    className="rounded-full border px-3 py-1 text-body-sm"
-                  >
-                    {g}. {SDG_GOALS[g]}
-                  </span>
-                ))}
+      {tabbed ? (
+        <Tabs value={tab} onValueChange={changeTab}>
+          <TabsList>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="volunteers">Volunteers</TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="pt-4">
+            <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+              <div className="space-y-6">
+                {p.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={p.coverUrl}
+                    alt=""
+                    className="max-h-80 w-full rounded-md object-cover"
+                  />
+                ) : null}
+                <section className="rounded-md border bg-card p-6">
+                  <h2 className="text-heading-sm text-contrast">
+                    About this project
+                  </h2>
+                  <p className="mt-3 text-body-md whitespace-pre-line">
+                    {p.description ?? "No description."}
+                  </p>
+                  {p.sdgGoals.length ? (
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {p.sdgGoals.map((g) => (
+                        <span
+                          key={g}
+                          className="rounded-full border px-3 py-1 text-body-sm"
+                        >
+                          {g}. {SDG_GOALS[g]}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </section>
+                {p.partners.length || p.documents.length ? (
+                  <section className="rounded-md border bg-card p-6">
+                    <h2 className="text-heading-sm text-contrast">
+                      Partners and documents
+                    </h2>
+                    {p.partners.length ? (
+                      <p className="mt-3 text-body-md">
+                        Partners: {p.partners.map((x) => x.name).join(", ")}
+                      </p>
+                    ) : null}
+                    <ul className="mt-3 space-y-2">
+                      {p.documents.map((d) => (
+                        <li key={d.url} className="flex items-center gap-2">
+                          <FileTextIcon className="size-4 text-icon-subtle" />
+                          <a
+                            href={d.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-body-md text-link hover:underline"
+                          >
+                            {d.fileName}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+                <History events={p.history ?? []} />
               </div>
+              <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
+                <Fact icon={CalendarIcon} label="Date">
+                  {formatDateTime(p.startAt)}
+                </Fact>
+                <Fact icon={ClockIcon} label="Duration">
+                  {formatDuration(p.durationMinutes)}
+                </Fact>
+                {p.format === "ONLINE" ? (
+                  <Fact icon={VideoIcon} label="Online">
+                    {p.meetingUrl ? (
+                      <a
+                        href={p.meetingUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="break-all text-link hover:underline"
+                      >
+                        {p.meetingUrl}
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </Fact>
+                ) : (
+                  <Fact icon={MapPinIcon} label={formatLabel(p.format)}>
+                    {p.locationName ?? "—"}
+                    {p.latitude !== null && p.longitude !== null ? (
+                      <>
+                        <br />
+                        <a
+                          className="text-body-sm text-link hover:underline"
+                          href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open in Google Maps
+                        </a>
+                        <span className="block text-body-sm text-muted-foreground">
+                          Check-in radius {p.checkInRadiusM ?? "—"} m
+                        </span>
+                      </>
+                    ) : null}
+                  </Fact>
+                )}
+                <Fact icon={UsersIcon} label="Expected">
+                  {p.expectedParticipants
+                    ? `${p.expectedParticipants} volunteers`
+                    : "—"}
+                </Fact>
+                {p.status === "APPROVED" ? (
+                  <Fact icon={InfoIcon} label="RSVP">
+                    {p.rsvpClosed ? "Closed" : "Open"}
+                  </Fact>
+                ) : null}
+              </aside>
+            </div>
+          </TabsContent>
+          <TabsContent value="volunteers" className="pt-4">
+            <ProjectVolunteers projectId={p.id} clubId={p.club.id} />
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <div className="space-y-6">
+            {p.coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={p.coverUrl}
+                alt=""
+                className="max-h-80 w-full rounded-md object-cover"
+              />
             ) : null}
-          </section>
-          {p.partners.length || p.documents.length ? (
             <section className="rounded-md border bg-card p-6">
               <h2 className="text-heading-sm text-contrast">
-                Partners and documents
+                About this project
               </h2>
-              {p.partners.length ? (
-                <p className="mt-3 text-body-md">
-                  Partners: {p.partners.map((x) => x.name).join(", ")}
-                </p>
-              ) : null}
-              <ul className="mt-3 space-y-2">
-                {p.documents.map((d) => (
-                  <li key={d.url} className="flex items-center gap-2">
-                    <FileTextIcon className="size-4 text-icon-subtle" />
-                    <a
-                      href={d.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-body-md text-link hover:underline"
+              <p className="mt-3 text-body-md whitespace-pre-line">
+                {p.description ?? "No description."}
+              </p>
+              {p.sdgGoals.length ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {p.sdgGoals.map((g) => (
+                    <span
+                      key={g}
+                      className="rounded-full border px-3 py-1 text-body-sm"
                     >
-                      {d.fileName}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+                      {g}. {SDG_GOALS[g]}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </section>
-          ) : null}
-          <History events={p.history ?? []} />
-        </div>
-        <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
-          <Fact icon={CalendarIcon} label="Date">
-            {formatDateTime(p.startAt)}
-          </Fact>
-          <Fact icon={ClockIcon} label="Duration">
-            {formatDuration(p.durationMinutes)}
-          </Fact>
-          {p.format === "ONLINE" ? (
-            <Fact icon={VideoIcon} label="Online">
-              {p.meetingUrl ? (
-                <a
-                  href={p.meetingUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="break-all text-link hover:underline"
-                >
-                  {p.meetingUrl}
-                </a>
-              ) : (
-                "—"
-              )}
+            {p.partners.length || p.documents.length ? (
+              <section className="rounded-md border bg-card p-6">
+                <h2 className="text-heading-sm text-contrast">
+                  Partners and documents
+                </h2>
+                {p.partners.length ? (
+                  <p className="mt-3 text-body-md">
+                    Partners: {p.partners.map((x) => x.name).join(", ")}
+                  </p>
+                ) : null}
+                <ul className="mt-3 space-y-2">
+                  {p.documents.map((d) => (
+                    <li key={d.url} className="flex items-center gap-2">
+                      <FileTextIcon className="size-4 text-icon-subtle" />
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-body-md text-link hover:underline"
+                      >
+                        {d.fileName}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            <History events={p.history ?? []} />
+          </div>
+          <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
+            <Fact icon={CalendarIcon} label="Date">
+              {formatDateTime(p.startAt)}
             </Fact>
-          ) : (
-            <Fact icon={MapPinIcon} label={formatLabel(p.format)}>
-              {p.locationName ?? "—"}
-              {p.latitude !== null && p.longitude !== null ? (
-                <>
-                  <br />
+            <Fact icon={ClockIcon} label="Duration">
+              {formatDuration(p.durationMinutes)}
+            </Fact>
+            {p.format === "ONLINE" ? (
+              <Fact icon={VideoIcon} label="Online">
+                {p.meetingUrl ? (
                   <a
-                    className="text-body-sm text-link hover:underline"
-                    href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                    href={p.meetingUrl}
                     target="_blank"
                     rel="noreferrer"
+                    className="break-all text-link hover:underline"
                   >
-                    Open in Google Maps
+                    {p.meetingUrl}
                   </a>
-                  <span className="block text-body-sm text-muted-foreground">
-                    Check-in radius {p.checkInRadiusM ?? "—"} m
-                  </span>
-                </>
-              ) : null}
+                ) : (
+                  "—"
+                )}
+              </Fact>
+            ) : (
+              <Fact icon={MapPinIcon} label={formatLabel(p.format)}>
+                {p.locationName ?? "—"}
+                {p.latitude !== null && p.longitude !== null ? (
+                  <>
+                    <br />
+                    <a
+                      className="text-body-sm text-link hover:underline"
+                      href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open in Google Maps
+                    </a>
+                    <span className="block text-body-sm text-muted-foreground">
+                      Check-in radius {p.checkInRadiusM ?? "—"} m
+                    </span>
+                  </>
+                ) : null}
+              </Fact>
+            )}
+            <Fact icon={UsersIcon} label="Expected">
+              {p.expectedParticipants
+                ? `${p.expectedParticipants} volunteers`
+                : "—"}
             </Fact>
-          )}
-          <Fact icon={UsersIcon} label="Expected">
-            {p.expectedParticipants
-              ? `${p.expectedParticipants} volunteers`
-              : "—"}
-          </Fact>
-          {p.status === "APPROVED" ? (
-            <Fact icon={InfoIcon} label="RSVP">
-              {p.rsvpClosed ? "Closed" : "Open"}
-            </Fact>
-          ) : null}
-        </aside>
-      </div>
+            {p.status === "APPROVED" ? (
+              <Fact icon={InfoIcon} label="RSVP">
+                {p.rsvpClosed ? "Closed" : "Open"}
+              </Fact>
+            ) : null}
+          </aside>
+        </div>
+      )}
 
       <ConfirmDialog
         open={open === "approve"}

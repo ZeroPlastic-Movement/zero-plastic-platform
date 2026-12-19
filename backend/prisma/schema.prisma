@@ -64,6 +64,17 @@ enum ProjectRejectReason {
   OTHER
 }
 
+enum RsvpStatus {
+  GOING
+  CANT_GO
+}
+
+enum CheckOutType {
+  NORMAL
+  EARLY
+  AUTO
+}
+
 enum ProjectCancelReason {
   WEATHER
   LOCATION_NOT_AVAILABLE
@@ -135,6 +146,8 @@ model User {
   profile       Profile?
   identities    AuthIdentity[]
   memberships   ClubMembership[]
+  rsvps         Rsvp[]
+  attendances   Attendance[]
 
   @@index([status])
   @@map("users")
@@ -495,11 +508,13 @@ model Project {
   updatedAt            DateTime             @updatedAt
   deletedAt            DateTime?
 
-  club      Club              @relation(fields: [clubId], references: [id])
-  partners  ProjectPartner[]
-  documents ProjectDocument[]
-  reviews   ProjectReview[]
-  history   ProjectEvent[]
+  club        Club              @relation(fields: [clubId], references: [id])
+  partners    ProjectPartner[]
+  documents   ProjectDocument[]
+  reviews     ProjectReview[]
+  history     ProjectEvent[]
+  rsvps       Rsvp[]
+  attendances Attendance[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -562,4 +577,50 @@ model ProjectEvent {
 
   @@index([projectId, createdAt])
   @@map("project_events")
+}
+
+// ============ RSVP and event day ============
+
+// "I'm going" or "Can't go", until the project starts.
+model Rsvp {
+  id           String     @id @default(uuid()) @db.Uuid
+  projectId    String     @db.Uuid
+  userId       String     @db.Uuid
+  status       RsvpStatus
+  cantGoReason String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("rsvps")
+}
+
+// One row per volunteer who checked in (or was marked as here by a leader).
+// Attended / Left early / No-show are worked out from this row and the project clock.
+model Attendance {
+  id           String        @id @default(uuid()) @db.Uuid
+  projectId    String        @db.Uuid
+  userId       String        @db.Uuid
+  checkedInAt  DateTime
+  checkInLat   Decimal?      @db.Decimal(9, 6)
+  checkInLng   Decimal?      @db.Decimal(9, 6)
+  // Distance from the project pin at check-in, in metres.
+  distanceM    Int?
+  // Portal user who marked the volunteer as here (weak GPS).
+  markedById   String?       @db.Uuid
+  checkedOutAt DateTime?
+  checkOutType CheckOutType?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("attendances")
 }

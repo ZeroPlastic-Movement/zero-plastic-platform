@@ -258,3 +258,17 @@ export const listProjectsQuerySchema: ObjectSchema = Joi.object({
   format: projectFormat,
   q: Joi.string().trim().max(100),
 });
+
+// ---------- RSVP and event day ----------
+
+export const rsvpSchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('GOING', 'CANT_GO').required(),
+  cantGoReason: Joi.string().trim().max(500).allow(''),
+});
+
+export const checkInSchema: ObjectSchema = Joi.object({
+  latitude: Joi.number().min(-90).max(90).required(),
+  longitude: Joi.number().min(-180).max(180).required(),
+});
+
+export const checkOutSchema: ObjectSchema = Joi.object({ confirmEarly: Joi.boolean().default(false) });
