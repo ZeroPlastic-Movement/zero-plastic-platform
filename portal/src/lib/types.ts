@@ -440,3 +440,114 @@ export interface PointsOverview {
   };
   history: { month: string; points: number; items: PointsHistoryItem[] }[];
 }
+
+// ---------- Gems (Kindness Quest) ----------
+
+export type GemClaimStatus = "WAITING" | "APPROVED" | "REJECTED";
+export type GemRejectReason =
+  | "PHOTOS_DONT_SHOW_ACT"
+  | "ALREADY_CLAIMED"
+  | "NOT_KINDNESS"
+  | "OTHER";
+export type GemActivity = "COLLECTING" | "QUIET" | "STOPPED" | "NONE";
+
+export interface GemClaim {
+  id: string;
+  clubId: string;
+  title: string;
+  description: string;
+  happenedOn: string;
+  locationName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  photoUrls: string[];
+  status: GemClaimStatus;
+  gems: number | null;
+  rejectReason: GemRejectReason | null;
+  rejectReasonLabel: string | null;
+  rejectNote: string | null;
+  canResubmit: boolean;
+  resubmittedFromId: string | null;
+  resubmittedAsId: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface GemClaimDetails extends GemClaim {
+  volunteer: {
+    userId: string;
+    membershipId: string | null;
+    membershipStatus: string | null;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    photoUrl: string | null;
+    totalGems: number;
+  };
+  reviewedBy: string | null;
+  edits: {
+    oldGems: number;
+    newGems: number;
+    reason: string;
+    by: string | null;
+    at: string;
+  }[];
+  earlier: {
+    id: string;
+    rejectReasonLabel: string | null;
+    rejectNote: string | null;
+    reviewedAt: string | null;
+  } | null;
+  canReview: boolean;
+  canEditGems: boolean;
+  canUndo: boolean;
+  nextWaitingId: string | null;
+}
+
+export interface GemHolder {
+  userId: string;
+  membershipId: string;
+  status: VolunteerStatus;
+  name: string;
+  photoUrl: string | null;
+  gems: number;
+  claimsApproved: number;
+  lastClaimAt: string | null;
+  activity: GemActivity;
+}
+
+export interface ClubGemsPage {
+  club: { id: string; name: string; districtId: string };
+  canReview: boolean;
+  metrics: {
+    totalGems: number;
+    gemHolders: number;
+    claimsApproved: number;
+    claimsWaiting: number;
+  };
+  activity: Record<GemActivity, number>;
+  waiting: {
+    id: string;
+    title: string;
+    happenedOn: string;
+    createdAt: string;
+    photoCount: number;
+    resubmitted: boolean;
+    volunteer: { name: string; photoUrl: string | null };
+  }[];
+  items: GemHolder[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface VolunteerGems {
+  totalGems: number;
+  waiting: number;
+  activity: GemActivity;
+  claims: (GemClaim & {
+    clubName: string;
+    canReview: boolean;
+    canEditGems: boolean;
+  })[];
+}

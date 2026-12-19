@@ -8,6 +8,7 @@ import {
   BriefcaseIcon,
   Building2Icon,
   ClipboardCheckIcon,
+  GemIcon,
   HouseIcon,
   LogOutIcon,
   MapIcon,
@@ -25,7 +26,7 @@ import { api } from "@/lib/api";
 import { VOLUNTEERS_CHANGED } from "@/lib/events";
 import { cn } from "@/lib/utils";
 import { roleLabel, useAuth } from "@/lib/auth";
-import type { ClubVolunteerPage, PortalUser } from "@/lib/types";
+import type { ClubGemsPage, ClubVolunteerPage, PortalUser } from "@/lib/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,7 +43,6 @@ interface NavItem {
   show: (user: PortalUser) => boolean;
 }
 
-// More items (Reports, Gems) arrive with their build steps.
 const NAV: NavItem[] = [
   {
     href: "/dashboard/",
@@ -60,6 +60,12 @@ const NAV: NavItem[] = [
     href: "/volunteers/",
     label: "Volunteers",
     icon: UsersIcon,
+    show: canSeeVolunteers,
+  },
+  {
+    href: "/gems/",
+    label: "Gems",
+    icon: GemIcon,
     show: canSeeVolunteers,
   },
   {
@@ -111,6 +117,26 @@ function useApprovalsWaiting(user: PortalUser, pathname: string): number {
   return clubId ? count : 0;
 }
 
+/** Sidebar badge: gem claims waiting in a chapter leader's own chapter. */
+function useClaimsWaiting(user: PortalUser, pathname: string): number {
+  const [count, setCount] = useState(0);
+  const own = clubIds(user);
+  const clubId = own.length === 1 ? own[0] : null;
+  useEffect(() => {
+    if (!clubId) return;
+    let stale = false;
+    api<ClubGemsPage>(`/portal/clubs/${clubId}/gems?pageSize=1`)
+      .then((r) => {
+        if (!stale) setCount(r.metrics.claimsWaiting);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [clubId, pathname]);
+  return clubId ? count : 0;
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
   return (
@@ -122,6 +148,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
   const pathname = usePathname();
   const { signOut } = useAuth();
   const approvals = useApprovalsWaiting(user, pathname);
+  const claims = useClaimsWaiting(user, pathname);
 
   return (
     <aside className="sticky top-0 flex h-screen w-[260px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -162,6 +189,14 @@ export function AppSidebar({ user }: { user: PortalUser }) {
                       aria-label={`${approvals} waiting for approval`}
                     >
                       {approvals}
+                    </span>
+                  ) : null}
+                  {item.href === "/gems/" && claims > 0 ? (
+                    <span
+                      className="min-w-6 rounded-full bg-sidebar-primary px-2 py-0.5 text-center text-body-sm-strong text-sidebar-primary-foreground"
+                      aria-label={`${claims} gem claims waiting`}
+                    >
+                      {claims}
                     </span>
                   ) : null}
                 </Link>

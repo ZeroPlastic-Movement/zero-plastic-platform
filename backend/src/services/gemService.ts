@@ -1,0 +1,364 @@
+import { GemClaim, GemRejectReason, Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { PortalAccess, requireManagedClub } from './portalAccess';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+
+// Gems / Kindness Quest (plan build step 6; volunteer journey 7, chapter leader journey 8,
+// Volunteer profile Gems tab). Volunteers claim, chapter leaders review one by one, DDs only view.
+
+export const MAX_GEMS = 5;
+export const MAX_PHOTOS = 10;
+/** A leader can undo an approve or reject for this long (the toast's Undo). */
+export const UNDO_MINUTES = 10;
+const RESUBMITTABLE: GemRejectReason[] = ['PHOTOS_DONT_SHOW_ACT', 'OTHER'];
+const DAY = 24 * 60 * 60 * 1000;
+
+export const REJECT_LABELS: Record<GemRejectReason, string> = {
+  PHOTOS_DONT_SHOW_ACT: 'Photos don’t show the act',
+  ALREADY_CLAIMED: 'Already claimed before',
+  NOT_KINDNESS: 'Not an act of kindness',
+  OTHER: 'Other',
+};
+
+export type GemActivity = 'COLLECTING' | 'QUIET' | 'STOPPED' | 'NONE';
+
+/** Gem activity bucket from the latest claim: Collecting ≤ 3 months, Quiet 3 to 12, Stopped > 12. */
+export function gemActivity(lastClaimAt: Date | null, now = new Date()): GemActivity {
+  if (!lastClaimAt) return 'NONE';
+  const days = (now.getTime() - lastClaimAt.getTime()) / DAY;
+  if (days <= 91) return 'COLLECTING';
+  if (days <= 365) return 'QUIET';
+  return 'STOPPED';
+}
+
+function canResubmit(c: Pick<GemClaim, 'status' | 'rejectReason'>, alreadyResubmitted: boolean) {
+  return c.status === 'REJECTED' && !!c.rejectReason && RESUBMITTABLE.includes(c.rejectReason) && !alreadyResubmitted;
+}
+
+/** Approved gems per Volunteer, across every club (gems stay when a Volunteer switches club). */
+export async function gemTotals(userIds: string[]): Promise<Map<string, number>> {
+  if (!userIds.length) return new Map();
+  const rows = await prisma.gemClaim.groupBy({
+    by: ['userId'],
+    where: { userId: { in: userIds }, status: 'APPROVED' },
+    _sum: { gems: true },
+  });
+  return new Map(rows.map((r) => [r.userId, r._sum.gems ?? 0]));
+}
+
+const claimInclude = { resubmission: { select: { id: true } } } as const;
+type ClaimWithResubmission = Prisma.GemClaimGetPayload<{ include: typeof claimInclude }>;
+
+function claimView(c: ClaimWithResubmission) {
+  return {
+    id: c.id,
+    clubId: c.clubId,
+    title: c.title,
+    description: c.description,
+    happenedOn: c.happenedOn,
+    locationName: c.locationName,
+    latitude: c.latitude,
+    longitude: c.longitude,
+    photoUrls: c.photoUrls,
+    status: c.status,
+    gems: c.gems,
+    rejectReason: c.rejectReason,
+    rejectReasonLabel: c.rejectReason ? REJECT_LABELS[c.rejectReason] : null,
+    rejectNote: c.rejectNote,
+    canResubmit: canResubmit(c, !!c.resubmission),
+    resubmittedFromId: c.resubmittedFromId,
+    resubmittedAsId: c.resubmission?.id ?? null,
+    reviewedAt: c.reviewedAt,
+    createdAt: c.createdAt,
+  };
+}
+
+// ---------- volunteer app ----------
+
+export async function myGems(userId: string, status?: GemClaim['status']) {
+  const [claims, total, inReview] = await Promise.all([
+    prisma.gemClaim.findMany({ where: { userId, ...(status ? { status } : {}) }, include: claimInclude, orderBy: { createdAt: 'desc' } }),
+    gemTotals([userId]),
+    prisma.gemClaim.count({ where: { userId, status: 'WAITING' } }),
+  ]);
+  return { totalGems: total.get(userId) ?? 0, inReview, claims: claims.map(claimView) };
+}
+
+export async function myClaim(userId: string, claimId: string) {
+  const c = await prisma.gemClaim.findFirst({ where: { id: claimId, userId }, include: claimInclude });
+  if (!c) throw new NotFoundError('Claim not found');
+  return claimView(c);
+}
+
+export interface ClaimInput {
+  title: string;
+  description: string;
+  happenedOn: string | Date;
+  locationName?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  photoUrls: string[];
+  resubmitOf?: string;
+}
+
+export async function submitClaim(userId: string, input: ClaimInput, now = new Date()) {
+  const membership = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
+  if (!membership || membership.status === 'PENDING') throw new ForbiddenError('Join a chapter before you claim gems');
+  if (membership.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
+  const happenedOn = new Date(input.happenedOn);
+  if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future');
+  if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos`);
+
+  let resubmittedFromId: string | null = null;
+  if (input.resubmitOf) {
+    const earlier = await prisma.gemClaim.findFirst({ where: { id: input.resubmitOf, userId }, include: claimInclude });
+    if (!earlier) throw new NotFoundError('Claim not found');
+    if (!canResubmit(earlier, !!earlier.resubmission)) throw new ConflictError('This claim can’t be resubmitted');
+    resubmittedFromId = earlier.id;
+  }
+  const claim = await prisma.gemClaim.create({
+    data: {
+      userId,
+      clubId: membership.clubId,
+      title: input.title.trim(),
+      description: input.description.trim(),
+      happenedOn,
+      locationName: input.locationName?.trim() || null,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+      photoUrls: input.photoUrls,
+      resubmittedFromId,
+    },
+    include: claimInclude,
+  });
+  return claimView(claim);
+}
+
+// ---------- portal ----------
+
+/** Only the chapter's own leaders review claims; District Directors and the national team only view. */
+function reviewer(access: PortalAccess, clubId: string) {
+  return access.clubIds.includes(clubId) || access.superAdmin;
+}
+
+function requireReviewer(access: PortalAccess, clubId: string) {
+  if (!reviewer(access, clubId)) throw new ForbiddenError('Only the chapter’s leaders can review gem claims');
+}
+
+async function loadClaim(access: PortalAccess, claimId: string) {
+  const claim = await prisma.gemClaim.findUnique({ where: { id: claimId }, include: claimInclude });
+  if (!claim) throw new NotFoundError('Claim not found');
+  await requireManagedClub(access, claim.clubId);
+  return claim;
+}
+
+function volunteerName(u: { email: string | null; profile: { name: string | null } | null }) {
+  return u.profile?.name ?? u.email ?? 'Volunteer';
+}
+
+/** Gems page: metrics, activity bar, claims waiting and the table of gem holders. */
+export async function clubGems(
+  access: PortalAccess,
+  clubId: string,
+  query: { q?: string; activity?: GemActivity; page: number; pageSize: number },
+  now = new Date(),
+) {
+  const club = await requireManagedClub(access, clubId);
+  const members = await prisma.clubMembership.findMany({
+    where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+    include: { user: { select: { id: true, email: true, profile: { select: { name: true, imageUrl: true } } } } },
+  });
+  const userIds = members.map((m) => m.userId);
+  const [totals, claimStats, lastClaims, approved, waiting] = await Promise.all([
+    gemTotals(userIds),
+    prisma.gemClaim.groupBy({ by: ['userId'], where: { userId: { in: userIds }, status: 'APPROVED' }, _count: { _all: true } }),
+    prisma.gemClaim.groupBy({ by: ['userId'], where: { userId: { in: userIds } }, _max: { createdAt: true } }),
+    prisma.gemClaim.count({ where: { clubId, status: 'APPROVED' } }),
+    prisma.gemClaim.findMany({
+      where: { clubId, status: 'WAITING' },
+      orderBy: { createdAt: 'asc' },
+      include: { user: { select: { email: true, profile: { select: { name: true, imageUrl: true } } } } },
+    }),
+  ]);
+  const approvedBy = new Map(claimStats.map((r) => [r.userId, r._count._all]));
+  const lastBy = new Map(lastClaims.map((r) => [r.userId, r._max.createdAt]));
+
+  const rows = members.map((m) => {
+    const lastClaimAt = lastBy.get(m.userId) ?? null;
+    return {
+      userId: m.userId,
+      membershipId: m.id,
+      status: m.status,
+      name: volunteerName(m.user),
+      photoUrl: m.user.profile?.imageUrl ?? null,
+      gems: totals.get(m.userId) ?? 0,
+      claimsApproved: approvedBy.get(m.userId) ?? 0,
+      lastClaimAt,
+      activity: gemActivity(lastClaimAt, now),
+    };
+  });
+  const activity = { COLLECTING: 0, QUIET: 0, STOPPED: 0, NONE: 0 } as Record<GemActivity, number>;
+  for (const r of rows) activity[r.activity]++;
+
+  const q = query.q?.trim().toLowerCase();
+  const holders = rows
+    .filter((r) => r.gems > 0)
+    .filter((r) => !q || r.name.toLowerCase().includes(q))
+    .filter((r) => !query.activity || r.activity === query.activity)
+    .sort((a, b) => b.gems - a.gems || a.name.localeCompare(b.name));
+
+  return {
+    club: { id: club.id, name: club.name, districtId: club.districtId },
+    canReview: reviewer(access, clubId),
+    metrics: {
+      totalGems: rows.reduce((s, r) => s + r.gems, 0),
+      gemHolders: rows.filter((r) => r.gems > 0).length,
+      claimsApproved: approved,
+      claimsWaiting: waiting.length,
+    },
+    activity,
+    waiting: waiting.map((c) => ({
+      id: c.id,
+      title: c.title,
+      happenedOn: c.happenedOn,
+      createdAt: c.createdAt,
+      photoCount: c.photoUrls.length,
+      resubmitted: !!c.resubmittedFromId,
+      volunteer: { name: volunteerName(c.user), photoUrl: c.user.profile?.imageUrl ?? null },
+    })),
+    items: holders.slice((query.page - 1) * query.pageSize, query.page * query.pageSize),
+    total: holders.length,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
+/** Review claim page (or a claim opened from a Volunteer profile). */
+export async function getClaim(access: PortalAccess, claimId: string, now = new Date()) {
+  const claim = await loadClaim(access, claimId);
+  const [user, membership, totals, edits, next, earlier] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } }),
+    prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }),
+    gemTotals([claim.userId]),
+    prisma.gemEdit.findMany({ where: { claimId }, orderBy: { createdAt: 'desc' } }),
+    prisma.gemClaim.findFirst({ where: { clubId: claim.clubId, status: 'WAITING', id: { not: claim.id } }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
+    claim.resubmittedFromId
+      ? prisma.gemClaim.findUnique({ where: { id: claim.resubmittedFromId }, select: { id: true, rejectReason: true, rejectNote: true, reviewedAt: true } })
+      : null,
+  ]);
+  const editorIds = [...new Set([claim.reviewedById, ...edits.map((e) => e.editedById)].filter((x): x is string => !!x))];
+  const editors = await prisma.portalUser.findMany({ where: { id: { in: editorIds } }, select: { id: true, name: true } });
+  const nameOf = new Map(editors.map((e) => [e.id, e.name]));
+  const review = reviewer(access, claim.clubId);
+  return {
+    ...claimView(claim),
+    volunteer: {
+      userId: claim.userId,
+      membershipId: membership?.id ?? null,
+      membershipStatus: membership?.status ?? null,
+      name: volunteerName(user),
+      email: user.email,
+      phone: user.phone,
+      photoUrl: user.profile?.imageUrl ?? null,
+      totalGems: totals.get(claim.userId) ?? 0,
+    },
+    reviewedBy: claim.reviewedById ? (nameOf.get(claim.reviewedById) ?? null) : null,
+    edits: edits.map((e) => ({ oldGems: e.oldGems, newGems: e.newGems, reason: e.reason, by: nameOf.get(e.editedById) ?? null, at: e.createdAt })),
+    earlier: earlier
+      ? { id: earlier.id, rejectReasonLabel: earlier.rejectReason ? REJECT_LABELS[earlier.rejectReason] : null, rejectNote: earlier.rejectNote, reviewedAt: earlier.reviewedAt }
+      : null,
+    canReview: review && claim.status === 'WAITING',
+    canEditGems: review && claim.status === 'APPROVED',
+    canUndo: review && canUndo(claim, edits.length, now),
+    nextWaitingId: next?.id ?? null,
+  };
+}
+
+function canUndo(claim: GemClaim, edits: number, now: Date) {
+  return claim.status !== 'WAITING' && !!claim.reviewedAt && !edits && now.getTime() - claim.reviewedAt.getTime() <= UNDO_MINUTES * 60 * 1000;
+}
+
+async function waitingClaim(access: PortalAccess, claimId: string) {
+  const claim = await loadClaim(access, claimId);
+  requireReviewer(access, claim.clubId);
+  if (claim.status !== 'WAITING') throw new ConflictError('This claim was already reviewed');
+  return claim;
+}
+
+export async function approveClaim(access: PortalAccess, claimId: string, gems: number, now = new Date()) {
+  const claim = await waitingClaim(access, claimId);
+  if (!Number.isInteger(gems) || gems < 1 || gems > MAX_GEMS) throw new BadRequestError(`Grant 1 to ${MAX_GEMS} gems`);
+  // Guard against two leaders reviewing the same claim at once.
+  const res = await prisma.gemClaim.updateMany({
+    where: { id: claim.id, status: 'WAITING' },
+    data: { status: 'APPROVED', gems, reviewedById: access.portalUserId, reviewedAt: now },
+  });
+  if (!res.count) throw new ConflictError('This claim was already reviewed');
+  logger.info(`Gem claim ${claim.id} approved with ${gems} gems`);
+  return getClaim(access, claim.id, now);
+}
+
+export async function rejectClaim(access: PortalAccess, claimId: string, reason: GemRejectReason, note: string | undefined, now = new Date()) {
+  const claim = await waitingClaim(access, claimId);
+  if (reason === 'OTHER' && !note?.trim()) throw new BadRequestError('Type the reason');
+  const res = await prisma.gemClaim.updateMany({
+    where: { id: claim.id, status: 'WAITING' },
+    data: { status: 'REJECTED', rejectReason: reason, rejectNote: note?.trim() || null, reviewedById: access.portalUserId, reviewedAt: now },
+  });
+  if (!res.count) throw new ConflictError('This claim was already reviewed');
+  return getClaim(access, claim.id, now);
+}
+
+/** The toast's Undo: puts a just-reviewed claim back in the queue. */
+export async function undoReview(access: PortalAccess, claimId: string, now = new Date()) {
+  const claim = await loadClaim(access, claimId);
+  requireReviewer(access, claim.clubId);
+  const edits = await prisma.gemEdit.count({ where: { claimId } });
+  if (claim.resubmission) throw new ConflictError('The Volunteer already resubmitted this claim');
+  if (!canUndo(claim, edits, now)) throw new ConflictError(`Undo is only possible for ${UNDO_MINUTES} minutes after a review`);
+  await prisma.gemClaim.update({
+    where: { id: claim.id },
+    data: { status: 'WAITING', gems: null, rejectReason: null, rejectNote: null, reviewedById: null, reviewedAt: null },
+  });
+  return getClaim(access, claim.id, now);
+}
+
+/** Change the gems on a granted claim, with a reason (Volunteer profile, Edit gems). */
+export async function editGems(access: PortalAccess, claimId: string, gems: number, reason: string, now = new Date()) {
+  const claim = await loadClaim(access, claimId);
+  requireReviewer(access, claim.clubId);
+  if (claim.status !== 'APPROVED' || claim.gems === null) throw new ConflictError('Only granted claims can be changed');
+  if (!Number.isInteger(gems) || gems < 1 || gems > MAX_GEMS) throw new BadRequestError(`Grant 1 to ${MAX_GEMS} gems`);
+  if (gems === claim.gems) throw new BadRequestError('Pick a different number of gems');
+  if (!reason.trim()) throw new BadRequestError('Add a reason');
+  await prisma.$transaction([
+    prisma.gemEdit.create({ data: { claimId, oldGems: claim.gems, newGems: gems, reason: reason.trim(), editedById: access.portalUserId, createdAt: now } }),
+    prisma.gemClaim.update({ where: { id: claimId }, data: { gems } }),
+  ]);
+  return getClaim(access, claimId, now);
+}
+
+/** Volunteer profile, Gems tab: every claim the Volunteer made (in any club), newest first. */
+export async function volunteerGems(access: PortalAccess, clubId: string, membershipId: string, now = new Date()) {
+  await requireManagedClub(access, clubId);
+  const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
+  if (!m) throw new NotFoundError('Volunteer not found in this chapter');
+  const [claims, totals] = await Promise.all([
+    prisma.gemClaim.findMany({ where: { userId: m.userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
+    gemTotals([m.userId]),
+  ]);
+  const last = claims[0]?.createdAt ?? null;
+  return {
+    totalGems: totals.get(m.userId) ?? 0,
+    waiting: claims.filter((c) => c.status === 'WAITING').length,
+    activity: gemActivity(last, now),
+    claims: claims.map((c) => ({
+      ...claimView(c),
+      clubName: c.club.name,
+      // Claims from another chapter show, but only that chapter's leaders can act on them.
+      canReview: reviewer(access, c.clubId) && c.status === 'WAITING',
+      canEditGems: reviewer(access, c.clubId) && c.status === 'APPROVED',
+    })),
+  };
+}

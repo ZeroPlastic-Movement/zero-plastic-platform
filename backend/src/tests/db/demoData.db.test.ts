@@ -47,6 +47,8 @@ describeDb('Demo data (database)', () => {
     expect(await prisma.projectReport.count()).toBe(3);
     expect(await prisma.pointsEntry.count()).toBe(5);
     expect(await prisma.certificate.count()).toBe(1);
+    expect(await prisma.gemClaim.count()).toBe(10);
+    expect(await prisma.gemEdit.count()).toBe(1);
 
     // A project in a demo chapter is removed with it.
     await prisma.project.create({ data: { clubId: uni.id, createdById: login.body.user.id, title: 'Demo cleanup' } });
@@ -58,6 +60,7 @@ describeDb('Demo data (database)', () => {
     expect(await prisma.project.count()).toBe(0);
     expect(await prisma.rsvp.count()).toBe(0);
     expect(await prisma.certificate.count()).toBe(0);
+    expect(await prisma.gemClaim.count()).toBe(0);
     expect(await prisma.pointsEntry.count()).toBe(0);
     expect(await prisma.portalUser.count()).toBe(2);
     expect((await request(app).delete('/portal/admin/demo-data').set(auth)).status).toBe(404);

@@ -13,7 +13,7 @@ import { BadRequestError } from '../utils/errors';
  * presigned URL, so photos never pass through (or load) the API server.
  */
 
-export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files';
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos';
 
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -26,6 +26,7 @@ const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
   'project-photos': IMAGE_TYPES,
   'project-flyers': { ...IMAGE_TYPES, 'application/pdf': 'pdf' },
   'report-photos': IMAGE_TYPES,
+  'gem-photos': IMAGE_TYPES,
   // Budget report: Word, PDF or Excel (chapter leader journey 5).
   'report-files': {
     'application/pdf': 'pdf',

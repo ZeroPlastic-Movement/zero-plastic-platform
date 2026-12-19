@@ -41,7 +41,7 @@ export const updateTierSchema: ObjectSchema = Joi.object({
 });
 
 export const uploadUrlSchema: ObjectSchema = Joi.object({
-  folder: Joi.string().valid('profile-photos', 'project-photos', 'project-flyers').required(),
+  folder: Joi.string().valid('profile-photos', 'project-photos', 'project-flyers', 'gem-photos').required(),
   contentType: Joi.string().required(),
   sizeBytes: Joi.number().integer().min(1).required(),
 });
@@ -337,4 +337,41 @@ export const listReportsQuerySchema: ObjectSchema = Joi.object({
 export const feedbackSchema: ObjectSchema = Joi.object({
   rating: Joi.number().integer().min(1).max(5).required(),
   comment: Joi.string().trim().max(1000).allow(''),
+});
+
+// ---- gems (Kindness Quest) ----
+export const gemClaimSchema: ObjectSchema = Joi.object({
+  title: Joi.string().trim().min(1).max(120).required(),
+  description: Joi.string().trim().min(1).max(2000).required(),
+  happenedOn: Joi.date().iso().required(),
+  locationName: Joi.string().trim().max(200).allow('', null),
+  latitude: Joi.number().min(-90).max(90).allow(null),
+  longitude: Joi.number().min(-180).max(180).allow(null),
+  photoUrls: Joi.array().min(1).max(10).items(Joi.string().uri({ scheme: ['https', 'http'] })).required(),
+  resubmitOf: uuid,
+});
+
+export const myGemsQuerySchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('WAITING', 'APPROVED', 'REJECTED'),
+});
+
+export const clubGemsQuerySchema: ObjectSchema = Joi.object({
+  q: Joi.string().trim().max(100).allow(''),
+  activity: Joi.string().valid('COLLECTING', 'QUIET', 'STOPPED', 'NONE'),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const approveGemSchema: ObjectSchema = Joi.object({
+  gems: Joi.number().integer().min(1).max(5).required(),
+});
+
+export const rejectGemSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().valid('PHOTOS_DONT_SHOW_ACT', 'ALREADY_CLAIMED', 'NOT_KINDNESS', 'OTHER').required(),
+  note: Joi.string().trim().max(500).allow(''),
+});
+
+export const editGemsSchema: ObjectSchema = Joi.object({
+  gems: Joi.number().integer().min(1).max(5).required(),
+  reason: Joi.string().trim().min(1).max(500).required(),
 });

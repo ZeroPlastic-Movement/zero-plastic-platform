@@ -7,9 +7,14 @@ import * as clubs from '../controllers/clubController';
 import * as projects from '../controllers/projectController';
 import * as reports from '../controllers/reportController';
 import * as points from '../controllers/pointsController';
+import * as gems from '../controllers/gemController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  clubGemsQuerySchema,
+  approveGemSchema,
+  rejectGemSchema,
+  editGemsSchema,
   portalLoginSchema,
   portalForgotPasswordSchema,
   portalSetPasswordSchema,
@@ -52,6 +57,7 @@ router.param('id', requireUuidParam);
 router.param('roleId', requireUuidParam);
 router.param('projectId', requireUuidParam);
 router.param('userId', requireUuidParam);
+router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
@@ -90,6 +96,7 @@ const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);
 router.get(member, authenticatePortal, clubs.portalGetVolunteer);
 router.get(`${member}/points`, authenticatePortal, points.volunteerPoints);
+router.get(`${member}/gems`, authenticatePortal, gems.volunteerGems);
 router.get(`${member}/certificate`, authenticatePortal, points.volunteerCertificate);
 router.post(`${member}/approve`, authenticatePortal, clubs.approve);
 router.post(`${member}/reject`, authenticatePortal, validateBody(rejectRequestSchema), clubs.reject);
@@ -150,5 +157,13 @@ router.post(
       .catch(next);
   },
 );
+
+// Gems (chapter leader journey 8). Leaders review; District Directors only view.
+router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);
+router.get('/gem-claims/:claimId', authenticatePortal, gems.getClaim);
+router.post('/gem-claims/:claimId/approve', authenticatePortal, validateBody(approveGemSchema), gems.approve);
+router.post('/gem-claims/:claimId/reject', authenticatePortal, validateBody(rejectGemSchema), gems.reject);
+router.post('/gem-claims/:claimId/undo', authenticatePortal, gems.undo);
+router.put('/gem-claims/:claimId/gems', authenticatePortal, validateBody(editGemsSchema), gems.editGems);
 
 export default router;
