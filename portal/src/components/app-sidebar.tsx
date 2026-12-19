@@ -9,6 +9,7 @@ import {
   HouseIcon,
   LogOutIcon,
   MapIcon,
+  SettingsIcon,
   UserCogIcon,
   UsersIcon,
 } from "lucide-react";
@@ -39,7 +40,7 @@ interface NavItem {
   show: (user: PortalUser) => boolean;
 }
 
-// More items (Projects, Reports, Gems, Club Settings) arrive with their build steps.
+// More items (Projects, Reports, Gems) arrive with their build steps.
 const NAV: NavItem[] = [
   {
     href: "/dashboard/",
@@ -155,6 +156,25 @@ export function AppSidebar({ user }: { user: PortalUser }) {
           })}
         </ul>
       </nav>
+      {canSeeVolunteers(user) ? (
+        <div className="px-4 pb-4">
+          <Link
+            href="/settings/"
+            aria-current={
+              pathname.startsWith("/settings/") ? "page" : undefined
+            }
+            className={cn(
+              "flex items-center gap-3 rounded-sm px-4 py-2.5 text-body-md transition-colors hover:bg-sidebar-accent",
+              pathname.startsWith("/settings/")
+                ? "font-semibold text-sidebar-primary"
+                : "text-sidebar-foreground",
+            )}
+          >
+            <SettingsIcon className="size-6" />
+            Club Settings
+          </Link>
+        </div>
+      ) : null}
       <div className="border-t border-sidebar-border p-4">
         <DropdownMenu>
           <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-sm p-2 text-left hover:bg-sidebar-accent">
