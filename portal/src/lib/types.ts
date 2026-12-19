@@ -44,3 +44,38 @@ export interface RoleInput {
   title?: string | null;
   isClubAdmin?: boolean;
 }
+
+export interface DistrictDetails extends District {
+  about: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  _count?: { clubs: number };
+}
+
+export interface ClubListItem extends ClubSummary {
+  university: string | null;
+  volunteerCount: number;
+  leaderCount: number;
+  needsLeader: boolean;
+}
+
+export interface ClubDetails {
+  id: string;
+  name: string;
+  type: "DISTRICT" | "UNIVERSITY";
+  university: string | null;
+  status: "ACTIVE" | "DEACTIVATED";
+  about: string | null;
+  coverUrl: string | null;
+  logoUrl: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  district: { id: string; name: string };
+  stats: { volunteers: number; projects: number };
+  leaders: Array<{
+    name: string;
+    title: string | null;
+    email: string;
+    phone: string | null;
+  }>;
+}
