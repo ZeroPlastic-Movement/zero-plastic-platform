@@ -178,7 +178,7 @@ cheap, but the app must compress photos before upload.
 6. **Gems**.
 7. **Notifications** (in-app, push and email), then dashboards and exports.
 
-## 7. Open questions (defaults in brackets)
+## 7. Decisions (all confirmed by Nish on 2026-12-19; bracketed defaults were accepted)
 
 1. **Sign-in method.** The design uses Apple, Google and email codes. The current code uses
    phone SMS codes and passwords. [Switch to the design and drop SMS login, which also removes most of the Twilio cost.]
