@@ -14,7 +14,16 @@ disagree, the journey doc wins for behaviour.
 | Volunteer mobile app (80 screens) | Volunteers | Tabs: Home, Projects, Club, Gems, Profile. Push notifications. |
 | Web portal (60 screens + District Director screens) | Chapter leaders, District Directors (national later) | Next.js + shadcn/ui + Tailwind v4. Email and in-app notifications, no push. |
 
+**Two separate account systems** (decided 2026-12-19):
+
+- **Volunteer accounts** (mobile app): self sign-up with Apple, Google or email code.
+- **Portal accounts** (web portal): created only by the **super admin**. Separate login, separate table,
+  separate tokens. A portal account can optionally be linked to a volunteer account (so a co-leader's
+  volunteer points/profile can be shown), but signing in to one never signs in to the other.
+
 Roles are scoped, not global:
+
+- **Super admin** (portal): creates portal accounts, districts and clubs, and assigns portal roles.
 
 - **Volunteer**: belongs to exactly one club (chapter) at a time.
 - **Chapter leader**: the club admin plus co-leaders (free-text role, e.g. "Vice president"), picked from the club's volunteers or invited by email. Sees only their own club.
@@ -87,17 +96,21 @@ engagement buckets (Active ≤ 30 days, Slowing 31 to 60, Inactive 60+), gem act
 ## 3. Data model (Prisma sketch)
 
 ```prisma
-// ---- people and access ----
+// ---- portal accounts (separate login, created by super admin) ----
+model PortalUser       { id, email (unique), name, passwordHash, status ACTIVE|DISABLED, isSuperAdmin,
+                         linkedVolunteerId?, lastLoginAt, createdById }
+model PortalRole       { portalUserId, scope CLUB|DISTRICT|NATIONAL, clubId?, districtId?, title (free text), isClubAdmin }
+model PortalSession    { portalUserId, refreshTokenHash, expiresAt }   // own JWT secret/audience
+
+// ---- volunteer accounts (mobile app) ----
 model User             { id, email (unique), phone, name (locked), birthday, photoUrl, status, deletedAt }
 model AuthIdentity     { userId, provider APPLE|GOOGLE|EMAIL, providerUserId }
 model EmailCode        { email, codeHash, expiresAt, attempts }             // 6-digit sign-in code
 model District         { id, name (national-set), about, coverUrl, contacts }
-model DistrictMember   { districtId, userId?, inviteEmail?, position, inviteStatus, invitedAt, expiresAt }
 model Club             { id, districtId, type DISTRICT|UNIVERSITY, name, university?, about, coverUrl,
                          contactEmail, contactPhone, status ACTIVE|DEACTIVATED, notificationSettings JSON }
 model ClubVolunteer    { clubId, userId, status PENDING|ACTIVE|REJECTED|SUSPENDED|REMOVED,
                          faculty?, year?, universityEmail?, rejectReason?, joinedAt, decidedById }
-model ClubLeader       { clubId, userId?, inviteEmail?, role (free text), isAdmin, inviteStatus, expiresAt }
 
 // ---- projects ----
 model Project          { id, clubId, title, description, coverUrl, format IN_PERSON|ONLINE, sdgGoals[],
@@ -157,7 +170,7 @@ cheap, but the app must compress photos before upload.
 
 ## 6. Build order
 
-1. **Auth rework**: Apple, Google and email codes; user details; club join (district instant, university with approval).
+1. **Auth rework**: volunteer sign-in (Apple, Google, email code), user details, club join; separate portal login with super-admin account management.
 2. **Clubs and districts**: leaders, co-leaders, invites, club settings.
 3. **Projects**: create, draft and submit; DD review; cancel and withdraw; media and documents.
 4. **RSVP and event day**: geofenced check-in and check-out, auto check-out, leader mark-as-here.
@@ -173,7 +186,9 @@ cheap, but the app must compress photos before upload.
    counted in 15-minute steps. So a 3-hour project gives 30 points, and the 500-point certificate takes about 50 hours.]
 3. **Switching to a university club.** The design says switching is instant, but joining a
    university club at sign-up needs approval. [Switching into a university club also needs approval.]
-4. **Leaders on the web portal.** [Leaders and DDs sign in to the portal with the same account
-   (Google or email code) that they use in the app. One person can be both a volunteer and a leader.]
+4. **Leaders on the web portal.** DECIDED (Nish, 2026-12-19): the web portal has its **own
+   separate login**, not the volunteer app account. Portal access is created by the super admin.
+   [Portal sign-in is email + password with a reset link. The design's in-portal "invite leader",
+   "add co-leader" and "invite District team member" actions only work for users who already have a portal account.]
 5. **DD open points.** [Invites expire after 7 days. A deactivated chapter's upcoming projects are
    cancelled with a notice. Moving a volunteer cancels their upcoming RSVPs. No "nudge leader" in v1.]
