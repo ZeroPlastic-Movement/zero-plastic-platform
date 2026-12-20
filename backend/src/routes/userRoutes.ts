@@ -4,9 +4,11 @@ import * as activity from '../controllers/activityController';
 import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
+import * as awards from '../controllers/awardsController';
+import { letterRequestSchema } from '../utils/schemas';
 import { authenticate } from '../middleware/authMiddleware';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
-import { validateBody, validateQuery } from '../utils/validators';
+import { requireUuidParam, validateBody, validateQuery } from '../utils/validators';
 import {
   updateProfileSchema,
   completeDetailsSchema,
@@ -39,6 +41,11 @@ router.get('/me/leaderboards', authenticate, validateQuery(leaderboardQuerySchem
 router.get('/me/founder-messages', authenticate, founderInbox.mine);
 router.post('/me/founder-messages', authenticate, validateBody(founderMessageSchema), founderInbox.send);
 router.get('/me/certificate', authenticate, points.myCertificate);
+// Recommendation letters: rules, my requests, ask for one, download.
+router.get('/me/letters', authenticate, awards.myLetters);
+router.post('/me/letters', authenticate, validateBody(letterRequestSchema), awards.requestLetter);
+router.param('letterId', requireUuidParam);
+router.get('/me/letters/:letterId/pdf', authenticate, awards.myLetterPdf);
 router.post('/me/certificate/seen', authenticate, points.myCertificateSeen);
 router.post('/me/details', authenticate, validateBody(completeDetailsSchema), userController.completeDetails);
 

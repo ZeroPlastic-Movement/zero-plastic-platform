@@ -381,6 +381,10 @@ export interface ReportComment {
 export interface ReportFeedback {
   id: string;
   rating: number;
+  organisation?: number | null;
+  safety?: number | null;
+  leadership?: number | null;
+  volunteerAgain?: "YES" | "MAYBE" | "NO" | null;
   comment: string | null;
   highlighted: boolean;
   name: string;
@@ -418,6 +422,14 @@ export interface ReportPage {
   feedback: {
     count: number;
     average: number | null;
+    averages?: {
+      overall: number | null;
+      organisation: number | null;
+      safety: number | null;
+      leadership: number | null;
+    };
+    volunteerAgain?: { yes: number; maybe: number; no: number };
+    concerns?: number;
     items: ReportFeedback[];
   };
 }

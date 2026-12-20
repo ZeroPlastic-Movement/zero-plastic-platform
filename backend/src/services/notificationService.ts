@@ -24,7 +24,9 @@ export const CLUB_ALERTS = {
   PROJECT_REVIEWED: { group: 'Projects', label: 'Project reviewed', hint: 'The District Director approves or rejects a project.' },
   PROJECT_TOMORROW: { group: 'Projects', label: 'Day before a project', hint: 'Reminder with RSVPs and check-in details.' },
   REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date.' },
+  SAFETY_CONCERN: { group: 'Reports', label: 'Safety concerns', hint: 'A Volunteer rates safety 2 or less after a project.' },
   REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
+  LETTER_REQUEST: { group: 'Volunteers', label: 'Recommendation letter requests', hint: 'A Volunteer asks for a recommendation letter.' },
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
   MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },
   PARTNER_REVIEWED: { group: 'Partners', label: 'Partner reviewed', hint: 'The District Director approves or rejects a partner or a project partner.' },
@@ -37,6 +39,8 @@ export const DISTRICT_ALERTS = {
   REPORT_SUBMITTED: { group: 'Projects and reports', label: 'Report sent for review', hint: 'A chapter sends a project report for your review.' },
   BONUS_APPROVAL: { group: 'Points', label: 'Manual points to approve', hint: 'A coordinator gives a Volunteer more than 100 points at once.' },
   PARTNER_APPROVAL: { group: 'Partners', label: 'Partners to approve', hint: 'A new partner, a partner edit, or a partner added to a project.' },
+  MONTH_CANDIDATES: { group: 'Volunteers', label: 'Volunteer of the month', hint: 'Candidates are ready for you to pick from at the start of each month.' },
+  SAFETY_CONCERN: { group: 'Projects and reports', label: 'Safety concerns', hint: 'A Volunteer rates safety 2 or less after a project.' },
   PROJECT_CHANGED: { group: 'Projects and reports', label: 'Approved project changed', hint: 'A chapter moves the time or place of an approved project.' },
 } as const;
 export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
@@ -52,11 +56,13 @@ export const VOLUNTEER_ALERTS = {
   INVITE_GEMS: { group: 'Gems', label: 'Friends you invited', hint: 'When a friend joins with your invite code' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club approves you' },
   CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
+  LETTER_UPDATE: { group: 'Awards', label: 'Recommendation letters', hint: 'When your letter is ready or needs changes' },
+  MONTH_AWARD: { group: 'Awards', label: 'Volunteer of the month', hint: 'When you are chosen as Volunteer of the month' },
   POSITION_UPDATE: { group: 'Club', label: 'Your positions', hint: 'When you are appointed to, or leave, an Exco, board or project role' },
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'MONTH_CANDIDATES']);
 
 export interface Message {
   title: string;

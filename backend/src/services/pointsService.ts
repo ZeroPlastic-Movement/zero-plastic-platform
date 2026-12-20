@@ -230,7 +230,7 @@ const TEMPLATE = path.join(__dirname, '..', '..', 'assets', 'certificate-templat
 const TEMPLATE_W = 904;
 const INK = '#111111';
 
-function hoursText(minutes: number) {
+export function hoursText(minutes: number) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   const hours = `${h.toLocaleString('en-GB')} ${h === 1 ? 'hour' : 'hours'}`;

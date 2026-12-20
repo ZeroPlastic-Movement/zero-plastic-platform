@@ -8,6 +8,7 @@ import * as projects from '../controllers/projectController';
 import * as reports from '../controllers/reportController';
 import * as points from '../controllers/pointsController';
 import * as gems from '../controllers/gemController';
+import * as awards from '../controllers/awardsController';
 import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
 import * as messages from '../controllers/messageController';
@@ -43,6 +44,10 @@ import {
   clubGemsQuerySchema,
   approveGemSchema,
   archiveGemActivitySchema,
+  approveLetterSchema,
+  letterListQuerySchema,
+  rejectLetterSchema,
+  settingsSchema,
   gemActivitySchema,
   approveProjectSchema,
   projectPointsSchema,
@@ -105,6 +110,7 @@ router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
 router.param('activityId', requireUuidParam);
+router.param('letterId', requireUuidParam);
 router.param('positionId', requireUuidParam);
 router.param('bonusId', requireUuidParam);
 router.param('partnerId', requireUuidParam);
@@ -139,6 +145,9 @@ router.get('/admin/registrations', validateQuery(registrationsQuerySchema), regi
 router.post('/admin/registrations/:id/approve', validateBody(approveRegistrationSchema), registrations.approve);
 router.post('/admin/registrations/:id/reject', validateBody(rejectRegistrationSchema), registrations.reject);
 // Founder inbox: super admin only (guarded by the /admin middleware above).
+// Award rules (super admin): what a recommendation letter needs.
+router.get('/admin/settings', awards.getSettings);
+router.put('/admin/settings', validateBody(settingsSchema), awards.putSettings);
 // Gem table (super admin): change values, add and remove activities, mark compulsory ones.
 router.get('/admin/gem-activities', gems.listActivities);
 router.post('/admin/gem-activities', validateBody(gemActivitySchema.fork(['name', 'gems'], (x) => x.required())), gems.createActivity);
@@ -237,6 +246,12 @@ router.post(
 );
 
 // Gems (chapter leader journey 8). Leaders review; District Directors only view.
+// Recommendation letters: the chapter's leaders approve; District Directors and national view.
+router.get('/letters', authenticatePortal, validateQuery(letterListQuerySchema), awards.listLetters);
+router.get('/letters/:letterId', authenticatePortal, awards.getLetter);
+router.post('/letters/:letterId/approve', authenticatePortal, validateBody(approveLetterSchema), awards.approveLetter);
+router.post('/letters/:letterId/reject', authenticatePortal, validateBody(rejectLetterSchema), awards.rejectLetter);
+router.get('/letters/:letterId/pdf', authenticatePortal, awards.letterPdf);
 // Leaders see the gem table when reviewing claims.
 router.get('/gem-activities', authenticatePortal, gems.listActivities);
 router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);
