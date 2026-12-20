@@ -12,9 +12,15 @@ import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
 import * as messages from '../controllers/messageController';
 import * as positions from '../controllers/positionController';
+import * as partners from '../controllers/partnerController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  createPartnerSchema,
+  updatePartnerSchema,
+  listPartnersQuerySchema,
+  projectPartnerSchema,
+  partnerRejectSchema,
   committeeRoleSchema,
   updateCommitteeRoleSchema,
   bonusPointsSchema,
@@ -83,6 +89,8 @@ router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
 router.param('positionId', requireUuidParam);
 router.param('bonusId', requireUuidParam);
+router.param('partnerId', requireUuidParam);
+router.param('linkId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -161,7 +169,7 @@ router.put(`${project}/attendance/:userId`, authenticatePortal, validateBody(fix
 router.put(`${project}/feedback/:feedbackId`, authenticatePortal, validateBody(highlightSchema), reports.highlight);
 
 // Portal uploads (project cover, partner logos, documents): the file is the raw request body.
-const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files'] as const;
+const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files', 'partner-logos'] as const;
 router.post(
   '/media/upload',
   authenticatePortal,
@@ -231,5 +239,17 @@ router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonu
 router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
 router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
 router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);
+
+// Partner registry (President+ registers and edits, the District Director approves) and project partners.
+router.get('/partners', authenticatePortal, validateQuery(listPartnersQuerySchema), partners.list);
+router.post('/partners', authenticatePortal, validateBody(createPartnerSchema), partners.create);
+router.get('/partner-approvals', authenticatePortal, partners.approvals);
+router.patch('/partners/:partnerId', authenticatePortal, validateBody(updatePartnerSchema), partners.update);
+router.post('/partners/:partnerId/approve', authenticatePortal, partners.approve);
+router.post('/partners/:partnerId/reject', authenticatePortal, validateBody(partnerRejectSchema), partners.reject);
+router.post(`${project}/partners`, authenticatePortal, validateBody(projectPartnerSchema), partners.addToProject);
+router.delete('/project-partners/:linkId', authenticatePortal, partners.removeFromProject);
+router.post('/project-partners/:linkId/approve', authenticatePortal, partners.approveLink);
+router.post('/project-partners/:linkId/reject', authenticatePortal, validateBody(partnerRejectSchema), partners.rejectLink);
 
 export default router;

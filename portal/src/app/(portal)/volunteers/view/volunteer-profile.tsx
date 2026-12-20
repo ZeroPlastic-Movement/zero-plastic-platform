@@ -41,6 +41,13 @@ import {
   runVolunteerAction,
 } from "../volunteer-dialogs";
 
+const VOLUNTEER_TYPE_LABEL = {
+  UNIVERSITY_STUDENT: "University student",
+  PROFESSIONAL: "Professional",
+  CORPORATE: "Corporate employee",
+  OTHER: "Other",
+} as const;
+
 const TABS = ["profile", "points", "gems"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -227,6 +234,11 @@ export function VolunteerProfile() {
               <dl className="mt-4 grid grid-cols-[170px_1fr] gap-x-4 gap-y-3 text-body-md">
                 <Row label="Email">{v.email ?? "—"}</Row>
                 <Row label="Phone">{v.phone ?? "—"}</Row>
+                <Row label="Volunteer type">
+                  {v.volunteerType
+                    ? `${VOLUNTEER_TYPE_LABEL[v.volunteerType]}${v.companyName ? ` · ${v.companyName}` : ""}`
+                    : "Not given"}
+                </Row>
                 {v.status === "PENDING" ? (
                   <Row label="Applied">{formatDate(v.requestedAt)}</Row>
                 ) : (

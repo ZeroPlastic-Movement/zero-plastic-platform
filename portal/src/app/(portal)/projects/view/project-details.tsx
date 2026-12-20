@@ -47,6 +47,7 @@ import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
 import { CommitteeCard, canManageClubOf } from "./committee-card";
+import { PartnersCard, canEditPartners } from "./partners-card";
 
 type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
 
@@ -303,21 +304,19 @@ export function ProjectDetails() {
                     </div>
                   ) : null}
                 </section>
+                <PartnersCard
+                  project={p}
+                  canEdit={canEditPartners(user, p)}
+                  onChanged={load}
+                />
                 <CommitteeCard
                   project={p}
                   canEdit={canManageClubOf(user, p)}
                   onChanged={load}
                 />
-                {p.partners.length || p.documents.length ? (
+                {p.documents.length ? (
                   <section className="rounded-md border bg-card p-6">
-                    <h2 className="text-heading-sm text-contrast">
-                      Partners and documents
-                    </h2>
-                    {p.partners.length ? (
-                      <p className="mt-3 text-body-md">
-                        Partners: {p.partners.map((x) => x.name).join(", ")}
-                      </p>
-                    ) : null}
+                    <h2 className="text-heading-sm text-contrast">Documents</h2>
                     <ul className="mt-3 space-y-2">
                       {p.documents.map((d) => (
                         <li key={d.url} className="flex items-center gap-2">
@@ -433,21 +432,19 @@ export function ProjectDetails() {
                 </div>
               ) : null}
             </section>
+            <PartnersCard
+              project={p}
+              canEdit={canEditPartners(user, p)}
+              onChanged={load}
+            />
             <CommitteeCard
               project={p}
               canEdit={canManageClubOf(user, p)}
               onChanged={load}
             />
-            {p.partners.length || p.documents.length ? (
+            {p.documents.length ? (
               <section className="rounded-md border bg-card p-6">
-                <h2 className="text-heading-sm text-contrast">
-                  Partners and documents
-                </h2>
-                {p.partners.length ? (
-                  <p className="mt-3 text-body-md">
-                    Partners: {p.partners.map((x) => x.name).join(", ")}
-                  </p>
-                ) : null}
+                <h2 className="text-heading-sm text-contrast">Documents</h2>
                 <ul className="mt-3 space-y-2">
                   {p.documents.map((d) => (
                     <li key={d.url} className="flex items-center gap-2">

@@ -7,7 +7,6 @@ import {
   FileTextIcon,
   ImageIcon,
   InfoIcon,
-  PlusIcon,
   Trash2Icon,
   TriangleAlertIcon,
   UploadIcon,
@@ -62,7 +61,6 @@ interface Draft {
   checkInRadiusM: number;
   meetingUrl: string;
   expectedParticipants: string;
-  partners: Array<{ name: string; logoUrl: string }>;
   documents: Array<{ fileName: string; url: string }>;
 }
 
@@ -82,7 +80,6 @@ const EMPTY: Draft = {
   checkInRadiusM: 100,
   meetingUrl: "",
   expectedParticipants: "",
-  partners: [],
   documents: [],
 };
 
@@ -116,10 +113,6 @@ function fromProject(p: PortalProject): Draft {
     checkInRadiusM: p.checkInRadiusM ?? 100,
     meetingUrl: p.meetingUrl ?? "",
     expectedParticipants: p.expectedParticipants?.toString() ?? "",
-    partners: p.partners.map((x) => ({
-      name: x.name,
-      logoUrl: x.logoUrl ?? "",
-    })),
     documents: p.documents,
   };
 }
@@ -147,12 +140,6 @@ function toBody(d: Draft, step: number): Record<string, unknown> {
     body.meetingUrl = d.meetingUrl.trim();
   if (d.expectedParticipants)
     body.expectedParticipants = Number(d.expectedParticipants);
-  body.partners = d.partners
-    .filter((p) => p.name.trim())
-    .map((p) => ({
-      name: p.name.trim(),
-      ...(p.logoUrl ? { logoUrl: p.logoUrl } : {}),
-    }));
   body.documents = d.documents;
   return body;
 }
@@ -885,49 +872,11 @@ function StepPartners({
         <TriangleAlertIcon className="size-4 shrink-0" />
         Projects with tobacco or alcohol brands as partners are rejected.
       </p>
-      <div className="space-y-3">
-        <Label>Partners (Optional)</Label>
-        {draft.partners.map((p, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <Input
-              aria-label={`Partner ${i + 1}`}
-              value={p.name}
-              maxLength={120}
-              onChange={(e) =>
-                set({
-                  partners: draft.partners.map((x, j) =>
-                    j === i ? { ...x, name: e.target.value } : x,
-                  ),
-                })
-              }
-              placeholder="Partner name"
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove partner ${i + 1}`}
-              onClick={() =>
-                set({ partners: draft.partners.filter((_, j) => j !== i) })
-              }
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            set({ partners: [...draft.partners, { name: "", logoUrl: "" }] })
-          }
-          disabled={draft.partners.length >= 20}
-        >
-          <PlusIcon />
-          Add partner
-        </Button>
-      </div>
+      <p className="rounded-sm bg-muted px-4 py-3 text-body-sm text-contrast">
+        Partners are added from the project page once it&apos;s saved. Pick an
+        approved partner from the Partners list and say what they bring. The
+        District Director approves each one before it shows in the app.
+      </p>
       <div className="space-y-3">
         <Label>Documents (Optional)</Label>
         {draft.documents.map((d, i) => (
@@ -1042,12 +991,6 @@ function StepReview({
         </Row>
       </SummaryCard>
       <SummaryCard title="Partners and documents" onEdit={() => goTo(3)}>
-        <Row label="Partners">
-          {draft.partners
-            .filter((p) => p.name.trim())
-            .map((p) => p.name)
-            .join(", ") || "None"}
-        </Row>
         <Row label="Documents">
           {draft.documents.map((d) => d.fileName).join(", ") || "None"}
         </Row>

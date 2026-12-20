@@ -7,15 +7,22 @@ const phone = Joi.string().pattern(/^\+?[1-9]\d{7,14}$/).messages({
   'string.pattern.base': 'Enter a mobile number with country code, e.g. +94771234567',
 });
 
+const volunteerType = Joi.string().valid('UNIVERSITY_STUDENT', 'PROFESSIONAL', 'CORPORATE', 'OTHER');
+const companyName = Joi.string().trim().min(2).max(120).when('volunteerType', { is: 'CORPORATE', then: Joi.required() });
+
 export const updateProfileSchema: ObjectSchema = Joi.object({
   name: Joi.string().trim().min(1).max(120),
   bio: Joi.string().trim().max(1000).allow(''),
   imageUrl: Joi.string().uri().max(2048),
   phone,
+  volunteerType,
+  companyName,
 }).min(1);
 
 export const completeDetailsSchema: ObjectSchema = Joi.object({
   name: Joi.string().trim().min(2).max(120).required(),
+  volunteerType,
+  companyName,
   phone: phone.required(),
   birthday: Joi.date().iso().less('now').greater('1900-01-01').required(),
   imageUrl: Joi.string().uri().max(2048),
@@ -216,9 +223,6 @@ const projectFields = {
   meetingUrl: url,
   expectedParticipants: Joi.number().integer().min(1).max(100000),
   lastSavedStep: Joi.number().integer().min(1).max(4),
-  partners: Joi.array()
-    .items(Joi.object({ name: Joi.string().trim().min(1).max(120).required(), logoUrl: url }))
-    .max(20),
   documents: Joi.array()
     .items(Joi.object({ fileName: Joi.string().trim().min(1).max(200).required(), url: url.required() }))
     .max(10),
@@ -491,4 +495,44 @@ export const bonusPointsSchema: ObjectSchema = Joi.object({
 
 export const rejectBonusSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(3).max(300).required(),
+});
+
+// ---------- partners ----------
+
+const partnerFields = {
+  name: Joi.string().trim().min(2).max(160),
+  address: Joi.string().trim().min(3).max(400),
+  contactName: Joi.string().trim().min(2).max(120),
+  email: Joi.string().trim().email({ tlds: { allow: false } }).max(200),
+  phone: Joi.string().trim().pattern(/^\+?[0-9 ()-]{7,20}$/).message('Enter a valid phone number'),
+  logoUrl: Joi.string().uri().max(2048).allow(null),
+};
+
+export const createPartnerSchema: ObjectSchema = Joi.object({
+  ...partnerFields,
+  name: partnerFields.name.required(),
+  address: partnerFields.address.required(),
+  contactName: partnerFields.contactName.required(),
+  email: partnerFields.email.required(),
+  phone: partnerFields.phone.required(),
+  clubId: uuid,
+  districtId: uuid,
+}).xor('clubId', 'districtId');
+
+export const updatePartnerSchema: ObjectSchema = Joi.object(partnerFields).min(1);
+
+export const listPartnersQuerySchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('PENDING', 'APPROVED', 'REJECTED'),
+  q: Joi.string().trim().max(100).allow(''),
+});
+
+export const projectPartnerSchema: ObjectSchema = Joi.object({
+  partnerId: uuid.required(),
+  contributionType: Joi.string().valid('MONEY', 'IN_KIND', 'VENUE', 'MEDIA', 'OTHER').required(),
+  contribution: Joi.string().trim().min(3).max(500).required(),
+  contributionValue: Joi.number().integer().min(0).max(1000000000).allow(null),
+});
+
+export const partnerRejectSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(3).max(500).required(),
 });

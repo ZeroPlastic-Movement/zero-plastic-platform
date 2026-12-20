@@ -11,6 +11,7 @@ import {
   Building2Icon,
   ClipboardCheckIcon,
   GemIcon,
+  HandshakeIcon,
   HouseIcon,
   LogOutIcon,
   MapIcon,
@@ -76,6 +77,12 @@ const NAV: NavItem[] = [
     href: "/exco/",
     label: "Exco and board",
     icon: UsersRoundIcon,
+    show: canSeeVolunteers,
+  },
+  {
+    href: "/partners/",
+    label: "Partners",
+    icon: HandshakeIcon,
     show: canSeeVolunteers,
   },
   {

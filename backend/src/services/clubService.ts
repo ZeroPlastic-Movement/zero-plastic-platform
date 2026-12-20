@@ -184,6 +184,11 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   }
 
   if (club.type === 'UNIVERSITY') {
+    // University clubs are for students only (product owner, 20 Dec 2026); leaders verify on approval.
+    const profile = await prisma.profile.findUnique({ where: { userId }, select: { volunteerType: true } });
+    if (profile?.volunteerType && profile.volunteerType !== 'UNIVERSITY_STUDENT') {
+      throw new ForbiddenError('University clubs are for university students. Please join a district club.');
+    }
     if (!input.faculty || !input.studyYear) {
       throw new BadRequestError('Faculty and year of study are needed to join a university club');
     }

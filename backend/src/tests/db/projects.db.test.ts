@@ -50,7 +50,6 @@ function fullProject(startAt: Date) {
     longitude: 79.863,
     checkInRadiusM: 100,
     expectedParticipants: 40,
-    partners: [{ name: 'Local hotel' }],
     documents: [{ fileName: 'permit.pdf', url: 'https://media.example.org/permit.pdf' }],
   };
 }
@@ -104,7 +103,7 @@ describeDb('Projects and the review step (database)', () => {
     expect((await request(app).post(`/portal/projects/${p.id}/submit`).set(leader.auth)).status).toBe(400);
 
     const ok = await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send({ ...fullProject(new Date(Date.now() + 10 * DAY)), lastSavedStep: 4 });
-    expect(ok.body.partners).toEqual([{ name: 'Local hotel', logoUrl: null }]);
+    expect(ok.body.partners).toEqual([]);
     expect(ok.body.latitude).toBeCloseTo(6.838);
 
     const sent = await request(app).post(`/portal/projects/${p.id}/submit`).set(leader.auth);
@@ -159,7 +158,7 @@ describeDb('Projects and the review step (database)', () => {
     expect((await request(app).post(`/portal/projects/${p.id}/approve`).set(dd.auth)).status).toBe(409);
 
     // Leader fixes and resends; it shows as resubmitted.
-    await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send({ partners: [] }).expect(200);
+    await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send({ description: 'Fixed: no beer brand' }).expect(200);
     const again = await request(app).post(`/portal/projects/${p.id}/submit`).set(leader.auth);
     expect(again.body.resubmitted).toBe(true);
     const ok = await request(app).post(`/portal/projects/${p.id}/approve`).set(dd.auth);

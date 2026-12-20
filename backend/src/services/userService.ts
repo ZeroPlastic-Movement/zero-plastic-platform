@@ -1,4 +1,4 @@
-import { UserStatus, UserTier } from '@prisma/client';
+import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -16,6 +16,8 @@ export interface UserProfileDto {
     bio: string | null;
     imageUrl: string | null;
     tier: UserTier;
+    volunteerType: VolunteerType | null;
+    companyName: string | null;
     achievements: Array<{ key: string; name: string; description: string | null; earnedAt: Date }>;
   } | null;
 }
@@ -54,6 +56,8 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
           bio: user.profile.bio,
           imageUrl: user.profile.imageUrl,
           tier: user.profile.tier,
+          volunteerType: user.profile.volunteerType,
+          companyName: user.profile.companyName,
           achievements: user.profile.achievements.map((entry) => ({
             key: entry.achievement.key,
             name: entry.achievement.name,
@@ -86,7 +90,7 @@ export async function getProfile(userId: string): Promise<UserProfileDto> {
 
 export async function updateProfile(
   userId: string,
-  input: { name?: string; bio?: string; imageUrl?: string; phone?: string },
+  input: { name?: string; bio?: string; imageUrl?: string; phone?: string; volunteerType?: VolunteerType; companyName?: string },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserWithProfile(userId);
   if (!existing) {
@@ -95,7 +99,15 @@ export async function updateProfile(
 
   // Email changes need a verification step (not built yet): an unverified email could
   // otherwise be linked to someone else's Google/Apple sign-in.
-  const { phone, ...profileFields } = input;
+  const { phone, ...rest } = input;
+  const profileFields = {
+    ...rest,
+    // Company is only kept for corporate Volunteers.
+    ...(rest.volunteerType && rest.volunteerType !== 'CORPORATE' ? { companyName: null } : {}),
+  };
+  if (rest.volunteerType === 'CORPORATE' && !rest.companyName && !existing.profile?.companyName) {
+    throw new BadRequestError('Enter your company name');
+  }
   if (profileFields.name !== undefined && existing.profile?.nameLockedAt && profileFields.name !== existing.profile.name) {
     throw new BadRequestError('Your name can\'t be changed because it prints on your certificate');
   }
@@ -113,7 +125,7 @@ export async function updateProfile(
 /** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
 export async function completeDetails(
   userId: string,
-  input: { name: string; phone: string; birthday: Date; imageUrl?: string },
+  input: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
   if (!existing) {

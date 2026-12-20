@@ -27,6 +27,7 @@ export const CLUB_ALERTS = {
   REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
   MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },
+  PARTNER_REVIEWED: { group: 'Partners', label: 'Partner reviewed', hint: 'The District Director approves or rejects a partner or a project partner.' },
   BONUS_REVIEWED: { group: 'Points', label: 'Manual points reviewed', hint: 'The District Director approves or rejects manual points over 100.' },
 } as const;
 export type ClubAlert = keyof typeof CLUB_ALERTS;
@@ -35,6 +36,7 @@ export const DISTRICT_ALERTS = {
   PROJECT_SUBMITTED: { group: 'Projects and reports', label: 'New project sent for review', hint: 'A chapter sends a project proposal for your approval.' },
   REPORT_SUBMITTED: { group: 'Projects and reports', label: 'Report sent for review', hint: 'A chapter sends a project report for your review.' },
   BONUS_APPROVAL: { group: 'Points', label: 'Manual points to approve', hint: 'A coordinator gives a Volunteer more than 100 points at once.' },
+  PARTNER_APPROVAL: { group: 'Partners', label: 'Partners to approve', hint: 'A new partner, a partner edit, or a partner added to a project.' },
 } as const;
 export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
 
@@ -51,7 +53,7 @@ export const VOLUNTEER_ALERTS = {
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL']);
 
 export interface Message {
   title: string;

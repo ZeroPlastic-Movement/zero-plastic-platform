@@ -25,6 +25,8 @@ const sampleProfile = {
     bio: null,
     imageUrl: null,
     tier: 'ROOKIE' as const,
+    volunteerType: null,
+    companyName: null,
     achievements: [],
   },
 };

@@ -125,7 +125,14 @@ export async function createDemoData(createdById: string) {
           email: `volunteer${n}${DEMO_EMAIL_SUFFIX}`,
           phone: `+9477900${String(n).padStart(4, '0')}`,
           detailsCompletedAt: daysAgo(p.days + 1),
-          profile: { create: { name: VOLUNTEER_NAMES[i] } },
+          profile: {
+            create: {
+              name: VOLUNTEER_NAMES[i],
+              // District club Volunteers show a mix of types; university ones are students.
+              volunteerType: p.club === uniClub.id ? 'UNIVERSITY_STUDENT' : (['PROFESSIONAL', 'CORPORATE', 'UNIVERSITY_STUDENT', 'OTHER'] as const)[i % 4],
+              companyName: p.club !== uniClub.id && i % 4 === 1 ? 'Demo Holdings' : null,
+            },
+          },
         },
       });
       if (p.previous) {
@@ -181,6 +188,7 @@ export async function createDemoData(createdById: string) {
     }
 
     await createDemoProjects(tx, {
+      districtId: district.id,
       districtClubId: districtClub.id,
       uniClubId: uniClub.id,
       leaderId: portalIds.chapterLeader,
@@ -227,6 +235,7 @@ export async function createDemoData(createdById: string) {
     ],
     notifications: 'A few alerts in each demo account’s bell',
     exco: 'This year’s and last year’s Exco and board in both chapters',
+    partners: 'Three partners (one waiting for approval); the upcoming project has one approved partner and one waiting',
     committee: 'Organizing committee on the upcoming and live projects; manual points (one waiting for the District Director)',
   };
 }
@@ -236,7 +245,7 @@ const HOUR = 60 * 60 * 1000;
 /** Projects at every stage so every project screen has something to show (RSVP and event-day testing). */
 async function createDemoProjects(
   tx: Prisma.TransactionClient,
-  ids: { districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; directorId: string; volunteers: string[]; uniVolunteers: string[] },
+  ids: { districtId: string; districtClubId: string; uniClubId: string; leaderId: string; coordinatorId: string; directorId: string; volunteers: string[]; uniVolunteers: string[] },
 ) {
   const now = Date.now();
   const base = {
@@ -367,6 +376,41 @@ async function createDemoProjects(
       { projectId: live.id, userId: v2, title: 'Project head', sortOrder: 0, createdById: ids.leaderId },
     ],
   });
+  // Partners: one approved (on the upcoming project, plus a link waiting for the DD), one waiting.
+  const bank = await tx.partner.create({
+    data: {
+      name: 'Demo Green Bank', address: '10 Demo Road, Colombo', contactName: 'Demo Contact', email: 'partner.demo@example.org',
+      phone: '+94770000100', status: 'APPROVED', districtId: ids.districtId, clubId: ids.districtClubId,
+      createdById: ids.leaderId, reviewedById: ids.directorId, reviewedAt: new Date(now - 5 * 24 * HOUR),
+    },
+  });
+  const foods = await tx.partner.create({
+    data: {
+      name: 'Demo Ocean Foods', address: '22 Demo Lane, Negombo', contactName: 'Demo Manager', email: 'foods.demo@example.org',
+      phone: '+94770000101', status: 'APPROVED', districtId: ids.districtId, clubId: ids.districtClubId,
+      createdById: ids.leaderId, reviewedById: ids.directorId, reviewedAt: new Date(now - 4 * 24 * HOUR),
+    },
+  });
+  await tx.partner.create({
+    data: {
+      name: 'Demo Recycling Ltd', address: '5 Demo Avenue, Kandy', contactName: 'Demo Owner', email: 'recycle.demo@example.org',
+      phone: '+94770000102', districtId: ids.districtId, clubId: ids.uniClubId, createdById: ids.coordinatorId,
+    },
+  });
+  await tx.projectPartner.createMany({
+    data: [
+      {
+        projectId: soon.id, partnerId: bank.id, name: bank.name, sortOrder: 0, contributionType: 'MONEY',
+        contribution: 'Demo: sponsors gloves, bags and water', contributionValue: 75000, status: 'APPROVED',
+        createdById: ids.leaderId, reviewedById: ids.directorId, reviewedAt: new Date(now - 3 * 24 * HOUR),
+      },
+      {
+        projectId: soon.id, partnerId: foods.id, name: foods.name, sortOrder: 1, contributionType: 'IN_KIND',
+        contribution: 'Demo: lunch packets for 20 Volunteers', status: 'PENDING', createdById: ids.leaderId,
+      },
+    ],
+  });
+
   // Manual points: one added by the coordinator, one over 100 waiting for the District Director.
   await tx.bonusPoints.createMany({
     data: [
@@ -595,6 +639,7 @@ export async function removeDemoData(removedById: string) {
     if (district) await tx.portalRole.deleteMany({ where: { scope: 'DISTRICT', scopeId: district.id } });
     await tx.user.deleteMany({ where: { email: { endsWith: DEMO_EMAIL_SUFFIX } } });
     if (clubIds.length) await tx.club.deleteMany({ where: { id: { in: clubIds } } });
+    if (district) await tx.partner.deleteMany({ where: { districtId: district.id } });
     if (district) await tx.district.delete({ where: { id: district.id } });
   });
   logger.info(`Demo data removed by ${removedById}`);

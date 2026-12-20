@@ -192,17 +192,20 @@ model User {
 // credentials, and so a future EmployeeProfile can sit alongside this one
 // without redesigning User.
 model Profile {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @unique @db.Uuid
-  name         String?
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @unique @db.Uuid
+  name          String?
   // Name locks once onboarding is done: it prints on the volunteer's certificate.
-  nameLockedAt DateTime?
-  birthday     DateTime? @db.Date
-  bio          String?
-  imageUrl     String?
-  tier         UserTier  @default(ROOKIE)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  nameLockedAt  DateTime?
+  birthday      DateTime?      @db.Date
+  bio           String?
+  imageUrl      String?
+  tier          UserTier       @default(ROOKIE)
+  // Asked at sign-up. Only university students may join university clubs.
+  volunteerType VolunteerType?
+  companyName   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievements UserAchievement[]
@@ -457,7 +460,8 @@ model District {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  clubs Club[]
+  clubs    Club[]
+  partners Partner[]
 
   @@map("districts")
 }
@@ -578,16 +582,32 @@ model Project {
 }
 
 // Step 3: partners (optional). Tobacco and alcohol brands are not allowed.
+// A partner on one project. New links pick an approved registered Partner, say what they bring,
+// and wait for the District Director; the app only shows APPROVED links. Rows from before the
+// registry have no partnerId (free-text name) and were kept as approved.
 model ProjectPartner {
-  id        String  @id @default(uuid()) @db.Uuid
-  projectId String  @db.Uuid
-  name      String
-  logoUrl   String?
-  sortOrder Int     @default(0)
+  id                String            @id @default(uuid()) @db.Uuid
+  projectId         String            @db.Uuid
+  partnerId         String?           @db.Uuid
+  name              String
+  logoUrl           String?
+  sortOrder         Int               @default(0)
+  contributionType  ContributionType?
+  contribution      String?
+  contributionValue Int?
+  status            PartnerStatus     @default(PENDING)
+  createdById       String?           @db.Uuid
+  createdAt         DateTime          @default(now())
+  reviewedById      String?           @db.Uuid
+  reviewedAt        DateTime?
+  rejectReason      String?
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  partner Partner? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
+  @@index([partnerId])
+  @@index([status])
   @@map("project_partners")
 }
 
@@ -1052,4 +1072,60 @@ model BonusPoints {
   @@index([userId, status])
   @@index([clubId, status])
   @@map("bonus_points")
+}
+
+// ============ Partners ============
+
+enum VolunteerType {
+  UNIVERSITY_STUDENT
+  PROFESSIONAL
+  CORPORATE
+  OTHER
+}
+
+enum PartnerStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ContributionType {
+  MONEY
+  IN_KIND
+  VENUE
+  MEDIA
+  OTHER
+}
+
+// An outside organization (sponsor or collaborator), registered by a chapter President or above
+// and approved by the District Director before any project can use it. Once approved, every
+// chapter can use it. Edits wait in pendingChanges for approval; the approved details stay in use.
+model Partner {
+  id             String        @id @default(uuid()) @db.Uuid
+  name           String
+  address        String
+  contactName    String
+  email          String
+  phone          String
+  logoUrl        String?
+  status         PartnerStatus @default(PENDING)
+  // District whose Director approves it (the registering chapter's district).
+  districtId     String        @db.Uuid
+  clubId         String?       @db.Uuid
+  pendingChanges Json?
+  pendingById    String?       @db.Uuid
+  pendingAt      DateTime?
+  rejectReason   String?
+  createdById    String        @db.Uuid
+  reviewedById   String?       @db.Uuid
+  reviewedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  district District         @relation(fields: [districtId], references: [id])
+  projects ProjectPartner[]
+
+  @@index([status])
+  @@index([districtId, status])
+  @@map("partners")
 }
