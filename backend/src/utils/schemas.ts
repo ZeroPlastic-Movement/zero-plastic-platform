@@ -739,3 +739,17 @@ export const rejectLetterSchema: ObjectSchema = Joi.object({
 export const settingsSchema: ObjectSchema = Joi.object({
   values: Joi.object().pattern(Joi.string(), Joi.number().integer()).min(1).required(),
 });
+
+const monthKey = Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const nominationSchema: ObjectSchema = Joi.object({
+  nomineeId: uuid.required(),
+  reason: Joi.string().trim().min(3).max(500).required(),
+});
+export const candidatesQuerySchema: ObjectSchema = Joi.object({ districtId: uuid.required(), month: monthKey });
+export const monthAwardsQuerySchema: ObjectSchema = Joi.object({ districtId: uuid, month: monthKey });
+export const chooseWinnerSchema: ObjectSchema = Joi.object({
+  month: monthKey.required(),
+  districtId: uuid.required(),
+  userId: uuid.required(),
+  note: Joi.string().trim().max(500).allow(''),
+});

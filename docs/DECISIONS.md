@@ -255,6 +255,24 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   approved gems. The facts are frozen at approval, numbered, and signed with the leader's name and
   role. PDF: `GET /users/me/letters/:id/pdf` (app) and `/portal/letters/:id/pdf`.
 
+## Volunteer of the month (requested 20 Dec 2026)
+
+- **One winner per district per month, chosen by that district's District Director** (or the national
+  team). "Management approves" was read as the District Director, Claude's choice. Months follow Sri
+  Lanka time.
+- **Peer nominations:** in the app each Volunteer can nominate one other Volunteer of their own
+  chapter per month, with a reason (`PUT /users/me/nomination`); they can change it until the month
+  ends.
+- **Ranked candidates** (`GET /portal/month/candidates`), score out of 100, each part compared with
+  the best in the district that month: participation = added volunteer hours (25), reliability =
+  share of "going" in-person projects actually attended (15), leadership = committee roles in
+  approved projects plus active Exco/board positions (15), environment = gems earned (15), peers =
+  nominations received (20), community service = approved good-deed claims (10). Weights are Claude's
+  choice.
+- **Only Volunteers who finished every compulsory gem activity can win.** The winner gets an in-app
+  notification and shows in the app (`GET /users/me/month-awards`). A choice can be undone.
+- In the first 7 days of each month, District Directors who haven't chosen get one reminder.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

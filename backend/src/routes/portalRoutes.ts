@@ -45,6 +45,9 @@ import {
   approveGemSchema,
   archiveGemActivitySchema,
   approveLetterSchema,
+  candidatesQuerySchema,
+  chooseWinnerSchema,
+  monthAwardsQuerySchema,
   letterListQuerySchema,
   rejectLetterSchema,
   settingsSchema,
@@ -111,6 +114,7 @@ router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
 router.param('activityId', requireUuidParam);
 router.param('letterId', requireUuidParam);
+router.param('awardId', requireUuidParam);
 router.param('positionId', requireUuidParam);
 router.param('bonusId', requireUuidParam);
 router.param('partnerId', requireUuidParam);
@@ -252,6 +256,11 @@ router.get('/letters/:letterId', authenticatePortal, awards.getLetter);
 router.post('/letters/:letterId/approve', authenticatePortal, validateBody(approveLetterSchema), awards.approveLetter);
 router.post('/letters/:letterId/reject', authenticatePortal, validateBody(rejectLetterSchema), awards.rejectLetter);
 router.get('/letters/:letterId/pdf', authenticatePortal, awards.letterPdf);
+// Volunteer of the month: District Directors (or national) pick from ranked candidates.
+router.get('/month/candidates', authenticatePortal, validateQuery(candidatesQuerySchema), awards.candidates);
+router.get('/month/awards', authenticatePortal, validateQuery(monthAwardsQuerySchema), awards.listMonthAwards);
+router.post('/month/awards', authenticatePortal, validateBody(chooseWinnerSchema), awards.chooseWinner);
+router.delete('/month/awards/:awardId', authenticatePortal, awards.removeWinner);
 // Leaders see the gem table when reviewing claims.
 router.get('/gem-activities', authenticatePortal, gems.listActivities);
 router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);

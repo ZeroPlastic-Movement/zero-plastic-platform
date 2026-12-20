@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as letters from '../services/letterService';
 import * as settings from '../services/settingsService';
+import * as month from '../services/monthService';
 import { loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -51,4 +52,31 @@ export const getSettings = asyncHandler(async (_req, res) => {
 });
 export const putSettings = asyncHandler(async (req, res) => {
   res.json({ settings: await settings.setSettings(req.body.values, req.portalUser!.sub) });
+});
+
+// ---------- Volunteer of the month ----------
+export const myNomination = asyncHandler(async (req, res) => {
+  res.json(await month.myNomination(req.user!.sub));
+});
+export const nominate = asyncHandler(async (req, res) => {
+  res.json(await month.nominate(req.user!.sub, req.body.nomineeId, req.body.reason));
+});
+export const chapterVolunteers = asyncHandler(async (req, res) => {
+  res.json({ volunteers: await month.chapterVolunteers(req.user!.sub, req.query.q as string | undefined) });
+});
+export const appMonthAwards = asyncHandler(async (req, res) => {
+  res.json({ awards: await month.listAwards({ month: req.query.month as string | undefined }) });
+});
+export const candidates = asyncHandler(async (req, res) => {
+  const q = req.query as { districtId: string; month?: string };
+  res.json(await month.candidates(await access(req), q.districtId, q.month ?? month.previousMonth()));
+});
+export const listMonthAwards = asyncHandler(async (req, res) => {
+  res.json({ awards: await month.listAwards(req.query as never) });
+});
+export const chooseWinner = asyncHandler(async (req, res) => {
+  res.status(201).json(await month.chooseWinner(await access(req), req.body));
+});
+export const removeWinner = asyncHandler(async (req, res) => {
+  res.json(await month.removeWinner(await access(req), req.params.awardId));
 });
