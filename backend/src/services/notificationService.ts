@@ -6,6 +6,7 @@ import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAcces
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { sendFcm } from '../config/push';
+import { sendApns } from '../config/apns';
 
 // Notifications (plan build step 7). An in-app list for everyone, email for leaders and
 // District Directors who pick it, and push for Volunteers (tokens and switches are stored;
@@ -148,15 +149,15 @@ export function withdrawVolunteerAlert(userId: string, type: VolunteerAlert, lin
 }
 
 /**
- * Phone push through Firebase Cloud Messaging (see config/push.ts). Android devices register
- * FCM tokens. iOS devices register raw APNs tokens, which FCM can't take, so they wait for the
- * iOS build to register through Firebase. Tokens Firebase reports as gone are deleted.
+ * Phone push: Android through Firebase Cloud Messaging (config/push.ts), iPhones straight to
+ * Apple (config/apns.ts). Tokens either service reports as gone are deleted.
  */
 async function sendPush(tokens: { token: string; platform: string }[], msg: Message) {
   const android = tokens.filter((t) => t.platform === 'android').map((t) => t.token);
-  if (!android.length) return;
-  const { deadTokens } = await sendFcm(android, msg);
-  if (deadTokens.length) await prisma.pushToken.deleteMany({ where: { token: { in: deadTokens } } });
+  const ios = tokens.filter((t) => t.platform === 'ios').map((t) => t.token);
+  const results = await Promise.all([android.length ? sendFcm(android, msg) : null, ios.length ? sendApns(ios, msg) : null]);
+  const dead = results.flatMap((r) => r?.deadTokens ?? []);
+  if (dead.length) await prisma.pushToken.deleteMany({ where: { token: { in: dead } } });
 }
 
 // ---------- lists (portal and app) ----------

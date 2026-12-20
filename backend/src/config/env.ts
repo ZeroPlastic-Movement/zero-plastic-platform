@@ -54,6 +54,13 @@ export const env = {
   push: {
     // Firebase service account JSON (the whole file, as one value). Empty = pushes are only logged.
     firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '',
+    // Apple push (iPhones). The APNs auth key (.p8 contents, or base64), its Key ID, the Apple
+    // Team ID and the app's bundle ID(s). Empty key = iPhone pushes are only logged.
+    apnsKey: process.env.APNS_KEY_P8 || '',
+    apnsKeyId: process.env.APNS_KEY_ID || '',
+    apnsTeamId: process.env.APNS_TEAM_ID || '',
+    apnsBundleId: process.env.APNS_BUNDLE_ID || 'lk.zeroplastic',
+    apnsSandbox: process.env.APNS_SANDBOX === 'true',
   },
 };
 

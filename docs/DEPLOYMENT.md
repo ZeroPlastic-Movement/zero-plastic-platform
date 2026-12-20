@@ -31,6 +31,7 @@ In production the app refuses to start if any required one is missing.
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | OAuth client ids of the mobile app (comma-separated) |
 | `PORTAL_URL` | web portal address, used in "set your password" links |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | optional: Firebase service account JSON (or base64) to send phone pushes; empty = pushes only logged |
+| `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` | optional: Apple push key (.p8 contents or base64), its Key ID and Team ID for iPhone pushes; `APNS_BUNDLE_ID` defaults to `lk.zeroplastic` |
 | `PORT` | set by most hosts automatically; defaults to 8080 in the image |
 
 **Use your own domains** for both the API (`api.<your-domain>`) and photos
