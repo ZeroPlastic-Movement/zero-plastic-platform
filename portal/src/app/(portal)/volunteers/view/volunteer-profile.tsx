@@ -25,6 +25,9 @@ import { isDistrictLevel } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { ReasonDialog } from "@/components/reason-dialog";
+import type { VolunteerPosition } from "@/lib/types";
 import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { VolunteerGems } from "./volunteer-gems";
@@ -39,7 +42,7 @@ import {
 const TABS = ["profile", "points", "gems"] as const;
 type Tab = (typeof TABS)[number];
 
-type Open = null | "reject" | "suspend" | "remove" | "move";
+type Open = null | "reject" | "suspend" | "remove" | "move" | "blacklist";
 
 export function VolunteerProfile() {
   const { user } = useAuth();
@@ -81,6 +84,37 @@ export function VolunteerProfile() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(load, [load]);
+
+  async function blacklist(reason: string) {
+    if (!v) return;
+    try {
+      await api(`/portal/volunteers/${v.userId}/blacklist`, {
+        method: "POST",
+        body: { reason },
+      });
+      toast.success(`${volunteerName(v)} is blacklisted`);
+      setOpen(null);
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function liftBlacklist() {
+    if (!v) return;
+    setBusy(true);
+    try {
+      await api(`/portal/volunteers/${v.userId}/unblacklist`, {
+        method: "POST",
+      });
+      toast.success(`${volunteerName(v)} can sign in again`);
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function quick(action: "approve" | "activate") {
     if (!v) return;
@@ -132,6 +166,20 @@ export function VolunteerProfile() {
           </div>
         </div>
       </header>
+
+      {v.blacklisted ? (
+        <div
+          className="flex gap-3 rounded-md bg-destructive/10 p-4 text-destructive"
+          role="status"
+        >
+          <BanIcon className="size-5 shrink-0" />
+          <p className="text-body-md">
+            Blacklisted. They can&apos;t sign in to the app, join a chapter or
+            RSVP.
+            {v.blacklistReason ? ` Reason: ${sentence(v.blacklistReason)}` : ""}
+          </p>
+        </div>
+      ) : null}
 
       <StatusBanner
         v={v}
@@ -191,6 +239,11 @@ export function VolunteerProfile() {
                   {v.previousClubName ?? "None"}
                 </Row>
               </dl>
+              <h2 className="mt-8 text-heading-sm text-contrast">Positions</h2>
+              <Positions
+                current={v.positions.current}
+                history={v.positions.history}
+              />
             </>
           )}
         </section>
@@ -244,9 +297,41 @@ export function VolunteerProfile() {
               </ActionButton>
             </aside>
           ) : null}
+          {v.canBlacklist ? (
+            <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
+              <h2 className="px-2 pb-2 text-label-section text-contrast">
+                District Director
+              </h2>
+              {v.blacklisted ? (
+                <ActionButton
+                  icon={CircleCheckIcon}
+                  disabled={busy}
+                  onClick={() => void liftBlacklist()}
+                >
+                  Lift blacklist
+                </ActionButton>
+              ) : (
+                <ActionButton
+                  icon={BanIcon}
+                  destructive
+                  onClick={() => setOpen("blacklist")}
+                >
+                  Blacklist
+                </ActionButton>
+              )}
+            </aside>
+          ) : null}
         </div>
       </div>
 
+      <ReasonDialog
+        open={open === "blacklist"}
+        title={`Blacklist ${name}?`}
+        text="They leave this chapter and any Exco or board position, their upcoming RSVPs are cancelled, and they can't sign in to the app until a District Director lifts it."
+        button="Blacklist"
+        onOpenChange={(o) => !o && setOpen(null)}
+        onConfirm={blacklist}
+      />
       <RejectDialog
         clubId={clubId}
         volunteer={open === "reject" ? v : null}
@@ -387,4 +472,44 @@ function ActionButton({
 
 function sentence(text: string): string {
   return /[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`;
+}
+
+function Positions({
+  current,
+  history,
+}: {
+  current: VolunteerPosition[];
+  history: VolunteerPosition[];
+}) {
+  if (!current.length && !history.length) {
+    return (
+      <p className="mt-3 text-body-md text-muted-foreground">
+        No Exco or board positions yet.
+      </p>
+    );
+  }
+  const row = (p: VolunteerPosition) => (
+    <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+      <span className="text-body-md-strong text-contrast">{p.title}</span>
+      <span className="text-body-md text-muted-foreground">
+        {p.term} {p.kind === "EXCO" ? "Exco" : "board"} · {p.clubName}
+      </span>
+      {p.status === "SUSPENDED" ? (
+        <Badge data-tone="amber">Suspended</Badge>
+      ) : p.status === "REMOVED" ? (
+        <Badge data-tone="muted">Removed</Badge>
+      ) : null}
+    </li>
+  );
+  return (
+    <div className="mt-3 space-y-3">
+      {current.length ? <ul className="divide-y">{current.map(row)}</ul> : null}
+      {history.length ? (
+        <>
+          <p className="text-label-section text-muted-foreground">History</p>
+          <ul className="divide-y">{history.map(row)}</ul>
+        </>
+      ) : null}
+    </div>
+  );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
+  BanIcon,
   BriefcaseIcon,
   Building2Icon,
   ClipboardCheckIcon,
@@ -16,6 +17,7 @@ import {
   SettingsIcon,
   UserCogIcon,
   UsersIcon,
+  UsersRoundIcon,
 } from "lucide-react";
 import {
   canManageChapters,
@@ -70,6 +72,12 @@ const NAV: NavItem[] = [
     show: canSeeVolunteers,
   },
   {
+    href: "/exco/",
+    label: "Exco and board",
+    icon: UsersRoundIcon,
+    show: canSeeVolunteers,
+  },
+  {
     href: "/messages/",
     label: "Messages",
     icon: MegaphoneIcon,
@@ -87,6 +95,12 @@ const NAV: NavItem[] = [
     href: "/chapters/",
     label: "Chapters",
     icon: Building2Icon,
+    show: canManageChapters,
+  },
+  {
+    href: "/blacklist/",
+    label: "Blacklist",
+    icon: BanIcon,
     show: canManageChapters,
   },
   { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },

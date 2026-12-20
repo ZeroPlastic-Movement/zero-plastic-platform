@@ -159,21 +159,28 @@ model User {
   updatedAt           DateTime   @updatedAt
   deletedAt           DateTime?
 
-  userRoles     UserRole[]
-  refreshTokens RefreshToken[]
-  profile       Profile?
-  identities    AuthIdentity[]
-  memberships   ClubMembership[]
-  rsvps         Rsvp[]
-  attendances   Attendance[]
-  feedback      Feedback[]
-  points        PointsEntry[]
-  certificate   Certificate?
-  gemClaims     GemClaim[]
-  notifications Notification[]
-  pushTokens    PushToken[]
+  userRoles           UserRole[]
+  refreshTokens       RefreshToken[]
+  profile             Profile?
+  identities          AuthIdentity[]
+  memberships         ClubMembership[]
+  rsvps               Rsvp[]
+  attendances         Attendance[]
+  feedback            Feedback[]
+  points              PointsEntry[]
+  certificate         Certificate?
+  gemClaims           GemClaim[]
+  notifications       Notification[]
+  pushTokens          PushToken[]
   // Phone alert switches (app Notification settings). Everything still shows in the list.
-  pushOff       String[]
+  pushOff             String[]
+  positions           ClubPosition[]
+  // Blacklist (District Director and above): status is BANNED while these are set.
+  blacklistedAt       DateTime?
+  blacklistReason     String?
+  blacklistedById     String?          @db.Uuid
+  // District whose Directors may lift it (the chapter's district at the time).
+  blacklistDistrictId String?          @db.Uuid
 
   @@index([status])
   @@map("users")
@@ -479,6 +486,7 @@ model Club {
   projects    Project[]
   gemClaims   GemClaim[]
   messages    ClubMessage[]
+  positions   ClubPosition[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -944,4 +952,44 @@ model ClubMessage {
   @@index([clubId, createdAt])
   @@index([status])
   @@map("club_messages")
+}
+
+// ============ Exco and board ============
+
+enum PositionKind {
+  EXCO
+  BOARD
+}
+
+enum PositionStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+// A chapter official for one term (a calendar year, Jan 1 to Dec 31), appointed by the
+// chapter's coordinator or above after interviews. Titles are free text ("President",
+// "Deputy Vice President", "Director of Events", ...). Past terms stay as history.
+model ClubPosition {
+  id            String         @id @default(uuid()) @db.Uuid
+  clubId        String         @db.Uuid
+  userId        String         @db.Uuid
+  term          Int
+  kind          PositionKind
+  title         String
+  sortOrder     Int            @default(0)
+  status        PositionStatus @default(ACTIVE)
+  reason        String?
+  appointedById String         @db.Uuid
+  updatedById   String?        @db.Uuid
+  endedAt       DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([clubId, term])
+  @@index([userId])
+  @@map("club_positions")
 }

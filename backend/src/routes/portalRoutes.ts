@@ -11,9 +11,15 @@ import * as gems from '../controllers/gemController';
 import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
 import * as messages from '../controllers/messageController';
+import * as positions from '../controllers/positionController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  positionsQuerySchema,
+  appointPositionSchema,
+  updatePositionSchema,
+  positionStatusSchema,
+  blacklistSchema,
   clubMessageSchema,
   messageAudienceQuerySchema,
   rejectMessageSchema,
@@ -71,6 +77,7 @@ router.param('userId', requireUuidParam);
 router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
+router.param('positionId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -201,5 +208,14 @@ router.get('/clubs/:clubId/messages/audience', authenticatePortal, validateQuery
 router.get('/message-approvals', authenticatePortal, messages.approvals);
 router.post('/messages/:messageId/approve', authenticatePortal, messages.approve);
 router.post('/messages/:messageId/reject', authenticatePortal, validateBody(rejectMessageSchema), messages.reject);
+
+// Exco and board per term (coordinator and above appoint), and the blacklist (District Director and above).
+router.get('/clubs/:clubId/positions', authenticatePortal, validateQuery(positionsQuerySchema), positions.list);
+router.post('/clubs/:clubId/positions', authenticatePortal, validateBody(appointPositionSchema), positions.appoint);
+router.patch('/positions/:positionId', authenticatePortal, validateBody(updatePositionSchema), positions.update);
+router.post('/positions/:positionId/status', authenticatePortal, validateBody(positionStatusSchema), positions.setStatus);
+router.get('/blacklist', authenticatePortal, positions.blacklistList);
+router.post('/volunteers/:userId/blacklist', authenticatePortal, validateBody(blacklistSchema), positions.blacklistAdd);
+router.post('/volunteers/:userId/unblacklist', authenticatePortal, positions.blacklistLift);
 
 export default router;

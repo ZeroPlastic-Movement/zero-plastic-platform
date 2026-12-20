@@ -1,3 +1,4 @@
+import * as positionsCtl from '../controllers/positionController';
 import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
@@ -22,6 +23,7 @@ router.get('/me', authenticate, userController.getMe);
 router.patch('/me', authenticate, validateBody(updateProfileSchema), userController.updateMe);
 // Points and levels (design journey 6). The certificate unlocks at 500 points.
 router.get('/me/points', authenticate, points.myPoints);
+router.get('/me/positions', authenticate, positionsCtl.mine);
 router.get('/me/certificate', authenticate, points.myCertificate);
 router.post('/me/certificate/seen', authenticate, points.myCertificateSeen);
 router.post('/me/details', authenticate, validateBody(completeDetailsSchema), userController.completeDetails);

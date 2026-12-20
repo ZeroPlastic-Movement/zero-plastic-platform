@@ -1,3 +1,4 @@
+import { currentTerm } from './positionService';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
 import { env } from '../config/env';
@@ -150,6 +151,35 @@ export async function createDemoData(createdById: string) {
       });
     }
 
+    // Exco and board: this year's officials (one suspended), and last year's for history.
+    const term = currentTerm();
+    const officials: Array<{ club: string; user: string; term: number; kind: 'EXCO' | 'BOARD'; title: string; status?: 'SUSPENDED' }> = [
+      { club: districtClub.id, user: userIds[0], term, kind: 'EXCO', title: 'President' },
+      { club: districtClub.id, user: userIds[1], term, kind: 'EXCO', title: 'Vice President' },
+      { club: districtClub.id, user: userIds[2], term, kind: 'EXCO', title: 'Secretary' },
+      { club: districtClub.id, user: userIds[3], term, kind: 'EXCO', title: 'Treasurer', status: 'SUSPENDED' },
+      { club: districtClub.id, user: userIds[4], term, kind: 'BOARD', title: 'Director of Events' },
+      { club: districtClub.id, user: userIds[0], term: term - 1, kind: 'EXCO', title: 'Secretary' },
+      { club: districtClub.id, user: userIds[2], term: term - 1, kind: 'BOARD', title: 'Director of Media' },
+      { club: uniClub.id, user: userIds[6], term, kind: 'EXCO', title: 'President' },
+      { club: uniClub.id, user: userIds[7], term, kind: 'EXCO', title: 'Secretary' },
+    ];
+    for (const [i, o] of officials.entries()) {
+      await tx.clubPosition.create({
+        data: {
+          clubId: o.club,
+          userId: o.user,
+          term: o.term,
+          kind: o.kind,
+          title: o.title,
+          sortOrder: i,
+          status: o.status ?? 'ACTIVE',
+          reason: o.status ? 'Demo: missed three meetings' : null,
+          appointedById: portalIds.districtDirector,
+        },
+      });
+    }
+
     await createDemoProjects(tx, {
       districtClubId: districtClub.id,
       uniClubId: uniClub.id,
@@ -196,6 +226,7 @@ export async function createDemoData(createdById: string) {
       'Rejected claims (one can be resubmitted)',
     ],
     notifications: 'A few alerts in each demo account’s bell',
+    exco: 'This year’s and last year’s Exco and board in both chapters',
   };
 }
 

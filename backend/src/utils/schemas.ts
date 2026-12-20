@@ -437,3 +437,32 @@ export const messageAudienceQuerySchema: ObjectSchema = Joi.object({
 export const rejectMessageSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(1).max(500).required(),
 });
+
+// ---------- Exco / board and blacklist ----------
+
+export const positionsQuerySchema: ObjectSchema = Joi.object({
+  term: Joi.number().integer().min(2020).max(2100),
+});
+
+export const appointPositionSchema: ObjectSchema = Joi.object({
+  userId: uuid.required(),
+  term: Joi.number().integer().min(2020).max(2100).required(),
+  kind: Joi.string().valid('EXCO', 'BOARD').required(),
+  title: Joi.string().trim().min(2).max(60).required(),
+  sortOrder: Joi.number().integer().min(0).max(999),
+});
+
+export const updatePositionSchema: ObjectSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(60),
+  kind: Joi.string().valid('EXCO', 'BOARD'),
+  sortOrder: Joi.number().integer().min(0).max(999),
+}).min(1);
+
+export const positionStatusSchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('ACTIVE', 'SUSPENDED', 'REMOVED').required(),
+  reason: Joi.string().trim().max(300).when('status', { is: 'ACTIVE', then: Joi.optional(), otherwise: Joi.required() }),
+});
+
+export const blacklistSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(3).max(500).required(),
+});

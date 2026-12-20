@@ -48,3 +48,21 @@ export async function requireDistrictClub(access: PortalAccess, clubId: string) 
   }
   return club;
 }
+
+/** The chapter's coordinator, or its District Director / national team / super admin. */
+export async function isCoordinatorOrAbove(access: PortalAccess, club: { id: string; districtId: string }) {
+  if (isDistrictLevel(access, club.districtId)) return true;
+  const role = await prisma.portalRole.findFirst({
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, isCoordinator: true },
+    select: { id: true },
+  });
+  return !!role;
+}
+
+export async function requireCoordinatorClub(access: PortalAccess, clubId: string) {
+  const club = await requireManagedClub(access, clubId);
+  if (!(await isCoordinatorOrAbove(access, club))) {
+    throw new ForbiddenError('Only the chapter’s coordinator or the District Director can do this');
+  }
+  return club;
+}

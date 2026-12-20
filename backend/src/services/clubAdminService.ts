@@ -12,6 +12,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
 import { notifyVolunteers } from './notificationService';
+import { positionsForUser } from './positionService';
 
 // Portal side of districts, chapters and volunteers (design: chapter leader journeys 6, 7, 9;
 // District Director journeys 4, 5, 7). Every call is scoped by the caller's portal roles.
@@ -370,6 +371,10 @@ export async function getClubVolunteer(access: PortalAccess, clubId: string, mem
   const names = await clubNames([m.previousClubId]);
   return {
     ...volunteerView(m, names),
+    positions: await positionsForUser(m.userId),
+    blacklisted: m.user.status === 'BANNED',
+    blacklistReason: m.user.blacklistReason,
+    canBlacklist: access.national || isDistrictLevel(access, club.districtId),
     club: { id: club.id, name: club.name, type: club.type, districtId: club.districtId, status: club.status },
   };
 }

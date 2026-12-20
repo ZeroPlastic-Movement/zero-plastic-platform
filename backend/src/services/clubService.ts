@@ -167,6 +167,7 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
   if (!user) throw new NotFoundError('User not found');
   if (!user.detailsCompletedAt) throw new BadRequestError('Please fill in your details first');
+  if (user.status === 'BANNED') throw new ForbiddenError("Your account is blocked, so you can't join a club");
 
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
   if (!club || club.status !== 'ACTIVE') throw new NotFoundError('This club is not open for new volunteers');
