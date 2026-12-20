@@ -30,6 +30,7 @@ In production the app refuses to start if any required one is missing.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | any SMTP service, for sign-in codes and portal password links |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | OAuth client ids of the mobile app (comma-separated) |
 | `PORTAL_URL` | web portal address, used in "set your password" links |
+| `FIREBASE_SERVICE_ACCOUNT_JSON` | optional: Firebase service account JSON (or base64) to send phone pushes; empty = pushes only logged |
 | `PORT` | set by most hosts automatically; defaults to 8080 in the image |
 
 **Use your own domains** for both the API (`api.<your-domain>`) and photos
