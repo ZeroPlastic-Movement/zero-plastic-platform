@@ -181,6 +181,8 @@ model User {
   blacklistedById     String?          @db.Uuid
   // District whose Directors may lift it (the chapter's district at the time).
   blacklistDistrictId String?          @db.Uuid
+  projectRoles        ProjectRole[]
+  bonusPoints         BonusPoints[]
 
   @@index([status])
   @@map("users")
@@ -487,6 +489,7 @@ model Club {
   gemClaims   GemClaim[]
   messages    ClubMessage[]
   positions   ClubPosition[]
+  bonuses     BonusPoints[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -566,6 +569,8 @@ model Project {
   report      ProjectReport?
   messages    ClubMessage[]
   points      PointsEntry[]
+  committee   ProjectRole[]
+  bonuses     BonusPoints[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -992,4 +997,59 @@ model ClubPosition {
   @@index([clubId, term])
   @@index([userId])
   @@map("club_positions")
+}
+
+// ============ Project organizing committee and manual points ============
+
+// Who organizes a project (Project head, Deputy, Design, Compère, ...). Set up by the chapter's
+// leaders; shown on the project and kept on the Volunteer's record afterwards.
+model ProjectRole {
+  id           String   @id @default(uuid()) @db.Uuid
+  projectId    String   @db.Uuid
+  userId       String   @db.Uuid
+  title        String
+  // Defaults to the Volunteer's own phone; leaders can type another.
+  contactPhone String?
+  sortOrder    Int      @default(0)
+  createdById  String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([userId])
+  @@map("project_roles")
+}
+
+enum BonusStatus {
+  ADDED
+  WAITING_APPROVAL // over 100 points: waits for the District Director
+  REJECTED
+}
+
+// Points given by hand by the chapter's coordinator or above (not the President), e.g. to the
+// organizers of a webinar whose attendees get none. Over 100 at once needs the District Director.
+model BonusPoints {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @db.Uuid
+  clubId       String      @db.Uuid
+  projectId    String?     @db.Uuid
+  points       Int
+  reason       String
+  status       BonusStatus
+  createdById  String      @db.Uuid
+  createdAt    DateTime    @default(now())
+  reviewedById String?     @db.Uuid
+  reviewedAt   DateTime?
+  rejectReason String?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([clubId, status])
+  @@map("bonus_points")
 }

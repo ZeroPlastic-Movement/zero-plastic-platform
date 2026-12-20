@@ -15,6 +15,10 @@ import * as positions from '../controllers/positionController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  committeeRoleSchema,
+  updateCommitteeRoleSchema,
+  bonusPointsSchema,
+  rejectBonusSchema,
   positionsQuerySchema,
   appointPositionSchema,
   updatePositionSchema,
@@ -78,6 +82,7 @@ router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
 router.param('positionId', requireUuidParam);
+router.param('bonusId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -217,5 +222,14 @@ router.post('/positions/:positionId/status', authenticatePortal, validateBody(po
 router.get('/blacklist', authenticatePortal, positions.blacklistList);
 router.post('/volunteers/:userId/blacklist', authenticatePortal, validateBody(blacklistSchema), positions.blacklistAdd);
 router.post('/volunteers/:userId/unblacklist', authenticatePortal, positions.blacklistLift);
+
+// Project organizing committee (chapter leaders), manual points (coordinator and above; over 100 needs the DD).
+router.post(`${project}/committee`, authenticatePortal, validateBody(committeeRoleSchema), positions.addCommitteeRole);
+router.patch('/committee/:roleId', authenticatePortal, validateBody(updateCommitteeRoleSchema), positions.updateCommitteeRole);
+router.delete('/committee/:roleId', authenticatePortal, positions.removeCommitteeRole);
+router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonusPointsSchema), positions.awardBonus);
+router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
+router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
+router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);
 
 export default router;

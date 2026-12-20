@@ -123,7 +123,12 @@ export interface ClubVolunteerPage {
 }
 
 export interface ClubVolunteerDetails extends ClubVolunteer {
-  positions: { current: VolunteerPosition[]; history: VolunteerPosition[] };
+  positions: {
+    current: VolunteerPosition[];
+    history: VolunteerPosition[];
+    projects: VolunteerProjectRole[];
+  };
+  canAwardPoints: boolean;
   blacklisted: boolean;
   blacklistReason: string | null;
   canBlacklist: boolean;
@@ -211,6 +216,8 @@ export interface PortalProject {
   daysToEvent: number | null;
   resubmitted: boolean;
   history?: ProjectEvent[];
+  /** Organizing committee (detail only). */
+  committee?: CommitteeRole[];
 }
 
 export interface ProjectPage {
@@ -419,7 +426,12 @@ export interface PointsLevel {
 }
 
 export interface PointsHistoryItem {
-  projectId: string;
+  /** Project id, or the manual award's id. */
+  id: string;
+  kind: "PROJECT" | "BONUS";
+  projectId: string | null;
+  /** Manual points: why they were given. */
+  reason: string | null;
   title: string | null;
   date: string | null;
   clubName: string;
@@ -776,4 +788,43 @@ export interface BlacklistEntry {
   blacklistedAt: string | null;
   blacklistedBy: string | null;
   districtName: string | null;
+}
+
+// ---------- project committee and manual points ----------
+
+export interface CommitteeRole {
+  id: string;
+  userId: string;
+  title: string;
+  name: string | null;
+  photoUrl: string | null;
+  contactPhone: string | null;
+}
+
+export interface VolunteerProjectRole {
+  id: string;
+  title: string;
+  projectId: string;
+  projectTitle: string | null;
+  date: string | null;
+  cancelled: boolean;
+  clubName: string;
+}
+
+export interface BonusAward {
+  id: string;
+  userId: string;
+  name: string | null;
+  photoUrl: string | null;
+  phone: string | null;
+  club: { id: string; name: string };
+  project: { id: string; title: string | null } | null;
+  points: number;
+  reason: string;
+  status: "ADDED" | "WAITING_APPROVAL" | "REJECTED";
+  createdAt: string;
+  createdBy: string | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  rejectReason: string | null;
 }

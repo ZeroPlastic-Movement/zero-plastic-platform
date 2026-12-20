@@ -1,3 +1,4 @@
+import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, canManageClub, isDistrictLevel } from './portalAccess';
@@ -66,6 +67,7 @@ const detailInclude = {
   documents: { orderBy: { createdAt: 'asc' as const } },
   reviews: { orderBy: { createdAt: 'asc' as const } },
   history: { orderBy: { createdAt: 'asc' as const } },
+  committee: committeeInclude,
 } satisfies Prisma.ProjectInclude;
 
 type ProjectDetail = Prisma.ProjectGetPayload<{ include: typeof detailInclude }>;
@@ -107,6 +109,7 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     daysToEvent,
     resubmitted: p.status === 'PENDING_REVIEW' && p.reviews.some((r) => !r.approved),
     history: p.history.map(({ type, actorId, data, createdAt }) => ({ type, actorId, data, createdAt })),
+    committee: p.committee.map(committeeView),
   };
 }
 
@@ -436,6 +439,8 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     expectedParticipants: full.expectedParticipants,
     rsvpClosed: full.rsvpClosed,
     partners: full.partners,
+    // Organizing committee with contact numbers (shown on the project page).
+    committee: full.committee,
     club: full.club,
     district: full.district,
     // "Hosted by" tag when it's another club's project.

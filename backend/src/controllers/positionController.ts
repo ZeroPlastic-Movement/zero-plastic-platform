@@ -47,3 +47,39 @@ export const blacklistLift = asyncHandler(async (req, res) => {
   await blacklist.liftBlacklist(await access(req), req.params.userId);
   res.status(204).end();
 });
+
+// ---------- project committee and manual points ----------
+
+import * as committee from '../services/committeeService';
+import * as bonus from '../services/bonusService';
+
+export const addCommitteeRole = asyncHandler(async (req, res) => {
+  res.status(201).json(await committee.addRole(await access(req), req.params.projectId, req.body));
+});
+
+export const updateCommitteeRole = asyncHandler(async (req, res) => {
+  res.json(await committee.updateRole(await access(req), req.params.roleId, req.body));
+});
+
+export const removeCommitteeRole = asyncHandler(async (req, res) => {
+  await committee.removeRole(await access(req), req.params.roleId);
+  res.status(204).end();
+});
+
+export const awardBonus = asyncHandler(async (req, res) => {
+  res.status(201).json(await bonus.awardBonus(await access(req), req.params.clubId, req.body));
+});
+
+export const bonusApprovals = asyncHandler(async (req, res) => {
+  res.json(await bonus.bonusApprovals(await access(req)));
+});
+
+export const approveBonus = asyncHandler(async (req, res) => {
+  await bonus.approveBonus(await access(req), req.params.bonusId);
+  res.status(204).end();
+});
+
+export const rejectBonus = asyncHandler(async (req, res) => {
+  await bonus.rejectBonus(await access(req), req.params.bonusId, req.body.reason);
+  res.status(204).end();
+});

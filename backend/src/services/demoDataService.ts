@@ -227,6 +227,7 @@ export async function createDemoData(createdById: string) {
     ],
     notifications: 'A few alerts in each demo account’s bell',
     exco: 'This year’s and last year’s Exco and board in both chapters',
+    committee: 'Organizing committee on the upcoming and live projects; manual points (one waiting for the District Director)',
   };
 }
 
@@ -355,6 +356,28 @@ async function createDemoProjects(
       { projectId: soon.id, userId: v1, status: 'GOING' },
       { projectId: soon.id, userId: v2, status: 'GOING' },
       { projectId: soon.id, userId: v3, status: 'CANT_GO', cantGoReason: 'Exams that week' },
+    ],
+  });
+  // Organizing committee (Project head uses another contact number).
+  await tx.projectRole.createMany({
+    data: [
+      { projectId: soon.id, userId: v1, title: 'Project head', contactPhone: '+94771234567', sortOrder: 0, createdById: ids.leaderId },
+      { projectId: soon.id, userId: v2, title: 'Deputy project head', sortOrder: 1, createdById: ids.leaderId },
+      { projectId: soon.id, userId: v3, title: 'Design and media', sortOrder: 2, createdById: ids.leaderId },
+      { projectId: live.id, userId: v2, title: 'Project head', sortOrder: 0, createdById: ids.leaderId },
+    ],
+  });
+  // Manual points: one added by the coordinator, one over 100 waiting for the District Director.
+  await tx.bonusPoints.createMany({
+    data: [
+      {
+        userId: v3, clubId: ids.districtClubId, projectId: soon.id, points: 30, reason: 'Demo: designed the event posters',
+        status: 'ADDED', createdById: ids.directorId, reviewedById: ids.directorId, reviewedAt: new Date(now - 2 * HOUR),
+      },
+      {
+        userId: v1, clubId: ids.districtClubId, projectId: soon.id, points: 150, reason: 'Demo: led planning for six weeks',
+        status: 'WAITING_APPROVAL', createdById: ids.leaderId,
+      },
     ],
   });
 

@@ -191,16 +191,22 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
           <ul className="divide-y">
             {m.items.map((i) => (
               <li
-                key={i.projectId}
+                key={i.id}
                 className="flex items-center justify-between gap-4 py-3"
               >
                 <div className="min-w-0">
-                  <Link
-                    href={`/projects/view/?id=${i.projectId}`}
-                    className="block truncate text-body-md text-contrast hover:underline"
-                  >
-                    {i.title ?? "Untitled project"}
-                  </Link>
+                  {i.projectId ? (
+                    <Link
+                      href={`/projects/view/?id=${i.projectId}`}
+                      className="block truncate text-body-md text-contrast hover:underline"
+                    >
+                      {i.title ?? "Untitled project"}
+                    </Link>
+                  ) : (
+                    <p className="truncate text-body-md text-contrast">
+                      {i.title ?? "Extra points"}
+                    </p>
+                  )}
                   <p className="text-body-sm text-muted-foreground">
                     {i.date
                       ? new Date(i.date).toLocaleDateString("en-GB", {
@@ -208,12 +214,17 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
                           month: "short",
                         })
                       : "—"}{" "}
-                    · {i.clubName} · {hoursLabel(i.minutes)}
+                    · {i.clubName} ·{" "}
+                    {i.kind === "BONUS" ? i.reason : hoursLabel(i.minutes)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <Badge data-tone={i.status === "ADDED" ? "brand" : "amber"}>
-                    {i.status === "ADDED" ? "Added" : "Pending"}
+                    {i.status === "ADDED"
+                      ? "Added"
+                      : i.kind === "BONUS"
+                        ? "Waiting for DD"
+                        : "Pending"}
                   </Badge>
                   <span className="w-16 text-right text-body-md-strong text-contrast">
                     +{fmt(i.points)}

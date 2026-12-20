@@ -45,15 +45,23 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-/** Added points per volunteer (REVERSED entries don't count). */
+/** Added points per volunteer (REVERSED entries don't count), including manual points. */
 export async function addedTotals(userIds: string[]): Promise<Map<string, { points: number; minutes: number }>> {
   if (!userIds.length) return new Map();
-  const rows = await prisma.pointsEntry.groupBy({
-    by: ['userId'],
-    where: { userId: { in: userIds }, status: 'ADDED' },
-    _sum: { points: true, minutes: true },
-  });
-  return new Map(rows.map((r) => [r.userId, { points: Number(r._sum.points ?? 0), minutes: r._sum.minutes ?? 0 }]));
+  const [rows, bonuses] = await Promise.all([
+    prisma.pointsEntry.groupBy({
+      by: ['userId'],
+      where: { userId: { in: userIds }, status: 'ADDED' },
+      _sum: { points: true, minutes: true },
+    }),
+    prisma.bonusPoints.groupBy({ by: ['userId'], where: { userId: { in: userIds }, status: 'ADDED' }, _sum: { points: true } }),
+  ]);
+  const totals = new Map(rows.map((r) => [r.userId, { points: Number(r._sum.points ?? 0), minutes: r._sum.minutes ?? 0 }]));
+  for (const b of bonuses) {
+    const t = totals.get(b.userId) ?? { points: 0, minutes: 0 };
+    totals.set(b.userId, { points: round2(t.points + (b._sum.points ?? 0)), minutes: t.minutes });
+  }
+  return totals;
 }
 
 /** Issue the certificate to anyone who has reached 500 points and doesn't have one yet. */
@@ -66,7 +74,12 @@ export async function issueDueCertificates(userIds: string[], now = new Date()) 
 }
 
 type HistoryItem = {
-  projectId: string;
+  /** Project id, or the manual award's id. */
+  id: string;
+  kind: 'PROJECT' | 'BONUS';
+  projectId: string | null;
+  /** Manual points: why they were given. */
+  reason: string | null;
   title: string | null;
   date: Date | null;
   clubName: string;
@@ -85,6 +98,9 @@ async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
     prisma.attendanceFix.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
   ]);
   const items: HistoryItem[] = entries.map((e) => ({
+    id: e.projectId,
+    kind: 'PROJECT',
+    reason: null,
     projectId: e.projectId,
     title: e.project.title,
     date: e.project.startAt,
@@ -108,6 +124,9 @@ async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
     if (done.has(projectId) || minutes <= 0 || fix?.status === 'NO_SHOW') continue;
     if (project.deletedAt || project.status === 'CANCELLED' || project.report?.status === 'APPROVED') continue;
     items.push({
+      id: projectId,
+      kind: 'PROJECT',
+      reason: null,
       projectId,
       title: project.title,
       date: project.startAt,
@@ -116,6 +135,26 @@ async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
       points: pointsFor(minutes),
       status: 'PENDING',
       addedAt: null,
+    });
+  }
+  // Manual points: added, or waiting for the District Director (shown as Pending).
+  const bonuses = await prisma.bonusPoints.findMany({
+    where: { userId, status: { in: ['ADDED', 'WAITING_APPROVAL'] } },
+    include: { club: { select: { name: true } }, project: { select: { title: true } } },
+  });
+  for (const b of bonuses) {
+    items.push({
+      id: b.id,
+      kind: 'BONUS',
+      projectId: b.projectId,
+      reason: b.reason,
+      title: b.project?.title ? `Extra points: ${b.project.title}` : 'Extra points',
+      date: b.createdAt,
+      clubName: b.club.name,
+      minutes: 0,
+      points: b.points,
+      status: b.status === 'ADDED' ? 'ADDED' : 'PENDING',
+      addedAt: b.status === 'ADDED' ? (b.reviewedAt ?? b.createdAt) : null,
     });
   }
   return items;
@@ -158,7 +197,7 @@ export async function pointsOverview(userId: string, now = new Date()) {
     points,
     pendingPoints,
     hours: round2(minutes / 60),
-    projects: added.length,
+    projects: added.filter((i) => i.kind === 'PROJECT').length,
     ...levelFor(points),
     levels: LEVELS.map((l) => ({ ...l, reached: points >= l.min })),
     certificate: {

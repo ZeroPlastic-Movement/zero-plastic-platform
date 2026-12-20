@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
+  AwardIcon,
   BanIcon,
   BriefcaseIcon,
   Building2Icon,
@@ -95,6 +96,12 @@ const NAV: NavItem[] = [
     href: "/chapters/",
     label: "Chapters",
     icon: Building2Icon,
+    show: canManageChapters,
+  },
+  {
+    href: "/points-approvals/",
+    label: "Points approvals",
+    icon: AwardIcon,
     show: canManageChapters,
   },
   {
