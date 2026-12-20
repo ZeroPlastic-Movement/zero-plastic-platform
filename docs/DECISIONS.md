@@ -304,6 +304,14 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   with a reason. Cancelling gives the gems back and notifies the Volunteer. Partners have no portal
   login yet.
 
+## Portal menu (requested 20 Dec 2026)
+
+- The sidebar is grouped into sections: Projects, Volunteers, Recognition, District and Admin
+  (Dashboard on top, Club Settings at the bottom). Sections fold open/closed and the choice is
+  remembered in the browser; the section holding the open page always shows.
+- The menu lives in `portal/src/lib/nav.ts` (one line per page, with who sees it) and its words in
+  `portal/src/lib/i18n/en.ts`, keyed by stable names, so a translation is a copy of that file.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

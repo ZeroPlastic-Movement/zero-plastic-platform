@@ -4,38 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import {
-  AwardIcon,
-  BanIcon,
-  BriefcaseIcon,
-  Building2Icon,
-  ClipboardCheckIcon,
-  GemIcon,
-  FileSignatureIcon,
-  TrophyIcon,
-  GiftIcon,
-  HeartPulseIcon,
-  ListChecksIcon,
-  HandshakeIcon,
-  HouseIcon,
-  InboxIcon,
-  LogOutIcon,
-  MapIcon,
-  MegaphoneIcon,
-  SettingsIcon,
-  UserCogIcon,
-  UsersIcon,
-  UsersRoundIcon,
-} from "lucide-react";
-import {
-  canManageChapters,
-  canSeeVolunteers,
-  clubIds,
-  isNational,
-  projectIds,
-} from "@/lib/access";
+import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
+import { canSeeVolunteers, clubIds } from "@/lib/access";
 import { api } from "@/lib/api";
 import { VOLUNTEERS_CHANGED } from "@/lib/events";
+import { nav as t } from "@/lib/i18n/en";
+import { navFor, type NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { roleLabel, useAuth } from "@/lib/auth";
 import type { ClubGemsPage, ClubVolunteerPage, PortalUser } from "@/lib/types";
@@ -48,126 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-interface NavItem {
-  href: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  show: (user: PortalUser) => boolean;
-}
-
-const NAV: NavItem[] = [
-  {
-    href: "/dashboard/",
-    label: "Dashboard",
-    icon: HouseIcon,
-    show: () => true,
-  },
-  {
-    href: "/projects/",
-    label: "Projects",
-    icon: BriefcaseIcon,
-    show: (u) => canSeeVolunteers(u) || projectIds(u).length > 0,
-  },
-  {
-    href: "/volunteers/",
-    label: "Volunteers",
-    icon: UsersIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/gems/",
-    label: "Gems",
-    icon: GemIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/exco/",
-    label: "Exco and board",
-    icon: UsersRoundIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/partners/",
-    label: "Partners",
-    icon: HandshakeIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/messages/",
-    label: "Messages",
-    icon: MegaphoneIcon,
-    show: (u) =>
-      u.isSuperAdmin ||
-      u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator),
-  },
-  {
-    href: "/reports/",
-    label: "Reports",
-    icon: ClipboardCheckIcon,
-    show: (u) => canSeeVolunteers(u) || projectIds(u).length > 0,
-  },
-  {
-    href: "/chapters/",
-    label: "Chapters",
-    icon: Building2Icon,
-    show: canManageChapters,
-  },
-  {
-    href: "/points-approvals/",
-    label: "Points approvals",
-    icon: AwardIcon,
-    show: canManageChapters,
-  },
-  {
-    href: "/blacklist/",
-    label: "Blacklist",
-    icon: BanIcon,
-    show: canManageChapters,
-  },
-  { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },
-  {
-    href: "/retention/",
-    label: "Retention",
-    icon: HeartPulseIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/volunteer-of-the-month/",
-    label: "Volunteer of the month",
-    icon: TrophyIcon,
-    show: canManageChapters,
-  },
-  {
-    href: "/letters/",
-    label: "Letters",
-    icon: FileSignatureIcon,
-    show: canSeeVolunteers,
-  },
-  {
-    href: "/gem-table/",
-    label: "Gem table",
-    icon: ListChecksIcon,
-    show: (u) => u.isSuperAdmin,
-  },
-  {
-    href: "/rewards/",
-    label: "Rewards",
-    icon: GiftIcon,
-    show: (u) => u.isSuperAdmin,
-  },
-  {
-    href: "/founder-inbox/",
-    label: "Founder inbox",
-    icon: InboxIcon,
-    show: (u) => u.isSuperAdmin,
-  },
-  {
-    href: "/admin/users/",
-    label: "Portal users",
-    icon: UserCogIcon,
-    show: (u) => u.isSuperAdmin,
-  },
-];
+const COLLAPSED_KEY = "zp.nav.collapsed";
 
 /** Sidebar badge: Volunteers waiting for approval in a chapter leader's own chapter. */
 function useApprovalsWaiting(user: PortalUser, pathname: string): number {
@@ -224,11 +79,72 @@ export function initials(name: string): string {
   ).toUpperCase();
 }
 
+function readCollapsed(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
+function isActive(pathname: string, item: NavItem) {
+  return pathname === item.href || pathname.startsWith(item.href);
+}
+
+function NavLink({
+  item,
+  active,
+  badge,
+}: {
+  item: NavItem;
+  active: boolean;
+  badge: number;
+}) {
+  const Icon = item.icon;
+  return (
+    <li>
+      <Link
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex items-center gap-3 rounded-sm px-4 py-2 text-body-md transition-colors hover:bg-sidebar-accent",
+          active
+            ? "font-semibold text-sidebar-primary"
+            : "text-sidebar-foreground",
+        )}
+      >
+        <Icon className="size-5" />
+        <span className="flex-1">{t[item.key]}</span>
+        {badge > 0 ? (
+          <span
+            className="min-w-6 rounded-full bg-sidebar-primary px-2 py-0.5 text-center text-body-sm-strong text-sidebar-primary-foreground"
+            aria-label={`${badge} waiting`}
+          >
+            {badge}
+          </span>
+        ) : null}
+      </Link>
+    </li>
+  );
+}
+
 export function AppSidebar({ user }: { user: PortalUser }) {
   const pathname = usePathname();
   const { signOut } = useAuth();
   const approvals = useApprovalsWaiting(user, pathname);
   const claims = useClaimsWaiting(user, pathname);
+  const [collapsed, setCollapsed] = useState<string[]>(readCollapsed);
+  const toggle = (key: string) =>
+    setCollapsed((c) => {
+      const next = c.includes(key) ? c.filter((k) => k !== key) : [...c, key];
+      try {
+        localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+      } catch {
+        // private mode: just don't remember
+      }
+      return next;
+    });
 
   return (
     <aside className="sticky top-0 flex h-screen w-[260px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -244,46 +160,50 @@ export function AppSidebar({ user }: { user: PortalUser }) {
         </Link>
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto px-4" aria-label="Main">
-        <ul className="space-y-1">
-          {NAV.filter((item) => item.show(user)).map((item) => {
-            const active =
-              pathname === item.href || pathname.startsWith(item.href);
-            const Icon = item.icon;
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex items-center gap-3 rounded-sm px-4 py-2 text-body-md transition-colors hover:bg-sidebar-accent",
-                    active
-                      ? "font-semibold text-sidebar-primary"
-                      : "text-sidebar-foreground",
-                  )}
+        {navFor(user).map((section, i) => {
+          const open =
+            !section.key ||
+            !collapsed.includes(section.key) ||
+            section.items.some((item) => isActive(pathname, item));
+          return (
+            <div key={section.key ?? i} className={section.key ? "mt-4" : ""}>
+              {section.key ? (
+                <button
+                  type="button"
+                  onClick={() => toggle(section.key!)}
+                  aria-expanded={open}
+                  className="flex w-full items-center justify-between rounded-sm px-4 py-1 text-body-sm-strong tracking-wide text-sidebar-foreground/60 uppercase hover:text-sidebar-foreground"
                 >
-                  <Icon className="size-6" />
-                  <span className="flex-1">{item.label}</span>
-                  {item.href === "/volunteers/" && approvals > 0 ? (
-                    <span
-                      className="min-w-6 rounded-full bg-sidebar-primary px-2 py-0.5 text-center text-body-sm-strong text-sidebar-primary-foreground"
-                      aria-label={`${approvals} waiting for approval`}
-                    >
-                      {approvals}
-                    </span>
-                  ) : null}
-                  {item.href === "/gems/" && claims > 0 ? (
-                    <span
-                      className="min-w-6 rounded-full bg-sidebar-primary px-2 py-0.5 text-center text-body-sm-strong text-sidebar-primary-foreground"
-                      aria-label={`${claims} gem claims waiting`}
-                    >
-                      {claims}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  {t[section.key]}
+                  <ChevronDownIcon
+                    className={cn(
+                      "size-4 transition-transform",
+                      open ? "" : "-rotate-90",
+                    )}
+                  />
+                </button>
+              ) : null}
+              {open ? (
+                <ul className="mt-1 space-y-0.5">
+                  {section.items.map((item) => (
+                    <NavLink
+                      key={item.key}
+                      item={item}
+                      active={isActive(pathname, item)}
+                      badge={
+                        item.key === "volunteers"
+                          ? approvals
+                          : item.key === "gems"
+                            ? claims
+                            : 0
+                      }
+                    />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
       </nav>
       {canSeeVolunteers(user) ? (
         <div className="shrink-0 px-4 py-2">
@@ -299,8 +219,8 @@ export function AppSidebar({ user }: { user: PortalUser }) {
                 : "text-sidebar-foreground",
             )}
           >
-            <SettingsIcon className="size-6" />
-            Club Settings
+            <SettingsIcon className="size-5" />
+            {t.clubSettings}
           </Link>
         </div>
       ) : null}

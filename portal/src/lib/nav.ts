@@ -1,0 +1,179 @@
+import type { ComponentType } from "react";
+import {
+  AwardIcon,
+  BanIcon,
+  BriefcaseIcon,
+  Building2Icon,
+  ClipboardCheckIcon,
+  FileSignatureIcon,
+  GemIcon,
+  GiftIcon,
+  HandshakeIcon,
+  HeartPulseIcon,
+  HouseIcon,
+  InboxIcon,
+  ListChecksIcon,
+  MapIcon,
+  MegaphoneIcon,
+  TrophyIcon,
+  UserCogIcon,
+  UsersIcon,
+  UsersRoundIcon,
+} from "lucide-react";
+import {
+  canManageChapters,
+  canSeeVolunteers,
+  isNational,
+  projectIds,
+} from "./access";
+import type { NavKey } from "./i18n/en";
+import type { PortalUser } from "./types";
+
+// The portal menu. To add a page: add its label to lib/i18n/en.ts, then add one line to the
+// right section below (or a new section). Who sees it is decided by `show`; a section with
+// no visible items is hidden.
+
+export interface NavItem {
+  key: NavKey;
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  show: (user: PortalUser) => boolean;
+}
+
+export interface NavSection {
+  /** No key = items shown at the top without a heading. */
+  key?: NavKey;
+  items: NavItem[];
+}
+
+const leads = canSeeVolunteers;
+const projectPeople = (u: PortalUser) =>
+  canSeeVolunteers(u) || projectIds(u).length > 0;
+const district = canManageChapters;
+const admin = (u: PortalUser) => u.isSuperAdmin;
+const messengers = (u: PortalUser) =>
+  u.isSuperAdmin || u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator);
+
+export const NAV: NavSection[] = [
+  {
+    items: [
+      {
+        key: "dashboard",
+        href: "/dashboard/",
+        icon: HouseIcon,
+        show: () => true,
+      },
+    ],
+  },
+  {
+    key: "section.projects",
+    items: [
+      {
+        key: "projects",
+        href: "/projects/",
+        icon: BriefcaseIcon,
+        show: projectPeople,
+      },
+      {
+        key: "reports",
+        href: "/reports/",
+        icon: ClipboardCheckIcon,
+        show: projectPeople,
+      },
+      { key: "partners", href: "/partners/", icon: HandshakeIcon, show: leads },
+      {
+        key: "messages",
+        href: "/messages/",
+        icon: MegaphoneIcon,
+        show: messengers,
+      },
+    ],
+  },
+  {
+    key: "section.volunteers",
+    items: [
+      { key: "volunteers", href: "/volunteers/", icon: UsersIcon, show: leads },
+      { key: "exco", href: "/exco/", icon: UsersRoundIcon, show: leads },
+      {
+        key: "retention",
+        href: "/retention/",
+        icon: HeartPulseIcon,
+        show: leads,
+      },
+      { key: "blacklist", href: "/blacklist/", icon: BanIcon, show: district },
+    ],
+  },
+  {
+    key: "section.recognition",
+    items: [
+      { key: "gems", href: "/gems/", icon: GemIcon, show: leads },
+      {
+        key: "pointsApprovals",
+        href: "/points-approvals/",
+        icon: AwardIcon,
+        show: district,
+      },
+      {
+        key: "volunteerOfTheMonth",
+        href: "/volunteer-of-the-month/",
+        icon: TrophyIcon,
+        show: district,
+      },
+      {
+        key: "letters",
+        href: "/letters/",
+        icon: FileSignatureIcon,
+        show: leads,
+      },
+    ],
+  },
+  {
+    key: "section.district",
+    items: [
+      {
+        key: "chapters",
+        href: "/chapters/",
+        icon: Building2Icon,
+        show: district,
+      },
+      {
+        key: "districts",
+        href: "/districts/",
+        icon: MapIcon,
+        show: isNational,
+      },
+    ],
+  },
+  {
+    key: "section.admin",
+    items: [
+      {
+        key: "portalUsers",
+        href: "/admin/users/",
+        icon: UserCogIcon,
+        show: admin,
+      },
+      {
+        key: "gemTable",
+        href: "/gem-table/",
+        icon: ListChecksIcon,
+        show: admin,
+      },
+      { key: "rewards", href: "/rewards/", icon: GiftIcon, show: admin },
+      {
+        key: "founderInbox",
+        href: "/founder-inbox/",
+        icon: InboxIcon,
+        show: admin,
+      },
+    ],
+  },
+];
+
+/** The sections and items this user can see. */
+export function navFor(user: PortalUser): NavSection[] {
+  return NAV.map((s) => ({
+    ...s,
+    items: s.items.filter((i) => i.show(user)),
+  })).filter((s) => s.items.length > 0);
+}
