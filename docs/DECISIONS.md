@@ -365,6 +365,18 @@ who did what, kept forever.
 - **Status: specification only.** Full rule and proposed details are in
   `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1. Nish will confirm before it is built.
 
+## Compulsory meeting attendance (PENDING Nish's approval of the screens, 20 Dec 2026)
+
+- Nish asked (20 Dec 2026) for attendance of two compulsory meetings: the **Saturday Exco meeting**
+  (every chapter's President, or a representative in their place; Secretary and other Exco recorded
+  too) and the **Sunday Coordinators meeting** (every Coordinator).
+- Exco attendance is recorded per chapter by its Coordinator or anyone above (District Director,
+  national team, super admin). Coordinators attendance is recorded by a District Director.
+- Each chapter shows meetings Present / Represented / Absent, who attended and who replaced the
+  President; each person's attendance is kept against that person and chapter.
+- **Status: specification and mockups only.** Full rule and proposed details are in
+  `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.2. Nish approves the screens before it is built.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
