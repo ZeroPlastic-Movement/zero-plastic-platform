@@ -7,7 +7,7 @@
 #   ASC_ISSUER_ID         - Issuer ID shown above the keys list
 #   APPLE_TEAM_ID         - Apple Developer Team ID (developer.apple.com > Membership)
 #   ASC_APP_ID            - the app's "Apple ID" number (App Store Connect > App > App Information)
-#   APPLE_TEAM_TYPE       - optional: INDIVIDUAL if the Apple account is a personal one (default COMPANY_OR_ORGANIZATION)
+#   APPLE_TEAM_TYPE       - optional: COMPANY_OR_ORGANIZATION if the Apple account becomes an organisation one (default INDIVIDUAL)
 # Until EXPO_TOKEN, ASC_API_KEY_P8 and ASC_APP_ID are all set the job is skipped. EAS creates and stores the signing certificate and
 # provisioning profile itself using the API key.
 name: Mobile iOS
@@ -71,7 +71,7 @@ jobs:
             echo "EXPO_ASC_KEY_ID=$ASC_KEY_ID"
             echo "EXPO_ASC_ISSUER_ID=$ASC_ISSUER_ID"
             echo "EXPO_APPLE_TEAM_ID=$APPLE_TEAM_ID"
-            echo "EXPO_APPLE_TEAM_TYPE=${APPLE_TEAM_TYPE:-COMPANY_OR_ORGANIZATION}"
+            echo "EXPO_APPLE_TEAM_TYPE=${APPLE_TEAM_TYPE:-INDIVIDUAL}"
           } >> "$GITHUB_ENV"
           node -e "
             const f='eas.json'; const j=require('./'+f);
@@ -80,6 +80,8 @@ jobs:
             require('fs').writeFileSync(f, JSON.stringify(j,null,2));"
       - name: Build on EAS and send to TestFlight
         if: steps.gate.outputs.go == 'true'
+        env:
+          APP_VARIANT: store
         run: npx --yes eas-cli@latest build --platform ios --profile production --non-interactive --auto-submit --no-wait
       - name: Remove key file
         if: always() && steps.gate.outputs.go == 'true'
