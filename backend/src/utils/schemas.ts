@@ -404,3 +404,16 @@ export const pushTokenSchema: ObjectSchema = Joi.object({
 export const deletePushTokenSchema: ObjectSchema = Joi.object({
   token: Joi.string().trim().min(10).max(4096).required(),
 });
+
+// ---------- dashboards ----------
+
+export const dashboardQuerySchema: ObjectSchema = Joi.object({
+  month: Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/),
+  districtId: uuid,
+});
+
+export const exportReportsQuerySchema: ObjectSchema = Joi.object({
+  clubId: uuid,
+  status: Joi.string().valid('DUE', 'OVERDUE', 'WAITING_FOR_REVIEW', 'NEEDS_CHANGES', 'APPROVED'),
+  q: Joi.string().trim().max(100).allow(''),
+});

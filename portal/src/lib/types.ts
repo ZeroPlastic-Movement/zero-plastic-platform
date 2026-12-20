@@ -590,3 +590,101 @@ export interface NotificationChannelSetting {
   channel: "IN_APP" | "EMAIL";
   email: string;
 }
+
+// ---------- dashboards ----------
+
+export interface Engagement {
+  total: number;
+  active: number;
+  slowing: number;
+  inactive: number;
+  slippingSoon: number;
+}
+
+export interface AttentionItem {
+  kind: string;
+  count: number;
+  text: string;
+  detail?: string | null;
+  link: string;
+  action?: string;
+}
+
+export interface ClubDashboard {
+  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
+  month: string;
+  metrics: {
+    totalVolunteers: number;
+    joinedToday: number;
+    projects: number;
+    volunteerHours: number;
+    volunteerHoursPrev: number;
+    newVolunteers: number;
+    newVolunteersPrev: number;
+  };
+  needsAttention: AttentionItem[];
+  engagement: Engagement;
+  activity: {
+    name: string;
+    photoUrl: string | null;
+    at: string;
+    text: string;
+  }[];
+  gems: {
+    gemsCollected: number;
+    claimsApproved: number;
+    activePercent: number;
+    claimsWaiting: number;
+    canReview: boolean;
+  };
+  projects: {
+    id: string;
+    title: string | null;
+    startAt: string | null;
+    format: ProjectFormat | null;
+    status: ProjectStatus;
+    going: number;
+  }[];
+}
+
+export interface DistrictDashboard {
+  district: { id: string; name: string } | null;
+  month: string;
+  metrics: {
+    plasticKg: number;
+    plasticKgPrev: number;
+    volunteerHours: number;
+    volunteerHoursPrev: number;
+    projects: number;
+    projectsPrev: number;
+    activeVolunteers: number;
+    activeVolunteersPrev: number;
+  };
+  waiting: AttentionItem[];
+  waitingTotal: number;
+  trend: {
+    month: string;
+    plasticKg: number;
+    volunteerHours: number;
+    projects: number;
+  }[];
+  engagement: Engagement;
+  upcoming: {
+    id: string;
+    title: string | null;
+    startAt: string;
+    status: ProjectStatus;
+    club: { id: string; name: string };
+  }[];
+  chapterActivity: {
+    weeks: string[];
+    rows: {
+      clubId: string;
+      name: string;
+      noLeader: boolean;
+      deactivated: boolean;
+      counts: number[];
+      total: number;
+    }[];
+  };
+}
