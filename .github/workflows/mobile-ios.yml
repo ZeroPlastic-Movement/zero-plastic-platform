@@ -17,6 +17,11 @@ on:
     branches: [main]
     paths: ['mobile/**', '.github/workflows/mobile-ios.yml']
   workflow_dispatch:
+    inputs:
+      setup_credentials:
+        description: 'First run only: let Expo create the iOS signing certificate and profile'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,8 +83,17 @@ jobs:
             j.submit.production.ios={ ascAppId: process.env.ASC_APP_ID, appleTeamId: process.env.APPLE_TEAM_ID,
               ascApiKeyPath: './asc-api-key.p8', ascApiKeyId: process.env.ASC_KEY_ID, ascApiKeyIssuerId: process.env.ASC_ISSUER_ID };
             require('fs').writeFileSync(f, JSON.stringify(j,null,2));"
+      - name: Create iOS signing credentials on Expo (first run only)
+        if: steps.gate.outputs.go == 'true' && inputs.setup_credentials
+        env:
+          APP_VARIANT: store
+        # Expo only creates a new certificate and profile in interactive mode. Run it in a
+        # pseudo-terminal and accept each default ("Generate a new ... ? Yes"); the App Store
+        # Connect API key above signs in to Apple, so no Apple password is asked for.
+        run: |
+          (while true; do printf '\r'; sleep 3; done) | timeout 900 script -qefc "npx --yes eas-cli@latest build --platform ios --profile production --auto-submit --no-wait" /dev/null
       - name: Build on EAS and send to TestFlight
-        if: steps.gate.outputs.go == 'true'
+        if: steps.gate.outputs.go == 'true' && !inputs.setup_credentials
         env:
           APP_VARIANT: store
         run: npx --yes eas-cli@latest build --platform ios --profile production --non-interactive --auto-submit --no-wait
