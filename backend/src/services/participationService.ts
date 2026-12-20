@@ -1,4 +1,4 @@
-import { Attendance, Project, Rsvp, RsvpStatus } from '@prisma/client';
+import { Attendance, Prisma, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
@@ -136,7 +136,7 @@ export async function myParticipation(userId: string, project: Project, now = ne
   const inPerson = project.format === 'IN_PERSON';
   return {
     goingCount,
-    myRsvp: rsvp ? { status: rsvp.status, cantGoReason: rsvp.cantGoReason } : null,
+    myRsvp: rsvp ? { status: rsvp.status, cantGoReason: rsvp.cantGoReason, answers: rsvp.answers } : null,
     myAttendance: attendanceView(project, att, now),
     myStatus: fix ? fix.status : attendanceStatus(project, rsvp, att, now),
     // Points stay Pending ("possible points") until the report is approved.
@@ -149,6 +149,10 @@ export async function myParticipation(userId: string, project: Project, now = ne
     myFeedback: feedback ? { rating: feedback.rating, comment: feedback.comment } : null,
     canGiveFeedback: status === 'COMPLETED' && !feedback && (fix ? fix.status !== 'NO_SHOW' : !!att),
     canRsvp: status === 'APPROVED' && !project.rsvpClosed,
+    // Places left (null = no limit). "Going" is refused once it reaches 0.
+    spotsLeft: project.maxVolunteers ? Math.max(0, project.maxVolunteers - goingCount) : null,
+    // What the app asks before "going".
+    rsvpQuestions: rsvpQuestions(project),
     canCheckIn:
       inPerson && !att && !!start && status !== 'CANCELLED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
     canCheckOut: inPerson && !!att && !att.checkedOutAt && status === 'LIVE',
@@ -158,16 +162,80 @@ export async function myParticipation(userId: string, project: Project, now = ne
   };
 }
 
-export async function setRsvp(userId: string, projectId: string, status: RsvpStatus, cantGoReason?: string, now = new Date()) {
+export interface RsvpAnswers {
+  transport?: 'OWN' | 'PUBLIC' | 'NEED_RIDE';
+  guests?: number;
+  agreeGuidelines: true;
+  custom?: string;
+}
+
+/**
+ * Saying "going" is more than one tap: the Volunteer answers 2 to 4 short questions (the app
+ * already has their personal details). Leaders see the answers on the project's Volunteers tab.
+ */
+export function rsvpQuestions(project: Pick<Project, 'format' | 'familyFriendly' | 'transportProvided' | 'transportNote' | 'rsvpQuestion'>) {
+  const qs: Array<{ key: string; question: string; type: 'CHOICE' | 'NUMBER' | 'CONFIRM' | 'TEXT'; required: boolean; options?: Array<{ value: string; label: string }>; note?: string | null }> = [];
+  if (project.format !== 'ONLINE') {
+    qs.push({
+      key: 'transport',
+      question: 'How will you get there?',
+      type: 'CHOICE',
+      required: true,
+      options: [
+        { value: 'OWN', label: 'My own way' },
+        { value: 'PUBLIC', label: 'Public transport' },
+        { value: 'NEED_RIDE', label: project.transportProvided ? 'I’ll use the transport provided' : 'I need a ride' },
+      ],
+      note: project.transportProvided ? (project.transportNote ?? 'Transport is provided.') : null,
+    });
+  }
+  if (project.familyFriendly) {
+    qs.push({ key: 'guests', question: 'Are you bringing family members? How many (up to 5)?', type: 'NUMBER', required: false });
+  }
+  qs.push({
+    key: 'agreeGuidelines',
+    question: 'I’ll arrive on time, follow the leader’s safety instructions and take my own waste home.',
+    type: 'CONFIRM',
+    required: true,
+  });
+  if (project.rsvpQuestion) qs.push({ key: 'custom', question: project.rsvpQuestion, type: 'TEXT', required: true });
+  return qs;
+}
+
+export async function setRsvp(
+  userId: string,
+  projectId: string,
+  status: RsvpStatus,
+  cantGoReason?: string,
+  answers?: RsvpAnswers,
+  now = new Date(),
+) {
   const project = await loadForVolunteer(projectId);
   await requireActiveVolunteer(userId);
   if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('RSVP is closed: this project has started, ended or been cancelled');
   if (project.rsvpClosed) throw new ConflictError('The chapter has closed RSVP for this project');
+  let saved: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
+  if (status === 'GOING') {
+    if (!answers) throw new BadRequestError('Answer the questions before saying you’re going');
+    if (project.format !== 'ONLINE' && !answers.transport) throw new BadRequestError('Tell us how you’ll get there');
+    if (project.rsvpQuestion && !answers.custom?.trim()) throw new BadRequestError('Answer the chapter’s question');
+    const existing = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
+    if (project.maxVolunteers && existing?.status !== 'GOING') {
+      const going = await prisma.rsvp.count({ where: { projectId, status: 'GOING' } });
+      if (going >= project.maxVolunteers) throw new ConflictError('This project is full');
+    }
+    saved = {
+      transport: project.format === 'ONLINE' ? null : answers.transport,
+      guests: project.familyFriendly ? (answers.guests ?? 0) : 0,
+      agreeGuidelines: true,
+      custom: project.rsvpQuestion ? answers.custom!.trim() : null,
+    };
+  }
   const reason = status === 'CANT_GO' ? (cantGoReason?.trim() || null) : null;
   await prisma.rsvp.upsert({
     where: { projectId_userId: { projectId, userId } },
-    create: { projectId, userId, status, cantGoReason: reason },
-    update: { status, cantGoReason: reason },
+    create: { projectId, userId, status, cantGoReason: reason, answers: saved },
+    update: { status, cantGoReason: reason, answers: saved },
   });
   return myParticipation(userId, project, now);
 }
@@ -276,6 +344,7 @@ export async function attendanceRows(project: Project, now = new Date()) {
         imageUrl: r.user.profile?.imageUrl ?? null,
         rsvp: r.status,
         cantGoReason: r.cantGoReason,
+        answers: r.answers,
         rsvpAt: r.updatedAt,
         status,
         attendance: view,

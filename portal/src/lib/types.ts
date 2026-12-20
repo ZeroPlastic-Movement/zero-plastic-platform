@@ -216,6 +216,14 @@ export interface PortalProject {
   checkInRadiusM: number | null;
   meetingUrl: string | null;
   expectedParticipants: number | null;
+  /** Discover details shown in the app. */
+  causes?: string[];
+  skillsNeeded?: string[];
+  maxVolunteers?: number | null;
+  familyFriendly?: boolean;
+  transportProvided?: boolean;
+  transportNote?: string | null;
+  rsvpQuestion?: string | null;
   lastSavedStep: number;
   rsvpClosed: boolean;
   submittedAt: string | null;
@@ -275,6 +283,11 @@ export interface ProjectVolunteerRow {
   imageUrl: string | null;
   rsvp: "GOING" | "CANT_GO";
   cantGoReason: string | null;
+  answers?: {
+    transport?: "OWN" | "PUBLIC" | "NEED_RIDE";
+    guests?: number;
+    custom?: string;
+  } | null;
   rsvpAt: string;
   status: AttendanceStatus | null;
   attendance: ProjectAttendance | null;

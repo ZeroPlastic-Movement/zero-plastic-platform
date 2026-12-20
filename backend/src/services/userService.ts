@@ -1,3 +1,4 @@
+import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
 import { rewardInviter, useInviteCode } from './inviteService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
@@ -19,6 +20,8 @@ export interface UserProfileDto {
     tier: UserTier;
     volunteerType: VolunteerType | null;
     companyName: string | null;
+    skills: string[];
+    interests: string[];
     achievements: Array<{ key: string; name: string; description: string | null; earnedAt: Date }>;
   } | null;
 }
@@ -59,6 +62,8 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
           tier: user.profile.tier,
           volunteerType: user.profile.volunteerType,
           companyName: user.profile.companyName,
+          skills: user.profile.skills ?? [],
+          interests: user.profile.interests ?? [],
           achievements: user.profile.achievements.map((entry) => ({
             key: entry.achievement.key,
             name: entry.achievement.name,
@@ -91,7 +96,17 @@ export async function getProfile(userId: string): Promise<UserProfileDto> {
 
 export async function updateProfile(
   userId: string,
-  input: { name?: string; bio?: string; imageUrl?: string; phone?: string; volunteerType?: VolunteerType; companyName?: string },
+  input: {
+    name?: string;
+    bio?: string;
+    imageUrl?: string;
+    phone?: string;
+    phoneCountry?: string;
+    volunteerType?: VolunteerType;
+    companyName?: string;
+    skills?: string[];
+    interests?: string[];
+  },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserWithProfile(userId);
   if (!existing) {
@@ -100,9 +115,12 @@ export async function updateProfile(
 
   // Email changes need a verification step (not built yet): an unverified email could
   // otherwise be linked to someone else's Google/Apple sign-in.
-  const { phone, ...rest } = input;
+  const { phone: rawPhone, phoneCountry, skills, interests, ...rest } = input;
+  const phone = rawPhone ? normalizePhone(rawPhone, phoneCountry) : undefined;
   const profileFields = {
     ...rest,
+    ...(skills ? { skills: cleanTags(skills, SKILLS) } : {}),
+    ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
     // Company is only kept for corporate Volunteers.
     ...(rest.volunteerType && rest.volunteerType !== 'CORPORATE' ? { companyName: null } : {}),
   };
@@ -126,7 +144,18 @@ export async function updateProfile(
 /** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
 export async function completeDetails(
   userId: string,
-  input: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; inviteCode?: string },
+  input: {
+    name: string;
+    phone: string;
+    phoneCountry?: string;
+    birthday: Date;
+    imageUrl?: string;
+    volunteerType?: VolunteerType;
+    companyName?: string;
+    inviteCode?: string;
+    skills?: string[];
+    interests?: string[];
+  },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
   if (!existing) {
@@ -135,11 +164,19 @@ export async function completeDetails(
   if (existing.detailsCompletedAt) {
     throw new ConflictError('Details were already completed. Use profile edit instead');
   }
-  const taken = await userRepository.findUserByPhone(input.phone);
+  // Any country; numbers without a country code are read as Sri Lankan by default.
+  const phone = normalizePhone(input.phone, input.phoneCountry);
+  const taken = await userRepository.findUserByPhone(phone);
   if (taken && taken.id !== userId) {
     throw new ConflictError('This mobile number is already used by another account');
   }
-  const { inviteCode, ...details } = input;
+  const { inviteCode, phoneCountry: _country, skills, interests, ...rest } = input;
+  const details = {
+    ...rest,
+    phone,
+    ...(skills ? { skills: cleanTags(skills, SKILLS) } : {}),
+    ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
+  };
   // A friend's invite code, if given, is checked before anything is saved.
   if (inviteCode) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);

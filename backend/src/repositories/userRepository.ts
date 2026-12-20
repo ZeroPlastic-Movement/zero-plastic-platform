@@ -26,7 +26,7 @@ export async function findUserById(userId: string) {
 
 export async function updateProfile(
   userId: string,
-  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null },
+  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null; skills?: string[]; interests?: string[] },
 ) {
   return prisma.profile.update({ where: { userId }, data });
 }
@@ -42,7 +42,7 @@ export async function updatePhone(userId: string, phone: string) {
 /** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
 export async function completeDetails(
   userId: string,
-  data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string },
+  data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; skills?: string[]; interests?: string[] },
 ) {
   const now = new Date();
   return prisma.$transaction([
@@ -56,6 +56,8 @@ export async function completeDetails(
         nameLockedAt: now,
         volunteerType: data.volunteerType,
         companyName: data.volunteerType === 'CORPORATE' ? data.companyName : null,
+        skills: data.skills ?? [],
+        interests: data.interests ?? [],
       },
     }),
   ]);

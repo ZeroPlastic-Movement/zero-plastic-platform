@@ -212,6 +212,9 @@ model Profile {
   // Asked at sign-up. Only university students may join university clubs.
   volunteerType VolunteerType?
   companyName   String?
+  // What the Volunteer can contribute (preset names or their own words) and the causes they care about.
+  skills        String[]
+  interests     String[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -665,6 +668,16 @@ model Project {
   checkInRadiusM       Int?
   meetingUrl           String?
   expectedParticipants Int?
+  // Discover filters (app). Causes and skills use the shared lists in utils/discover.ts or the leader's own words.
+  causes               String[]
+  skillsNeeded         String[]
+  // Places for Volunteers; null = no limit. RSVP "going" stops when it's full.
+  maxVolunteers        Int?
+  familyFriendly       Boolean              @default(false)
+  transportProvided    Boolean              @default(false)
+  transportNote        String?
+  // An optional extra question the chapter asks everyone who says they're going.
+  rsvpQuestion         String?
   // Points each Volunteer earns for attending. The creator may suggest a number; the
   // District Director sets it (or changes it) when approving. Null = 10 points an hour.
   suggestedPoints      Int?
@@ -787,6 +800,8 @@ model Rsvp {
   userId       String     @db.Uuid
   status       RsvpStatus
   cantGoReason String?
+  // Answers to the questions asked before "going" (transport, guests, guidelines, the chapter's question).
+  answers      Json?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 

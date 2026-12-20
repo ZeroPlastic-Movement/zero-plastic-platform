@@ -89,7 +89,7 @@ export const get = asyncHandler(async (req, res) => {
 // ---------- RSVP and event day ----------
 
 export const rsvp = asyncHandler(async (req, res) => {
-  res.json(await participation.setRsvp(req.user!.sub, req.params.projectId, req.body.status, req.body.cantGoReason));
+  res.json(await participation.setRsvp(req.user!.sub, req.params.projectId, req.body.status, req.body.cantGoReason, req.body.answers));
 });
 
 export const checkIn = asyncHandler(async (req, res) => {
