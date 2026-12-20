@@ -446,6 +446,73 @@ model PortalPasswordToken {
   @@map("portal_password_tokens")
 }
 
+// ============ Leader self-registration ============
+// The super admin shares a private sign-up link (WhatsApp, email). People fill in their
+// details and confirm their email; the super admin then approves them as Coordinator,
+// District Director or President (and picks their chapters or districts), or rejects them.
+// A portal account is only created on approval.
+
+enum RegistrationStatus {
+  UNVERIFIED // email not confirmed yet
+  PENDING // waiting for the super admin
+  APPROVED
+  REJECTED
+}
+
+enum StudyStatus {
+  UNDERGRADUATE
+  GRADUATED
+  NOT_A_STUDENT
+}
+
+model PortalSignupLink {
+  id          String    @id @default(uuid()) @db.Uuid
+  // Reusable until it expires or is turned off. Stored hashed: the full link is shown once, when made.
+  tokenHash   String    @unique
+  label       String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+
+  registrations PortalRegistration[]
+
+  @@map("portal_signup_links")
+}
+
+model PortalRegistration {
+  id              String             @id @default(uuid()) @db.Uuid
+  linkId          String             @db.Uuid
+  email           String
+  firstName       String
+  lastName        String
+  whatsapp        String
+  mobile          String
+  address         String
+  nicNumber       String
+  university      String?
+  studyStatus     StudyStatus
+  workplace       String?
+  status          RegistrationStatus @default(UNVERIFIED)
+  verifyTokenHash String?            @unique
+  verifyExpiresAt DateTime?
+  verifiedAt      DateTime?
+  // COORDINATOR | DISTRICT_DIRECTOR | PRESIDENT, set on approval.
+  approvedAs      String?
+  portalUserId    String?            @db.Uuid
+  decidedById     String?            @db.Uuid
+  decidedAt       DateTime?
+  rejectReason    String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  link PortalSignupLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("portal_registrations")
+}
+
 // ============ Districts, clubs (chapters) and membership ============
 // "Club" and "chapter" mean the same thing in the design.
 
