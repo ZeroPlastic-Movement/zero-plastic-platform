@@ -1,0 +1,88 @@
+# Volunteer app: iOS build on Expo's build servers (EAS), sent straight to TestFlight.
+# Runs when the app changes on main, or by hand (Actions > Mobile iOS > Run workflow).
+# Needs these repo secrets (never commit them):
+#   EXPO_TOKEN            - Expo access token (expo.dev > Account settings > Access tokens)
+#   ASC_API_KEY_P8        - App Store Connect API key file (.p8), whole file contents
+#   ASC_KEY_ID            - that key's Key ID
+#   ASC_ISSUER_ID         - Issuer ID shown above the keys list
+#   APPLE_TEAM_ID         - Apple Developer Team ID (developer.apple.com > Membership)
+#   ASC_APP_ID            - the app's "Apple ID" number (App Store Connect > App > App Information)
+#   APPLE_TEAM_TYPE       - optional: COMPANY_OR_ORGANIZATION if the Apple account becomes an organisation one (default INDIVIDUAL)
+# Until EXPO_TOKEN, ASC_API_KEY_P8 and ASC_APP_ID are all set the job is skipped. EAS creates and stores the signing certificate and
+# provisioning profile itself using the API key.
+name: Mobile iOS
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/mobile-ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      HAS_ASC_KEY: ${{ secrets.ASC_API_KEY_P8 != '' && secrets.ASC_APP_ID != '' }}
+    steps:
+      - name: Check Expo token
+        id: gate
+        working-directory: .
+        run: |
+          if [ -z "$EXPO_TOKEN" ] || [ "$HAS_ASC_KEY" != "true" ]; then
+            echo "iOS secrets not all set yet (EXPO_TOKEN, ASC_API_KEY_P8, ASC_APP_ID): skipping the iOS build."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - if: steps.gate.outputs.go == 'true'
+        run: npm ci
+      - name: App Store Connect key and submit settings
+        if: steps.gate.outputs.go == 'true'
+        env:
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
+          APPLE_TEAM_TYPE: ${{ secrets.APPLE_TEAM_TYPE }}
+        run: |
+          printf '%s\n' "$ASC_API_KEY_P8" > asc-api-key.p8
+          {
+            echo "EXPO_ASC_API_KEY_PATH=$PWD/asc-api-key.p8"
+            echo "EXPO_ASC_KEY_ID=$ASC_KEY_ID"
+            echo "EXPO_ASC_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "EXPO_APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            echo "EXPO_APPLE_TEAM_TYPE=${APPLE_TEAM_TYPE:-INDIVIDUAL}"
+          } >> "$GITHUB_ENV"
+          node -e "
+            const f='eas.json'; const j=require('./'+f);
+            j.submit.production.ios={ ascAppId: process.env.ASC_APP_ID, appleTeamId: process.env.APPLE_TEAM_ID,
+              ascApiKeyPath: './asc-api-key.p8', ascApiKeyId: process.env.ASC_KEY_ID, ascApiKeyIssuerId: process.env.ASC_ISSUER_ID };
+            require('fs').writeFileSync(f, JSON.stringify(j,null,2));"
+      - name: Build on EAS and send to TestFlight
+        if: steps.gate.outputs.go == 'true'
+        env:
+          APP_VARIANT: store
+        run: npx --yes eas-cli@latest build --platform ios --profile production --non-interactive --auto-submit --no-wait
+      - name: Remove key file
+        if: always() && steps.gate.outputs.go == 'true'
+        run: rm -f asc-api-key.p8

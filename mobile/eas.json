@@ -1,0 +1,26 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.zeroplasticmovement.org",
+        "APP_VARIANT": "store",
+        "STORE_IOS_BUNDLE_ID": "lk.zeroplastic",
+        "STORE_ANDROID_PACKAGE": "lk.zeroplastic",
+        "STORE_APP_VERSION": "2.0.0"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {}
+    }
+  }
+}
