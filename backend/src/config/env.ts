@@ -51,6 +51,10 @@ export const env = {
     publicUrl: (process.env.STORAGE_PUBLIC_URL || '').replace(/\/+$/, ''),
     maxUploadBytes: Number(process.env.STORAGE_MAX_UPLOAD_MB || 5) * 1024 * 1024,
   },
+  push: {
+    // Firebase service account JSON (the whole file, as one value). Empty = pushes are only logged.
+    firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '',
+  },
 };
 
 // Required in production. Everything provider-specific (database host, storage
