@@ -236,3 +236,58 @@ mislead the movement and earn volunteer marks (volunteer points = volunteer hour
    back. (Or: suspension is final. Nish to choose.)
 9. The project counts as suspended, not completed, in chapter and district numbers (hours, projects,
    plastic), and Volunteer of the month and letters ignore it.
+
+### 8.2 Compulsory meeting attendance (Exco and Coordinators) — PENDING NISH'S APPROVAL TO BUILD
+
+Requested by Nish on 20 Dec 2026. Recorded in the specification only, with portal mockups shown to
+Nish; **do not build until Nish approves the screens.**
+
+**The two meetings (both compulsory).**
+
+| Meeting | Day | Who must attend | Who records attendance |
+|---|---|---|---|
+| **Exco meeting** | Saturday | Every chapter's leaders. The **President** must attend; if the President can't, a **representative** attends in their place. Other Exco/board positions (Secretary, etc.) are recorded too. | The chapter's **Coordinator**, or anyone above: District Director, national team, super admin. A Coordinator records only the chapters they coordinate. |
+| **Coordinators meeting** | Sunday | Every **Coordinator** in the district. | A **District Director** of that district (any one of the district team), or national team / super admin. |
+
+**How recording works (portal).**
+1. Portal menu, Volunteers section: **Meetings**. Two tabs: *Exco meetings* and *Coordinators meetings*.
+2. "Record attendance" opens the meeting for a date (defaults to the latest Saturday or Sunday). One
+   meeting record per district per date per type; it is created the first time someone records it.
+3. **Exco meeting:** pick the **chapter**. The page lists that chapter's current-term Exco/board
+   (from `club_positions`) with a Present tick each. If the President is not ticked, "Who replaced the
+   President?" appears: pick any Volunteer of the chapter (Exco or not). Save.
+4. The chapter's result is worked out, not typed:
+   - **Present**: the President attended.
+   - **Represented**: the President was absent and a representative attended.
+   - **Absent**: nobody from the chapter attended.
+5. **Coordinators meeting:** one list of the district's Coordinators, each Present or Absent. Save.
+
+**What is shown.**
+- **Per chapter** (chapter page > Meetings tab, and the Meetings page filtered by chapter): meetings
+  held, Present, Represented, Absent, attendance rate; a dated history with who attended and who
+  replaced the President; a per-person table (position, meetings attended of meetings held, times stood
+  in for the President).
+- **Per person:** each Exco member's and representative's attendance is stored against that person and
+  that chapter, so it stays correct if they later move chapter or change position.
+- **Coordinators:** per Coordinator, meetings attended / missed, with history.
+- **District overview** (DD): the latest meeting's chapters by status, and chapters or Coordinators who
+  missed 2 meetings in a row highlighted.
+
+**Proposed details (Claude's suggestions, for Nish to confirm or change).**
+1. Meetings are **per district** (each district's DD team runs its own Saturday and Sunday meetings).
+   The district club's leaders attend like any chapter.
+2. A third status **Excused** (absent with apologies, reason required) counts as absent in the rate
+   but is shown separately.
+3. A record can be corrected by whoever saved it for 7 days; after that only a District Director or
+   above can change it. Every save and change goes into the permanent audit log.
+4. No volunteer points or gems are given for attending these meetings (points come only from
+   approved in-person projects).
+5. The chapter's President and Coordinator get an in-app notification when the chapter is marked
+   Absent; the District Directors see chapters absent 2+ weeks in a row on their dashboard.
+6. Attendance is portal-only in v1; it is not shown in the Volunteer app.
+
+**Data sketch.** `meetings` (id, districtId, type EXCO|COORDINATORS, date, createdById),
+`meeting_club_attendance` (meetingId, clubId, status, representativeUserId, recordedById, note),
+`meeting_person_attendance` (meetingId, clubId?, userId or portalUserId, positionTitle at the time,
+present, role PRESIDENT|EXCO|REPRESENTATIVE|COORDINATOR). Unique on (districtId, type, date) and
+(meetingId, clubId).
