@@ -125,7 +125,7 @@ export async function getReport(access: PortalAccess, projectId: string, now = n
   const status = listStatus(project, report, now);
   const due = dueAt(project);
   // Partners come from the project as spending rows (design: Reports 6).
-  const partnerNames = project.partners.map((p) => p.name);
+  const partnerNames = project.partners.filter((p) => p.status === 'APPROVED').map((p) => p.name);
   return {
     project: {
       id: project.id,

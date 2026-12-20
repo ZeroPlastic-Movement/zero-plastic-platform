@@ -1,0 +1,314 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { HandshakeIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { api, errorMessage } from "@/lib/api";
+import {
+  CONTRIBUTION_LABEL,
+  formatLkr,
+  isPresidentOrAbove,
+} from "@/lib/partners";
+import type {
+  ContributionType,
+  Partner,
+  PortalProject,
+  PortalUser,
+  ProjectPartnerLink,
+} from "@/lib/types";
+
+export function canEditPartners(
+  user: PortalUser | null,
+  p: PortalProject,
+): boolean {
+  if (!user || p.status === "CANCELLED") return false;
+  return isPresidentOrAbove(user, { id: p.club.id, districtId: p.district.id });
+}
+
+function StatusBadge({ l }: { l: ProjectPartnerLink }) {
+  if (l.status === "APPROVED") return null;
+  return l.status === "PENDING" ? (
+    <Badge data-tone="amber">Waiting for approval</Badge>
+  ) : (
+    <Badge data-tone="muted">Not approved</Badge>
+  );
+}
+
+export function PartnersCard({
+  project,
+  canEdit,
+  onChanged,
+}: {
+  project: PortalProject;
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const links = project.partners;
+
+  async function remove(l: ProjectPartnerLink) {
+    setBusy(l.id);
+    try {
+      await api(`/portal/project-partners/${l.id}`, { method: "DELETE" });
+      toast.success(`${l.name} removed from the project`);
+      onChanged();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!links.length && !canEdit) return null;
+  return (
+    <section className="rounded-md border bg-card p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-heading-sm text-contrast">Partners</h2>
+        {canEdit ? (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            <PlusIcon /> Add partner
+          </Button>
+        ) : null}
+      </div>
+      {links.length ? (
+        <ul className="mt-3 divide-y">
+          {links.map((l) => (
+            <li key={l.id} className="flex items-start gap-3 py-3">
+              {l.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={l.logoUrl}
+                  alt=""
+                  className="size-10 rounded-sm border object-contain"
+                />
+              ) : (
+                <span className="flex size-10 items-center justify-center rounded-sm border">
+                  <HandshakeIcon className="size-5 text-icon-subtle" />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2 text-body-md-strong text-contrast">
+                  {l.name} <StatusBadge l={l} />
+                </p>
+                {l.contributionType ? (
+                  <p className="text-body-sm text-muted-foreground">
+                    {CONTRIBUTION_LABEL[l.contributionType]}
+                    {l.contributionValue !== null
+                      ? ` · ${formatLkr(l.contributionValue)}`
+                      : ""}
+                  </p>
+                ) : null}
+                {l.contribution ? (
+                  <p className="text-body-md text-contrast">{l.contribution}</p>
+                ) : null}
+                {l.status === "REJECTED" && l.rejectReason ? (
+                  <p className="text-body-sm text-muted-foreground">
+                    Reason: {l.rejectReason}
+                  </p>
+                ) : null}
+              </div>
+              {canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${l.name}`}
+                  disabled={busy === l.id}
+                  onClick={() => void remove(l)}
+                >
+                  <Trash2Icon />
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-body-md text-muted-foreground">
+          No partners yet. Add sponsors and collaborators from the approved
+          partner list. Each one shows in the app once the District Director
+          approves it.
+        </p>
+      )}
+      {canEdit ? (
+        <AddPartnerDialog
+          open={adding}
+          project={project}
+          taken={links
+            .filter((l) => l.status !== "REJECTED")
+            .map((l) => l.partnerId)}
+          onOpenChange={setAdding}
+          onDone={() => {
+            setAdding(false);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function AddPartnerDialog({
+  open,
+  project,
+  taken,
+  onOpenChange,
+  onDone,
+}: {
+  open: boolean;
+  project: PortalProject;
+  taken: (string | null)[];
+  onOpenChange: (open: boolean) => void;
+  onDone: () => void;
+}) {
+  const [partners, setPartners] = useState<Partner[] | null>(null);
+  const [partnerId, setPartnerId] = useState("");
+  const [type, setType] = useState<ContributionType | "">("");
+  const [contribution, setContribution] = useState("");
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    api<Partner[]>("/portal/partners?status=APPROVED")
+      .then(setPartners)
+      .catch(() => setPartners([]));
+  }, [open]);
+
+  const choices = (partners ?? []).filter((p) => !taken.includes(p.id));
+  const ready = partnerId && type && contribution.trim().length >= 3;
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api(`/portal/projects/${project.id}/partners`, {
+        method: "POST",
+        body: {
+          partnerId,
+          contributionType: type,
+          contribution: contribution.trim(),
+          contributionValue: value ? Number(value) : null,
+        },
+      });
+      toast.success("Partner added. It waits for the District Director.");
+      setPartnerId("");
+      setType("");
+      setContribution("");
+      setValue("");
+      onDone();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[560px]">
+        <DialogHeader>
+          <DialogTitle>Add a partner</DialogTitle>
+          <DialogDescription>
+            Only approved partners can be added. Not listed?{" "}
+            <Link href="/partners/" className="text-link hover:underline">
+              Register them first
+            </Link>
+            .
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <Label>Partner</Label>
+            <Select value={partnerId} onValueChange={setPartnerId}>
+              <SelectTrigger aria-label="Partner">
+                <SelectValue
+                  placeholder={
+                    partners && !choices.length
+                      ? "No approved partners yet"
+                      : "Pick a partner"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                {choices.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label>What they bring</Label>
+              <Select
+                value={type}
+                onValueChange={(v) => setType(v as ContributionType)}
+              >
+                <SelectTrigger aria-label="Contribution type">
+                  <SelectValue placeholder="Pick a type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(CONTRIBUTION_LABEL) as ContributionType[]).map(
+                    (t) => (
+                      <SelectItem key={t} value={t}>
+                        {CONTRIBUTION_LABEL[t]}
+                      </SelectItem>
+                    ),
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="partner-value">Value in LKR (Optional)</Label>
+              <Input
+                id="partner-value"
+                inputMode="numeric"
+                value={value}
+                onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="partner-contribution">Contribution</Label>
+            <Textarea
+              id="partner-contribution"
+              value={contribution}
+              maxLength={500}
+              placeholder="e.g. Sponsors gloves, bags and water for 40 Volunteers"
+              onChange={(e) => setContribution(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button disabled={!ready || saving} onClick={() => void save()}>
+            Send for approval
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

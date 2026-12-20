@@ -1,4 +1,4 @@
-import { Prisma, UserStatus, UserTier } from '@prisma/client';
+import { Prisma, UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
 export interface Pagination {
@@ -26,7 +26,7 @@ export async function findUserById(userId: string) {
 
 export async function updateProfile(
   userId: string,
-  data: { name?: string; bio?: string; imageUrl?: string },
+  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null },
 ) {
   return prisma.profile.update({ where: { userId }, data });
 }
@@ -42,14 +42,21 @@ export async function updatePhone(userId: string, phone: string) {
 /** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
 export async function completeDetails(
   userId: string,
-  data: { name: string; phone: string; birthday: Date; imageUrl?: string },
+  data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string },
 ) {
   const now = new Date();
   return prisma.$transaction([
     prisma.user.update({ where: { id: userId }, data: { phone: data.phone, detailsCompletedAt: now } }),
     prisma.profile.update({
       where: { userId },
-      data: { name: data.name, birthday: data.birthday, imageUrl: data.imageUrl, nameLockedAt: now },
+      data: {
+        name: data.name,
+        birthday: data.birthday,
+        imageUrl: data.imageUrl,
+        nameLockedAt: now,
+        volunteerType: data.volunteerType,
+        companyName: data.volunteerType === 'CORPORATE' ? data.companyName : null,
+      },
     }),
   ]);
 }

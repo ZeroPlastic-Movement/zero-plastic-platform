@@ -90,7 +90,15 @@ export type VolunteerStatus =
   | "REMOVED"
   | "LEFT";
 
+export type VolunteerType =
+  | "UNIVERSITY_STUDENT"
+  | "PROFESSIONAL"
+  | "CORPORATE"
+  | "OTHER";
+
 export interface ClubVolunteer {
+  volunteerType?: VolunteerType | null;
+  companyName?: string | null;
   membershipId: string;
   userId: string;
   status: VolunteerStatus;
@@ -209,7 +217,7 @@ export interface PortalProject {
   cancelledAt: string | null;
   cancelReason: ProjectCancelReason | null;
   cancelNote: string | null;
-  partners: Array<{ name: string; logoUrl: string | null }>;
+  partners: ProjectPartnerLink[];
   documents: Array<{ fileName: string; url: string }>;
   latestReview: ProjectReview | null;
   datePassed: boolean;
@@ -827,4 +835,61 @@ export interface BonusAward {
   reviewedAt: string | null;
   reviewedBy: string | null;
   rejectReason: string | null;
+}
+
+// ---------- partners ----------
+
+export type PartnerStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ContributionType =
+  | "MONEY"
+  | "IN_KIND"
+  | "VENUE"
+  | "MEDIA"
+  | "OTHER";
+
+export interface PartnerFields {
+  name: string;
+  address: string;
+  contactName: string;
+  email: string;
+  phone: string;
+  logoUrl: string | null;
+}
+
+export interface Partner extends PartnerFields {
+  id: string;
+  status: PartnerStatus;
+  districtId: string;
+  districtName: string | null;
+  clubId: string | null;
+  pendingChanges: Partial<PartnerFields> | null;
+  pendingAt: string | null;
+  rejectReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface ProjectPartnerLink {
+  id: string;
+  partnerId: string | null;
+  name: string;
+  logoUrl: string | null;
+  contributionType: ContributionType | null;
+  contribution: string | null;
+  contributionValue: number | null;
+  status: PartnerStatus;
+  rejectReason: string | null;
+}
+
+export interface PartnerApprovals {
+  partners: Partner[];
+  edits: Partner[];
+  projectPartners: (ProjectPartnerLink & {
+    project: {
+      id: string;
+      title: string | null;
+      startAt: string | null;
+      clubName: string;
+    };
+  })[];
 }

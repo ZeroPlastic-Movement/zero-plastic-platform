@@ -349,6 +349,8 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     // Leaders see phone and email (design: Volunteer profile).
     email: m.user.email,
     phone: m.user.phone,
+    volunteerType: m.user.profile?.volunteerType ?? null,
+    companyName: m.user.profile?.companyName ?? null,
     joinedAt: m.joinedAt,
     requestedAt: m.requestedAt,
     decidedAt: m.decidedAt,

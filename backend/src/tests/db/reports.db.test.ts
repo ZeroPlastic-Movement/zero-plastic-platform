@@ -45,7 +45,7 @@ describeDb('Reports, review and points (database)', () => {
       data: {
         clubId: club.id, status: 'APPROVED', title: 'Beach clean-up', format: 'IN_PERSON', startAt, durationMinutes: 180,
         latitude: 6.838, longitude: 79.863, checkInRadiusM: 100, createdById: leader.id,
-        partners: { create: [{ name: 'Local hotel' }] },
+        partners: { create: [{ name: 'Local hotel', status: 'APPROVED' }] },
       },
     });
   }

@@ -1,3 +1,4 @@
+import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -57,7 +58,6 @@ export interface ProjectFields {
   meetingUrl?: string;
   expectedParticipants?: number;
   lastSavedStep?: number;
-  partners?: Array<{ name: string; logoUrl?: string }>;
   documents?: Array<{ fileName: string; url: string }>;
 }
 
@@ -101,7 +101,8 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     cancelledAt: p.cancelledAt,
     cancelReason: p.cancelReason,
     cancelNote: p.cancelNote,
-    partners: p.partners.map(({ name, logoUrl }) => ({ name, logoUrl })),
+    // Portal sees every link with its status; the app only gets approved ones.
+    partners: p.partners.map(projectPartnerView),
     documents: p.documents.map(({ fileName, url }) => ({ fileName, url })),
     latestReview: p.reviews.length ? p.reviews[p.reviews.length - 1] : null,
     // Pending past its date: approve is disabled, only reject (DD journey 2, screen 8).
@@ -140,17 +141,11 @@ function requireReviewer(access: PortalAccess, project: { club: { districtId: st
 }
 
 function fieldData(fields: ProjectFields): Prisma.ProjectUncheckedUpdateInput {
-  const { partners: _p, documents: _d, ...rest } = fields;
+  const { documents: _d, ...rest } = fields;
   return rest;
 }
 
 async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, fields: ProjectFields) {
-  if (fields.partners) {
-    await tx.projectPartner.deleteMany({ where: { projectId } });
-    await tx.projectPartner.createMany({
-      data: fields.partners.map((p, i) => ({ projectId, name: p.name, logoUrl: p.logoUrl, sortOrder: i })),
-    });
-  }
   if (fields.documents) {
     await tx.projectDocument.deleteMany({ where: { projectId } });
     await tx.projectDocument.createMany({ data: fields.documents.map((d) => ({ projectId, ...d })) });
@@ -438,7 +433,7 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     checkInRadiusM: full.checkInRadiusM,
     expectedParticipants: full.expectedParticipants,
     rsvpClosed: full.rsvpClosed,
-    partners: full.partners,
+    partners: full.partners.filter((x) => x.status === 'APPROVED'),
     // Organizing committee with contact numbers (shown on the project page).
     committee: full.committee,
     club: full.club,
