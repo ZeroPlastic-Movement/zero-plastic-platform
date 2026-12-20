@@ -1,3 +1,4 @@
+import { SRI_LANKA_DISTRICTS } from './sriLanka';
 import Joi, { ObjectSchema } from 'joi';
 
 const TIERS = ['ROOKIE', 'CONTRIBUTOR', 'HERO', 'CHAMPION'];
@@ -223,6 +224,17 @@ const projectFields = {
   meetingUrl: url,
   expectedParticipants: Joi.number().integer().min(1).max(100000),
   lastSavedStep: Joi.number().integer().min(1).max(4),
+  suggestedPoints: Joi.number().integer().min(1).max(10000).allow(null),
+  sites: Joi.array()
+    .items(
+      Joi.object({
+        name: Joi.string().trim().min(1).max(200).required(),
+        latitude: Joi.number().min(-90).max(90).required(),
+        longitude: Joi.number().min(-180).max(180).required(),
+        checkInRadiusM: Joi.number().integer().required(),
+      }),
+    )
+    .max(20),
   documents: Joi.array()
     .items(Joi.object({ fileName: Joi.string().trim().min(1).max(200).required(), url: url.required() }))
     .max(10),
@@ -230,6 +242,19 @@ const projectFields = {
 
 export const createProjectSchema: ObjectSchema = Joi.object({ clubId: uuid.required(), ...projectFields });
 export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
+
+const fixedPoints = Joi.number().integer().min(1).max(10000).allow(null);
+export const districtClubsSchema: ObjectSchema = Joi.object({
+  names: Joi.array()
+    .items(Joi.string().valid(...SRI_LANKA_DISTRICTS))
+    .unique()
+    .min(1)
+    .max(SRI_LANKA_DISTRICTS.length)
+    .required(),
+});
+
+export const approveProjectSchema: ObjectSchema = Joi.object({ fixedPoints });
+export const projectPointsSchema: ObjectSchema = Joi.object({ fixedPoints: fixedPoints.required() });
 
 export const rejectProjectSchema: ObjectSchema = Joi.object({
   reason: Joi.string().valid('BRAND_NOT_ALLOWED', 'MISSING_DETAILS', 'DATE_OR_LOCATION', 'OTHER').required(),

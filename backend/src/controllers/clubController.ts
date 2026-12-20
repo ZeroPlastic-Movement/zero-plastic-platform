@@ -58,6 +58,10 @@ export const portalCreateDistrict = asyncHandler(async (req, res) => {
   res.status(201).json(await clubAdmin.createDistrict(await access(req), req.body));
 });
 
+export const portalCreateDistrictClubs = asyncHandler(async (req, res) => {
+  res.status(201).json(await clubAdmin.createDistrictClubs(await access(req), req.params.districtId, req.body.names));
+});
+
 export const portalUpdateDistrict = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.updateDistrict(await access(req), req.params.districtId, req.body));
 });

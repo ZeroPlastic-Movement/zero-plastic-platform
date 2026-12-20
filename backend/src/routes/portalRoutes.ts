@@ -40,6 +40,9 @@ import {
   alertSwitchSchema,
   clubGemsQuerySchema,
   approveGemSchema,
+  approveProjectSchema,
+  districtClubsSchema,
+  projectPointsSchema,
   rejectGemSchema,
   editGemsSchema,
   portalLoginSchema,
@@ -115,6 +118,7 @@ router.delete('/admin/demo-data', portal.removeDemo);
 router.get('/districts', authenticatePortal, clubs.portalListDistricts);
 router.post('/districts', authenticatePortal, validateBody(createDistrictSchema), clubs.portalCreateDistrict);
 router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDistrictSchema), clubs.portalUpdateDistrict);
+router.post('/districts/:districtId/district-clubs', authenticatePortal, validateBody(districtClubsSchema), clubs.portalCreateDistrictClubs);
 
 router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
 router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);
@@ -150,7 +154,8 @@ router.patch(project, authenticatePortal, validateBody(updateProjectSchema), pro
 router.delete(project, authenticatePortal, projects.remove);
 router.post(`${project}/submit`, authenticatePortal, projects.submit);
 router.post(`${project}/withdraw`, authenticatePortal, projects.withdraw);
-router.post(`${project}/approve`, authenticatePortal, projects.approve);
+router.post(`${project}/approve`, authenticatePortal, validateBody(approveProjectSchema), projects.approve);
+router.put(`${project}/points`, authenticatePortal, validateBody(projectPointsSchema), projects.setPoints);
 router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
 router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
 router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);

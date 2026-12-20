@@ -219,6 +219,11 @@ export interface PortalProject {
   cancelNote: string | null;
   partners: ProjectPartnerLink[];
   documents: Array<{ fileName: string; url: string }>;
+  /** Extra check-in points; the project's own location is the main one. */
+  sites?: CheckInSite[];
+  /** Points each Volunteer gets: suggested by the creator, set by the District Director. Null = 10 an hour. */
+  suggestedPoints?: number | null;
+  fixedPoints?: number | null;
   latestReview: ProjectReview | null;
   datePassed: boolean;
   daysToEvent: number | null;
@@ -892,4 +897,12 @@ export interface PartnerApprovals {
       clubName: string;
     };
   })[];
+}
+
+export interface CheckInSite {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  checkInRadiusM: number;
 }

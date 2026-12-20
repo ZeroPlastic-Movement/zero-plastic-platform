@@ -91,7 +91,7 @@ type HistoryItem = {
 
 /** Every project with its points: Added (report approved) and Pending (report not approved yet). */
 async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
-  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, status: true, deletedAt: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
+  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, fixedPoints: true, status: true, deletedAt: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
   const [entries, atts, fixes] = await Promise.all([
     prisma.pointsEntry.findMany({ where: { userId, status: 'ADDED' }, include: { project: { select: projectSelect } } }),
     prisma.attendance.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
@@ -132,7 +132,7 @@ async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
       date: project.startAt,
       clubName: project.club.name,
       minutes,
-      points: pointsFor(minutes),
+      points: pointsFor(minutes, project),
       status: 'PENDING',
       addedAt: null,
     });

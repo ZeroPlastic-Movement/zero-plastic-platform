@@ -260,7 +260,7 @@ async function createDemoProjects(
     expectedParticipants: 20,
     lastSavedStep: 4,
   };
-  const make = async (data: { clubId: string; title: string; description: string; startAt: Date; durationMinutes: number; status: 'APPROVED' | 'PENDING_REVIEW'; createdById: string }) => {
+  const make = async (data: { clubId: string; title: string; description: string; startAt: Date; durationMinutes: number; status: 'APPROVED' | 'PENDING_REVIEW'; createdById: string; suggestedPoints?: number; fixedPoints?: number }) => {
     const approved = data.status === 'APPROVED';
     return tx.project.create({
       data: {
@@ -359,6 +359,11 @@ async function createDemoProjects(
   const soon = await make({
     clubId: ids.districtClubId, title: 'Demo: river bank clean-up (upcoming)', description: 'Demo project with RSVPs open.',
     startAt: new Date(now + 10 * 24 * HOUR), durationMinutes: 180, status: 'APPROVED', createdById: ids.leaderId,
+    suggestedPoints: 40, fixedPoints: 40,
+  });
+  // Held at two places: the main pin plus a second check-in point.
+  await tx.checkInSite.create({
+    data: { projectId: soon.id, name: 'Demo: Wellawatte canal bank', latitude: 6.8741, longitude: 79.8592, checkInRadiusM: 150 },
   });
   await tx.rsvp.createMany({
     data: [
@@ -429,6 +434,7 @@ async function createDemoProjects(
   await make({
     clubId: ids.uniClubId, title: 'Demo: campus plastic audit (waiting for review)', description: 'Demo project for the District Director to review.',
     startAt: new Date(now + 12 * 24 * HOUR), durationMinutes: 120, status: 'PENDING_REVIEW', createdById: ids.coordinatorId,
+    suggestedPoints: 25,
   });
 
   // A draft the University Coordinator is still writing (reopens at step 2).

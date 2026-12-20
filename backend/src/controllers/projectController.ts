@@ -48,7 +48,11 @@ export const withdraw = asyncHandler(async (req, res) => {
 });
 
 export const approve = asyncHandler(async (req, res) => {
-  res.json(await projects.approve(await access(req), req.params.projectId));
+  res.json(await projects.approve(await access(req), req.params.projectId, req.body ?? {}));
+});
+
+export const setPoints = asyncHandler(async (req, res) => {
+  res.json(await projects.setPoints(await access(req), req.params.projectId, req.body.fixedPoints));
 });
 
 export const reject = asyncHandler(async (req, res) => {
