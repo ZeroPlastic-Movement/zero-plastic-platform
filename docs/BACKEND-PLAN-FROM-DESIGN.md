@@ -291,3 +291,27 @@ Nish; **do not build until Nish approves the screens.**
 `meeting_person_attendance` (meetingId, clubId?, userId or portalUserId, positionTitle at the time,
 present, role PRESIDENT|EXCO|REPRESENTATIVE|COORDINATOR). Unique on (districtId, type, date) and
 (meetingId, clubId).
+
+### 8.3 Social media auto-publishing — PHASE 2, DO NOT BUILD YET
+
+Requested by Nish on 20 Dec 2026 as a **Phase 2** item. Recorded in the specification only; **do not
+build in Phase 1.** Nish will provide the API access when Phase 2 starts.
+
+**Rule.**
+- After a chapter submits its project report (photos, summary and the other sections), the report has
+  a **Social media** section: a post caption for the project and the photos to post.
+- When the District Director **approves the report**, the post is **published automatically** to the
+  movement's social media pages: **Facebook, LinkedIn and Instagram** (2 to 3 pages in total).
+
+**To decide when Phase 2 starts (Claude's notes).**
+1. Who writes the caption: the chapter leader in the report (a draft suggested from the summary), and
+   whether the District Director can edit it before approving.
+2. Which photos: the leader picks from the report photos (Instagram allows up to 10 per post; photos of
+   minors may need consent).
+3. Which pages: the movement's central pages only, or also each chapter's own pages.
+4. Access: a Meta app with a Facebook Page and an Instagram Business account linked to it, and a
+   LinkedIn organisation page with Community Management API access. Tokens are kept as server
+   secrets, never in chat.
+5. If posting fails (expired token, rejected image), the report stays approved and the post can be
+   retried from the portal; each post's link is saved on the project.
+6. Plastic amounts are never shown to Volunteers; decide whether they may appear in public posts.
