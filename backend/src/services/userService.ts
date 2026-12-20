@@ -5,6 +5,7 @@ import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { prisma } from '../config/prisma';
 
 export interface UserProfileDto {
   id: string;
@@ -252,4 +253,35 @@ export async function deleteUser(userId: string): Promise<void> {
   }
   await userRepository.softDeleteUser(userId);
   logger.info(`User soft-deleted: ${userId}`);
+}
+
+/**
+ * Volunteer deletes their own account from the app (My Profile, "Delete my account"; also an
+ * App Store and Play Store rule). Personal details are wiped and sign-in stops for good. Points,
+ * attendance and gem records stay, without a name, so chapter totals don't change. Signing in again
+ * with the same email starts a new, empty account.
+ */
+export async function deleteOwnAccount(userId: string, now = new Date()): Promise<void> {
+  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
+  if (!user) throw new NotFoundError('User not found');
+  await prisma.$transaction([
+    prisma.rsvp.deleteMany({ where: { userId, project: { startAt: { gt: now } } } }),
+    prisma.clubMembership.updateMany({
+      where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+      data: { status: 'LEFT', decidedAt: now },
+    }),
+    prisma.clubMembership.updateMany({ where: { userId, status: 'PENDING' }, data: { status: 'CANCELLED', decidedAt: now } }),
+    prisma.authIdentity.deleteMany({ where: { userId } }),
+    prisma.refreshToken.deleteMany({ where: { userId } }),
+    prisma.pushToken.deleteMany({ where: { userId } }),
+    prisma.profile.updateMany({
+      where: { userId },
+      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [] },
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { email: null, phone: null, deletedAt: now, status: 'SUSPENDED', inviteCode: null },
+    }),
+  ]);
+  logger.info(`Volunteer deleted their own account: ${userId}`);
 }

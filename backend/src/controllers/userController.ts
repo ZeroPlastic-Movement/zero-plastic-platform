@@ -72,3 +72,8 @@ export const deleteUser = asyncHandler(async (req, res) => {
   await userService.deleteUser(req.params.userId);
   res.status(204).send();
 });
+
+export const deleteMe = asyncHandler(async (req, res) => {
+  await userService.deleteOwnAccount(requireUserId(req));
+  res.status(204).send();
+});

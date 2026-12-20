@@ -1,0 +1,222 @@
+// Shapes returned by the Zero Plastic API (backend/). Only the fields the app uses.
+
+export type VolunteerType = 'UNIVERSITY_STUDENT' | 'PROFESSIONAL' | 'CORPORATE' | 'OTHER';
+
+export type Me = {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  status: 'ACTIVE' | 'SUSPENDED' | 'BANNED';
+  detailsCompleted: boolean;
+  profile: {
+    name: string | null;
+    nameLocked: boolean;
+    birthday: string | null;
+    imageUrl: string | null;
+    volunteerType: VolunteerType | null;
+    companyName: string | null;
+    skills: string[];
+    interests: string[];
+  } | null;
+};
+
+export type ClubState = {
+  state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED';
+  current: ClubBrief | null;
+  pendingRequest: ClubBrief | null;
+  lastDecision: (ClubBrief & { reason: string | null; decidedAt: string | null }) | null;
+};
+
+export type ClubBrief = { membershipId: string; clubId: string; clubName: string; clubType: ClubType; status: string };
+export type ClubType = 'DISTRICT' | 'UNIVERSITY';
+
+export type District = { id: string; name: string };
+
+export type ClubListItem = {
+  id: string;
+  name: string;
+  type: ClubType;
+  university: string | null;
+  district: District;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  volunteerCount: number;
+};
+
+export type ClubDetails = {
+  id: string;
+  name: string;
+  type: ClubType;
+  university: string | null;
+  status: string;
+  about: string | null;
+  coverUrl: string | null;
+  logoUrl: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  district: District;
+  stats: { volunteers: number; projects: number };
+  leaders: { name: string; title: string | null; email: string | null; phone: string | null }[];
+};
+
+export type ProjectStatus = 'APPROVED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
+export type MyStatus = 'CANT_GO' | 'GOING' | 'CHECKED_IN' | 'CHECKED_OUT' | 'ATTENDED' | 'LEFT_EARLY' | 'NO_SHOW' | null;
+
+export type Project = {
+  id: string;
+  status: ProjectStatus;
+  title: string;
+  coverUrl: string | null;
+  description: string | null;
+  format: 'IN_PERSON' | 'ONLINE';
+  startAt: string;
+  endAt: string;
+  durationMinutes: number;
+  locationName: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  checkInRadiusM: number | null;
+  sites: { id: string; name: string; latitude: number; longitude: number; checkInRadiusM: number }[];
+  fixedPoints: number | null;
+  causes: string[];
+  skillsNeeded: string[];
+  familyFriendly: boolean;
+  transportProvided: boolean;
+  transportNote: string | null;
+  rsvpClosed: boolean;
+  partners: { id: string; name: string; logoUrl: string | null; contribution: string | null }[];
+  committee: { id: string; title: string; name: string; photoUrl: string | null; contactPhone: string | null }[];
+  club: { id: string; name: string; type: ClubType };
+  district: District | null;
+  hostedByOtherClub: boolean;
+  isNational: boolean;
+  cancelReason: string | null;
+  cancelNote: string | null;
+  meetingUrl: string | null;
+  goingCount: number;
+  // List rows give a plain status; the details page gives an object.
+  myRsvp: 'GOING' | 'CANT_GO' | null | { status: 'GOING' | 'CANT_GO'; cantGoReason: string | null };
+};
+
+export type RsvpQuestion = {
+  key: string;
+  question: string;
+  type: 'CHOICE' | 'CONFIRM' | 'NUMBER' | 'TEXT';
+  required: boolean;
+  options?: { value: string; label: string }[];
+  note?: string | null;
+};
+
+export type ProjectDetails = Project & {
+  myAttendance: {
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+    checkOutType: 'NORMAL' | 'EARLY' | 'AUTO' | null;
+    markedByLeader: boolean;
+    distanceM: number | null;
+    minutes: number;
+    possiblePoints: number;
+  } | null;
+  myStatus: MyStatus;
+  myPoints: { status: 'PENDING' | 'ADDED' | string; points: number; minutes: number } | null;
+  myFeedback: { rating: number } | null;
+  canGiveFeedback: boolean;
+  canRsvp: boolean;
+  rsvpQuestions: RsvpQuestion[];
+  canCheckIn: boolean;
+  canCheckOut: boolean;
+  joinOpensAt: string | null;
+  calendar: { googleUrl: string; icsPath: string };
+};
+
+export type MyProjectItem = {
+  id: string;
+  title: string;
+  coverUrl: string | null;
+  status: string;
+  format: 'IN_PERSON' | 'ONLINE';
+  startAt: string;
+  durationMinutes: number;
+  locationName: string | null;
+  chapter: { id: string; name: string };
+  upcoming: boolean;
+  rsvp: 'GOING' | 'CANT_GO' | null;
+  roles: string[];
+  attendance: { checkedInAt: string | null; checkedOutAt: string | null; minutes: number } | null;
+  points: { status: string; points: number } | null;
+};
+
+export type Level = { key: string; name: string; min: number; reached?: boolean };
+
+export type Points = {
+  points: number;
+  pendingPoints: number;
+  hours: number;
+  projects: number;
+  level: Level;
+  nextLevel: (Level & { pointsToGo: number }) | null;
+  progressPercent: number;
+  levels: Level[];
+  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean };
+  history: {
+    month: string;
+    points: number;
+    items: {
+      id: string;
+      kind: 'PROJECT' | 'BONUS' | string;
+      projectId: string | null;
+      title: string;
+      reason: string | null;
+      date: string;
+      clubName: string;
+      minutes: number;
+      points: number;
+      status: 'PENDING' | 'ADDED' | string;
+    }[];
+  }[];
+};
+
+export type GemClaim = {
+  id: string;
+  activity: { id: string; name: string } | null;
+  maxGems: number | null;
+  title: string;
+  description: string;
+  happenedOn: string;
+  locationName: string | null;
+  photoUrls: string[];
+  status: 'WAITING' | 'APPROVED' | 'REJECTED';
+  gems: number | null;
+  rejectReason: string | null;
+  rejectReasonLabel: string | null;
+  rejectNote: string | null;
+  canResubmit: boolean;
+  resubmittedAsId: string | null;
+  createdAt: string;
+};
+
+export type Gems = { totalGems: number; spentGems: number; spendableGems: number; inReview: number; claims: GemClaim[] };
+
+export type GemActivity = {
+  id: string;
+  name: string;
+  description: string | null;
+  gems: number;
+  kind: 'AUTO' | 'CLAIM';
+  compulsory: boolean;
+  timesDone: number;
+  done: boolean;
+};
+
+export type Notification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  needsAction: boolean;
+  read: boolean;
+  createdAt: string;
+};
+
+export type AlertSwitch = { type: string; group: string; label: string; hint: string; on: boolean; locked: boolean };

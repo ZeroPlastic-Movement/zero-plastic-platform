@@ -1,0 +1,85 @@
+{
+  "expo": {
+    "name": "Zero Plastic",
+    "slug": "zeroplastic-movement",
+    "scheme": "zeroplastic",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFFFF",
+    "ios": {
+      "bundleIdentifier": "org.zeroplasticmovement.volunteer",
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "org.zeroplasticmovement.volunteer",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#082E45",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "POST_NOTIFICATIONS"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-web-browser",
+      "expo-image",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#082E45",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Zero Plastic uses your location to check you in when you arrive at a project."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Zero Plastic uses your photos for your profile picture and gem claims.",
+          "cameraPermission": "Zero Plastic uses the camera to take photos for your profile and gem claims."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#8BBA35"
+        }
+      ],
+      "expo-sharing"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "apiUrl": "https://api.zeroplasticmovement.org",
+      "eas": {
+        "projectId": "c37f2720-0856-4fe6-9544-9181f4360a19"
+      }
+    }
+  }
+}

@@ -65,6 +65,32 @@ describeDb('Volunteer sign-in (database)', () => {
       expect(again.body.user.id).toBe(first.body.user.id);
     });
 
+    it('lets a Volunteer delete their own account; the same email then starts a new account', async () => {
+      const email = 'leaving@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const first = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+      const token = first.body.tokens.accessToken;
+
+      const del = await request(app).delete('/users/me').set('Authorization', `Bearer ${token}`);
+      expect(del.status).toBe(204);
+      const gone = await prisma.user.findUniqueOrThrow({ where: { id: first.body.user.id }, include: { profile: true } });
+      expect(gone.deletedAt).not.toBeNull();
+      expect(gone.email).toBeNull();
+      expect(gone.profile?.name).toBe('Deleted Volunteer');
+      expect(await prisma.refreshToken.count({ where: { userId: gone.id } })).toBe(0);
+
+      // The old refresh token no longer works.
+      const refresh = await request(app).post('/auth/refresh').send({ refreshToken: first.body.tokens.refreshToken });
+      expect(refresh.status).toBe(401);
+
+      await ageCodes(email);
+      await request(app).post('/auth/email/request-code').send({ email });
+      const again = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+      expect(again.status).toBe(200);
+      expect(again.body.isNewUser).toBe(true);
+      expect(again.body.user.id).not.toBe(first.body.user.id);
+    });
+
     it('rejects a wrong code and locks the code after 5 wrong tries', async () => {
       const email = 'v@example.org';
       await request(app).post('/auth/email/request-code').send({ email });

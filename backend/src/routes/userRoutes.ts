@@ -30,6 +30,8 @@ const router = Router();
 
 router.get('/me', authenticate, userController.getMe);
 router.patch('/me', authenticate, validateBody(updateProfileSchema), userController.updateMe);
+// The Volunteer deletes their own account (app stores require this).
+router.delete('/me', authenticate, userController.deleteMe);
 // Points and levels (design journey 6). The certificate unlocks at 500 points.
 router.get('/me/points', authenticate, points.myPoints);
 router.get('/me/positions', authenticate, positionsCtl.mine);
