@@ -2,12 +2,23 @@ import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, canManageClub, isDistrictLevel } from './portalAccess';
+import { PortalAccess } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
 import { reportStatuses } from './reportService';
-import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
+import { notifyVolunteers } from './notificationService';
+import {
+  ProjectScope,
+  canSeeProject,
+  isProjectLeader,
+  isProjectReviewer,
+  notifyProjectLeaders,
+  notifyProjectReviewers,
+  reviewDistrictIds,
+  scopeInclude,
+  visibleProjectsWhere,
+} from './projectAccess';
 
 // Projects (design: chapter leader journeys 2-4, District Director journey 2,
 // volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
@@ -64,7 +75,7 @@ export interface ProjectFields {
 }
 
 const detailInclude = {
-  club: { select: { id: true, name: true, type: true, districtId: true, district: { select: { id: true, name: true } } } },
+  ...scopeInclude,
   partners: { orderBy: { sortOrder: 'asc' as const } },
   documents: { orderBy: { createdAt: 'asc' as const } },
   sites: { orderBy: { sortOrder: 'asc' as const } },
@@ -81,8 +92,11 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
   return {
     id: p.id,
     status,
-    club: { id: p.club.id, name: p.club.name, type: p.club.type },
-    district: p.club.district,
+    // A national project has no chapter; its assigned districts review it.
+    isNational: p.isNational,
+    club: p.club ? { id: p.club.id, name: p.club.name, type: p.club.type } : null,
+    district: p.club ? p.club.district : null,
+    districts: p.districts.map((d) => d.district),
     title: p.title,
     coverUrl: p.coverUrl,
     description: p.description,
@@ -131,21 +145,20 @@ async function record(tx: Prisma.TransactionClient, projectId: string, actorId: 
 export async function loadForPortal(access: PortalAccess, projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: detailInclude });
   if (!project) throw new NotFoundError('Project not found');
-  if (!canManageClub(access, project.club)) throw new ForbiddenError('You can only see projects of your own chapter');
+  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only see projects of your own chapter');
   // District Directors never see drafts (DD journey, status tags).
-  const ownClub = access.clubIds.includes(project.clubId);
-  if (project.status === 'DRAFT' && !ownClub && !access.superAdmin) throw new NotFoundError('Project not found');
+  if (project.status === 'DRAFT' && !isProjectLeader(access, project)) throw new NotFoundError('Project not found');
   return project;
 }
 
-export function requireLeader(access: PortalAccess, project: { clubId: string }) {
-  if (!access.clubIds.includes(project.clubId) && !access.superAdmin) {
-    throw new ForbiddenError("Only the chapter's leaders can do this");
+export function requireLeader(access: PortalAccess, project: ProjectScope) {
+  if (!isProjectLeader(access, project)) {
+    throw new ForbiddenError(project.isNational ? "Only the project's heads can do this" : "Only the chapter's leaders can do this");
   }
 }
 
-function requireReviewer(access: PortalAccess, project: { club: { districtId: string } }) {
-  if (!isDistrictLevel(access, project.club.districtId)) {
+export function requireReviewer(access: PortalAccess, project: ProjectScope) {
+  if (!isProjectReviewer(access, project)) {
     throw new ForbiddenError('Only the District Director can review projects');
   }
 }
@@ -178,7 +191,7 @@ function checkRadius(fields: ProjectFields) {
 export async function createDraft(access: PortalAccess, clubId: string, fields: ProjectFields) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
   if (!club) throw new NotFoundError('Chapter not found');
-  requireLeader(access, { clubId });
+  requireLeader(access, { id: '', clubId, isNational: false, club, districts: [] });
   if (club.status !== 'ACTIVE') throw new ConflictError("A deactivated chapter can't create projects");
   checkRadius(fields);
 
@@ -191,6 +204,59 @@ export async function createDraft(access: PortalAccess, clubId: string, fields: 
     return project.id;
   });
   return getProject(access, id);
+}
+
+/** National team creates a national project: no chapter; the assigned districts' Directors approve it. */
+export async function createNationalDraft(access: PortalAccess, districtIds: string[], fields: ProjectFields) {
+  if (!access.national) throw new ForbiddenError('Only the national team can create national projects');
+  await requireDistricts(districtIds);
+  checkRadius(fields);
+  const id = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.create({
+      data: {
+        ...(fieldData(fields) as Prisma.ProjectUncheckedCreateInput),
+        isNational: true,
+        createdById: access.portalUserId,
+        districts: { create: districtIds.map((districtId) => ({ districtId })) },
+      },
+    });
+    await replaceChildren(tx, project.id, fields);
+    await record(tx, project.id, access.portalUserId, 'CREATED');
+    return project.id;
+  });
+  return getProject(access, id);
+}
+
+async function requireDistricts(districtIds: string[]) {
+  const found = await prisma.district.count({ where: { id: { in: districtIds } } });
+  if (found !== new Set(districtIds).size) throw new BadRequestError('Pick districts that exist');
+}
+
+/** National team changes which District Directors look after a national project. */
+export async function setProjectDistricts(access: PortalAccess, projectId: string, districtIds: string[]) {
+  const project = await loadForPortal(access, projectId);
+  if (!project.isNational) throw new BadRequestError('Only national projects have assigned districts');
+  if (!access.national) throw new ForbiddenError('Only the national team can assign districts');
+  await requireDistricts(districtIds);
+  await prisma.$transaction(async (tx) => {
+    await tx.projectDistrict.deleteMany({ where: { projectId } });
+    await tx.projectDistrict.createMany({ data: districtIds.map((districtId) => ({ projectId, districtId })) });
+    await record(tx, projectId, access.portalUserId, 'DISTRICTS_SET', { districtIds });
+  });
+  return getProject(access, projectId);
+}
+
+/** Who to tell about a newly approved project: its chapter, or every Volunteer in a national project's districts. */
+async function audienceFor(project: ProjectScope): Promise<string[]> {
+  const where = project.isNational
+    ? { status: 'ACTIVE' as const, club: { districtId: { in: reviewDistrictIds(project) } } }
+    : { status: 'ACTIVE' as const, clubId: project.clubId! };
+  const rows = await prisma.clubMembership.findMany({ where, select: { userId: true } });
+  return rows.map((m) => m.userId);
+}
+
+export function hostName(project: { isNational: boolean; club: { name: string } | null }) {
+  return project.club?.name ?? 'National project';
 }
 
 export async function updateDraft(access: PortalAccess, projectId: string, fields: ProjectFields) {
@@ -248,9 +314,9 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
     await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED');
   });
   logger.info(`Project ${projectId} sent for review`);
-  await notifyDistrictTeam(project.club.districtId, 'PROJECT_SUBMITTED', {
+  await notifyProjectReviewers(project, 'PROJECT_SUBMITTED', {
     title: resubmit ? 'Project sent again for review' : 'New project sent for review',
-    body: `${project.title} · ${project.club.name}. Approve or reject it.`,
+    body: `${project.title} · ${hostName(project)}. Approve or reject it.`,
     link: `/projects/view/?id=${projectId}`,
   });
   return getProject(access, projectId);
@@ -293,14 +359,13 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
     await record(tx, projectId, access.portalUserId, 'APPROVED', fixedPoints !== null ? { fixedPoints } : undefined);
   });
   logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
-  await notifyClubLeaders(project.clubId, 'PROJECT_REVIEWED', {
+  await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {
     title: 'Project approved',
     body: `${project.title} is approved and now open for RSVPs.`,
     link: `/projects/view/?id=${projectId}`,
   });
-  const volunteers = await prisma.clubMembership.findMany({ where: { clubId: project.clubId, status: 'ACTIVE' }, select: { userId: true } });
-  await notifyVolunteers(volunteers.map((m) => m.userId), 'NEW_PROJECT', {
-    title: 'New project in your club',
+  await notifyVolunteers(await audienceFor(project), 'NEW_PROJECT', {
+    title: project.isNational ? 'New national project' : 'New project in your club',
     body: `${project.title}. RSVP to save your spot.`,
     link: `project:${projectId}`,
   });
@@ -329,7 +394,7 @@ export async function reject(access: PortalAccess, projectId: string, reason: Pr
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: false, reason, note } });
     await record(tx, projectId, access.portalUserId, 'REJECTED', { reason, note });
   });
-  await notifyClubLeaders(project.clubId, 'PROJECT_REVIEWED', {
+  await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {
     title: 'Project not approved',
     body: `${project.title} needs changes before it can go live.${note ? ` Note: ${note}` : ''}`,
     link: `/projects/view/?id=${projectId}`,
@@ -372,6 +437,42 @@ export async function setRsvpClosed(access: PortalAccess, projectId: string, clo
   return getProject(access, projectId);
 }
 
+/** Committee picker: active Volunteers of the chapter, or of any chapter for a national project. */
+export async function searchVolunteers(access: PortalAccess, projectId: string, q?: string) {
+  const project = await loadForPortal(access, projectId);
+  const rows = await prisma.clubMembership.findMany({
+    where: {
+      status: 'ACTIVE',
+      ...(project.clubId ? { clubId: project.clubId } : {}),
+      ...(q
+        ? {
+            user: {
+              OR: [
+                { email: { contains: q, mode: 'insensitive' as const } },
+                { phone: { contains: q } },
+                { profile: { name: { contains: q, mode: 'insensitive' as const } } },
+              ],
+            },
+          }
+        : {}),
+    },
+    include: { user: { include: { profile: true } }, club: { select: { name: true } } },
+    orderBy: { joinedAt: 'desc' },
+    take: 8,
+  });
+  return {
+    items: rows.map((m) => ({
+      membershipId: m.id,
+      userId: m.userId,
+      name: m.user.profile?.name ?? null,
+      email: m.user.email,
+      phone: m.user.phone,
+      photoUrl: m.user.profile?.imageUrl ?? null,
+      clubName: m.club.name,
+    })),
+  };
+}
+
 // ---------- portal reads ----------
 
 export async function getProject(access: PortalAccess, projectId: string) {
@@ -382,16 +483,21 @@ export type PortalTab = 'ALL' | 'UPCOMING' | 'LIVE' | 'PAST' | 'DRAFTS' | 'WAITI
 
 export async function listForPortal(
   access: PortalAccess,
-  query: { tab?: PortalTab; clubId?: string; districtId?: string; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
+  query: { tab?: PortalTab; clubId?: string; districtId?: string; national?: boolean; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = access.national
-    ? {}
-    : { OR: [{ clubId: { in: access.clubIds } }, { club: { districtId: { in: access.districtIds } } }] };
-  // Drafts only for the chapter's own leaders.
+  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
+  // Drafts only for the chapter's own leaders (or a national project's heads and the national team).
   const draftsVisible: Prisma.ProjectWhereInput = access.superAdmin
     ? {}
-    : { OR: [{ status: { not: 'DRAFT' } }, { clubId: { in: access.clubIds } }] };
+    : {
+        OR: [
+          { status: { not: 'DRAFT' } },
+          { clubId: { in: access.clubIds } },
+          { id: { in: access.projectIds } },
+          ...(access.national ? [{ isNational: true }] : []),
+        ],
+      };
 
   const tab = query.tab ?? 'ALL';
   const tabWhere: Record<PortalTab, Prisma.ProjectWhereInput> = {
@@ -414,7 +520,10 @@ export async function listForPortal(
     deletedAt: null,
     AND: [scope, draftsVisible, tabWhere[tab], monthWhere],
     ...(query.clubId ? { clubId: query.clubId } : {}),
-    ...(query.districtId ? { club: { districtId: query.districtId } } : {}),
+    ...(query.national ? { isNational: true } : {}),
+    ...(query.districtId
+      ? { OR: [{ club: { districtId: query.districtId } }, { districts: { some: { districtId: query.districtId } } }] }
+      : {}),
     ...(query.format ? { format: query.format } : {}),
     ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
   };
@@ -472,7 +581,9 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     club: full.club,
     district: full.district,
     // "Hosted by" tag when it's another club's project.
-    hostedByOtherClub: myClubId !== null && p.clubId !== myClubId,
+    hostedByOtherClub: !p.isNational && myClubId !== null && p.clubId !== myClubId,
+    isNational: p.isNational,
+    districts: full.districts,
     cancelReason: full.cancelReason,
     cancelNote: full.cancelNote,
     // Lists never carry the meeting link; the detail shows it once the volunteer is going.
@@ -499,9 +610,13 @@ export async function listForVolunteer(
 
   const place: Prisma.ProjectWhereInput =
     where === 'MY_CLUB'
-      ? { clubId: mine!.clubId }
+      ? // My club's projects, plus national projects held in my district.
+        { OR: [{ clubId: mine!.clubId }, { isNational: true, districts: { some: { districtId: mine!.districtId } } }] }
       : where === 'DISTRICT'
-        ? { club: { districtId: query.districtId ?? mine?.districtId ?? '00000000-0000-0000-0000-000000000000' } }
+        ? (() => {
+            const districtId = query.districtId ?? mine?.districtId ?? '00000000-0000-0000-0000-000000000000';
+            return { OR: [{ club: { districtId } }, { isNational: true, districts: { some: { districtId } } }] };
+          })()
         : {};
   const rows = await prisma.project.findMany({
     where: {

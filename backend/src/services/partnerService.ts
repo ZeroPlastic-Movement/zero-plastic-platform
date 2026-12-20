@@ -1,8 +1,9 @@
+import { isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers, scopeInclude } from './projectAccess';
 import { ContributionType, Partner, PartnerStatus, Prisma, ProjectPartner } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
-import { notifyClubLeaders, notifyDistrictTeam, notifyPortalUsers } from './notificationService';
+import { notifyDistrictTeam, notifyPortalUsers } from './notificationService';
 
 // Partners (requirement from the product owner, 20 Dec 2026):
 // - Any outside organization (sponsor or collaborator) is registered first: name, address,
@@ -233,11 +234,13 @@ export async function rejectPartner(access: PortalAccess, id: string, reason: st
 // ---------- project partners ----------
 
 async function requireProject(access: PortalAccess, projectId: string) {
-  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: { club: true } });
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: scopeInclude });
   if (!project) throw new NotFoundError('Project not found');
-  if (!(await isPresidentOrAbove(access, project.club))) {
-    throw new ForbiddenError('Only the chapter’s President or above can change project partners');
-  }
+  // National project: its heads, the national team or its assigned District Directors.
+  const allowed = project.club
+    ? await isPresidentOrAbove(access, project.club)
+    : isProjectLeader(access, project) || isProjectReviewer(access, project);
+  if (!allowed) throw new ForbiddenError('Only the chapter’s President or above can change project partners');
   return project;
 }
 
@@ -266,9 +269,9 @@ export async function addProjectPartner(
       createdById: access.portalUserId,
     },
   });
-  await notifyDistrictTeam(project.club.districtId, 'PARTNER_APPROVAL', {
+  await notifyProjectReviewers(project, 'PARTNER_APPROVAL', {
     title: 'Project partner to approve',
-    body: `${project.club.name} added ${partner.name} to ${project.title ?? 'a project'}.`,
+    body: `${project.club?.name ?? 'National project'}: ${partner.name} added to ${project.title ?? 'a project'}.`,
     link: '/partners/?tab=approvals',
   });
   return projectPartnerView(link);
@@ -282,9 +285,9 @@ export async function removeProjectPartner(access: PortalAccess, linkId: string)
 }
 
 async function requireLinkReviewer(access: PortalAccess, linkId: string) {
-  const link = await prisma.projectPartner.findUnique({ where: { id: linkId }, include: { project: { include: { club: true } } } });
+  const link = await prisma.projectPartner.findUnique({ where: { id: linkId }, include: { project: { include: scopeInclude } } });
   if (!link) throw new NotFoundError('Project partner not found');
-  if (!isDistrictLevel(access, link.project.club.districtId)) throw new ForbiddenError('Only the District Director can approve project partners');
+  if (!isProjectReviewer(access, link.project)) throw new ForbiddenError('Only the District Director can approve project partners');
   if (link.status !== 'PENDING') throw new ConflictError('This was already reviewed');
   return link;
 }
@@ -300,7 +303,7 @@ export async function reviewProjectPartner(access: PortalAccess, linkId: string,
       reviewedAt: new Date(),
     },
   });
-  await notifyClubLeaders(link.project.clubId, 'PARTNER_REVIEWED', {
+  await notifyProjectLeaders(link.project, 'PARTNER_REVIEWED', {
     title: approve ? `${link.name} approved for ${link.project.title}` : `${link.name} not approved for ${link.project.title}`,
     body: approve ? 'The partner now shows on the project in the app.' : `Reason: ${reason}`,
     link: `/projects/view/?id=${link.projectId}`,
@@ -319,7 +322,21 @@ export async function partnerApprovals(access: PortalAccess) {
       orderBy: { pendingAt: 'asc' },
     }),
     prisma.projectPartner.findMany({
-      where: { status: 'PENDING', partnerId: { not: null }, project: { deletedAt: null, ...(access.national ? {} : { club: { districtId: { in: access.districtIds } } }) } },
+      where: {
+        status: 'PENDING',
+        partnerId: { not: null },
+        project: {
+          deletedAt: null,
+          ...(access.national
+            ? {}
+            : {
+                OR: [
+                  { club: { districtId: { in: access.districtIds } } },
+                  { isNational: true, districts: { some: { districtId: { in: access.districtIds } } } },
+                ],
+              }),
+        },
+      },
       include: { project: { select: { id: true, title: true, startAt: true, club: { select: { name: true } } } } },
       orderBy: { createdAt: 'asc' },
     }),
@@ -329,7 +346,7 @@ export async function partnerApprovals(access: PortalAccess) {
     edits: edits.map(partnerView),
     projectPartners: links.map((l) => ({
       ...projectPartnerView(l),
-      project: { id: l.project.id, title: l.project.title, startAt: l.project.startAt, clubName: l.project.club.name },
+      project: { id: l.project.id, title: l.project.title, startAt: l.project.startAt, clubName: l.project.club?.name ?? 'National project' },
     })),
   };
 }

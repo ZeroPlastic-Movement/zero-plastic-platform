@@ -115,6 +115,8 @@ enum PortalRoleScope {
   NATIONAL
   DISTRICT
   CLUB
+  // Project head of one national project: portal access to that project only.
+  PROJECT
 }
 
 enum PortalTokenPurpose {
@@ -462,6 +464,7 @@ model District {
 
   clubs    Club[]
   partners Partner[]
+  projects ProjectDistrict[]
 
   @@map("districts")
 }
@@ -531,7 +534,9 @@ model ClubMembership {
 
 model Project {
   id                   String               @id @default(uuid()) @db.Uuid
-  clubId               String               @db.Uuid
+  // Null for a national project (created by the national team, not tied to a chapter).
+  clubId               String?              @db.Uuid
+  isNational           Boolean              @default(false)
   status               ProjectStatus        @default(DRAFT)
   // Step 1: details
   title                String?
@@ -565,7 +570,8 @@ model Project {
   updatedAt            DateTime             @updatedAt
   deletedAt            DateTime?
 
-  club        Club              @relation(fields: [clubId], references: [id])
+  club        Club?             @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  districts   ProjectDistrict[]
   partners    ProjectPartner[]
   documents   ProjectDocument[]
   reviews     ProjectReview[]
@@ -1153,4 +1159,19 @@ model CheckInSite {
 
   @@index([projectId])
   @@map("check_in_sites")
+}
+
+// Districts assigned to a national project: their District Directors approve it,
+// its partners and its report.
+model ProjectDistrict {
+  projectId  String   @db.Uuid
+  districtId String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  project  Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  district District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, districtId])
+  @@index([districtId])
+  @@map("project_districts")
 }

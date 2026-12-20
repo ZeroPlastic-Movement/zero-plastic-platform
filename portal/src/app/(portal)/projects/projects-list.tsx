@@ -37,7 +37,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { canCreateProjects, canSeeVolunteers, isReviewer } from "@/lib/access";
+import {
+  canCreateProjects,
+  canSeeVolunteers,
+  hostName,
+  isNational,
+  isProjectLeader,
+  isProjectReviewer,
+  projectIds,
+} from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type {
@@ -59,12 +67,12 @@ export function projectHref(p: PortalProject): string {
 
 /** Row action by status (design: Projects 1). */
 export function projectAction(p: PortalProject, user: PortalUser): string {
-  const leader = canCreateProjects(user);
+  const leader = isProjectLeader(user, p);
   switch (p.status) {
     case "DRAFT":
       return "Continue";
     case "PENDING_REVIEW":
-      return isReviewer(user, p.district.id) ? "Review" : "View project";
+      return isProjectReviewer(user, p) ? "Review" : "View project";
     case "REJECTED":
       return leader ? "Revise" : "View project";
     case "LIVE":
@@ -73,10 +81,7 @@ export function projectAction(p: PortalProject, user: PortalUser): string {
       if (leader && (p.reportStatus === "DUE" || p.reportStatus === "OVERDUE"))
         return "Add report";
       if (leader && p.reportStatus === "NEEDS_CHANGES") return "Fix report";
-      if (
-        isReviewer(user, p.district.id) &&
-        p.reportStatus === "WAITING_FOR_REVIEW"
-      )
+      if (isProjectReviewer(user, p) && p.reportStatus === "WAITING_FOR_REVIEW")
         return "Review report";
       return "View report";
     default:
@@ -120,7 +125,9 @@ function lastMonths(n: number): Array<{ value: string; label: string }> {
 export function ProjectsList() {
   const { user } = useAuth();
   const router = useRouter();
-  const allowed = user ? canSeeVolunteers(user) : false;
+  const allowed = user
+    ? canSeeVolunteers(user) || projectIds(user).length > 0
+    : false;
 
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
   const [tab, setTab] = useState<Tab>("ALL");
@@ -181,7 +188,8 @@ export function ProjectsList() {
   }, [allowed, tab, debounced, clubId, format, month, page]);
 
   const reviewer = user
-    ? user.isSuperAdmin || user.roles.some((r) => r.scope !== "CLUB")
+    ? user.isSuperAdmin ||
+      user.roles.some((r) => r.scope === "NATIONAL" || r.scope === "DISTRICT")
     : false;
   useEffect(() => {
     if (!allowed || !reviewer) return;
@@ -207,13 +215,25 @@ export function ProjectsList() {
             : "Review project proposals from your chapters."
         }
         actions={
-          leader ? (
-            <Button asChild>
-              <Link href="/projects/new/">
-                <PlusIcon />
-                Create project
-              </Link>
-            </Button>
+          leader || isNational(user) ? (
+            <div className="flex flex-wrap gap-2">
+              {isNational(user) ? (
+                <Button asChild variant={leader ? "outline" : "default"}>
+                  <Link href="/projects/new/?national=1">
+                    <PlusIcon />
+                    Create national project
+                  </Link>
+                </Button>
+              ) : null}
+              {leader ? (
+                <Button asChild>
+                  <Link href="/projects/new/">
+                    <PlusIcon />
+                    Create project
+                  </Link>
+                </Button>
+              ) : null}
+            </div>
           ) : null
         }
       />
@@ -247,7 +267,7 @@ export function ProjectsList() {
                       {p.title ?? "Untitled project"}
                     </span>
                     <span className="block text-body-sm text-muted-foreground">
-                      {p.club.name} · {formatDateTime(p.startAt)}
+                      {hostName(p)} · {formatDateTime(p.startAt)}
                       {p.resubmitted ? " · Resubmitted" : ""}
                       {p.datePassed ? " · Date passed" : ""}
                     </span>
@@ -464,7 +484,7 @@ export function ProjectsList() {
                   </TableCell>
                   {showChapter ? (
                     <TableCell className="text-body-md">
-                      {p.club.name}
+                      {hostName(p)}
                     </TableCell>
                   ) : null}
                   <TableCell className="text-body-md">

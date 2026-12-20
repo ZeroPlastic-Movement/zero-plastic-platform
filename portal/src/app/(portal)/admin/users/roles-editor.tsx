@@ -27,12 +27,14 @@ export const SCOPE_LABEL: Record<PortalRoleScope, string> = {
   NATIONAL: "National",
   DISTRICT: "District",
   CLUB: "Chapter",
+  PROJECT: "National project",
 };
 
 const TITLE_HINT: Record<PortalRoleScope, string> = {
   NATIONAL: "e.g. National coordinator",
   DISTRICT: "e.g. District Director",
   CLUB: "e.g. President",
+  PROJECT: "e.g. Project head",
 };
 
 export function newRoleDraft(): RoleDraft {
@@ -53,6 +55,8 @@ export function roleErrors(roles: RoleDraft[]): Record<string, string> {
     if (r.scope === "DISTRICT" && !r.scopeId)
       errors[r.key] = "Choose a district";
     if (r.scope === "CLUB" && !r.scopeId) errors[r.key] = "Choose a chapter";
+    if (r.scope === "PROJECT" && !r.scopeId)
+      errors[r.key] = "Choose a national project";
   }
   return errors;
 }
@@ -62,6 +66,8 @@ interface Props {
   onChange: (roles: RoleDraft[]) => void;
   districts: District[];
   clubs: ClubSummary[];
+  /** National projects, for project head logins. */
+  nationalProjects?: Array<{ id: string; title: string | null }>;
   showErrors: boolean;
 }
 
@@ -70,6 +76,7 @@ export function RolesEditor({
   onChange,
   districts,
   clubs,
+  nationalProjects = [],
   showErrors,
 }: Props) {
   const errors = roleErrors(roles);
@@ -129,7 +136,11 @@ export function RolesEditor({
               ) : (
                 <>
                   <Label htmlFor={`target-${role.key}`}>
-                    {role.scope === "DISTRICT" ? "District" : "Chapter"}
+                    {role.scope === "DISTRICT"
+                      ? "District"
+                      : role.scope === "PROJECT"
+                        ? "Project"
+                        : "Chapter"}
                   </Label>
                   <Select
                     value={role.scopeId}
@@ -143,22 +154,30 @@ export function RolesEditor({
                         placeholder={
                           role.scope === "DISTRICT"
                             ? "Choose a district"
-                            : "Choose a chapter"
+                            : role.scope === "PROJECT"
+                              ? "Choose a national project"
+                              : "Choose a chapter"
                         }
                       />
                     </SelectTrigger>
                     <SelectContent>
-                      {role.scope === "DISTRICT"
-                        ? districts.map((d) => (
-                            <SelectItem key={d.id} value={d.id}>
-                              {d.name}
+                      {role.scope === "PROJECT"
+                        ? nationalProjects.map((p) => (
+                            <SelectItem key={p.id} value={p.id}>
+                              {p.title ?? "Untitled project"}
                             </SelectItem>
                           ))
-                        : clubs.map((c) => (
-                            <SelectItem key={c.id} value={c.id}>
-                              {c.name} · {c.district.name}
-                            </SelectItem>
-                          ))}
+                        : role.scope === "DISTRICT"
+                          ? districts.map((d) => (
+                              <SelectItem key={d.id} value={d.id}>
+                                {d.name}
+                              </SelectItem>
+                            ))
+                          : clubs.map((c) => (
+                              <SelectItem key={c.id} value={c.id}>
+                                {c.name} · {c.district.name}
+                              </SelectItem>
+                            ))}
                     </SelectContent>
                   </Select>
                 </>
@@ -182,6 +201,13 @@ export function RolesEditor({
           {role.scope === "DISTRICT" && districts.length === 0 ? (
             <p className="text-body-sm text-muted-foreground">
               No districts yet. Create districts first.
+            </p>
+          ) : null}
+          {role.scope === "PROJECT" ? (
+            <p className="text-body-sm text-muted-foreground">
+              {nationalProjects.length
+                ? "Project head: signs in to run this one national project only."
+                : "No national projects yet. Create one from Projects first."}
             </p>
           ) : null}
           {role.scope === "CLUB" && clubs.length === 0 ? (

@@ -2,6 +2,7 @@ import { Attendance, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
+import { ProjectScope, isProjectLeader } from './projectAccess';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 
 // RSVP and event day (plan section 2, build step 4).
@@ -250,10 +251,13 @@ export async function attendanceRows(project: Project, now = new Date()) {
   const attBy = new Map(atts.map((a) => [a.userId, a]));
   const fixBy = new Map(fixes.map((f) => [f.userId, f]));
   // Volunteers in the hosting chapter link to their profile; others are guests ("Hosted by" on their side).
-  const memberships = await prisma.clubMembership.findMany({
-    where: { clubId: project.clubId, userId: { in: rsvps.map((r) => r.userId) }, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-    select: { id: true, userId: true },
-  });
+  // A national project has no hosting chapter, so everyone shows as a guest there.
+  const memberships = project.clubId
+    ? await prisma.clubMembership.findMany({
+        where: { clubId: project.clubId, userId: { in: rsvps.map((r) => r.userId) }, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+        select: { id: true, userId: true },
+      })
+    : [];
   const membershipBy = new Map(memberships.map((m) => [m.userId, m.id]));
 
   return rsvps
@@ -320,9 +324,8 @@ export async function projectVolunteers(access: PortalAccess, projectId: string,
   };
 }
 
-function canMarkHere(access: PortalAccess, project: Project, status: string) {
-  const leader = access.clubIds.includes(project.clubId) || access.superAdmin;
-  return leader && status === 'LIVE';
+function canMarkHere(access: PortalAccess, project: ProjectScope, status: string) {
+  return isProjectLeader(access, project) && status === 'LIVE';
 }
 
 /** Weak GPS: a leader marks an RSVP'd volunteer as here while the project is live. */

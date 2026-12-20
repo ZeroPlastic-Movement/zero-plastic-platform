@@ -75,7 +75,10 @@ function fromPage(page: ReportPage): Draft {
         gave: s.gave ?? "",
       }))
     : // Club first, then the project's partners (design: Reports 6).
-      [page.project.club.name, ...page.project.partners].map((party) => ({
+      [
+        page.project.club?.name ?? "National project",
+        ...page.project.partners,
+      ].map((party) => ({
         party,
         amount: "",
         gave: "",

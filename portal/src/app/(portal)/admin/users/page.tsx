@@ -78,6 +78,9 @@ export default function PortalUsersPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [districts, setDistricts] = useState<District[]>([]);
   const [clubs, setClubs] = useState<ClubSummary[]>([]);
+  const [nationalProjects, setNationalProjects] = useState<
+    Array<{ id: string; title: string | null }>
+  >([]);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState<StatusFilter>("ALL");
@@ -127,17 +130,25 @@ export default function PortalUsersPage() {
     api<ClubSummary[]>("/portal/clubs")
       .then(setClubs)
       .catch(() => setClubs([]));
+    api<{ items: Array<{ id: string; title: string | null }> }>(
+      "/portal/projects?national=true&pageSize=100",
+    )
+      .then((r) => setNationalProjects(r.items))
+      .catch(() => setNationalProjects([]));
   }, [me, reloadKey]);
 
   const placeName = useMemo(() => {
     const names = new Map<string, string>();
     districts.forEach((d) => names.set(d.id, d.name));
     clubs.forEach((c) => names.set(c.id, c.name));
+    nationalProjects.forEach((p) =>
+      names.set(p.id, p.title ?? "National project"),
+    );
     return (role: PortalRole) =>
       role.scope === "NATIONAL"
         ? "National"
         : (names.get(role.scopeId ?? "") ?? SCOPE_LABEL[role.scope]);
-  }, [districts, clubs]);
+  }, [districts, clubs, nationalProjects]);
 
   if (!me?.isSuperAdmin) return null;
 
@@ -413,6 +424,7 @@ export default function PortalUsersPage() {
         currentUserId={me.id}
         districts={districts}
         clubs={clubs}
+        nationalProjects={nationalProjects}
         onSaved={onSaved}
       />
 

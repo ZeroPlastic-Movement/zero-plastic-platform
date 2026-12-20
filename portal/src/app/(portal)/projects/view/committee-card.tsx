@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VolunteerAvatar, volunteerName } from "@/components/volunteer-badges";
 import { VolunteerPicker } from "@/components/volunteer-picker";
-import { clubIds, isDistrictLevel } from "@/lib/access";
+import { isProjectLeader, isProjectReviewer } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import type {
   ClubVolunteer,
@@ -43,9 +43,7 @@ export function canManageClubOf(
   p: PortalProject,
 ): boolean {
   if (!user) return false;
-  return (
-    clubIds(user).includes(p.club.id) || isDistrictLevel(user, p.district.id)
-  );
+  return isProjectLeader(user, p) || isProjectReviewer(user, p);
 }
 
 export function CommitteeCard({
@@ -185,14 +183,17 @@ function AddRoleDialog({
         <DialogHeader>
           <DialogTitle>Add to the organizing committee</DialogTitle>
           <DialogDescription>
-            Pick one of {project.club.name}&apos;s Volunteers and their role.
+            {project.club
+              ? `Pick one of ${project.club.name}'s Volunteers and their role.`
+              : "Pick a Volunteer from any chapter and their role."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="committee-search">Volunteer</Label>
             <VolunteerPicker
-              clubId={project.club.id}
+              clubId={project.club?.id ?? null}
+              projectId={project.id}
               picked={picked}
               onPick={(v) => {
                 setPicked(v);

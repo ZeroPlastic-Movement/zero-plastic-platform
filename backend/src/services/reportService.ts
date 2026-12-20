@@ -1,12 +1,13 @@
 import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, isDistrictLevel } from './portalAccess';
+import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
 import { attendanceCounts, attendanceRows, pointsFor } from './participationService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
-import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
+import { notifyVolunteers } from './notificationService';
+import { ProjectScope, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
 // Due 7 days after the project ends; overdue reports can still be sent.
@@ -68,12 +69,12 @@ async function loadCompleted(access: PortalAccess, projectId: string, now = new 
   return project;
 }
 
-function requireReviewer(access: PortalAccess, project: { club: { districtId: string } }) {
-  if (!isDistrictLevel(access, project.club.districtId)) throw new ForbiddenError('Only the District Director can review reports');
+function requireReviewer(access: PortalAccess, project: ProjectScope) {
+  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director can review reports');
 }
 
-function isLeader(access: PortalAccess, project: { clubId: string }) {
-  return access.clubIds.includes(project.clubId) || access.superAdmin;
+function isLeader(access: PortalAccess, project: ProjectScope) {
+  return isProjectLeader(access, project);
 }
 
 function toNumber(d: Prisma.Decimal | null): number | null {
@@ -121,7 +122,7 @@ export async function getReport(access: PortalAccess, projectId: string, now = n
     }),
   ]);
   const leader = isLeader(access, project);
-  const reviewer = isDistrictLevel(access, project.club.districtId);
+  const reviewer = isProjectReviewer(access, project);
   const status = listStatus(project, report, now);
   const due = dueAt(project);
   // Partners come from the project as spending rows (design: Reports 6).
@@ -135,8 +136,9 @@ export async function getReport(access: PortalAccess, projectId: string, now = n
       durationMinutes: project.durationMinutes,
       locationName: project.locationName,
       format: project.format,
-      club: { id: project.club.id, name: project.club.name },
-      district: project.club.district,
+      isNational: project.isNational,
+      club: project.club ? { id: project.club.id, name: project.club.name } : null,
+      district: project.club ? project.club.district : null,
       partners: partnerNames,
     },
     status,
@@ -240,9 +242,9 @@ export async function submitReport(access: PortalAccess, projectId: string, now 
     });
     await record(tx, projectId, access.portalUserId, resubmit ? 'REPORT_RESUBMITTED' : 'REPORT_SUBMITTED');
   });
-  await notifyDistrictTeam(project.club.districtId, 'REPORT_SUBMITTED', {
+  await notifyProjectReviewers(project, 'REPORT_SUBMITTED', {
     title: resubmit ? 'Report sent again for review' : 'Report sent for review',
-    body: `${project.title} · ${project.club.name}. Approve it or ask for changes.`,
+    body: `${project.title} · ${project.club?.name ?? 'National project'}. Approve it or ask for changes.`,
     link: `/reports/view/?projectId=${projectId}`,
   });
   return getReport(access, projectId, now);
@@ -292,11 +294,11 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
 // ---------- District Director ----------
 
 async function notifyApproved(
-  project: { id: string; title: string | null; clubId: string; fixedPoints: number | null },
+  project: ProjectScope & { title: string | null; fixedPoints: number | null },
   earners: Array<{ userId: string; minutes: number }>,
   before: Map<string, { points: number }>,
 ) {
-  await notifyClubLeaders(project.clubId, 'REPORT_REVIEWED', {
+  await notifyProjectLeaders(project, 'REPORT_REVIEWED', {
     title: 'Report approved',
     body: `${project.title} report is approved. ${earners.length} volunteer${earners.length === 1 ? '' : 's'} got their points.`,
     link: `/reports/view/?projectId=${project.id}`,
@@ -337,7 +339,7 @@ export async function sendBack(
     await tx.projectReport.update({ where: { id: report.id }, data: { status: 'NEEDS_CHANGES', sendBackNote: input.note?.trim() || null } });
     await record(tx, projectId, access.portalUserId, 'REPORT_SENT_BACK', { comments: input.comments.length, note: input.note?.trim() || null });
   });
-  await notifyClubLeaders(project.clubId, 'REPORT_REVIEWED', {
+  await notifyProjectLeaders(project, 'REPORT_REVIEWED', {
     title: 'Report needs changes',
     body: `The District Director left ${input.comments.length} comment${input.comments.length === 1 ? '' : 's'} on the ${project.title} report.`,
     link: `/reports/view/?projectId=${projectId}`,
@@ -382,9 +384,7 @@ export async function listReports(
   query: { clubId?: string; status?: ReportListStatus; q?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = access.national
-    ? {}
-    : { OR: [{ clubId: { in: access.clubIds } }, { club: { districtId: { in: access.districtIds } } }] };
+  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
   // Rough cut (started before now); exact "has ended" check below.
   const projects = await prisma.project.findMany({
     where: {

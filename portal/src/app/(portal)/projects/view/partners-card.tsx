@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { isProjectLeader, isProjectReviewer } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import {
   CONTRIBUTION_LABEL,
@@ -43,6 +44,8 @@ export function canEditPartners(
   p: PortalProject,
 ): boolean {
   if (!user || p.status === "CANCELLED") return false;
+  if (!p.club || !p.district)
+    return isProjectLeader(user, p) || isProjectReviewer(user, p);
   return isPresidentOrAbove(user, { id: p.club.id, districtId: p.district.id });
 }
 

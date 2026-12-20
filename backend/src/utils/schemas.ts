@@ -60,7 +60,7 @@ const portalPassword = Joi.string().min(10).max(72).messages({
 });
 
 const portalRole = Joi.object({
-  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB').required(),
+  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB', 'PROJECT').required(),
   scopeId: Joi.string().uuid().allow(null),
   title: Joi.string().trim().max(80).allow('', null),
   isClubAdmin: Joi.boolean(),
@@ -241,6 +241,9 @@ const projectFields = {
 };
 
 export const createProjectSchema: ObjectSchema = Joi.object({ clubId: uuid.required(), ...projectFields });
+const districtIds = Joi.array().items(uuid).unique().min(1).max(50);
+export const createNationalProjectSchema: ObjectSchema = Joi.object({ districtIds: districtIds.required(), ...projectFields });
+export const projectDistrictsSchema: ObjectSchema = Joi.object({ districtIds: districtIds.required() });
 export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
 
 const fixedPoints = Joi.number().integer().min(1).max(10000).allow(null);
@@ -272,6 +275,7 @@ export const portalListProjectsQuerySchema: ObjectSchema = Joi.object({
   tab: Joi.string().valid('ALL', 'UPCOMING', 'LIVE', 'PAST', 'DRAFTS', 'WAITING').default('ALL'),
   clubId: uuid,
   districtId: uuid,
+  national: Joi.boolean(),
   format: projectFormat,
   q: Joi.string().trim().max(100),
   month: Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/),

@@ -27,7 +27,7 @@ describeDb('Demo data (database)', () => {
     const created = await request(app).post('/portal/admin/demo-data').set(auth);
     expect(created.status).toBe(201);
     expect(created.body.password).toHaveLength(16);
-    expect(created.body.accounts).toHaveLength(3);
+    expect(created.body.accounts).toHaveLength(4);
     expect((await request(app).post('/portal/admin/demo-data').set(auth)).status).toBe(409);
 
     // A demo District Director can sign in and sees both demo chapters.
@@ -41,7 +41,7 @@ describeDb('Demo data (database)', () => {
     const uni = clubs.find((c) => c.type === 'UNIVERSITY')!;
     const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(ddAuth);
     expect(waiting.body.approvalsWaiting).toBe(3);
-    expect(await prisma.project.count()).toBe(10);
+    expect(await prisma.project.count()).toBe(11);
     expect(await prisma.attendance.count()).toBe(14);
     expect(await prisma.rsvp.count()).toBe(22);
     expect(await prisma.projectReport.count()).toBe(3);

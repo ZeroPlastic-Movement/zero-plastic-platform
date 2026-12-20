@@ -1,4 +1,4 @@
-export type PortalRoleScope = "NATIONAL" | "DISTRICT" | "CLUB";
+export type PortalRoleScope = "NATIONAL" | "DISTRICT" | "CLUB" | "PROJECT";
 
 export interface PortalRole {
   id: string;
@@ -190,8 +190,12 @@ export interface ProjectEvent {
 export interface PortalProject {
   id: string;
   status: ProjectStatus;
-  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
-  district: { id: string; name: string };
+  /** Null for a national project (no chapter). */
+  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" } | null;
+  district: { id: string; name: string } | null;
+  isNational?: boolean;
+  /** National project: districts whose Directors approve it. */
+  districts?: Array<{ id: string; name: string }>;
   /** Volunteers going (list only). */
   rsvpCount?: number;
   /** Report status of a completed project (list only). */
@@ -377,8 +381,9 @@ export interface ReportPage {
     durationMinutes: number | null;
     locationName: string | null;
     format: ProjectFormat | null;
-    club: { id: string; name: string };
-    district: { id: string; name: string };
+    isNational?: boolean;
+    club: { id: string; name: string } | null;
+    district: { id: string; name: string } | null;
     partners: string[];
   };
   status: ReportListStatus;
@@ -407,7 +412,8 @@ export interface ReportListItem {
   title: string | null;
   startAt: string | null;
   coverUrl: string | null;
-  club: { id: string; name: string };
+  /** Null for a national project. */
+  club: { id: string; name: string } | null;
   status: ReportListStatus;
   hasDraft: boolean;
   dueAt: string | null;
