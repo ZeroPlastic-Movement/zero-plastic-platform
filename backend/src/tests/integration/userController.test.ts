@@ -27,6 +27,8 @@ const sampleProfile = {
     tier: 'ROOKIE' as const,
     volunteerType: null,
     companyName: null,
+    skills: [],
+    interests: [],
     achievements: [],
   },
 };

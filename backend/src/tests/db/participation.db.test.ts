@@ -94,18 +94,18 @@ describeDb('RSVP and event day (database)', () => {
     const pending = await volunteer('p@example.org', club.id, 'PENDING');
     const paused = await volunteer('s@example.org', club.id, 'SUSPENDED');
 
-    const going = await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING' });
+    const going = await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } });
     expect(going.status).toBe(200);
     expect(going.body.myRsvp.status).toBe('GOING');
     expect(going.body.goingCount).toBe(1);
     await request(app).put(`/projects/${p.id}/rsvp`).set(b.auth).send({ status: 'CANT_GO', cantGoReason: 'Exams' }).expect(200);
-    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(pending.auth).send({ status: 'GOING' })).status).toBe(403);
-    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(paused.auth).send({ status: 'GOING' })).status).toBe(403);
+    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(pending.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } })).status).toBe(403);
+    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(paused.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } })).status).toBe(403);
     expect((await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'MAYBE' })).status).toBe(400);
 
     const detail = await request(app).get(`/projects/${p.id}`).set(b.auth).expect(200);
     expect(detail.body.hostedByOtherClub).toBe(true);
-    expect(detail.body.myRsvp).toEqual({ status: 'CANT_GO', cantGoReason: 'Exams' });
+    expect(detail.body.myRsvp).toEqual({ status: 'CANT_GO', cantGoReason: 'Exams', answers: null });
     expect(detail.body.canCheckIn).toBe(false);
 
     const list = await request(app).get('/projects').set(a.auth).expect(200);
@@ -128,7 +128,7 @@ describeDb('RSVP and event day (database)', () => {
     const p = await project(club.id, new Date(Date.now() + 3 * DAY), { format: 'ONLINE', meetingUrl: 'https://meet.example.org/x' });
     const a = await volunteer('a@example.org', club.id);
     expect((await request(app).get(`/projects/${p.id}`).set(a.auth)).body.meetingUrl).toBeNull();
-    const res = await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING' });
+    const res = await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } });
     expect(res.body.meetingUrl).toBe('https://meet.example.org/x');
     expect(new Date(res.body.joinOpensAt).getTime()).toBe(p.startAt!.getTime() - 15 * MIN);
     expect((await request(app).post(`/projects/${p.id}/check-in`).set(a.auth).send(PIN)).status).toBe(400);
@@ -140,7 +140,7 @@ describeDb('RSVP and event day (database)', () => {
     const b = await volunteer('b@example.org', club.id);
     const walkIn = await volunteer('w@example.org', other.id);
     // RSVP is closed once the project starts.
-    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING' })).status).toBe(409);
+    expect((await request(app).put(`/projects/${p.id}/rsvp`).set(a.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } })).status).toBe(409);
     await prisma.rsvp.create({ data: { projectId: p.id, userId: a.id, status: 'GOING' } });
     await prisma.rsvp.create({ data: { projectId: p.id, userId: b.id, status: 'GOING' } });
 

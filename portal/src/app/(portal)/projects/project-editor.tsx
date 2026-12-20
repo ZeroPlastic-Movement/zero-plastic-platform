@@ -50,6 +50,7 @@ import type {
   ProjectFormat,
 } from "@/lib/types";
 import { uploadFile } from "@/lib/upload";
+import { DiscoverFields } from "./discover-fields";
 import { cn } from "@/lib/utils";
 
 const MIN_DAYS_BEFORE = 7;
@@ -74,6 +75,13 @@ interface Draft {
   meetingUrl: string;
   expectedParticipants: string;
   suggestedPoints: string;
+  causes: string[];
+  skillsNeeded: string[];
+  maxVolunteers: string;
+  familyFriendly: boolean;
+  transportProvided: boolean;
+  transportNote: string;
+  rsvpQuestion: string;
   sites: SiteDraft[];
   /** New national project: districts whose Directors approve it. */
   districtIds: string[];
@@ -106,6 +114,13 @@ const EMPTY: Draft = {
   meetingUrl: "",
   expectedParticipants: "",
   suggestedPoints: "",
+  causes: [],
+  skillsNeeded: [],
+  maxVolunteers: "",
+  familyFriendly: false,
+  transportProvided: false,
+  transportNote: "",
+  rsvpQuestion: "",
   sites: [],
   districtIds: [],
   documents: [],
@@ -142,6 +157,13 @@ function fromProject(p: PortalProject): Draft {
     meetingUrl: p.meetingUrl ?? "",
     expectedParticipants: p.expectedParticipants?.toString() ?? "",
     suggestedPoints: p.suggestedPoints?.toString() ?? "",
+    causes: p.causes ?? [],
+    skillsNeeded: p.skillsNeeded ?? [],
+    maxVolunteers: p.maxVolunteers?.toString() ?? "",
+    familyFriendly: p.familyFriendly ?? false,
+    transportProvided: p.transportProvided ?? false,
+    transportNote: p.transportNote ?? "",
+    rsvpQuestion: p.rsvpQuestion ?? "",
     sites: (p.sites ?? []).map((x) => ({
       name: x.name,
       latitude: String(x.latitude),
@@ -191,6 +213,16 @@ function toBody(d: Draft, step: number): Record<string, unknown> {
     d.suggestedPoints && Number(d.suggestedPoints) >= 1
       ? Math.round(Number(d.suggestedPoints))
       : null;
+  body.causes = d.causes;
+  body.skillsNeeded = d.skillsNeeded;
+  body.maxVolunteers =
+    d.maxVolunteers && Number(d.maxVolunteers) >= 1
+      ? Math.round(Number(d.maxVolunteers))
+      : null;
+  body.familyFriendly = d.familyFriendly;
+  body.transportProvided = d.transportProvided;
+  body.transportNote = d.transportProvided ? d.transportNote.trim() : "";
+  body.rsvpQuestion = d.rsvpQuestion.trim();
   body.documents = d.documents;
   return body;
 }
@@ -966,6 +998,8 @@ function StepDate({
           decides the final number. Leave empty for the usual 10 points an hour.
         </p>
       </div>
+
+      <DiscoverFields draft={draft} set={set} />
     </>
   );
 }

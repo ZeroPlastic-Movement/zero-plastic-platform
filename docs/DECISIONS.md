@@ -126,6 +126,33 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   are left out.
 - **Plastic amounts are never shown to Volunteers** (they only appear in leader reports).
 
+## Discover, skills, RSVP questions and phone numbers (requested 20 Dec 2026)
+
+- **Skills and interests.** Volunteer profiles have `skills` and `interests` (lists). The app offers a
+  preset list (`GET /projects/options`: Photography, Videography, Graphic design, Public speaking,
+  Research, Social media, Event management, Software development, Environmental education,
+  Fundraising, Content writing, Translation, plus First aid and Driving) and Volunteers can type their
+  own. They are set at sign-up (`completeDetails`) and edited any time (`PATCH /users/me`); sending the
+  list replaces it, so adding and deleting are both one call. Duplicates are removed ignoring case and
+  preset spelling wins.
+- **Project fields for Discover.** Leaders can add causes (9 presets or their own), skills that would
+  help, places for Volunteers (RSVP closes when full), family-friendly, transport provided (with a
+  note) and one custom question. All optional, in the project form under "Help Volunteers find this
+  project".
+- **Discover.** `GET /projects/discover` lists upcoming approved projects the Volunteer can join, with
+  filters: near me (`lat`, `lng`, `radiusKm`, default 25 km, sorted by distance), this weekend
+  (Saturday to Sunday, Sri Lanka time), district, university/chapter, cause, skill or "match my
+  skills", online or in person, duration (up to 3 h, up to 5 h, longer), places left, family-friendly,
+  transport and text search. Each result has `distanceKm` and `spotsLeft`.
+- **Confirming takes 2 to 4 questions, not one tap.** `GET /projects/:id/me` returns `rsvpQuestions`.
+  Saying "going" needs `answers`: how they'll get there (in-person only: own, public, needs a ride),
+  family members coming (family-friendly only, 0 to 5), agreeing to the safety guidelines (always), and
+  the leader's own question if set. Leaders see the answers on the project's Volunteers tab.
+- **Any-country mobile numbers.** Numbers are checked with libphonenumber and stored as +E.164. The
+  default country is Sri Lanka (`phoneCountry`, default `LK`), so local numbers like 077 123 4567 work;
+  foreign numbers work with their + code or another `phoneCountry`. Sign-in codes go by email, so phone
+  numbers are contact details only.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

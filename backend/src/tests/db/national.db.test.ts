@@ -116,6 +116,6 @@ describeDb('National projects (database)', () => {
     expect(mine.body[0]).toMatchObject({ isNational: true, hostedByOtherClub: false, club: null });
     expect((await request(app).get('/projects').query({ where: 'MY_CLUB' }).set(galle.auth)).body).toEqual([]);
     expect((await request(app).get('/projects').query({ where: 'ALL' }).set(galle.auth)).body).toHaveLength(1);
-    await request(app).put(`/projects/${created.body.id}/rsvp`).set(galle.auth).send({ status: 'GOING' }).expect(200);
+    await request(app).put(`/projects/${created.body.id}/rsvp`).set(galle.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } }).expect(200);
   });
 });

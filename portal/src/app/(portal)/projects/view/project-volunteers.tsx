@@ -246,6 +246,7 @@ export function ProjectVolunteers({
                         “{v.cantGoReason}”
                       </p>
                     ) : null}
+                    {v.answers ? <RsvpAnswers a={v.answers} /> : null}
                   </TableCell>
                   {showTimes ? (
                     <>
@@ -304,6 +305,29 @@ export function ProjectVolunteers({
           </TableBody>
         </Table>
       </div>
+    </div>
+  );
+}
+
+const TRANSPORT = {
+  OWN: "Own transport",
+  PUBLIC: "Public transport",
+  NEED_RIDE: "Needs a ride",
+} as const;
+
+function RsvpAnswers({
+  a,
+}: {
+  a: NonNullable<ProjectVolunteerRow["answers"]>;
+}) {
+  const parts = [
+    a.transport ? TRANSPORT[a.transport] : null,
+    a.guests ? `+${a.guests} family` : null,
+  ].filter(Boolean);
+  return (
+    <div className="mt-1 text-body-sm text-muted-foreground">
+      {parts.length ? <p>{parts.join(" · ")}</p> : null}
+      {a.custom ? <p>“{a.custom}”</p> : null}
     </div>
   );
 }

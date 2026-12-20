@@ -3,9 +3,12 @@ import Joi, { ObjectSchema } from 'joi';
 const TIERS = ['ROOKIE', 'CONTRIBUTOR', 'HERO', 'CHAMPION'];
 const STATUSES = ['ACTIVE', 'SUSPENDED', 'BANNED'];
 
-const phone = Joi.string().pattern(/^\+?[1-9]\d{7,14}$/).messages({
-  'string.pattern.base': 'Enter a mobile number with country code, e.g. +94771234567',
+// Any country. The service checks the number properly and saves it as +<country><number>.
+const phone = Joi.string().trim().pattern(/^\+?[0-9 ()-]{6,25}$/).messages({
+  'string.pattern.base': 'Enter a valid mobile number',
 });
+const phoneCountry = Joi.string().trim().uppercase().length(2).default('LK');
+const tags = Joi.array().items(Joi.string().trim().allow('').max(60)).max(30);
 
 const volunteerType = Joi.string().valid('UNIVERSITY_STUDENT', 'PROFESSIONAL', 'CORPORATE', 'OTHER');
 const companyName = Joi.string().trim().min(2).max(120).when('volunteerType', { is: 'CORPORATE', then: Joi.required() });
@@ -15,8 +18,11 @@ export const updateProfileSchema: ObjectSchema = Joi.object({
   bio: Joi.string().trim().max(1000).allow(''),
   imageUrl: Joi.string().uri().max(2048),
   phone,
+  phoneCountry: Joi.string().trim().uppercase().length(2),
   volunteerType,
   companyName,
+  skills: tags,
+  interests: tags,
 }).min(1);
 
 export const completeDetailsSchema: ObjectSchema = Joi.object({
@@ -24,6 +30,9 @@ export const completeDetailsSchema: ObjectSchema = Joi.object({
   volunteerType,
   companyName,
   phone: phone.required(),
+  phoneCountry,
+  skills: tags,
+  interests: tags,
   birthday: Joi.date().iso().less('now').greater('1900-01-01').required(),
   imageUrl: Joi.string().uri().max(2048),
   inviteCode: Joi.string().trim().uppercase().alphanum().min(6).max(12),
@@ -235,6 +244,13 @@ const projectFields = {
   checkInRadiusM: Joi.number().integer(),
   meetingUrl: url,
   expectedParticipants: Joi.number().integer().min(1).max(100000),
+  causes: tags,
+  skillsNeeded: tags,
+  maxVolunteers: Joi.number().integer().min(1).max(100000).allow(null),
+  familyFriendly: Joi.boolean(),
+  transportProvided: Joi.boolean(),
+  transportNote: Joi.string().trim().max(300).allow('', null),
+  rsvpQuestion: Joi.string().trim().max(200).allow('', null),
   lastSavedStep: Joi.number().integer().min(1).max(4),
   suggestedPoints: Joi.number().integer().min(1).max(10000).allow(null),
   sites: Joi.array()
@@ -298,10 +314,39 @@ export const listProjectsQuerySchema: ObjectSchema = Joi.object({
 
 // ---------- RSVP and event day ----------
 
+// Saying "going" asks a few short questions first (see participationService.rsvpQuestions).
 export const rsvpSchema: ObjectSchema = Joi.object({
   status: Joi.string().valid('GOING', 'CANT_GO').required(),
   cantGoReason: Joi.string().trim().max(500).allow(''),
+  answers: Joi.when('status', {
+    is: 'GOING',
+    then: Joi.object({
+      transport: Joi.string().valid('OWN', 'PUBLIC', 'NEED_RIDE'),
+      guests: Joi.number().integer().min(0).max(5).default(0),
+      agreeGuidelines: Joi.boolean().valid(true).required().messages({ 'any.only': 'Please agree to the safety guidelines' }),
+      custom: Joi.string().trim().max(500).allow(''),
+    }).required(),
+    otherwise: Joi.forbidden(),
+  }),
 });
+
+export const discoverQuerySchema: ObjectSchema = Joi.object({
+  lat: Joi.number().min(-90).max(90),
+  lng: Joi.number().min(-180).max(180),
+  radiusKm: Joi.number().min(1).max(500).default(25),
+  weekend: Joi.boolean(),
+  districtId: uuid,
+  clubId: uuid,
+  cause: Joi.string().trim().max(60),
+  skill: Joi.string().trim().max(60),
+  matchMySkills: Joi.boolean(),
+  format: projectFormat,
+  duration: Joi.string().valid('SHORT', 'HALF_DAY', 'FULL_DAY'),
+  hasSpots: Joi.boolean(),
+  familyFriendly: Joi.boolean(),
+  transport: Joi.boolean(),
+  q: Joi.string().trim().max(100),
+}).and('lat', 'lng');
 
 export const checkInSchema: ObjectSchema = Joi.object({
   latitude: Joi.number().min(-90).max(90).required(),

@@ -1,3 +1,4 @@
+import { CAUSES, SKILLS, cleanTags } from '../utils/discover';
 import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
@@ -68,6 +69,13 @@ export interface ProjectFields {
   checkInRadiusM?: number;
   meetingUrl?: string;
   expectedParticipants?: number;
+  causes?: string[];
+  skillsNeeded?: string[];
+  maxVolunteers?: number | null;
+  familyFriendly?: boolean;
+  transportProvided?: boolean;
+  transportNote?: string | null;
+  rsvpQuestion?: string | null;
   lastSavedStep?: number;
   documents?: Array<{ fileName: string; url: string }>;
   suggestedPoints?: number | null;
@@ -85,6 +93,18 @@ const detailInclude = {
 } satisfies Prisma.ProjectInclude;
 
 type ProjectDetail = Prisma.ProjectGetPayload<{ include: typeof detailInclude }>;
+
+function discoverFields(p: { causes: string[] | null; skillsNeeded: string[] | null; maxVolunteers: number | null; familyFriendly: boolean; transportProvided: boolean; transportNote: string | null; rsvpQuestion: string | null }) {
+  return {
+    causes: p.causes ?? [],
+    skillsNeeded: p.skillsNeeded ?? [],
+    maxVolunteers: p.maxVolunteers,
+    familyFriendly: p.familyFriendly,
+    transportProvided: p.transportProvided,
+    transportNote: p.transportNote,
+    rsvpQuestion: p.rsvpQuestion,
+  };
+}
 
 function toPortalDto(p: ProjectDetail, now = new Date()) {
   const status = displayStatus(p, now);
@@ -111,6 +131,7 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     checkInRadiusM: p.checkInRadiusM,
     meetingUrl: p.meetingUrl,
     expectedParticipants: p.expectedParticipants,
+    ...discoverFields(p),
     lastSavedStep: p.lastSavedStep,
     rsvpClosed: p.rsvpClosed,
     submittedAt: p.submittedAt,
@@ -164,8 +185,14 @@ export function requireReviewer(access: PortalAccess, project: ProjectScope) {
 }
 
 function fieldData(fields: ProjectFields): Prisma.ProjectUncheckedUpdateInput {
-  const { documents: _d, sites: _s, ...rest } = fields;
-  return rest;
+  const { documents: _d, sites: _s, causes, skillsNeeded, transportNote, rsvpQuestion, ...rest } = fields;
+  return {
+    ...rest,
+    ...(causes ? { causes: cleanTags(causes, CAUSES) } : {}),
+    ...(skillsNeeded ? { skillsNeeded: cleanTags(skillsNeeded, SKILLS) } : {}),
+    ...(transportNote !== undefined ? { transportNote: transportNote?.trim() || null } : {}),
+    ...(rsvpQuestion !== undefined ? { rsvpQuestion: rsvpQuestion?.trim() || null } : {}),
+  };
 }
 
 async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, fields: ProjectFields) {
@@ -574,6 +601,12 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     // Points for attending: a set number, or null for 10 points an hour.
     fixedPoints: full.fixedPoints,
     expectedParticipants: full.expectedParticipants,
+    causes: full.causes,
+    skillsNeeded: full.skillsNeeded,
+    maxVolunteers: full.maxVolunteers,
+    familyFriendly: full.familyFriendly,
+    transportProvided: full.transportProvided,
+    transportNote: full.transportNote,
     rsvpClosed: full.rsvpClosed,
     partners: full.partners.filter((x) => x.status === 'APPROVED'),
     // Organizing committee with contact numbers (shown on the project page).
