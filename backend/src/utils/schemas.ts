@@ -288,6 +288,18 @@ export const cancelProjectSchema: ObjectSchema = Joi.object({
   note: Joi.string().trim().min(2).max(1000).required(),
 });
 
+export const scheduleChangeSchema: ObjectSchema = Joi.object({
+  startAt: Joi.date().iso(),
+  durationMinutes: Joi.number().integer().min(15).max(24 * 60),
+  locationName: Joi.string().trim().min(2).max(200),
+  latitude: Joi.number().min(-90).max(90),
+  longitude: Joi.number().min(-180).max(180),
+  meetingUrl: Joi.string().trim().uri({ scheme: ['https', 'http'] }),
+  note: Joi.string().trim().max(500).allow(''),
+})
+  .and('latitude', 'longitude')
+  .or('startAt', 'durationMinutes', 'locationName', 'latitude', 'meetingUrl');
+
 export const rsvpClosedSchema: ObjectSchema = Joi.object({ closed: Joi.boolean().required() });
 
 export const portalListProjectsQuerySchema: ObjectSchema = Joi.object({

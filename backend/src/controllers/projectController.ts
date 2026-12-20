@@ -112,3 +112,14 @@ export const searchVolunteers = asyncHandler(async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : undefined;
   res.json(await projects.searchVolunteers(await access(req), req.params.projectId, q || undefined));
 });
+
+export const changeSchedule = asyncHandler(async (req, res) => {
+  res.json(await projects.changeSchedule(await access(req), req.params.projectId, req.body));
+});
+
+export const calendarIcs = asyncHandler(async (req, res) => {
+  const { filename, ics } = await projects.projectIcs(req.params.projectId);
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(ics);
+});

@@ -9,6 +9,8 @@ import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
 import { reportStatuses } from './reportService';
 import { notifyVolunteers } from './notificationService';
+import { TIME_KINDS, calendarEvent, when } from './reminderService';
+import { googleCalendarUrl, icsFor } from '../utils/calendar';
 import {
   ProjectScope,
   canSeeProject,
@@ -453,6 +455,78 @@ export async function cancel(access: PortalAccess, projectId: string, reason: Pr
   return getProject(access, projectId);
 }
 
+export interface ScheduleChange {
+  startAt?: Date;
+  durationMinutes?: number;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  meetingUrl?: string;
+  note?: string;
+}
+
+/**
+ * Change the time or place of an approved project before it starts. No new review (Claude's choice):
+ * the District Director is told and can cancel it if the change isn't acceptable. Volunteers going
+ * are told (always-on alert) and get their reminders again for the new time.
+ */
+export async function changeSchedule(access: PortalAccess, projectId: string, change: ScheduleChange, now = new Date()) {
+  const project = await loadForPortal(access, projectId);
+  requireLeader(access, project);
+  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('Only approved projects that haven’t started can be changed');
+  if (change.startAt && change.startAt.getTime() <= now.getTime()) throw new BadRequestError('Pick a time in the future');
+  if (project.format === 'ONLINE' && (change.latitude !== undefined || change.longitude !== undefined || change.locationName !== undefined)) {
+    throw new BadRequestError('Online projects have a meeting link, not a place');
+  }
+  if (project.format !== 'ONLINE' && change.meetingUrl !== undefined) throw new BadRequestError('Only online projects have a meeting link');
+  const data = {
+    ...(change.startAt ? { startAt: change.startAt } : {}),
+    ...(change.durationMinutes ? { durationMinutes: change.durationMinutes } : {}),
+    ...(change.locationName !== undefined ? { locationName: change.locationName.trim() } : {}),
+    ...(change.latitude !== undefined ? { latitude: change.latitude } : {}),
+    ...(change.longitude !== undefined ? { longitude: change.longitude } : {}),
+    ...(change.meetingUrl !== undefined ? { meetingUrl: change.meetingUrl.trim() } : {}),
+  };
+  const timeMoved = !!change.startAt && change.startAt.getTime() !== project.startAt?.getTime();
+  const changed = Object.entries(data).filter(([k, v]) => {
+    const old = (project as unknown as Record<string, unknown>)[k];
+    if (old instanceof Date && v instanceof Date) return old.getTime() !== v.getTime();
+    if (old !== null && typeof old === 'object') return Number(old) !== v; // Decimal
+    return old !== v;
+  });
+  if (!changed.length) throw new BadRequestError('Nothing changed');
+  const updated = await prisma.$transaction(async (tx) => {
+    const p = await tx.project.update({ where: { id: projectId }, data });
+    // Reminders go out again for the new time.
+    if (timeMoved || change.durationMinutes) await tx.projectReminder.deleteMany({ where: { projectId, kind: { in: TIME_KINDS } } });
+    await record(tx, projectId, access.portalUserId, 'SCHEDULE_CHANGED', {
+      fields: changed.map(([k]) => k),
+      ...(timeMoved ? { from: project.startAt, to: change.startAt } : {}),
+      note: change.note?.trim() || null,
+    });
+    return p;
+  });
+  const what = [
+    timeMoved || change.durationMinutes ? `now ${when(updated.startAt!)}` : null,
+    change.locationName !== undefined || change.latitude !== undefined ? `meet at ${updated.locationName ?? 'the new place'}` : null,
+    change.meetingUrl !== undefined ? 'new meeting link on the project page' : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const going = await prisma.rsvp.findMany({ where: { projectId, status: 'GOING' }, select: { userId: true } });
+  await notifyVolunteers(going.map((r) => r.userId), 'PROJECT_CHANGED', {
+    title: `Changed: ${project.title}`,
+    body: `${what}.${change.note?.trim() ? ` ${change.note.trim()}` : ''}`,
+    link: `project:${projectId}`,
+  });
+  await notifyProjectReviewers(project, 'PROJECT_CHANGED', {
+    title: `${project.title} was changed`,
+    body: `${hostName(project)}: ${what}. Cancel it from the project page if this isn’t acceptable.`,
+    link: `/projects/view/?id=${projectId}`,
+  });
+  return getProject(access, projectId);
+}
+
 export async function setRsvpClosed(access: PortalAccess, projectId: string, closed: boolean) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
@@ -689,5 +763,20 @@ export async function getForVolunteer(userId: string, projectId: string) {
   });
   if (!project) throw new NotFoundError('Project not found');
   const mine = await myClubId(userId);
-  return { ...toVolunteerDto(project, mine?.clubId ?? null), ...(await myParticipation(userId, project)) };
+  const event = calendarEvent(project);
+  return {
+    ...toVolunteerDto(project, mine?.clubId ?? null),
+    ...(await myParticipation(userId, project)),
+    // Add to calendar: Google Calendar link, or the .ics file (Apple Calendar, Outlook) at GET /projects/:id/calendar.ics.
+    calendar: event ? { googleUrl: googleCalendarUrl(event), icsPath: `/projects/${project.id}/calendar.ics` } : null,
+  };
+}
+
+/** .ics file for "Add to calendar" (approved projects only). */
+export async function projectIcs(projectId: string) {
+  const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: 'APPROVED' } });
+  if (!project) throw new NotFoundError('Project not found');
+  const event = calendarEvent(project);
+  if (!event) throw new NotFoundError('This project has no date yet');
+  return { filename: `${(project.title ?? 'project').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`, ics: icsFor(event) };
 }

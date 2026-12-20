@@ -79,6 +79,7 @@ import {
   updateProjectSchema,
   rejectProjectSchema,
   cancelProjectSchema,
+  scheduleChangeSchema,
   rsvpClosedSchema,
   portalListProjectsQuerySchema,
   signupLinkSchema,
@@ -195,6 +196,8 @@ router.post(`${project}/approve`, authenticatePortal, validateBody(approveProjec
 router.put(`${project}/points`, authenticatePortal, validateBody(projectPointsSchema), projects.setPoints);
 router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
 router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
+// Move the time or place of an approved project (Volunteers going and the District Director are told).
+router.put(`${project}/schedule`, authenticatePortal, validateBody(scheduleChangeSchema), projects.changeSchedule);
 router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);
 router.get(`${project}/volunteers`, authenticatePortal, projects.portalVolunteers);
 router.post(`${project}/volunteers/:userId/mark-here`, authenticatePortal, projects.markHere);

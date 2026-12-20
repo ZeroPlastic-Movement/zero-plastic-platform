@@ -208,6 +208,28 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **Rewards marketplace will spend gems** (Nish): a spendable balance; the all-time gem total for the
   competition and volunteer points are never reduced.
 
+## Event reminders and calendar (requested 20 Dec 2026)
+
+- **A reminder job runs inside the API every 5 minutes** (`reminderService.ts`, started by `server.ts`;
+  set `REMINDERS_OFF=1` to stop it). Sent reminders are recorded (`project_reminders`,
+  `project_leader_reminders`) so nothing is sent twice, even with more than one API instance.
+- **Volunteers who said "going"**: a confirmation right away (once per project), then 3 days, 1 day and
+  2 hours before. Only the nearest window is sent, so someone who says "going" the day before gets the
+  1-day and 2-hour ones. Cancellations and time/place changes are always-on alerts. After the project,
+  everyone who attended and hasn't rated it gets a feedback request (within 2 days of the end).
+  Alert key `PROJECT_REMINDER` (Volunteers can turn it off); `PROJECT_CHANGED` and `PROJECT_CANCELLED`
+  are always on.
+- **Leaders**: the day before (with how many are going) and the report 3 days before it's due and on
+  the due date (reports are due 7 days after the end).
+- **Changing an approved project** (Claude's choice, the design had no way to do it): before the start,
+  a leader can move the date, time, length, place or meeting link ("Change time or place" on the
+  project page, `PUT /portal/projects/:id/schedule`). It does not go back for review; the District
+  Director is told (`PROJECT_CHANGED`) and can cancel it. Volunteers going are told, time reminders are
+  sent again for the new time, and the change is in the project history.
+- **Add to calendar.** The app's project page has `calendar.googleUrl` (Google Calendar) and
+  `calendar.icsPath` (`GET /projects/:id/calendar.ics`, for Apple Calendar and Outlook, with a 2-hour
+  alarm). "My upcoming commitments" is `GET /users/me/projects?when=UPCOMING`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

@@ -54,8 +54,16 @@ import { ReportCard } from "./report-card";
 import { CommitteeCard, canManageClubOf } from "./committee-card";
 import { PartnersCard, canEditPartners } from "./partners-card";
 import { PointsAndSites, PointsDialog } from "./points-sites";
+import { ScheduleDialog } from "./schedule-dialog";
 
-type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
+type Open =
+  | null
+  | "approve"
+  | "reject"
+  | "cancel"
+  | "withdraw"
+  | "delete"
+  | "schedule";
 
 const HISTORY: Record<string, string> = {
   CREATED: "Draft created",
@@ -67,6 +75,7 @@ const HISTORY: Record<string, string> = {
   CANCELLED: "Cancelled by the chapter",
   RSVP_CLOSED: "RSVP closed",
   RSVP_OPENED: "RSVP opened again",
+  SCHEDULE_CHANGED: "Time or place changed by the chapter",
   CHAPTER_DEACTIVATED: "Chapter deactivated",
 };
 
@@ -216,6 +225,16 @@ export function ProjectDetails() {
         </Button>,
         <Button key="revise" asChild>
           <Link href={`/projects/edit/?id=${p.id}`}>Revise</Link>
+        </Button>,
+      );
+    if (p.status === "APPROVED")
+      actions.push(
+        <Button
+          key="schedule"
+          variant="outline"
+          onClick={() => setOpen("schedule")}
+        >
+          Change time or place
         </Button>,
       );
     if (p.status === "APPROVED")
@@ -589,6 +608,15 @@ export function ProjectDetails() {
             "Project sent back to the chapter",
           )
         }
+      />
+      <ScheduleDialog
+        project={p}
+        open={open === "schedule"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={(res) => {
+          setOpen(null);
+          setP(res);
+        }}
       />
       <ReasonDialog
         open={open === "cancel"}

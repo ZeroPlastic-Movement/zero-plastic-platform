@@ -1,5 +1,6 @@
 import { Attendance, Prisma, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { rsvpConfirmed } from './reminderService';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
 import { ProjectScope, isProjectLeader } from './projectAccess';
@@ -237,11 +238,14 @@ export async function setRsvp(
     };
   }
   const reason = status === 'CANT_GO' ? (cantGoReason?.trim() || null) : null;
+  const before = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } }, select: { status: true } });
   await prisma.rsvp.upsert({
     where: { projectId_userId: { projectId, userId } },
     create: { projectId, userId, status, cantGoReason: reason, answers: saved },
     update: { status, cantGoReason: reason, answers: saved },
   });
+  // "You're going" confirmation, once per project (changing answers doesn't send it again).
+  if (status === 'GOING' && before?.status !== 'GOING') await rsvpConfirmed(project, userId, now);
   return myParticipation(userId, project, now);
 }
 
