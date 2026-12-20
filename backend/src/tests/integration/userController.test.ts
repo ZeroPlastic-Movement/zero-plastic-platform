@@ -1,4 +1,12 @@
 jest.mock('../../services/userService');
+// requireSuperAdmin checks the account itself, so give the fake portal accounts their access.
+jest.mock('../../config/prisma', () => ({
+  prisma: {
+    portalUser: {
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ isSuperAdmin: where.id === 'admin-1', status: 'ACTIVE' })),
+    },
+  },
+}));
 
 import request from 'supertest';
 import app from '../../app';

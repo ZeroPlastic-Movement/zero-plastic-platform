@@ -165,6 +165,42 @@ describeDb('Web portal sign-in and accounts (database)', () => {
     expect(renamed.body.name).toBe('New Name');
   });
 
+  it('turning super admin on or off for a District Director works at once, without signing in again', async () => {
+    const { tokens } = await createSuperAdmin('a@example.org');
+    const admin = { Authorization: `Bearer ${tokens.accessToken}` };
+    const district = await prisma.district.create({ data: { name: 'Gampaha' } });
+    const { user: dd, setPasswordLink } = await createPortalUser(null, {
+      email: 'dd@example.org',
+      name: 'District Director',
+      roles: [{ scope: 'DISTRICT', scopeId: district.id, title: 'District Director' }],
+    });
+    const token = decodeURIComponent(/token=(.+)$/.exec(setPasswordLink)![1]);
+    await request(app).post('/portal/auth/set-password').send({ token, password: PASSWORD }).expect(204);
+    const login = await request(app).post('/portal/auth/login').send({ email: 'dd@example.org', password: PASSWORD }).expect(200);
+    const ddAuth = { Authorization: `Bearer ${login.body.tokens.accessToken}` };
+    await request(app).get('/portal/admin/users').set(ddAuth).expect(403);
+
+    // The portal saves details first, then roles (keeping the District Director role).
+    const on = await request(app).patch(`/portal/admin/users/${dd.id}`).set(admin).send({ name: 'District Director', phone: '', isSuperAdmin: true }).expect(200);
+    expect(on.body.isSuperAdmin).toBe(true);
+    const roles = await request(app)
+      .put(`/portal/admin/users/${dd.id}/roles`)
+      .set(admin)
+      .send({ roles: [{ scope: 'DISTRICT', scopeId: district.id, title: 'District Director', isClubAdmin: false, isCoordinator: false }] })
+      .expect(200);
+    expect(roles.body).toMatchObject({ isSuperAdmin: true, roles: [{ scope: 'DISTRICT' }] });
+    const list = await request(app).get('/portal/admin/users').set(admin).expect(200);
+    expect(list.body.find((u: { id: string }) => u.id === dd.id).isSuperAdmin).toBe(true);
+
+    // Same sign-in as before: the new access works straight away, and shows on "me".
+    await request(app).get('/portal/admin/users').set(ddAuth).expect(200);
+    expect((await request(app).get('/portal/auth/me').set(ddAuth).expect(200)).body.isSuperAdmin).toBe(true);
+
+    // Taken away again: stops at once.
+    await request(app).patch(`/portal/admin/users/${dd.id}`).set(admin).send({ isSuperAdmin: false }).expect(200);
+    await request(app).get('/portal/admin/users').set(ddAuth).expect(403);
+  });
+
   it('keeps at least one active super admin', async () => {
     const { tokens } = await createSuperAdmin('a@example.org');
     const second = await createPortalUser(null, { email: 'b@example.org', name: 'B Admin', isSuperAdmin: true });

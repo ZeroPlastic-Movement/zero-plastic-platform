@@ -117,6 +117,8 @@ function UserForm({
             ...(isSelf ? {} : { isSuperAdmin }),
           },
         });
+        // Show the saved details at once, even if saving the roles below fails.
+        onSaved(saved);
         saved = await api<PortalUser>(`/portal/admin/users/${user.id}/roles`, {
           method: "PUT",
           body: { roles: toInput(roles) },

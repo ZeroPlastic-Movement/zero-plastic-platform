@@ -312,6 +312,13 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - The menu lives in `portal/src/lib/nav.ts` (one line per page, with who sees it) and its words in
   `portal/src/lib/i18n/en.ts`, keyed by stable names, so a translation is a copy of that file.
 
+## Super admin access takes effect at once (fixed 20 Dec 2026)
+
+- Turning super admin on or off on Portal users now works immediately for that person. Before, the
+  check read the person's sign-in token, so a District Director made super admin still saw "Only the
+  super admin can do this" until they signed out and in again (and a removed super admin kept access
+  until then). The check now reads the account itself on every super admin request.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
