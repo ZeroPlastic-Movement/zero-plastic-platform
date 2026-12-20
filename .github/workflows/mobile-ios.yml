@@ -8,7 +8,7 @@
 #   APPLE_TEAM_ID         - Apple Developer Team ID (developer.apple.com > Membership)
 #   ASC_APP_ID            - the app's "Apple ID" number (App Store Connect > App > App Information)
 #   APPLE_TEAM_TYPE       - optional: INDIVIDUAL if the Apple account is a personal one (default COMPANY_OR_ORGANIZATION)
-# Without EXPO_TOKEN the job is skipped. EAS creates and stores the signing certificate and
+# Until EXPO_TOKEN, ASC_API_KEY_P8 and ASC_APP_ID are all set the job is skipped. EAS creates and stores the signing certificate and
 # provisioning profile itself using the API key.
 name: Mobile iOS
 
@@ -33,12 +33,18 @@ jobs:
         working-directory: mobile
     env:
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      HAS_ASC_KEY: ${{ secrets.ASC_API_KEY_P8 != '' && secrets.ASC_APP_ID != '' }}
     steps:
       - name: Check Expo token
         id: gate
         working-directory: .
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then echo "No EXPO_TOKEN secret yet: skipping the iOS build."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -z "$EXPO_TOKEN" ] || [ "$HAS_ASC_KEY" != "true" ]; then
+            echo "iOS secrets not all set yet (EXPO_TOKEN, ASC_API_KEY_P8, ASC_APP_ID): skipping the iOS build."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         if: steps.gate.outputs.go == 'true'
       - uses: actions/setup-node@v4
