@@ -5,7 +5,8 @@ VOLUNTEER-PROJECT-ACTIVITY-PLAN.md, which was written before the design was avai
 
 Sources (design handoff v2, Dec 2026): `zp-volunteer-journeys-v2`, `zp-chapter-leader-journeys-v2`,
 `zp-district-director-journeys-v1`, `README-zp-handoff-v2`. Where this plan and a journey doc
-disagree, the journey doc wins for behaviour.
+disagree, the journey doc wins for behaviour. Rules decided after the handoff are in
+[DECISIONS.md](DECISIONS.md), which wins over both.
 
 ## 1. Products and roles
 

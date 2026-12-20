@@ -58,6 +58,10 @@ import type {
 import { SCOPE_LABEL } from "./roles-editor";
 import { DemoDataButton } from "./demo-data-dialog";
 import { UserDialog } from "./user-dialog";
+import { RegistrationsPanel, SignupLinksPanel } from "./registrations";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type View = "accounts" | "registrations" | "links";
 
 type StatusFilter = "ALL" | "ACTIVE" | "DISABLED";
 
@@ -90,6 +94,13 @@ export default function PortalUsersPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
+  // ?tab=registrations opens the waiting list (linked from notifications).
+  // The page only renders in the browser once signed in, so window is there.
+  const [view, setView] = useState<View>(() => {
+    if (typeof window === "undefined") return "accounts";
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    return tab === "registrations" || tab === "links" ? tab : "accounts";
+  });
 
   // Only super admins manage portal accounts.
   useEffect(() => {
@@ -211,8 +222,8 @@ export default function PortalUsersPage() {
         <div>
           <h1 className="text-heading-lg text-contrast">Portal users</h1>
           <p className="mt-1 text-body-md text-muted-foreground">
-            Only you can create portal accounts. Volunteers sign in to the
-            mobile app separately.
+            Portal accounts are made by you, or by approving a registration.
+            Volunteers sign in to the mobile app separately.
           </p>
         </div>
         <div className="flex gap-3">
@@ -224,198 +235,232 @@ export default function PortalUsersPage() {
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-3">
-        <div className="relative min-w-[260px] flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name or email"
-            // The theme sets input padding, so the icon's room is added inline.
-            style={{ paddingLeft: 48 }}
-            aria-label="Search portal users"
-          />
-        </div>
-        <div className="w-[180px]">
-          <Select
-            value={status}
-            onValueChange={(v: StatusFilter) => setStatus(v)}
-          >
-            <SelectTrigger aria-label="Status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All statuses</SelectItem>
-              <SelectItem value="ACTIVE">Active</SelectItem>
-              <SelectItem value="DISABLED">Disabled</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+      <Tabs
+        value={view}
+        onValueChange={(v) => {
+          setView(v as View);
+          window.history.replaceState(
+            null,
+            "",
+            v === "accounts" ? "?" : `?tab=${v}`,
+          );
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="accounts">Accounts</TabsTrigger>
+          <TabsTrigger value="registrations">Registrations</TabsTrigger>
+          <TabsTrigger value="links">Sign-up links</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
-      <FormError message={loadError} />
+      {view === "registrations" ? (
+        <RegistrationsPanel
+          clubs={clubs}
+          districts={districts}
+          onApproved={reload}
+        />
+      ) : view === "links" ? (
+        <SignupLinksPanel />
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-3">
+            <div className="relative min-w-[260px] flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name or email"
+                // The theme sets input padding, so the icon's room is added inline.
+                style={{ paddingLeft: 48 }}
+                aria-label="Search portal users"
+              />
+            </div>
+            <div className="w-[180px]">
+              <Select
+                value={status}
+                onValueChange={(v: StatusFilter) => setStatus(v)}
+              >
+                <SelectTrigger aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All statuses</SelectItem>
+                  <SelectItem value="ACTIVE">Active</SelectItem>
+                  <SelectItem value="DISABLED">Disabled</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
-      <div className="overflow-hidden rounded-md border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-6">Name</TableHead>
-              <TableHead>Roles</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Last sign-in</TableHead>
-              <TableHead className="w-[60px] pr-6">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users === null && !loadError
-              ? Array.from({ length: 3 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell colSpan={5} className="px-6 py-4">
-                      <Skeleton className="h-10 w-full" />
+          <FormError message={loadError} />
+
+          <div className="overflow-hidden rounded-md border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-6">Name</TableHead>
+                  <TableHead>Roles</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Last sign-in</TableHead>
+                  <TableHead className="w-[60px] pr-6">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users === null && !loadError
+                  ? Array.from({ length: 3 }).map((_, i) => (
+                      <TableRow key={i}>
+                        <TableCell colSpan={5} className="px-6 py-4">
+                          <Skeleton className="h-10 w-full" />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  : null}
+
+                {users?.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-16 text-center">
+                      <UserCogIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
+                      <p className="text-heading-sm text-contrast">
+                        {filtersOn ? "No matches" : "No portal users yet"}
+                      </p>
+                      <p className="mt-1 text-body-md text-muted-foreground">
+                        {filtersOn
+                          ? "Try another name or email, or clear the filters."
+                          : "Create the first account."}
+                      </p>
+                      {filtersOn ? (
+                        <Button
+                          variant="link"
+                          className="mt-3"
+                          onClick={() => {
+                            setQuery("");
+                            setStatus("ALL");
+                          }}
+                        >
+                          Clear search
+                        </Button>
+                      ) : null}
                     </TableCell>
                   </TableRow>
-                ))
-              : null}
+                ) : null}
 
-            {users?.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-16 text-center">
-                  <UserCogIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
-                  <p className="text-heading-sm text-contrast">
-                    {filtersOn ? "No matches" : "No portal users yet"}
-                  </p>
-                  <p className="mt-1 text-body-md text-muted-foreground">
-                    {filtersOn
-                      ? "Try another name or email, or clear the filters."
-                      : "Create the first account."}
-                  </p>
-                  {filtersOn ? (
-                    <Button
-                      variant="link"
-                      className="mt-3"
-                      onClick={() => {
-                        setQuery("");
-                        setStatus("ALL");
-                      }}
-                    >
-                      Clear search
-                    </Button>
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ) : null}
-
-            {users?.map((u) => (
-              <TableRow key={u.id}>
-                <TableCell className="py-4 pl-6">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-body-md-strong text-contrast">
-                      {initials(u.name)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-body-md-strong text-contrast">
-                        {u.name}
-                        {u.id === me.id ? (
-                          <span className="font-normal text-muted-foreground">
-                            {" "}
-                            (you)
+                {users?.map((u) => (
+                  <TableRow key={u.id}>
+                    <TableCell className="py-4 pl-6">
+                      <div className="flex items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-body-md-strong text-contrast">
+                          {initials(u.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-body-md-strong text-contrast">
+                            {u.name}
+                            {u.id === me.id ? (
+                              <span className="font-normal text-muted-foreground">
+                                {" "}
+                                (you)
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="truncate text-body-sm text-muted-foreground">
+                            {u.email}
+                          </p>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      <div className="flex max-w-[320px] flex-wrap gap-1.5">
+                        {u.isSuperAdmin ? (
+                          <Badge data-tone="brand">Super admin</Badge>
+                        ) : null}
+                        {u.roles.map((r) => (
+                          <Badge
+                            key={r.id}
+                            data-tone="outlined"
+                            title={r.title ?? undefined}
+                          >
+                            {r.title ? `${r.title} · ` : ""}
+                            {placeName(r)}
+                          </Badge>
+                        ))}
+                        {!u.isSuperAdmin && u.roles.length === 0 ? (
+                          <span className="text-body-sm text-muted-foreground">
+                            No role
                           </span>
                         ) : null}
-                      </p>
-                      <p className="truncate text-body-sm text-muted-foreground">
-                        {u.email}
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="whitespace-normal">
-                  <div className="flex max-w-[320px] flex-wrap gap-1.5">
-                    {u.isSuperAdmin ? (
-                      <Badge data-tone="brand">Super admin</Badge>
-                    ) : null}
-                    {u.roles.map((r) => (
-                      <Badge
-                        key={r.id}
-                        data-tone="outlined"
-                        title={r.title ?? undefined}
-                      >
-                        {r.title ? `${r.title} · ` : ""}
-                        {placeName(r)}
-                      </Badge>
-                    ))}
-                    {!u.isSuperAdmin && u.roles.length === 0 ? (
-                      <span className="text-body-sm text-muted-foreground">
-                        No role
-                      </span>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {u.status === "DISABLED" ? (
-                    <Badge data-tone="muted">Disabled</Badge>
-                  ) : u.hasPassword ? (
-                    <Badge data-tone="navy">Active</Badge>
-                  ) : (
-                    <Badge data-tone="dotted">Invite sent</Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-body-md">
-                  {formatDate(u.lastLoginAt)}
-                </TableCell>
-                <TableCell className="pr-6">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Actions for ${u.name}`}
-                      >
-                        <MoreHorizontalIcon />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => openEdit(u)}>
-                        Edit
-                      </DropdownMenuItem>
-                      {u.status === "ACTIVE" ? (
-                        <DropdownMenuItem onSelect={() => void resendLink(u)}>
-                          {u.hasPassword
-                            ? "Send password reset link"
-                            : "Resend set-password link"}
-                        </DropdownMenuItem>
-                      ) : null}
-                      {u.id !== me.id ? (
-                        <>
-                          <DropdownMenuSeparator />
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {u.status === "DISABLED" ? (
+                        <Badge data-tone="muted">Disabled</Badge>
+                      ) : u.hasPassword ? (
+                        <Badge data-tone="navy">Active</Badge>
+                      ) : (
+                        <Badge data-tone="dotted">Invite sent</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-body-md">
+                      {formatDate(u.lastLoginAt)}
+                    </TableCell>
+                    <TableCell className="pr-6">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Actions for ${u.name}`}
+                          >
+                            <MoreHorizontalIcon />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => openEdit(u)}>
+                            Edit
+                          </DropdownMenuItem>
                           {u.status === "ACTIVE" ? (
                             <DropdownMenuItem
-                              variant="destructive"
-                              onSelect={() => {
-                                setConfirming(u);
-                                setConfirmOpen(true);
-                              }}
+                              onSelect={() => void resendLink(u)}
                             >
-                              Disable account
+                              {u.hasPassword
+                                ? "Send password reset link"
+                                : "Resend set-password link"}
                             </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              onSelect={() => void setUserStatus(u, "ACTIVE")}
-                            >
-                              Enable account
-                            </DropdownMenuItem>
-                          )}
-                        </>
-                      ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+                          ) : null}
+                          {u.id !== me.id ? (
+                            <>
+                              <DropdownMenuSeparator />
+                              {u.status === "ACTIVE" ? (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onSelect={() => {
+                                    setConfirming(u);
+                                    setConfirmOpen(true);
+                                  }}
+                                >
+                                  Disable account
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  onSelect={() =>
+                                    void setUserStatus(u, "ACTIVE")
+                                  }
+                                >
+                                  Enable account
+                                </DropdownMenuItem>
+                              )}
+                            </>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
 
       <UserDialog
         open={dialogOpen}

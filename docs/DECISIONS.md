@@ -1,0 +1,109 @@
+# Product decisions log
+
+Rules confirmed by the product owner after the design handoff. The journey docs and
+`BACKEND-PLAN-FROM-DESIGN.md` describe the original design; **where they differ, this log wins**.
+Each entry names where the rule is enforced and the test that covers it, so a change to a rule
+means changing code, test and this log together.
+
+Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never "members".
+
+## Roles and access
+
+| Role | Who makes it | Can do | Code |
+|---|---|---|---|
+| Super admin | setup script | everything; creates portal accounts; approves registrations | `portalAdminService`, `registrationService` |
+| National team | super admin | sees every district and chapter | `portalAccess.ts` |
+| District Director (DD) | super admin | one district: reviews projects, reports, partners, points > 100; blacklists | `portalAccess.ts`, `projectAccess.ts` |
+| Coordinator | super admin | full leader access to one or more chapters; ranks above President; approves the chapter's push messages; awards manual points; appoints Exco/board | `PortalRole.isCoordinator` |
+| President (club admin) | super admin | runs one chapter; manages co-leaders; registers partners | `PortalRole.isClubAdmin` |
+| Co-leader | President | helps run one chapter | `PortalRole` scope CLUB |
+| Project head | super admin | one national project only | `PortalRoleScope.PROJECT` |
+| Exco/board position | Coordinator and above | shown in the app; **no portal access** | `club_positions` |
+
+- Portal and volunteer app have **separate logins**. Portal accounts are only ever created by the
+  super admin, either directly or by approving a registration (below).
+- Only the Coordinator and President of a chapter get portal access.
+
+## Districts and chapters (decided 20 Dec 2026)
+
+- Districts are Sri Lanka's **25 administrative districts**. Migration `20261220090000_sri_lanka_districts`.
+- Each district has **one district club** ("Colombo District Club"), created with the district. It is a
+  full chapter for people who are not at university (school leavers, professionals, corporate
+  employees), with its own Exco/board. Volunteers can join it at once; leaders can be appointed later.
+- The district club's President or Coordinator also **runs every other chapter in its district**
+  (`districtClubReach`, `managedClubIds`). Only the district's first district club has this reach.
+  Test: `pointsSites.db.test.ts`.
+- University chapters sit under the district of the main campus. 47 were created for the state
+  universities and recognised degree-awarding institutes. Migration `20261220100000_university_chapters`.
+- Volunteers who are not university students may only join district clubs. Volunteer types: University
+  student, Professional, Corporate employee (company name), Other. Test: `partners.db.test.ts`.
+- A deactivated chapter's upcoming projects are cancelled; moving a Volunteer cancels their RSVPs.
+
+## Points
+
+- 10 points per hour attended, counted in 15-minute steps. Points stay Pending until the report is approved.
+- A project may have **fixed points** per attending Volunteer instead: the President may suggest a number,
+  the DD sets or changes it on approval. Test: `pointsSites.db.test.ts`.
+- **Manual points**: Coordinator and above (not President), with a reason, no cap. An award over 100
+  waits for DD approval on the Points approvals list. Test: `committee.db.test.ts`.
+- Certificate at 500 points uses the official template.
+
+## Projects
+
+- States: Draft, Pending review, Approved, Rejected, Live, Completed, Cancelled. Reviewed by the DD.
+- Several check-in sites per project; the nearest site within its radius wins.
+- **National projects**: created by the super admin, not tied to one chapter; assigned DDs approve the
+  project, its partners and its report; a project head runs it; anyone can join. Test: `national.db.test.ts`.
+- Organizing committee: roles with a contact number (defaults to the Volunteer's phone, editable), kept as history.
+
+## Exco/board and discipline
+
+- Terms run January to December and are named by the year ("2027"). Coordinator and above appoint,
+  suspend and remove. Positions show in the app with history. Test: `positions.db.test.ts` (also blacklist).
+- **Blacklist** (DD and above): removes the Volunteer from the chapter, cancels RSVPs, blocks joining,
+  RSVPs and app sign-in. Only DD and above can lift it.
+
+## Messages
+
+- Chapters message only their own Volunteers (all, or those going to a project). No cross-chapter messages.
+- In-app messages send at once. Push needs the chapter Coordinator's approval, or the super admin's when
+  the chapter has no Coordinator. Test: `messages.db.test.ts`.
+
+## Partners
+
+- Registry of partners (organisation, address, contact person, email, mobile, optional logo).
+  President and above register and edit; **every new partner and every change needs DD approval**.
+  While an edit waits, the last approved details stay in use.
+- Linking a partner to a project needs a contribution (type, description, optional LKR amount) and its own
+  DD approval before it shows in the app. Test: `partners.db.test.ts`.
+
+## Leader self-registration (decided 20 Dec 2026)
+
+- The super admin makes a **private sign-up link** (named, works 3 to 90 days, can be turned off; stored
+  hashed and shown in full only once) and shares it by WhatsApp or email.
+- The form collects first and last name, email, mobile, WhatsApp, address, NIC or passport number,
+  study status (undergraduate, graduated, not a university student), university and current workplace.
+- The person confirms their email (link valid 48 hours). Only then does the registration reach the
+  super admin, who gets a needs-action notification.
+- The super admin approves it as **Coordinator** (one or more chapters), **District Director** (one or
+  more districts) or **President** (one chapter), or rejects it with an optional reason (emailed).
+- Approval creates the portal account and emails a set-password link; access starts once the password is
+  set. No password is stored for a registration that is never approved.
+- Code: `registrationService.ts`; portal: Portal users > Registrations and Sign-up links tabs,
+  `/register`. Test: `registration.db.test.ts`.
+
+## Queued for the volunteer app (requested 20 Dec 2026, app not built yet)
+
+- Invite a friend over WhatsApp; the inviter earns gems when the friend registers.
+- Gems history, project roles, past projects, points, and check-in/check-out times for each Volunteer.
+- Leaderboards: chapter top 10 and network top 10 for 2027, top gem earners and top gem activities.
+- Plastic amounts are never shown to Volunteers.
+
+## How changes are made
+
+- One pull request per feature: schema migration, service, routes, portal screens, database tests and
+  an update to this log go together. CI runs type checks, lint and the database test suite before merge.
+- Migrations are data-safe and re-runnable where they seed data; they never reference `public.` or
+  create extensions (the app runs in schema `app`).
+- After merge the API image is deployed by `deploy.yml` with the full commit sha, then
+  `health-check.yml` confirms the API is up with migrations applied.

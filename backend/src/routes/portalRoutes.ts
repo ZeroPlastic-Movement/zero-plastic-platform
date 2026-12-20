@@ -13,6 +13,7 @@ import * as dashboards from '../controllers/dashboardController';
 import * as messages from '../controllers/messageController';
 import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
+import * as registrations from '../controllers/registrationController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -77,6 +78,12 @@ import {
   cancelProjectSchema,
   rsvpClosedSchema,
   portalListProjectsQuerySchema,
+  signupLinkSchema,
+  registrationSchema,
+  tokenSchema,
+  registrationsQuerySchema,
+  approveRegistrationSchema,
+  rejectRegistrationSchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -103,6 +110,11 @@ router.post('/auth/forgot-password', validateBody(portalForgotPasswordSchema), p
 router.post('/auth/set-password', validateBody(portalSetPasswordSchema), portal.setPassword);
 router.get('/auth/me', authenticatePortal, portal.me);
 
+// Leader self-registration through a private link (no sign-in). Tokens go in the body, not the URL.
+router.post('/register/check', validateBody(tokenSchema), registrations.checkLink);
+router.post('/register', validateBody(registrationSchema), registrations.register);
+router.post('/register/verify', validateBody(tokenSchema), registrations.verify);
+
 // Super admin: manage portal accounts.
 router.use('/admin', authenticatePortal, requireSuperAdmin);
 router.get('/admin/users', validateQuery(portalListUsersQuerySchema), portal.listUsers);
@@ -113,6 +125,12 @@ router.post('/admin/users/:id/resend-link', portal.resendLink);
 router.get('/admin/demo-data', portal.demoStatus);
 router.post('/admin/demo-data', portal.createDemo);
 router.delete('/admin/demo-data', portal.removeDemo);
+router.get('/admin/signup-links', registrations.listLinks);
+router.post('/admin/signup-links', validateBody(signupLinkSchema), registrations.createLink);
+router.post('/admin/signup-links/:linkId/revoke', registrations.revokeLink);
+router.get('/admin/registrations', validateQuery(registrationsQuerySchema), registrations.list);
+router.post('/admin/registrations/:id/approve', validateBody(approveRegistrationSchema), registrations.approve);
+router.post('/admin/registrations/:id/reject', validateBody(rejectRegistrationSchema), registrations.reject);
 
 // Districts and chapters. Access is checked per call against the caller's portal roles:
 // national/super admin, District Director (district), chapter leader (club).

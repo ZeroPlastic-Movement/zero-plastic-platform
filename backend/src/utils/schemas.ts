@@ -555,3 +555,42 @@ export const projectPartnerSchema: ObjectSchema = Joi.object({
 export const partnerRejectSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(3).max(500).required(),
 });
+
+// ---------- Leader self-registration ----------
+
+export const signupLinkSchema: ObjectSchema = Joi.object({
+  label: Joi.string().trim().min(2).max(120).required(),
+  expiresInDays: Joi.number().integer().min(1).max(90).default(14),
+});
+
+export const registrationSchema: ObjectSchema = Joi.object({
+  token: Joi.string().trim().max(200).required(),
+  email: Joi.string().trim().lowercase().email().max(254).required(),
+  firstName: Joi.string().trim().min(1).max(80).required(),
+  lastName: Joi.string().trim().min(1).max(80).required(),
+  whatsapp: Joi.string().trim().min(7).max(30).required(),
+  mobile: Joi.string().trim().min(7).max(30).required(),
+  address: Joi.string().trim().min(5).max(300).required(),
+  nicNumber: Joi.string().trim().min(5).max(20).required(),
+  university: Joi.string().trim().max(160).allow('', null),
+  studyStatus: Joi.string().valid('UNDERGRADUATE', 'GRADUATED', 'NOT_A_STUDENT').required(),
+  workplace: Joi.string().trim().max(160).allow('', null),
+});
+
+export const tokenSchema: ObjectSchema = Joi.object({
+  token: Joi.string().trim().max(200).required(),
+});
+
+export const registrationsQuerySchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('PENDING', 'APPROVED', 'REJECTED'),
+});
+
+export const approveRegistrationSchema: ObjectSchema = Joi.object({
+  as: Joi.string().valid('COORDINATOR', 'DISTRICT_DIRECTOR', 'PRESIDENT').required(),
+  clubIds: Joi.array().items(Joi.string().uuid()).max(60).default([]),
+  districtIds: Joi.array().items(Joi.string().uuid()).max(25).default([]),
+});
+
+export const rejectRegistrationSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().max(500).allow(''),
+});
