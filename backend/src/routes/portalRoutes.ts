@@ -17,6 +17,7 @@ import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
 import * as founderInbox from '../controllers/founderInboxController';
+import * as auditLog from '../controllers/auditController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -105,6 +106,7 @@ import {
   rejectRegistrationSchema,
   founderInboxQuerySchema,
   founderMessageUpdateSchema,
+  auditQuerySchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -177,6 +179,11 @@ router.get('/admin/founder-inbox', validateQuery(founderInboxQuerySchema), found
 router.get('/admin/founder-inbox/:id', founderInbox.open);
 router.patch('/admin/founder-inbox/:id', validateBody(founderMessageUpdateSchema), founderInbox.update);
 router.get('/admin/founder-inbox/:id/attachments/:index', founderInbox.attachment);
+// Audit log (super admin): the permanent record of who did what. Read only: nothing can change or delete it.
+router.get('/admin/audit', validateQuery(auditQuerySchema), auditLog.list);
+router.get('/admin/audit/filters', auditLog.filters);
+router.get('/admin/audit/export', validateQuery(auditQuerySchema), auditLog.exportCsv);
+router.get('/admin/audit/verify', auditLog.verify);
 
 // Districts and chapters. Access is checked per call against the caller's portal roles:
 // national/super admin, District Director (district), chapter leader (club).

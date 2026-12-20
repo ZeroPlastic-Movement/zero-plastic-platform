@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
+import { auditTrail } from './middleware/auditTrail';
 import rootRoute from './routes/root.route';
 import healthRoute from './routes/health.route';
 import dbHealthRoute from './routes/dbHealth.route';
@@ -26,6 +27,8 @@ app.use(helmet());
 app.use(cors());
 app.use(express.json());
 app.use(requestLogger);
+// Permanent audit log of every change (see services/auditService.ts).
+app.use(auditTrail);
 
 app.use('/', rootRoute);
 app.use('/health', healthRoute);
