@@ -14,7 +14,7 @@ export const DEMO_DISTRICT = 'Demo District';
 const DEMO_EMAIL_SUFFIX = '.demo@example.org';
 
 const PORTAL_ACCOUNTS = [
-  { key: 'districtDirector', name: 'Demo District Director', email: `district.director${DEMO_EMAIL_SUFFIX}`, label: 'District Director' },
+  { key: 'districtDirector', name: 'Demo District Director', email: `district.director${DEMO_EMAIL_SUFFIX}`, label: 'District Director, and Coordinator of the district club' },
   { key: 'universityCoordinator', name: 'Demo University Coordinator', email: `uni.coordinator${DEMO_EMAIL_SUFFIX}`, label: 'University chapter leader (club admin)' },
   { key: 'chapterLeader', name: 'Demo Chapter Leader', email: `chapter.leader${DEMO_EMAIL_SUFFIX}`, label: 'District club leader (club admin)' },
 ] as const;
@@ -91,7 +91,12 @@ export async function createDemoData(createdById: string) {
           phone: '+94770000000',
           passwordHash,
           createdById,
-          roles: { create: [roles[a.key]] },
+          roles: {
+            create:
+              a.key === 'districtDirector'
+                ? [roles[a.key], { scope: 'CLUB' as const, scopeId: districtClub.id, title: 'Coordinator', isClubAdmin: true, isCoordinator: true }]
+                : [roles[a.key]],
+          },
         },
       });
       portalIds[a.key] = created.id;

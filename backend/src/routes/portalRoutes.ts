@@ -10,9 +10,13 @@ import * as points from '../controllers/pointsController';
 import * as gems from '../controllers/gemController';
 import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
+import * as messages from '../controllers/messageController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  clubMessageSchema,
+  messageAudienceQuerySchema,
+  rejectMessageSchema,
   dashboardQuerySchema,
   exportReportsQuerySchema,
   portalNotificationsQuerySchema,
@@ -66,6 +70,7 @@ router.param('projectId', requireUuidParam);
 router.param('userId', requireUuidParam);
 router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
+router.param('messageId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -188,5 +193,13 @@ router.put('/districts/:districtId/alerts', authenticatePortal, validateBody(ale
 // Dashboards: chapter leader (one chapter) and District Director (district, or all for national).
 router.get('/dashboard/clubs/:clubId', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.club);
 router.get('/dashboard/district', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.district);
+
+// Chapter messages to its own Volunteers; push messages need the coordinator's approval.
+router.get('/clubs/:clubId/messages', authenticatePortal, messages.list);
+router.post('/clubs/:clubId/messages', authenticatePortal, validateBody(clubMessageSchema), messages.send);
+router.get('/clubs/:clubId/messages/audience', authenticatePortal, validateQuery(messageAudienceQuerySchema), messages.audience);
+router.get('/message-approvals', authenticatePortal, messages.approvals);
+router.post('/messages/:messageId/approve', authenticatePortal, messages.approve);
+router.post('/messages/:messageId/reject', authenticatePortal, validateBody(rejectMessageSchema), messages.reject);
 
 export default router;

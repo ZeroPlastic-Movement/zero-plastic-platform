@@ -20,6 +20,7 @@ export interface RoleDraft {
   scopeId: string;
   title: string;
   isClubAdmin: boolean;
+  isCoordinator: boolean;
 }
 
 export const SCOPE_LABEL: Record<PortalRoleScope, string> = {
@@ -41,6 +42,7 @@ export function newRoleDraft(): RoleDraft {
     scopeId: "",
     title: "",
     isClubAdmin: false,
+    isCoordinator: false,
   };
 }
 
@@ -95,7 +97,12 @@ export function RolesEditor({
               <Select
                 value={role.scope}
                 onValueChange={(scope: PortalRoleScope) =>
-                  update(role.key, { scope, scopeId: "", isClubAdmin: false })
+                  update(role.key, {
+                    scope,
+                    scopeId: "",
+                    isClubAdmin: false,
+                    isCoordinator: false,
+                  })
                 }
               >
                 <SelectTrigger id={`scope-${role.key}`}>
@@ -183,7 +190,7 @@ export function RolesEditor({
             </p>
           ) : null}
 
-          <div className="grid grid-cols-[1fr_auto] items-center gap-3">
+          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3">
             <div className="space-y-2">
               <Label htmlFor={`title-${role.key}`}>Position (Optional)</Label>
               <Input
@@ -203,6 +210,20 @@ export function RolesEditor({
                   }
                 />
                 Club admin
+              </label>
+            ) : null}
+            {role.scope === "CLUB" ? (
+              <label
+                className="mt-7 flex items-center gap-2 text-body-md"
+                title="Ranks above the President and approves the chapter's push messages"
+              >
+                <Checkbox
+                  checked={role.isCoordinator}
+                  onCheckedChange={(v) =>
+                    update(role.key, { isCoordinator: v === true })
+                  }
+                />
+                Coordinator
               </label>
             ) : null}
           </div>

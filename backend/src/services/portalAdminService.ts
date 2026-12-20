@@ -11,6 +11,7 @@ export interface PortalRoleInput {
   scopeId?: string | null;
   title?: string | null;
   isClubAdmin?: boolean;
+  isCoordinator?: boolean;
 }
 
 export async function createPortalUser(
@@ -48,6 +49,7 @@ function toRoleData(role: PortalRoleInput) {
     scopeId: role.scope === 'NATIONAL' ? null : role.scopeId,
     title: role.title?.trim() || null,
     isClubAdmin: role.scope === 'CLUB' ? Boolean(role.isClubAdmin) : false,
+    isCoordinator: role.scope === 'CLUB' ? Boolean(role.isCoordinator) : false,
   };
 }
 

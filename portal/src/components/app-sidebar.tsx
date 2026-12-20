@@ -12,6 +12,7 @@ import {
   HouseIcon,
   LogOutIcon,
   MapIcon,
+  MegaphoneIcon,
   SettingsIcon,
   UserCogIcon,
   UsersIcon,
@@ -67,6 +68,14 @@ const NAV: NavItem[] = [
     label: "Gems",
     icon: GemIcon,
     show: canSeeVolunteers,
+  },
+  {
+    href: "/messages/",
+    label: "Messages",
+    icon: MegaphoneIcon,
+    show: (u) =>
+      u.isSuperAdmin ||
+      u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator),
   },
   {
     href: "/reports/",

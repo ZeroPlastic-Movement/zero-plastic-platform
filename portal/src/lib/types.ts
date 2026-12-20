@@ -6,6 +6,7 @@ export interface PortalRole {
   scopeId: string | null;
   title: string | null;
   isClubAdmin: boolean;
+  isCoordinator: boolean;
 }
 
 export interface PortalUser {
@@ -43,6 +44,7 @@ export interface RoleInput {
   scopeId?: string | null;
   title?: string | null;
   isClubAdmin?: boolean;
+  isCoordinator?: boolean;
 }
 
 export interface DistrictDetails extends District {
@@ -687,4 +689,32 @@ export interface DistrictDashboard {
       total: number;
     }[];
   };
+}
+
+// ---------- chapter messages ----------
+
+export interface ClubMessage {
+  id: string;
+  club: { id: string; name: string };
+  title: string;
+  body: string;
+  audience: "ALL" | "GOING";
+  project: { id: string; title: string | null; startAt: string | null } | null;
+  push: boolean;
+  status: "SENT" | "WAITING_APPROVAL" | "REJECTED";
+  createdBy: string | null;
+  createdAt: string;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  rejectReason: string | null;
+  sentAt: string | null;
+  recipients: number;
+  recipientsNow?: number;
+}
+
+export interface ClubMessagesPage {
+  canSend: boolean;
+  canApprove: boolean;
+  coordinators: string[];
+  items: ClubMessage[];
 }

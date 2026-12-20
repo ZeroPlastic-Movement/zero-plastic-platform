@@ -26,6 +26,7 @@ export const CLUB_ALERTS = {
   REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date. Coming soon.' },
   REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
+  MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },
 } as const;
 export type ClubAlert = keyof typeof CLUB_ALERTS;
 
@@ -43,10 +44,11 @@ export const VOLUNTEER_ALERTS = {
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club approves you' },
+  CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL']);
 
 export interface Message {
   title: string;
@@ -101,12 +103,18 @@ export function notifyDistrictTeam(districtId: string, type: DistrictAlert, msg:
   });
 }
 
-/** Alerts Volunteers: always in the app list; a phone push unless they switched it off. */
-export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: Message) {
+/** Alerts specific portal users (e.g. a chapter's coordinators about a push message to approve). */
+export function notifyPortalUsers(portalUserIds: string[], type: string, msg: Message) {
+  return safely(type, () => toPortalUsers(portalUserIds, type, msg));
+}
+
+/** Alerts Volunteers: always in the app list; a phone push unless they switched it off (or push is false). */
+export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: Message, opts: { push?: boolean } = {}) {
   return safely(type, async () => {
     const ids = [...new Set(userIds)];
     if (!ids.length) return;
     await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type, ...msg })) });
+    if (opts.push === false) return;
     const locked = 'locked' in VOLUNTEER_ALERTS[type];
     const pushTo = await prisma.user.findMany({
       where: { id: { in: ids }, status: 'ACTIVE', ...(locked ? {} : { NOT: { pushOff: { has: type } } }) },

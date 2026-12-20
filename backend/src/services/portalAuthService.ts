@@ -36,11 +36,11 @@ export interface PortalUserDto {
   isSuperAdmin: boolean;
   hasPassword: boolean;
   lastLoginAt: Date | null;
-  roles: Array<{ id: string; scope: string; scopeId: string | null; title: string | null; isClubAdmin: boolean }>;
+  roles: Array<{ id: string; scope: string; scopeId: string | null; title: string | null; isClubAdmin: boolean; isCoordinator: boolean }>;
 }
 
 type PortalUserWithRoles = PortalUser & {
-  roles?: Array<{ id: string; scope: string; scopeId: string | null; title: string | null; isClubAdmin: boolean }>;
+  roles?: Array<{ id: string; scope: string; scopeId: string | null; title: string | null; isClubAdmin: boolean; isCoordinator: boolean }>;
 };
 
 export function toPortalUserDto(user: PortalUserWithRoles): PortalUserDto {
@@ -59,6 +59,7 @@ export function toPortalUserDto(user: PortalUserWithRoles): PortalUserDto {
       scopeId: r.scopeId,
       title: r.title,
       isClubAdmin: r.isClubAdmin,
+      isCoordinator: r.isCoordinator,
     })),
   };
 }

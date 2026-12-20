@@ -111,6 +111,7 @@ export function roleLabel(user: PortalUser): string {
   if (user.roles.some((r) => r.scope === "NATIONAL")) return "National team";
   if (user.roles.some((r) => r.scope === "DISTRICT"))
     return "District Director";
+  if (user.roles.some((r) => r.isCoordinator)) return "Coordinator";
   if (user.roles.some((r) => r.scope === "CLUB")) return "Chapter leader";
   return "No role yet";
 }

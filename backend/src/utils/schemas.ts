@@ -56,6 +56,7 @@ const portalRole = Joi.object({
   scopeId: Joi.string().uuid().allow(null),
   title: Joi.string().trim().max(80).allow('', null),
   isClubAdmin: Joi.boolean(),
+  isCoordinator: Joi.boolean(),
 });
 
 export const portalLoginSchema: ObjectSchema = Joi.object({
@@ -416,4 +417,23 @@ export const exportReportsQuerySchema: ObjectSchema = Joi.object({
   clubId: uuid,
   status: Joi.string().valid('DUE', 'OVERDUE', 'WAITING_FOR_REVIEW', 'NEEDS_CHANGES', 'APPROVED'),
   q: Joi.string().trim().max(100).allow(''),
+});
+
+// ---------- chapter messages ----------
+
+export const clubMessageSchema: ObjectSchema = Joi.object({
+  title: Joi.string().trim().min(1).max(80).required(),
+  body: Joi.string().trim().min(1).max(1000).required(),
+  audience: Joi.string().valid('ALL', 'GOING').required(),
+  projectId: uuid.allow(null).when('audience', { is: 'GOING', then: Joi.required() }),
+  push: Joi.boolean().default(false),
+});
+
+export const messageAudienceQuerySchema: ObjectSchema = Joi.object({
+  audience: Joi.string().valid('ALL', 'GOING').required(),
+  projectId: uuid,
+});
+
+export const rejectMessageSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(1).max(500).required(),
 });
