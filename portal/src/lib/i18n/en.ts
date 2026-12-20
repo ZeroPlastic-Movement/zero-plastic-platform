@@ -27,6 +27,7 @@ export const nav = {
   gemTable: "Gem table",
   rewards: "Rewards",
   founderInbox: "Founder inbox",
+  auditLog: "Audit log",
   portalUsers: "Portal users",
   clubSettings: "Club Settings",
 } as const;

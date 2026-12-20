@@ -319,6 +319,26 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   super admin can do this" until they signed out and in again (and a removed super admin kept access
   until then). The check now reads the account itself on every super admin request.
 
+## Permanent audit log (requested 20 Dec 2026)
+
+Nish: an audit facility across the whole system, seen from super admin level, recording every
+approval and every Volunteer marks change by Presidents, Coordinators and District Directors:
+who did what, kept forever.
+- Every successful change made through the API (portal and Volunteer app) is recorded by one
+  middleware, so new routes are covered without extra code. Portal sign-ins are recorded, failed
+  ones too. Refused requests (403, 400) are not actions and are not recorded. Noise is skipped:
+  token refresh, read receipts, file uploads, Volunteer sign-in codes.
+- Each entry keeps: when, who (name, email and roles as they were then), what (readable label),
+  the record it was about (name as it was then) and its chapter, what changed (field before and
+  after), what was sent (passwords, tokens and codes hidden), IP address.
+- Forever: `audit_logs` has no foreign keys (entries outlive deleted people and records),
+  database triggers refuse UPDATE, DELETE and TRUNCATE, and each row is sealed with a SHA-256
+  hash chained to the row before. "Check nothing was changed" re-checks the whole chain.
+- The entry is written before the response goes out, so a success the caller sees is always on
+  record. If writing fails the action still succeeds and the server log says so.
+- Only the super admin sees it (portal Admin > Audit log): search, filter by person, action and
+  date, per-record history, CSV download (the download is itself recorded).
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

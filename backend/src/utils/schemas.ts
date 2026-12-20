@@ -780,3 +780,17 @@ export const redemptionsQuerySchema = Joi.object({
   status: Joi.string().valid('ISSUED', 'USED', 'CANCELLED'),
 });
 export const cancelRedemptionSchema = Joi.object({ reason: Joi.string().trim().min(3).max(300).required() });
+
+// Audit log (super admin): filters and paging.
+export const auditQuerySchema = Joi.object({
+  from: Joi.date().iso(),
+  to: Joi.date().iso(),
+  actorId: Joi.string().uuid(),
+  actorType: Joi.string().valid('PORTAL', 'VOLUNTEER', 'PUBLIC', 'SYSTEM'),
+  clubId: Joi.string().uuid(),
+  targetId: Joi.string().trim().max(100),
+  action: Joi.string().trim().max(200),
+  q: Joi.string().trim().max(100).allow(''),
+  before: Joi.string().pattern(/^\d{1,19}$/),
+  limit: Joi.number().integer().min(1).max(200),
+});
