@@ -160,6 +160,10 @@ model User {
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
   deletedAt           DateTime?
+  // Invite a friend: each Volunteer's own code, and who invited this Volunteer (set once).
+  inviteCode          String?    @unique
+  invitedById         String?    @db.Uuid
+  invitedAt           DateTime?
 
   userRoles           UserRole[]
   refreshTokens       RefreshToken[]
@@ -186,6 +190,7 @@ model User {
   projectRoles        ProjectRole[]
   bonusPoints         BonusPoints[]
   founderMessages     FounderMessage[]
+  gemAwards           GemAward[]
 
   @@index([status])
   @@map("users")
@@ -1001,6 +1006,28 @@ model GemClaim {
 }
 
 // A leader changed the gems on a granted claim. The Volunteer sees only the new number.
+// Gems given by the system rather than for a claimed activity (e.g. inviting a friend).
+enum GemAwardKind {
+  INVITE
+}
+
+model GemAward {
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @db.Uuid
+  kind          GemAwardKind
+  gems          Int
+  reason        String
+  // For INVITE: the friend who signed up. One award per friend.
+  relatedUserId String?      @db.Uuid
+  createdAt     DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, relatedUserId])
+  @@index([userId, createdAt])
+  @@map("gem_awards")
+}
+
 model GemEdit {
   id         String   @id @default(uuid()) @db.Uuid
   claimId    String   @db.Uuid

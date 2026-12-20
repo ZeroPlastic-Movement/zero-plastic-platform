@@ -1,4 +1,5 @@
 jest.mock('../../repositories/userRepository');
+jest.mock('../../services/inviteService', () => ({ rewardInviter: jest.fn(async () => undefined), useInviteCode: jest.fn(async () => ({ invitedBy: null })) }));
 jest.mock('../../utils/password', () => ({
   hashPassword: jest.fn(async (plain: string) => `hashed:${plain}`),
   verifyPassword: jest.fn(async () => true),
