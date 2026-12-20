@@ -82,7 +82,7 @@ export interface ProjectFields {
   sites?: Array<{ name: string; latitude: number; longitude: number; checkInRadiusM: number }>;
 }
 
-const detailInclude = {
+export const detailInclude = {
   ...scopeInclude,
   partners: { orderBy: { sortOrder: 'asc' as const } },
   documents: { orderBy: { createdAt: 'asc' as const } },
@@ -580,7 +580,7 @@ export async function listForPortal(
 
 // ---------- volunteer app ----------
 
-function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Date()) {
+export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Date()) {
   const full = toPortalDto(p, now);
   return {
     id: full.id,

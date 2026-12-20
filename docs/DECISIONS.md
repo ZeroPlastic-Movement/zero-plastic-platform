@@ -153,6 +153,32 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   foreign numbers work with their + code or another `phoneCountry`. Sign-in codes go by email, so phone
   numbers are contact details only.
 
+## Volunteer points vs gems, and online projects (Nish, 20 Dec 2026)
+
+- **Volunteer points = volunteer marks = volunteer hours.** One thing, earned only by taking part in an
+  approved project held in person (10 points an hour, or the District Director's set number).
+- **Online projects (webinars, seminars): people who join get no points.** Only the project's organizing
+  committee earns, for the whole project time, when the report is approved. The app shows 0 possible
+  points for online attendees. Code: `pointEarners` in `reportService.ts`, `pointsFor` in
+  `participationService.ts`. Test: `reports.db.test.ts`.
+- **Gems are separate:** self-driven good deeds outside approved projects, built for a gem
+  competition. Gems never come from project hours.
+
+## Public projects map (requested 20 Dec 2026)
+
+- **`/explore` on the portal site, no login.** A map (OpenStreetMap tiles via Leaflet) and a list of
+  approved projects from the last 7 days and the next 14, including cancelled ones (marked). Click a dot
+  or a project for: date and time, place (with a Google Maps link and any extra check-in points), host
+  chapter or national districts, description, causes, family-friendly and transport, partners, and the
+  organizing committee with each role's contact number (the first role is the project head). Joining and
+  earning points needs the app; the page shows store links once `APP_STORE_URL` and `PLAY_STORE_URL`
+  are set on the API (until then: "coming soon").
+- **API:** `GET /public/projects` (cached 5 minutes). It never returns Volunteer lists, RSVPs, emails,
+  user ids, meeting links or plastic amounts. Online projects are listed but not on the map.
+  Test: `publicProjects.db.test.ts`.
+- **Privacy note:** committee contact numbers are public on this page, as asked. Leaders can type a
+  different contact number for a role (for example a chapter phone) instead of the Volunteer's own.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

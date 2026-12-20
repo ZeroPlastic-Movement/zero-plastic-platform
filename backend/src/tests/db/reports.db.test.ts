@@ -173,4 +173,24 @@ describeDb('Reports, review and points (database)', () => {
     expect(list.body.metrics).toMatchObject({ total: 1, overdue: 1 });
     expect((await request(app).get('/portal/reports').query({ status: 'DUE' }).set(leaderAuth)).body.items).toHaveLength(0);
   });
+
+  it('online webinar: people who joined get no points, the organizing committee does', async () => {
+    const start = new Date(Date.now() - 2 * DAY);
+    const leader = await prisma.portalUser.findFirstOrThrow({ where: { email: 'lead@example.org' } });
+    const p = await prisma.project.create({
+      data: { clubId: club.id, status: 'APPROVED', title: 'Plastic talk', format: 'ONLINE', meetingUrl: 'https://meet.example.org/x', startAt: start, durationMinutes: 90, createdById: leader.id },
+    });
+    const joined = await volunteer('joined@example.org');
+    const speaker = await volunteer('speaker@example.org');
+    await prisma.rsvp.create({ data: { projectId: p.id, userId: joined.id, status: 'GOING' } });
+    await prisma.attendance.create({ data: { projectId: p.id, userId: joined.id, checkedInAt: start, markedById: leader.id } });
+    await prisma.projectRole.create({ data: { projectId: p.id, userId: speaker.id, title: 'Speaker', createdById: leader.id } });
+    const mine = await request(app).get(`/projects/${p.id}`).set(joined.auth).expect(200);
+    expect(mine.body.myPoints?.points ?? 0).toBe(0);
+    await request(app).put(`/portal/projects/${p.id}/report`).set(leaderAuth).send(FULL).expect(200);
+    await request(app).post(`/portal/projects/${p.id}/report/submit`).set(leaderAuth).expect(200);
+    await request(app).post(`/portal/projects/${p.id}/report/approve`).set(ddAuth).expect(200);
+    const points = await prisma.pointsEntry.findMany();
+    expect(points.map((x) => [x.userId, Number(x.points), x.minutes])).toEqual([[speaker.id, 15, 90]]);
+  });
 });

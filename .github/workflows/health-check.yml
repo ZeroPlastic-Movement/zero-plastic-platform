@@ -36,10 +36,14 @@ jobs:
           for i in $(seq 1 20); do
             bad=""
             for path in $paths; do
-              code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")
+              code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path" || true)
               echo "try $i: $path -> $code"
               [ "$code" = "401" ] || bad="$bad $path=$code"
             done
+            # The public projects map needs no login: it must answer 200.
+            code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API/public/projects" || true)
+            echo "try $i: /public/projects -> $code"
+            [ "$code" = "200" ] || bad="$bad /public/projects=$code"
             [ -z "$bad" ] && exit 0
             sleep 30
           done

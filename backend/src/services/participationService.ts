@@ -65,9 +65,14 @@ export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedIn
   return Math.floor((to - from) / MIN / STEP_MIN) * STEP_MIN;
 }
 
-/** 10 points an hour, unless the District Director set a number of points for the project. */
-export function pointsFor(minutes: number, project?: { fixedPoints?: number | null }): number {
+/**
+ * 10 points an hour, unless the District Director set a number of points for the project.
+ * Volunteer points (= volunteer hours) come only from in-person projects: people who attend an
+ * online webinar or seminar get none. Only its organizing committee earns (see reportService).
+ */
+export function pointsFor(minutes: number, project?: { fixedPoints?: number | null; format?: Project['format'] | null }): number {
   if (minutes <= 0) return 0;
+  if (project?.format === 'ONLINE') return 0;
   if (project?.fixedPoints != null) return project.fixedPoints;
   return Math.round((minutes / 60) * POINTS_PER_HOUR * 100) / 100;
 }
