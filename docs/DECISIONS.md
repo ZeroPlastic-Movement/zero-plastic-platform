@@ -319,6 +319,23 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   super admin can do this" until they signed out and in again (and a removed super admin kept access
   until then). The check now reads the account itself on every super admin request.
 
+## Chapter Volunteer of the month (requested 20 Dec 2026)
+
+- **Two levels.** Every chapter gets its own Volunteer of the month **automatically**, and the
+  District Director still picks one for the whole district.
+- **Chapter winner:** when the month ends (Sri Lanka time), the chapter's top-ranked Volunteer who
+  finished every compulsory gem activity wins. Same score as the district list (participation 25,
+  reliability 15, leadership 15, environment 15, peer nominations 20, community service 10), but each
+  part is compared with the best **in the chapter**. Saved once in `chapter_month_awards`; the winner
+  gets an in-app notification and the chapter's leaders get `MONTH_CHAPTER`. Nobody qualified = no
+  winner that month. Picked by the early-month job (days 1-7) or as soon as a leader opens that month.
+- **Who sees it:** the chapter's Coordinator and President (and District Directors and the national
+  team) on the portal page "Volunteer of the month", Chapters tab: the ranking, the winner, and for
+  the current month who is leading so far. In the app, `/users/me/month-awards` adds the Volunteer's
+  chapter winners and their own chapter awards.
+- **District pick:** District Directors see the same page with a District tab (default); chapter
+  winners are marked in the district list to help them choose.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

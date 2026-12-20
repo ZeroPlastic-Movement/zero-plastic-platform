@@ -65,7 +65,11 @@ export const chapterVolunteers = asyncHandler(async (req, res) => {
   res.json({ volunteers: await month.chapterVolunteers(req.user!.sub, req.query.q as string | undefined) });
 });
 export const appMonthAwards = asyncHandler(async (req, res) => {
-  res.json({ awards: await month.listAwards({ month: req.query.month as string | undefined }) });
+  res.json(await month.appAwards(req.user!.sub, req.query.month as string | undefined));
+});
+export const chapterMonth = asyncHandler(async (req, res) => {
+  const q = req.query as { clubId: string; month?: string };
+  res.json(await month.chapterMonth(await access(req), q.clubId, q.month ?? month.previousMonth()));
 });
 export const candidates = asyncHandler(async (req, res) => {
   const q = req.query as { districtId: string; month?: string };

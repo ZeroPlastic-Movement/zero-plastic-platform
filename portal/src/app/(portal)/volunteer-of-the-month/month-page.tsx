@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { TrophyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormError } from "@/components/form-error";
-import { PageHeader } from "@/components/page-header";
 import { VolunteerAvatar } from "@/components/volunteer-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +44,7 @@ interface Parts {
   nominations: number;
   goodDeeds: number;
 }
-interface Candidate {
+export interface Candidate {
   userId: string;
   name: string;
   photoUrl: string | null;
@@ -54,6 +53,7 @@ interface Candidate {
   parts: Parts;
   eligible: boolean;
   missing: string[];
+  chapterWinner?: boolean;
 }
 interface Award {
   id: string;
@@ -69,18 +69,18 @@ interface District {
   name: string;
 }
 
-function lastMonth(): string {
+export function lastMonth(): string {
   const sl = new Date(Date.now() + 5.5 * 3600_000);
   const d = new Date(Date.UTC(sl.getUTCFullYear(), sl.getUTCMonth() - 1, 15));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
-const monthLabel = (m: string) =>
+export const monthLabel = (m: string) =>
   new Date(`${m}-15T00:00:00Z`).toLocaleDateString("en-GB", {
     month: "long",
     year: "numeric",
   });
 
-export function MonthPage() {
+export function DistrictMonth() {
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
@@ -153,47 +153,51 @@ export function MonthPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6">
-      <PageHeader
-        title="Volunteer of the month"
-        description="Pick one Volunteer per district each month. The list ranks Volunteers by participation, reliability, leadership, environment, peer nominations and community service."
-        actions={
-          <>
-            <Input
-              type="month"
-              aria-label="Month"
-              value={month}
-              onChange={(e) => {
-                setError(null);
-                if (e.target.value) setParam("month", e.target.value);
-              }}
-              className="w-[170px]"
-            />
-            {districts && districts.length > 1 && districtId ? (
-              <div className="w-[220px]">
-                <Select
-                  value={districtId}
-                  onValueChange={(v) => {
-                    setError(null);
-                    setParam("districtId", v);
-                  }}
-                >
-                  <SelectTrigger aria-label="District">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {districts.map((d) => (
-                      <SelectItem key={d.id} value={d.id}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-          </>
-        }
-      />
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-[560px] text-body-md text-subtle">
+          The District Director picks one Volunteer for the whole district. Each
+          chapter&apos;s own winner is marked.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          {
+            <>
+              <Input
+                type="month"
+                aria-label="Month"
+                value={month}
+                onChange={(e) => {
+                  setError(null);
+                  if (e.target.value) setParam("month", e.target.value);
+                }}
+                className="w-[170px]"
+              />
+              {districts && districts.length > 1 && districtId ? (
+                <div className="w-[220px]">
+                  <Select
+                    value={districtId}
+                    onValueChange={(v) => {
+                      setError(null);
+                      setParam("districtId", v);
+                    }}
+                  >
+                    <SelectTrigger aria-label="District">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {districts.map((d) => (
+                        <SelectItem key={d.id} value={d.id}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+            </>
+          }
+        </div>
+      </div>
       <FormError message={error} />
 
       {winner ? (
@@ -247,39 +251,12 @@ export function MonthPage() {
                 <VolunteerAvatar name={c.name} photoUrl={c.photoUrl} />
                 <div className="min-w-[180px] flex-1">
                   <p className="text-label-lg text-contrast">{c.name}</p>
-                  <p className="text-body-sm text-subtle">{c.chapter}</p>
+                  <p className="text-body-sm text-subtle">
+                    {c.chapter}
+                    {c.chapterWinner ? " · chapter Volunteer of the month" : ""}
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5 text-body-sm">
-                  {c.parts.hours ? (
-                    <Badge data-tone="outlined">{c.parts.hours} h</Badge>
-                  ) : null}
-                  {c.parts.reliability !== null ? (
-                    <Badge data-tone="outlined">
-                      came to {c.parts.reliability}% of {c.parts.goingCount}
-                    </Badge>
-                  ) : null}
-                  {c.parts.leadership ? (
-                    <Badge data-tone="outlined">
-                      {c.parts.leadership} role
-                      {c.parts.leadership === 1 ? "" : "s"}
-                    </Badge>
-                  ) : null}
-                  {c.parts.gems ? (
-                    <Badge data-tone="outlined">{c.parts.gems} gems</Badge>
-                  ) : null}
-                  {c.parts.nominations ? (
-                    <Badge data-tone="accent">
-                      {c.parts.nominations} nomination
-                      {c.parts.nominations === 1 ? "" : "s"}
-                    </Badge>
-                  ) : null}
-                  {c.parts.goodDeeds ? (
-                    <Badge data-tone="outlined">
-                      {c.parts.goodDeeds} good deed
-                      {c.parts.goodDeeds === 1 ? "" : "s"}
-                    </Badge>
-                  ) : null}
-                </div>
+                <PartBadges c={c} />
                 <span className="w-12 text-right text-heading-sm text-contrast">
                   {c.score}
                 </span>
@@ -412,5 +389,33 @@ function ChooseDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function PartBadges({ c }: { c: Candidate }) {
+  const n = (x: number, word: string) => `${x} ${word}${x === 1 ? "" : "s"}`;
+  return (
+    <div className="flex flex-wrap gap-1.5 text-body-sm">
+      {c.parts.hours ? (
+        <Badge data-tone="outlined">{c.parts.hours} h</Badge>
+      ) : null}
+      {c.parts.reliability !== null ? (
+        <Badge data-tone="outlined">
+          came to {c.parts.reliability}% of {c.parts.goingCount}
+        </Badge>
+      ) : null}
+      {c.parts.leadership ? (
+        <Badge data-tone="outlined">{n(c.parts.leadership, "role")}</Badge>
+      ) : null}
+      {c.parts.gems ? (
+        <Badge data-tone="outlined">{c.parts.gems} gems</Badge>
+      ) : null}
+      {c.parts.nominations ? (
+        <Badge data-tone="accent">{n(c.parts.nominations, "nomination")}</Badge>
+      ) : null}
+      {c.parts.goodDeeds ? (
+        <Badge data-tone="outlined">{n(c.parts.goodDeeds, "good deed")}</Badge>
+      ) : null}
+    </div>
   );
 }

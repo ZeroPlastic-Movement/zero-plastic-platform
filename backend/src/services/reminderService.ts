@@ -170,7 +170,12 @@ export function startReminderJob(everyMs = 5 * 60 * 1000) {
   const tick = () => {
     runReminders().catch(fail);
     // Early each month: District Directors pick last month's Volunteer of the month.
-    import('./monthService').then((m) => m.remindDistrictDirectors()).catch(fail);
+    import('./monthService')
+      .then(async (m) => {
+        await m.settleAllChapters();
+        await m.remindDistrictDirectors();
+      })
+      .catch(fail);
   };
   timer = setInterval(tick, everyMs);
   timer.unref();

@@ -54,6 +54,7 @@ import {
   candidatesQuerySchema,
   chooseWinnerSchema,
   monthAwardsQuerySchema,
+  chapterMonthQuerySchema,
   letterListQuerySchema,
   rejectLetterSchema,
   settingsSchema,
@@ -273,6 +274,7 @@ router.post('/letters/:letterId/reject', authenticatePortal, validateBody(reject
 router.get('/letters/:letterId/pdf', authenticatePortal, awards.letterPdf);
 // Volunteer of the month: District Directors (or national) pick from ranked candidates.
 router.get('/month/candidates', authenticatePortal, validateQuery(candidatesQuerySchema), awards.candidates);
+router.get('/month/chapter', authenticatePortal, validateQuery(chapterMonthQuerySchema), awards.chapterMonth);
 router.get('/month/awards', authenticatePortal, validateQuery(monthAwardsQuerySchema), awards.listMonthAwards);
 router.post('/month/awards', authenticatePortal, validateBody(chooseWinnerSchema), awards.chooseWinner);
 router.delete('/month/awards/:awardId', authenticatePortal, awards.removeWinner);
