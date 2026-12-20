@@ -182,7 +182,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
 
   return (
     <aside className="sticky top-0 flex h-screen w-[260px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
-      <div className="px-8 pt-10 pb-12">
+      <div className="shrink-0 px-8 pt-8 pb-8">
         <Link href="/dashboard/" aria-label="Dashboard">
           <Image
             src="/logo-light.png"
@@ -193,7 +193,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
           />
         </Link>
       </div>
-      <nav className="flex-1 px-4" aria-label="Main">
+      <nav className="min-h-0 flex-1 overflow-y-auto px-4" aria-label="Main">
         <ul className="space-y-1">
           {NAV.filter((item) => item.show(user)).map((item) => {
             const active =
@@ -205,7 +205,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-sm px-4 py-2.5 text-body-md transition-colors hover:bg-sidebar-accent",
+                    "flex items-center gap-3 rounded-sm px-4 py-2 text-body-md transition-colors hover:bg-sidebar-accent",
                     active
                       ? "font-semibold text-sidebar-primary"
                       : "text-sidebar-foreground",
@@ -236,14 +236,14 @@ export function AppSidebar({ user }: { user: PortalUser }) {
         </ul>
       </nav>
       {canSeeVolunteers(user) ? (
-        <div className="px-4 pb-4">
+        <div className="shrink-0 px-4 py-2">
           <Link
             href="/settings/"
             aria-current={
               pathname.startsWith("/settings/") ? "page" : undefined
             }
             className={cn(
-              "flex items-center gap-3 rounded-sm px-4 py-2.5 text-body-md transition-colors hover:bg-sidebar-accent",
+              "flex items-center gap-3 rounded-sm px-4 py-2 text-body-md transition-colors hover:bg-sidebar-accent",
               pathname.startsWith("/settings/")
                 ? "font-semibold text-sidebar-primary"
                 : "text-sidebar-foreground",
@@ -254,7 +254,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
           </Link>
         </div>
       ) : null}
-      <div className="border-t border-sidebar-border p-4">
+      <div className="shrink-0 border-t border-sidebar-border p-4">
         <DropdownMenu>
           <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-sm p-2 text-left hover:bg-sidebar-accent">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-body-md-strong text-sidebar-primary-foreground">
