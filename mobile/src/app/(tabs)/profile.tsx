@@ -1,0 +1,182 @@
+import Constants from 'expo-constants';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Share, View } from 'react-native';
+import { Avatar, Banner, Button, Card, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Tag, Txt, useToast } from '@/components/ui';
+import { api } from '@/lib/api';
+import { openPdf } from '@/lib/download';
+import { num } from '@/lib/format';
+import { goHome, useSession } from '@/lib/session';
+import { colors, space } from '@/lib/theme';
+import type { Points } from '@/lib/types';
+import { useApi } from '@/lib/useApi';
+
+type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
+type Invite = { code: string; shareText: string; gemsPerFriend: number; gemsEarned: number; friends: unknown[] };
+
+const TYPE_LABEL: Record<string, string> = {
+  UNIVERSITY_STUDENT: 'University student',
+  PROFESSIONAL: 'Professional',
+  CORPORATE: 'Corporate employee',
+  OTHER: 'Volunteer',
+};
+
+// Profile tab (Journey 9): profile, club switch, certificate, invite, log out and delete.
+export default function Profile() {
+  const { me, club, reload, signOut, forget } = useSession();
+  const toast = useToast();
+  const points = useApi<Points>('/users/me/points');
+  const positions = useApi<Positions>('/users/me/positions');
+  const invite = useApi<Invite>('/users/me/invite');
+  const [logout, setLogout] = useState(false);
+  const [del, setDel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const suspended = club?.state === 'SUSPENDED';
+  const profile = me?.profile;
+
+  return (
+    <Screen onRefresh={() => void reload()}>
+      <View style={{ alignItems: 'center', paddingTop: space(6) }}>
+        <Avatar uri={profile?.imageUrl} name={profile?.name} size={96} />
+        <H v="headingLg" style={{ marginTop: space(3), textAlign: 'center' }}>
+          {profile?.name ?? 'Volunteer'}
+        </H>
+        <Row gap={2} style={{ marginTop: space(2) }}>
+          <Tag label={suspended ? 'Suspended' : 'Active'} tone={suspended ? 'error' : 'success'} />
+          {points.data ? <Tag label={points.data.level.name} tone="navy" /> : null}
+          {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
+        </Row>
+        <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} style={{ marginTop: space(4) }} onPress={() => router.push('/profile-edit')} />
+      </View>
+
+      {suspended && (
+        <View style={{ marginTop: space(4) }}>
+          <Banner tone="error" title="Your account is suspended" body="Your club’s leaders paused your account. You can look around, but project and gem actions are off. Contact your leaders." />
+        </View>
+      )}
+
+      <SectionLabel>Club</SectionLabel>
+      <Card tone="white">
+        <Row gap={3}>
+          <Icon name={club?.current?.clubType === 'UNIVERSITY' ? 'book-open' : 'map'} size={22} />
+          <View style={{ flex: 1 }}>
+            <Txt v="bodyLgStrong" color={colors.contrast}>
+              {club?.current?.clubName ?? '—'}
+            </Txt>
+            <Txt v="bodySm" color={colors.mutedForeground}>
+              {club?.current?.clubType === 'UNIVERSITY' ? 'University club' : 'District club'}
+            </Txt>
+          </View>
+          <Button kind="outline" small label={suspended ? 'Locked' : 'Switch'} disabled={suspended || !!club?.pendingRequest} onPress={() => router.push('/switch-club')} />
+        </Row>
+      </Card>
+      {club?.pendingRequest && (
+        <View style={{ marginTop: space(3) }}>
+          <Banner tone="warning" title={`Waiting for ${club.pendingRequest.clubName}`} body="Your request to switch is with that club’s leaders." />
+          <Button
+            kind="ghost"
+            small
+            label="Cancel request"
+            onPress={async () => {
+              await api('/clubs/me/request', { method: 'DELETE' }).catch((e: Error) => toast(e.message, 'error'));
+              await reload();
+            }}
+          />
+        </View>
+      )}
+
+      {(positions.data?.current.length ?? 0) > 0 && (
+        <>
+          <SectionLabel>Positions</SectionLabel>
+          {positions.data!.current.map((p) => (
+            <ListRow key={p.id} icon="award" title={p.title} subtitle={`${p.clubName} · ${p.term}${p.status !== 'ACTIVE' ? ` · ${p.status.toLowerCase()}` : ''}`} />
+          ))}
+        </>
+      )}
+
+      <SectionLabel>Your volunteering</SectionLabel>
+      <ListRow icon="star" title="Points and levels" subtitle={points.data ? `${num(points.data.points)} points · ${num(points.data.hours)} hours` : undefined} onPress={() => router.push('/points')} />
+      <ListRow
+        icon="download"
+        title="Certificate"
+        subtitle={points.data?.certificate.unlocked ? 'Download your certificate' : `Unlocks at ${num(points.data?.certificate.points ?? 500)} points`}
+        onPress={
+          points.data?.certificate.unlocked
+            ? () => openPdf('/users/me/certificate', 'Zero-Plastic-certificate.pdf').catch((e: Error) => toast(e.message, 'error'))
+            : undefined
+        }
+        right={points.data?.certificate.unlocked ? undefined : <Icon name="lock" size={18} color={colors.mutedForeground} />}
+      />
+      <ListRow icon="gift" title="Rewards" subtitle="Spend your gems" onPress={() => router.push('/rewards')} />
+      <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
+
+      {invite.data && (
+        <>
+          <SectionLabel>Invite a friend</SectionLabel>
+          <Card>
+            <Txt>
+              Get {invite.data.gemsPerFriend} gems when a friend you invite finishes their first project.
+            </Txt>
+            <Row style={{ marginTop: space(3), justifyContent: 'space-between' }}>
+              <View>
+                <Txt v="bodySm" color={colors.mutedForeground}>
+                  Your code
+                </Txt>
+                <Txt v="headingMd" color={colors.contrast} style={{ letterSpacing: 2 }}>
+                  {invite.data.code}
+                </Txt>
+              </View>
+              <Button small label="Share" icon={<Icon name="share-2" size={16} />} onPress={() => Share.share({ message: invite.data!.shareText })} />
+            </Row>
+            {invite.data.friends.length > 0 && (
+              <Txt v="bodySm" style={{ marginTop: space(3) }}>
+                {invite.data.friends.length} friends joined · {invite.data.gemsEarned} gems earned
+              </Txt>
+            )}
+          </Card>
+        </>
+      )}
+
+      <SectionLabel>Account</SectionLabel>
+      <ListRow icon="mail" title={me?.email ?? '—'} subtitle="Sign-in email" />
+      <ListRow icon="log-out" title="Log out" onPress={() => setLogout(true)} />
+      <ListRow icon="trash-2" title="Delete my account" danger onPress={() => setDel(true)} />
+      <Txt v="bodyXs" color={colors.mutedForeground} center style={{ marginTop: space(6) }}>
+        Zero Plastic Movement · version {Constants.expoConfig?.version}
+      </Txt>
+
+      <Popup visible={logout} onClose={() => setLogout(false)} icon="log-out" iconTone="info" title="Log out?" body="You can sign in again any time with the same email.">
+        <Button label="Log out" onPress={() => void signOut()} />
+        <Button kind="ghost" label="Cancel" onPress={() => setLogout(false)} />
+      </Popup>
+      <Popup
+        visible={del}
+        onClose={() => setDel(false)}
+        icon="alert-triangle"
+        iconTone="error"
+        title="Delete your account?"
+        body="This is permanent. Your profile, photo and sign-in are deleted and you leave your club. Points can’t be moved to a new account."
+      >
+        <Button
+          kind="danger"
+          label="Delete my account"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await api('/users/me', { method: 'DELETE' });
+              setDel(false);
+              await forget();
+            } catch (e) {
+              toast((e as Error).message, 'error');
+              await goHome(reload);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+        <Button kind="ghost" label="Keep my account" onPress={() => setDel(false)} />
+      </Popup>
+    </Screen>
+  );
+}

@@ -1,0 +1,299 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ProjectCard } from '@/components/ProjectCard';
+import {
+  Avatar,
+  Banner,
+  Button,
+  Card,
+  Empty,
+  GemIcon,
+  Icon,
+  IconButton,
+  LinkText,
+  Popup,
+  ProgressBar,
+  Row,
+  Screen,
+  SectionLabel,
+  Skeleton,
+  Txt,
+  useToast,
+} from '@/components/ui';
+import { api } from '@/lib/api';
+import { openPdf } from '@/lib/download';
+import { isToday, num, time, timer } from '@/lib/format';
+import { useSession } from '@/lib/session';
+import { colors, radius, space } from '@/lib/theme';
+import type { Gems, MyProjectItem, Notification, Points, Project } from '@/lib/types';
+import { useApi } from '@/lib/useApi';
+
+// Home tab (Volunteer - Dashboard and its "today", "checked in" and "points approved" states).
+export default function Home() {
+  const { me, club, reload } = useSession();
+  const toast = useToast();
+  const { width } = useWindowDimensions();
+  const points = useApi<Points>('/users/me/points');
+  const gems = useApi<Gems>('/gems');
+  const upcoming = useApi<Project[]>('/projects', { when: 'UPCOMING' });
+  const mine = useApi<{ items: MyProjectItem[] }>('/users/me/projects', { when: 'UPCOMING' });
+  const notes = useApi<{ items: Notification[]; unread: number }>('/notifications');
+  const [certClosed, setCertClosed] = useState(false);
+  const certPopup = !!points.data?.certificate.showPopup && !certClosed;
+  const [downloading, setDownloading] = useState(false);
+
+  const refreshing = points.refreshing || upcoming.refreshing;
+  const refresh = () => {
+    void reload();
+    points.refresh();
+    gems.refresh();
+    upcoming.refresh();
+    mine.refresh();
+    notes.refresh();
+  };
+
+  // "Happening today": a project I'm going to today, or one I'm checked in to right now.
+  const today = (mine.data?.items ?? []).find(
+    (p) => p.rsvp === 'GOING' && p.status !== 'CANCELLED' && (isToday(p.startAt) || (p.attendance?.checkedInAt && !p.attendance.checkedOutAt)),
+  );
+  const checkedIn = today?.attendance?.checkedInAt && !today.attendance.checkedOutAt ? today.attendance.checkedInAt : null;
+  const pointsNote = (notes.data?.items ?? []).find((n) => n.type === 'POINTS_ADDED' && !n.read);
+
+  async function downloadCertificate() {
+    setDownloading(true);
+    try {
+      await openPdf('/users/me/certificate', 'Zero-Plastic-certificate.pdf');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  async function closeCertPopup() {
+    setCertClosed(true);
+    await api('/users/me/certificate/seen', { method: 'POST' }).catch(() => {});
+  }
+
+  const p = points.data;
+  const target = p?.nextLevel?.min ?? p?.level.min ?? 500;
+  const cardWidth = Math.min(width - space(10), 380);
+
+  return (
+    <Screen onRefresh={refresh} refreshing={refreshing} padded={false}>
+      <View style={{ paddingHorizontal: space(4) }}>
+        <Row style={{ paddingVertical: space(4) }} gap={3}>
+          <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
+            <Avatar uri={me?.profile?.imageUrl} name={me?.profile?.name} size={52} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Txt v="headingMd" color={colors.contrast} lines={1}>
+              {me?.profile?.name ?? 'Volunteer'}
+            </Txt>
+            <Txt v="bodySm" color={colors.info} lines={1} style={{ marginTop: 2 }}>
+              {club?.current?.clubName ?? ''}
+            </Txt>
+          </View>
+          <IconButton name="bell" label="Notifications" badge={(notes.data?.unread ?? 0) > 0} onPress={() => router.push('/notifications')} />
+        </Row>
+
+        {club?.state === 'SUSPENDED' && (
+          <View style={{ marginBottom: space(4) }}>
+            <Banner tone="error" title="Your account is suspended" body="You can look around, but you can't join projects or claim gems. Contact your club's leaders." />
+          </View>
+        )}
+
+        {today && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/project/[id]', params: { id: today.id } })}
+            style={[s.strip, checkedIn ? { backgroundColor: colors.primary } : null]}
+          >
+            <Icon name={checkedIn ? 'activity' : 'calendar'} size={22} color={checkedIn ? colors.primaryForeground : colors.white} />
+            <View style={{ flex: 1 }}>
+              <Txt v="bodySmStrong" color={checkedIn ? colors.primaryForeground : colors.primary}>
+                {checkedIn ? 'CHECKED IN' : 'HAPPENING TODAY'}
+              </Txt>
+              <Txt v="bodyLgStrong" color={checkedIn ? colors.primaryForeground : colors.white} lines={1} style={{ marginTop: 2 }}>
+                {today.title}
+              </Txt>
+            </View>
+            {checkedIn ? <LiveTimer from={checkedIn} /> : <Txt v="bodyMdStrong" color={colors.white}>{time(today.startAt)}</Txt>}
+            <Icon name="chevron-right" size={20} color={checkedIn ? colors.primaryForeground : colors.white} />
+          </Pressable>
+        )}
+
+        {pointsNote && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={async () => {
+              await api(`/notifications/${pointsNote.id}/read`, { method: 'POST' }).catch(() => {});
+              router.push('/points');
+            }}
+            style={{ marginBottom: space(4) }}
+          >
+            <Banner tone="success" title={pointsNote.title} body={pointsNote.body ?? 'Tap to see your points history.'} />
+          </Pressable>
+        )}
+
+        {/* Points card */}
+        {points.loading ? (
+          <Skeleton h={168} r={radius.lg} />
+        ) : p ? (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/points')}>
+            <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.pointsCard}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt v="labelCard" color={colors.contrast}>
+                  POINTS
+                </Txt>
+                <Icon name="star" size={22} />
+              </Row>
+              <Row style={{ alignItems: 'flex-end', marginTop: space(3) }} gap={1}>
+                <Txt v="displayMd" color={colors.contrast}>
+                  {num(p.points)}
+                </Txt>
+                <Txt v="headingSm" color={colors.contrast} style={{ marginBottom: 6 }}>
+                  / {num(target)}
+                </Txt>
+                <View style={{ flex: 1 }} />
+                <Txt v="bodyMdStrong" color={colors.contrast} style={{ marginBottom: 8 }}>
+                  {p.level.name}
+                </Txt>
+              </Row>
+              <View style={{ marginTop: space(2) }}>
+                <ProgressBar percent={p.nextLevel ? (p.points / p.nextLevel.min) * 100 : 100} />
+              </View>
+              {p.pendingPoints > 0 && (
+                <Txt v="bodySm" color={colors.contrast} style={{ marginTop: space(2) }}>
+                  +{num(p.pendingPoints)} pending until reports are reviewed
+                </Txt>
+              )}
+              <Row style={{ marginTop: space(3), justifyContent: 'space-between' }}>
+                <LinkText label="Your points history" onPress={() => router.push('/points')} />
+                {p.certificate.unlocked && <LinkText label="Certificate" icon="download" onPress={downloadCertificate} />}
+              </Row>
+            </LinearGradient>
+          </Pressable>
+        ) : null}
+
+        <Row gap={3} style={{ marginTop: space(3) }} center={false}>
+          <Card tone="white" style={{ flex: 1 }} onPress={() => router.push('/gems')}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt v="labelCard" color={colors.contrast}>
+                GEMS
+              </Txt>
+              <GemIcon size={22} />
+            </Row>
+            <Row style={{ alignItems: 'flex-end', marginTop: space(2) }} gap={1}>
+              <Txt v="headingLg" color={colors.contrast}>
+                {gems.data ? num(gems.data.totalGems) : '–'}
+              </Txt>
+              <Txt v="bodySm" color={colors.mutedForeground} style={{ marginBottom: 3 }}>
+                collected
+              </Txt>
+            </Row>
+            <View style={{ marginTop: space(3) }}>
+              <LinkText label="View gems" onPress={() => router.push('/gems')} />
+            </View>
+          </Card>
+          <Card tone="white" style={{ flex: 1 }} onPress={() => router.push('/points')}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Txt v="labelCard" color={colors.contrast}>
+                HOURS
+              </Txt>
+              <Icon name="clock" size={22} />
+            </Row>
+            <Row style={{ alignItems: 'flex-end', marginTop: space(2) }} gap={1}>
+              <Txt v="headingLg" color={colors.contrast}>
+                {p ? num(p.hours) : '–'}
+              </Txt>
+              <Txt v="bodySm" color={colors.mutedForeground} style={{ marginBottom: 3 }}>
+                volunteered
+              </Txt>
+            </Row>
+            <View style={{ marginTop: space(3) }}>
+              <LinkText label="View breakdown" onPress={() => router.push('/points')} />
+            </View>
+          </Card>
+        </Row>
+
+        <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>Upcoming in your club</SectionLabel>
+      </View>
+
+      {upcoming.loading ? (
+        <View style={{ paddingHorizontal: space(4) }}>
+          <Skeleton h={300} r={radius.lg} />
+        </View>
+      ) : (upcoming.data ?? []).length === 0 ? (
+        <Empty icon="calendar" title="No upcoming projects yet" body="When your club posts a project, it shows here. You can also join other clubs' projects." action={<Button kind="outline" label="Find projects" onPress={() => router.push('/projects')} />} />
+      ) : (
+        <FlatList
+          horizontal
+          data={upcoming.data ?? []}
+          keyExtractor={(x) => x.id}
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={cardWidth + space(3)}
+          decelerationRate="fast"
+          contentContainerStyle={{ paddingHorizontal: space(4), gap: space(3), paddingBottom: space(6) }}
+          renderItem={({ item }) => (
+            <ProjectCard
+              project={item}
+              width={cardWidth}
+              footer={
+                item.status !== 'CANCELLED' ? (
+                  <Button
+                    small
+                    kind={item.myRsvp === 'GOING' ? 'outline' : 'primary'}
+                    label={item.myRsvp === 'GOING' ? 'Going' : "I'm going"}
+                    style={{ marginTop: space(2) }}
+                    onPress={() => router.push({ pathname: '/project/[id]', params: { id: item.id } })}
+                  />
+                ) : null
+              }
+            />
+          )}
+        />
+      )}
+
+      <Popup visible={certPopup} onClose={closeCertPopup} icon="award" title="You earned your certificate!" body={`You reached ${num(p?.certificate.points ?? 500)} points. Download your Zero Plastic certificate.`}>
+        <Button
+          label="Download certificate"
+          loading={downloading}
+          onPress={async () => {
+            await downloadCertificate();
+            await closeCertPopup();
+          }}
+        />
+        <Button kind="ghost" label="Later" onPress={closeCertPopup} />
+      </Popup>
+    </Screen>
+  );
+}
+
+function LiveTimer({ from }: { from: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <Txt v="bodyLgStrong" color={colors.primaryForeground}>
+      {timer(from, now)}
+    </Txt>
+  );
+}
+
+const s = StyleSheet.create({
+  strip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space(3),
+    backgroundColor: colors.brandDark,
+    padding: space(4),
+    borderRadius: radius.lg,
+    marginBottom: space(4),
+  },
+  pointsCard: { borderRadius: radius.lg, padding: space(4) },
+});

@@ -1,0 +1,32 @@
+import { router } from 'expo-router';
+
+/** Opens the screen a notification points at ("project:<id>", "gems", "points"...). */
+export function openLink(link: string | null | undefined) {
+  if (!link) return;
+  const [kind, id] = link.split(':');
+  switch (kind) {
+    case 'project':
+      return router.push({ pathname: '/project/[id]', params: { id } });
+    case 'feedback':
+      return router.push({ pathname: '/project/[id]', params: { id, feedback: '1' } });
+    case 'gem':
+      return router.push({ pathname: '/claim/[id]', params: { id } });
+    case 'gems':
+      return router.push('/gems');
+    case 'points':
+    case 'certificate':
+      return router.push('/points');
+    case 'club':
+      return router.push('/club');
+    case 'profile':
+    case 'awards':
+    case 'letter':
+    case 'rewards':
+    case 'invite':
+      return router.push('/profile');
+    case 'message':
+      return router.push({ pathname: '/message/[id]', params: { id } });
+    default:
+      return undefined;
+  }
+}
