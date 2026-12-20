@@ -16,6 +16,8 @@ import {
   clubIds,
   districtIds,
   isNational,
+  isProjectHeadOnly,
+  projectIds,
 } from "@/lib/access";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -44,6 +46,16 @@ export function DashboardHome() {
   const ownClubs = user ? clubIds(user) : [];
   // District Directors and the national team get the district view; chapter leaders their chapter.
   const districtView = national || ddDistricts.length > 0;
+  const headOnly = user ? isProjectHeadOnly(user) : false;
+
+  // A project head has no chapter or district: their dashboard is their project.
+  useEffect(() => {
+    if (!user || !headOnly) return;
+    const ids = projectIds(user);
+    router.replace(
+      ids.length === 1 ? `/projects/view/?id=${ids[0]}` : "/projects/",
+    );
+  }, [user, headOnly, router]);
 
   useEffect(() => {
     if (!user) return;

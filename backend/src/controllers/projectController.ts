@@ -30,6 +30,15 @@ export const create = asyncHandler(async (req, res) => {
   res.status(201).json(await projects.createDraft(await access(req), clubId, fields));
 });
 
+export const createNational = asyncHandler(async (req, res) => {
+  const { districtIds, ...fields } = req.body;
+  res.status(201).json(await projects.createNationalDraft(await access(req), districtIds, fields));
+});
+
+export const setDistricts = asyncHandler(async (req, res) => {
+  res.json(await projects.setProjectDistricts(await access(req), req.params.projectId, req.body.districtIds));
+});
+
 export const update = asyncHandler(async (req, res) => {
   res.json(await projects.updateDraft(await access(req), req.params.projectId, req.body));
 });
@@ -97,4 +106,9 @@ export const portalVolunteers = asyncHandler(async (req, res) => {
 
 export const markHere = asyncHandler(async (req, res) => {
   res.json(await participation.markHere(await access(req), req.params.projectId, req.params.userId));
+});
+
+export const searchVolunteers = asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : undefined;
+  res.json(await projects.searchVolunteers(await access(req), req.params.projectId, q || undefined));
 });

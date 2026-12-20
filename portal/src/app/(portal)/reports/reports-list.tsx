@@ -37,7 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { canCreateProjects, canSeeVolunteers } from "@/lib/access";
+import { canCreateProjects, canSeeVolunteers, projectIds } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
@@ -59,24 +59,35 @@ const STATUSES: ReportListStatus[] = [
   "APPROVED",
 ];
 
-function isLeaderOf(user: PortalUser, clubId: string): boolean {
+function isLeaderOf(
+  user: PortalUser,
+  clubId: string | null,
+  projectId: string,
+): boolean {
   return (
     user.isSuperAdmin ||
-    user.roles.some((r) => r.scope === "CLUB" && r.scopeId === clubId)
+    user.roles.some(
+      (r) =>
+        (r.scope === "CLUB" && r.scopeId === clubId) ||
+        (r.scope === "PROJECT" && r.scopeId === projectId),
+    )
   );
 }
 
 function isReviewer(user: PortalUser): boolean {
-  return user.isSuperAdmin || user.roles.some((r) => r.scope !== "CLUB");
+  return (
+    user.isSuperAdmin ||
+    user.roles.some((r) => r.scope === "NATIONAL" || r.scope === "DISTRICT")
+  );
 }
 
 export function reportHref(
   r: { projectId: string; status: ReportListStatus; hasDraft?: boolean },
   user: PortalUser,
-  clubId: string,
+  clubId: string | null,
 ): { label: string; href: string } {
   const a = reportAction(r.status, {
-    leader: isLeaderOf(user, clubId),
+    leader: isLeaderOf(user, clubId, r.projectId),
     reviewer: isReviewer(user),
     hasDraft: Boolean(r.hasDraft),
   });
@@ -97,7 +108,9 @@ function shortDate(iso: string | null): string {
 export function ReportsList() {
   const { user } = useAuth();
   const router = useRouter();
-  const allowed = user ? canSeeVolunteers(user) : false;
+  const allowed = user
+    ? canSeeVolunteers(user) || projectIds(user).length > 0
+    : false;
 
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -264,7 +277,8 @@ export function ReportsList() {
                       {r.title ?? "Untitled project"}
                     </p>
                     <p className="text-body-sm text-muted-foreground">
-                      {r.club.name} · sent {shortDate(r.submittedAt)}
+                      {r.club?.name ?? "National project"} · sent{" "}
+                      {shortDate(r.submittedAt)}
                     </p>
                   </div>
                   <Link
@@ -382,7 +396,7 @@ export function ReportsList() {
                 </TableRow>
               ) : null}
               {list?.items.map((r: ReportListItem) => {
-                const a = reportHref(r, user, r.club.id);
+                const a = reportHref(r, user, r.club?.id ?? null);
                 return (
                   <TableRow key={r.projectId}>
                     <TableCell className="py-3 pl-6">
@@ -398,7 +412,7 @@ export function ReportsList() {
                     </TableCell>
                     {showChapter ? (
                       <TableCell className="text-body-md">
-                        {r.club.name}
+                        {r.club?.name ?? "National project"}
                       </TableCell>
                     ) : null}
                     <TableCell className="text-body-md">

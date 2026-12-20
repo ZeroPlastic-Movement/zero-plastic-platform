@@ -55,6 +55,7 @@ interface Props {
   currentUserId: string;
   districts: District[];
   clubs: ClubSummary[];
+  nationalProjects?: Array<{ id: string; title: string | null }>;
   onSaved: (user: PortalUser) => void;
   /** Roles to start a new account with, e.g. a chapter's leader role. */
   initialRoles?: RoleDraft[];
@@ -77,6 +78,7 @@ function UserForm({
   currentUserId,
   districts,
   clubs,
+  nationalProjects,
   onSaved,
   initialRoles,
 }: Props) {
@@ -214,6 +216,7 @@ function UserForm({
             onChange={setRoles}
             districts={districts}
             clubs={clubs}
+            nationalProjects={nationalProjects}
             showErrors={showErrors}
           />
         </div>

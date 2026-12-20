@@ -26,6 +26,7 @@ import {
   canSeeVolunteers,
   clubIds,
   isNational,
+  projectIds,
 } from "@/lib/access";
 import { api } from "@/lib/api";
 import { VOLUNTEERS_CHANGED } from "@/lib/events";
@@ -59,7 +60,7 @@ const NAV: NavItem[] = [
     href: "/projects/",
     label: "Projects",
     icon: BriefcaseIcon,
-    show: canSeeVolunteers,
+    show: (u) => canSeeVolunteers(u) || projectIds(u).length > 0,
   },
   {
     href: "/volunteers/",
@@ -97,7 +98,7 @@ const NAV: NavItem[] = [
     href: "/reports/",
     label: "Reports",
     icon: ClipboardCheckIcon,
-    show: canSeeVolunteers,
+    show: (u) => canSeeVolunteers(u) || projectIds(u).length > 0,
   },
   {
     href: "/chapters/",

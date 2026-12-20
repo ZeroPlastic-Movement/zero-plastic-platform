@@ -8,14 +8,17 @@ import { VolunteerAvatar, volunteerName } from "@/components/volunteer-badges";
 import { api } from "@/lib/api";
 import type { ClubVolunteer, ClubVolunteerPage } from "@/lib/types";
 
-/** Search a chapter's active Volunteers and pick one. */
+/** Search a chapter's active Volunteers (or, for a national project, any chapter's) and pick one. */
 export function VolunteerPicker({
   clubId,
+  projectId,
   picked,
   onPick,
   inputId,
 }: {
-  clubId: string;
+  clubId: string | null;
+  /** Searches through the project instead (needed for national projects). */
+  projectId?: string;
   picked: ClubVolunteer | null;
   onPick: (v: ClubVolunteer | null) => void;
   inputId: string;
@@ -29,7 +32,11 @@ export function VolunteerPicker({
     const qs = new URLSearchParams({ status: "ACTIVE", pageSize: "8" });
     if (q.trim()) qs.set("q", q.trim());
     const t = setTimeout(() => {
-      api<ClubVolunteerPage>(`/portal/clubs/${clubId}/volunteers?${qs}`)
+      api<ClubVolunteerPage>(
+        projectId
+          ? `/portal/projects/${projectId}/volunteer-search?${qs}`
+          : `/portal/clubs/${clubId}/volunteers?${qs}`,
+      )
         .then((r) => !stale && setResults(r.items))
         .catch(() => !stale && setResults([]));
     }, 250);
@@ -37,7 +44,7 @@ export function VolunteerPicker({
       stale = true;
       clearTimeout(t);
     };
-  }, [clubId, q, picked]);
+  }, [clubId, projectId, q, picked]);
 
   if (picked) {
     return (

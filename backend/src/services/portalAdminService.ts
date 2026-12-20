@@ -23,6 +23,7 @@ export async function createPortalUser(
   if (existing) {
     throw new ConflictError('A portal account with this email already exists');
   }
+  await checkProjectRoles(input.roles ?? []);
 
   const user = await prisma.portalUser.create({
     data: {
@@ -38,6 +39,14 @@ export async function createPortalUser(
   const setPasswordLink = await sendPasswordLink(user, 'SET_PASSWORD');
   logger.info(`Portal account created: ${user.id} by ${createdById ?? 'setup script'}`);
   return { user: toPortalUserDto(user), setPasswordLink };
+}
+
+/** A project head role must point at a national project. */
+async function checkProjectRoles(roles: PortalRoleInput[]) {
+  const ids = roles.filter((r) => r.scope === 'PROJECT').map((r) => r.scopeId!);
+  if (!ids.length) return;
+  const found = await prisma.project.count({ where: { id: { in: ids }, isNational: true, deletedAt: null } });
+  if (found !== new Set(ids).size) throw new BadRequestError('A project head role needs a national project');
 }
 
 function toRoleData(role: PortalRoleInput) {
@@ -117,6 +126,7 @@ export async function updatePortalUser(
 export async function setPortalRoles(id: string, roles: PortalRoleInput[]): Promise<PortalUserDto> {
   await getOrThrow(id);
   const data = roles.map(toRoleData);
+  await checkProjectRoles(roles);
   await prisma.$transaction([
     prisma.portalRole.deleteMany({ where: { portalUserId: id } }),
     prisma.portalRole.createMany({ data: data.map((role) => ({ ...role, portalUserId: id })) }),

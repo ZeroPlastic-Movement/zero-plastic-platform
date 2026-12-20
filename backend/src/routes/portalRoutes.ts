@@ -71,6 +71,8 @@ import {
   addLeaderSchema,
   updateLeaderSchema,
   createProjectSchema,
+  createNationalProjectSchema,
+  projectDistrictsSchema,
   updateProjectSchema,
   rejectProjectSchema,
   cancelProjectSchema,
@@ -149,6 +151,9 @@ router.delete('/clubs/:clubId/leaders/:roleId', authenticatePortal, clubs.portal
 const project = '/projects/:projectId';
 router.get('/projects', authenticatePortal, validateQuery(portalListProjectsQuerySchema), projects.portalList);
 router.post('/projects', authenticatePortal, validateBody(createProjectSchema), projects.create);
+router.post('/national-projects', authenticatePortal, validateBody(createNationalProjectSchema), projects.createNational);
+router.get('/projects/:projectId/volunteer-search', authenticatePortal, projects.searchVolunteers);
+router.put('/projects/:projectId/districts', authenticatePortal, validateBody(projectDistrictsSchema), projects.setDistricts);
 router.get(project, authenticatePortal, projects.portalGet);
 router.patch(project, authenticatePortal, validateBody(updateProjectSchema), projects.update);
 router.delete(project, authenticatePortal, projects.remove);

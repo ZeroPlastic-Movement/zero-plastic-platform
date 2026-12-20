@@ -340,7 +340,7 @@ export async function districtDashboard(access: PortalAccess, districtId: string
       kind: 'PROJECTS_PENDING',
       count: pending.length,
       text: `${pending.length} project${s(pending.length)} waiting for approval`,
-      detail: pending[0].startAt ? `Soonest: ${pending[0].title} on ${dayLabel(pending[0].startAt)} · ${clubName.get(pending[0].clubId)}` : null,
+      detail: pending[0].startAt ? `Soonest: ${pending[0].title} on ${dayLabel(pending[0].startAt)} · ${clubName.get(pending[0].clubId ?? '')}` : null,
       link: pending.length === 1 ? `/projects/view/?id=${pending[0].id}` : '/projects/',
       action: 'Review',
     },
@@ -348,7 +348,7 @@ export async function districtDashboard(access: PortalAccess, districtId: string
       kind: 'REPORTS_WAITING',
       count: waitingReports.length,
       text: `${waitingReports.length} project report${s(waitingReports.length)} waiting for review`,
-      detail: `${longWait ? `${longWait} waiting more than 7 days · ` : ''}oldest from ${clubName.get(waitingReports[0].p.clubId)}`,
+      detail: `${longWait ? `${longWait} waiting more than 7 days · ` : ''}oldest from ${clubName.get(waitingReports[0].p.clubId ?? '')}`,
       link: waitingReports.length === 1 ? `/reports/view/?projectId=${waitingReports[0].p.id}` : '/reports/',
       action: 'Review',
     },
@@ -364,7 +364,7 @@ export async function districtDashboard(access: PortalAccess, districtId: string
       kind: 'REPORTS_OVERDUE',
       count: overdue.length,
       text: `${overdue.length} project report${s(overdue.length)} overdue`,
-      detail: `${names(overdue.map((r) => r.p.clubId))} · past the 7 day due date`,
+      detail: `${names(overdue.map((r) => r.p.clubId ?? ''))} · past the 7 day due date`,
       link: '/reports/',
       action: 'View',
     },
@@ -395,7 +395,7 @@ export async function districtDashboard(access: PortalAccess, districtId: string
     waitingTotal: waiting.reduce((t, w) => t + w.count, 0),
     trend,
     engagement: await engagement(clubIds.filter((id) => clubs.find((c) => c.id === id)?.status === 'ACTIVE'), now),
-    upcoming: upcoming.map((p) => ({ ...p, club: { id: p.clubId, name: clubName.get(p.clubId) ?? '' } })),
+    upcoming: upcoming.map((p) => ({ ...p, club: { id: p.clubId, name: clubName.get(p.clubId ?? '') ?? '' } })),
     chapterActivity: await chapterActivity(clubs, led, now),
   };
 }
@@ -465,7 +465,7 @@ export async function reportsCsv(
     const rep = p?.report;
     return [
       r.title,
-      r.club.name,
+      r.club?.name ?? 'National project',
       slDate(r.startAt),
       STATUS_LABEL[r.status] ?? r.status,
       slDate(r.dueAt),

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { AwardIcon, MapPinnedIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AwardIcon, MapIcon, MapPinnedIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, errorMessage } from "@/lib/api";
-import type { PortalProject } from "@/lib/types";
+import { Checkbox } from "@/components/ui/checkbox";
+import type { District, PortalProject } from "@/lib/types";
 
 function Row({
   icon: Icon,
@@ -51,17 +52,35 @@ export function pointsText(p: PortalProject): string {
 export function PointsAndSites({
   project: p,
   canChange,
+  canChangeDistricts = false,
   onChanged,
 }: {
   project: PortalProject;
   canChange: boolean;
+  /** National team: picks which District Directors look after a national project. */
+  canChangeDistricts?: boolean;
   onChanged: (p: PortalProject) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [districtsOpen, setDistrictsOpen] = useState(false);
   const sites = p.sites ?? [];
   const approved = ["APPROVED", "LIVE", "COMPLETED"].includes(p.status);
   return (
     <>
+      {p.isNational ? (
+        <Row icon={MapIcon} label="National project · approved by">
+          {(p.districts ?? []).map((d) => d.name).join(", ") || "—"}
+          {canChangeDistricts ? (
+            <button
+              type="button"
+              className="ml-2 text-body-sm text-link hover:underline"
+              onClick={() => setDistrictsOpen(true)}
+            >
+              Change
+            </button>
+          ) : null}
+        </Row>
+      ) : null}
       {sites.length ? (
         <Row icon={MapPinnedIcon} label="More check-in points">
           <ul className="space-y-1">
@@ -96,6 +115,20 @@ export function PointsAndSites({
           </button>
         ) : null}
       </Row>
+      <Dialog open={districtsOpen} onOpenChange={setDistrictsOpen}>
+        <DialogContent>
+          {districtsOpen ? (
+            <DistrictsForm
+              project={p}
+              onCancel={() => setDistrictsOpen(false)}
+              onSaved={(res) => {
+                onChanged(res);
+                setDistrictsOpen(false);
+              }}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
       <PointsDialog
         open={open}
         onOpenChange={setOpen}
@@ -237,6 +270,81 @@ function PointsForm({
         </Button>
         <Button disabled={!valid || busy} onClick={() => void save()}>
           {confirm}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function DistrictsForm({
+  project,
+  onCancel,
+  onSaved,
+}: {
+  project: PortalProject;
+  onCancel: () => void;
+  onSaved: (p: PortalProject) => void;
+}) {
+  const [all, setAll] = useState<District[] | null>(null);
+  const [picked, setPicked] = useState<string[]>(
+    (project.districts ?? []).map((d) => d.id),
+  );
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<District[]>("/portal/districts")
+      .then(setAll)
+      .catch(() => setAll([]));
+  }, []);
+
+  async function save() {
+    setBusy(true);
+    try {
+      const res = await api<PortalProject>(
+        `/portal/projects/${project.id}/districts`,
+        { method: "PUT", body: { districtIds: picked } },
+      );
+      toast.success("Districts saved");
+      onSaved(res);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Districts for this national project</DialogTitle>
+        <DialogDescription>
+          Their District Directors approve the project, its partners and its
+          report. Volunteers in these districts see it under their club.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid max-h-[50vh] gap-2 overflow-y-auto sm:grid-cols-2">
+        {(all ?? []).map((d) => (
+          <label
+            key={d.id}
+            className="flex items-center gap-2 rounded-sm border px-3 py-2 text-body-md"
+          >
+            <Checkbox
+              checked={picked.includes(d.id)}
+              onCheckedChange={(v) =>
+                setPicked((p) =>
+                  v === true ? [...p, d.id] : p.filter((x) => x !== d.id),
+                )
+              }
+            />
+            {d.name}
+          </label>
+        ))}
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button disabled={!picked.length || busy} onClick={() => void save()}>
+          Save districts
         </Button>
       </DialogFooter>
     </>

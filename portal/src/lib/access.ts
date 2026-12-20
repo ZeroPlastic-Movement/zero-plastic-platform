@@ -1,4 +1,4 @@
-import type { PortalUser } from "./types";
+import type { PortalProject, PortalUser } from "./types";
 
 /** National team or super admin: sees every district and chapter. */
 export function isNational(user: PortalUser): boolean {
@@ -42,4 +42,51 @@ export function canCreateProjects(user: PortalUser): boolean {
 /** District Director (or national) for this district: reviews its projects. */
 export function isReviewer(user: PortalUser, districtId: string): boolean {
   return isDistrictLevel(user, districtId);
+}
+
+/** National projects this user heads (project head login). */
+export function projectIds(user: PortalUser): string[] {
+  return user.roles
+    .filter((r) => r.scope === "PROJECT" && r.scopeId)
+    .map((r) => r.scopeId!);
+}
+
+/** Only heads one national project: no chapter or district pages. */
+export function isProjectHeadOnly(user: PortalUser): boolean {
+  return (
+    !user.isSuperAdmin &&
+    projectIds(user).length > 0 &&
+    user.roles.every((r) => r.scope === "PROJECT")
+  );
+}
+
+type ProjectLike = Pick<
+  PortalProject,
+  "id" | "club" | "district" | "isNational" | "districts"
+>;
+
+/** Districts whose Directors review the project. */
+export function projectDistrictIds(p: ProjectLike): string[] {
+  if (p.isNational) return (p.districts ?? []).map((d) => d.id);
+  return p.district ? [p.district.id] : [];
+}
+
+/** Runs the project: chapter leaders, a national project's heads, the national team. */
+export function isProjectLeader(user: PortalUser, p: ProjectLike): boolean {
+  if (user.isSuperAdmin) return true;
+  if (p.isNational) return isNational(user) || projectIds(user).includes(p.id);
+  return !!p.club && clubIds(user).includes(p.club.id);
+}
+
+/** District Director (or national) who reviews this project. */
+export function isProjectReviewer(user: PortalUser, p: ProjectLike): boolean {
+  return (
+    isNational(user) ||
+    projectDistrictIds(p).some((d) => districtIds(user).includes(d))
+  );
+}
+
+/** "Colombo North" or "National project". */
+export function hostName(p: Pick<PortalProject, "club">): string {
+  return p.club?.name ?? "National project";
 }

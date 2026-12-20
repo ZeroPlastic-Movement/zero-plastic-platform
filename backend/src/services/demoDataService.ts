@@ -18,7 +18,9 @@ const PORTAL_ACCOUNTS = [
   { key: 'districtDirector', name: 'Demo District Director', email: `district.director${DEMO_EMAIL_SUFFIX}`, label: 'District Director, and Coordinator of the district club' },
   { key: 'universityCoordinator', name: 'Demo University Coordinator', email: `uni.coordinator${DEMO_EMAIL_SUFFIX}`, label: 'University chapter leader (club admin)' },
   { key: 'chapterLeader', name: 'Demo Chapter Leader', email: `chapter.leader${DEMO_EMAIL_SUFFIX}`, label: 'District club leader (club admin)' },
+  { key: 'projectHead', name: 'Demo Project Head', email: `project.head${DEMO_EMAIL_SUFFIX}`, label: 'Project head of the demo national project only' },
 ] as const;
+const NATIONAL_DEMO_TITLE = 'Demo: national coastal clean-up day';
 
 const VOLUNTEER_NAMES = [
   'Amaya Demo', 'Nimal Demo', 'Sachini Demo', 'Ruwan Demo', 'Dilani Demo', 'Tharindu Demo',
@@ -93,10 +95,13 @@ export async function createDemoData(createdById: string) {
           passwordHash,
           createdById,
           roles: {
+            // The project head's role is added once the national project exists.
             create:
-              a.key === 'districtDirector'
-                ? [roles[a.key], { scope: 'CLUB' as const, scopeId: districtClub.id, title: 'Coordinator', isClubAdmin: true, isCoordinator: true }]
-                : [roles[a.key]],
+              a.key === 'projectHead'
+                ? []
+                : a.key === 'districtDirector'
+                  ? [roles[a.key], { scope: 'CLUB' as const, scopeId: districtClub.id, title: 'Coordinator', isClubAdmin: true, isCoordinator: true }]
+                  : [roles[a.key]],
           },
         },
       });
@@ -186,6 +191,37 @@ export async function createDemoData(createdById: string) {
         },
       });
     }
+
+    // A national project: no chapter, approved by the demo district's Director, run by its project head.
+    const national = await tx.project.create({
+      data: {
+        isNational: true,
+        status: 'APPROVED',
+        title: NATIONAL_DEMO_TITLE,
+        description: 'Demo national project at two beaches. Any Volunteer can RSVP.',
+        format: 'IN_PERSON',
+        sdgGoals: [14],
+        startAt: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000),
+        durationMinutes: 240,
+        locationName: 'Galle Face Green',
+        latitude: 6.9271,
+        longitude: 79.8449,
+        checkInRadiusM: 200,
+        expectedParticipants: 300,
+        suggestedPoints: 50,
+        fixedPoints: 50,
+        lastSavedStep: 4,
+        submittedAt: new Date(),
+        approvedAt: new Date(),
+        createdById,
+        districts: { create: [{ districtId: district.id }] },
+        sites: { create: [{ name: 'Demo: Negombo beach', latitude: 7.2083, longitude: 79.8358, checkInRadiusM: 200 }] },
+        history: { create: [{ type: 'CREATED', actorId: createdById }, { type: 'APPROVED', actorId: portalIds.districtDirector }] },
+      },
+    });
+    await tx.portalRole.create({
+      data: { portalUserId: portalIds.projectHead, scope: 'PROJECT', scopeId: national.id, title: 'Project head' },
+    });
 
     await createDemoProjects(tx, {
       districtId: district.id,
@@ -636,6 +672,14 @@ export async function removeDemoData(removedById: string) {
   const clubIds = district?.clubs.map((c) => c.id) ?? [];
   await prisma.$transaction(async (tx) => {
     await tx.portalUser.deleteMany({ where: { email: { in: portalEmails } } });
+    if (district) {
+      const nationals = await tx.project.findMany({
+        where: { isNational: true, title: NATIONAL_DEMO_TITLE, districts: { some: { districtId: district.id } } },
+        select: { id: true },
+      });
+      await tx.portalRole.deleteMany({ where: { scope: 'PROJECT', scopeId: { in: nationals.map((p) => p.id) } } });
+      await tx.project.deleteMany({ where: { id: { in: nationals.map((p) => p.id) } } });
+    }
     if (clubIds.length) {
       // Projects (and their partners, documents, reviews, history by cascade) in demo chapters.
       await tx.project.deleteMany({ where: { clubId: { in: clubIds } } });

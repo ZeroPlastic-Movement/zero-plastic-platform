@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
-import { PortalAccess, canManageClub } from './portalAccess';
+import { PortalAccess } from './portalAccess';
+import { canSeeProject, scopeInclude } from './projectAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyVolunteers } from './notificationService';
 
@@ -32,17 +33,23 @@ export function committeeView(r: {
 async function requireProject(access: PortalAccess, projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId, deletedAt: null },
-    include: { club: { select: { id: true, districtId: true, name: true } } },
+    include: scopeInclude,
   });
   if (!project) throw new NotFoundError('Project not found');
-  if (!canManageClub(access, project.club)) throw new ForbiddenError('You can only manage your own chapter’s projects');
+  // Chapter leaders and their District Director; for a national project, its heads and assigned Directors.
+  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only manage your own chapter’s projects');
   return project;
 }
 
 export async function addRole(access: PortalAccess, projectId: string, input: { userId: string; title: string; contactPhone?: string | null }) {
   const project = await requireProject(access, projectId);
-  const member = await prisma.clubMembership.findFirst({ where: { clubId: project.clubId, userId: input.userId, status: 'ACTIVE' } });
-  if (!member) throw new BadRequestError('Committee members must be active Volunteers of this chapter');
+  // A national project's committee can come from any chapter.
+  const member = await prisma.clubMembership.findFirst({
+    where: { ...(project.clubId ? { clubId: project.clubId } : {}), userId: input.userId, status: 'ACTIVE' },
+  });
+  if (!member) {
+    throw new BadRequestError(project.clubId ? 'Committee members must be active Volunteers of this chapter' : 'Committee members must be active Volunteers');
+  }
   const count = await prisma.projectRole.count({ where: { projectId } });
   const role = await prisma.projectRole.create({
     data: {
@@ -57,7 +64,7 @@ export async function addRole(access: PortalAccess, projectId: string, input: { 
   });
   await notifyVolunteers([input.userId], 'POSITION_UPDATE', {
     title: `You're ${role.title} for ${project.title ?? 'a project'}`,
-    body: `${project.club.name} added you to the organizing committee.`,
+    body: `${project.club?.name ?? 'The national team'} added you to the organizing committee.`,
     link: `project:${projectId}`,
   });
   return committeeView(role);
@@ -102,7 +109,7 @@ export async function projectRolesForUser(userId: string) {
       projectTitle: r.project.title,
       date: r.project.startAt,
       cancelled: r.project.status === 'CANCELLED',
-      clubName: r.project.club.name,
+      clubName: r.project.club?.name ?? 'National project',
     }))
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
 }

@@ -59,7 +59,7 @@ export function ProjectVolunteers({
   clubId,
 }: {
   projectId: string;
-  clubId: string;
+  clubId: string | null;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);

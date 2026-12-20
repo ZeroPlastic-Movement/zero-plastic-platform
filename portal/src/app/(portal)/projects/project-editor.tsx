@@ -33,10 +33,21 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { canCreateProjects } from "@/lib/access";
+import {
+  canCreateProjects,
+  hostName,
+  isNational,
+  projectIds,
+} from "@/lib/access";
+import { Checkbox } from "@/components/ui/checkbox";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { ClubListItem, PortalProject, ProjectFormat } from "@/lib/types";
+import type {
+  ClubListItem,
+  District,
+  PortalProject,
+  ProjectFormat,
+} from "@/lib/types";
 import { uploadFile } from "@/lib/upload";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +74,8 @@ interface Draft {
   expectedParticipants: string;
   suggestedPoints: string;
   sites: SiteDraft[];
+  /** New national project: districts whose Directors approve it. */
+  districtIds: string[];
   documents: Array<{ fileName: string; url: string }>;
 }
 
@@ -93,6 +106,7 @@ const EMPTY: Draft = {
   expectedParticipants: "",
   suggestedPoints: "",
   sites: [],
+  districtIds: [],
   documents: [],
 };
 
@@ -109,7 +123,7 @@ function earliestDate(): string {
 function fromProject(p: PortalProject): Draft {
   const start = p.startAt ? new Date(p.startAt) : null;
   return {
-    clubId: p.club.id,
+    clubId: p.club?.id ?? "",
     title: p.title ?? "",
     coverUrl: p.coverUrl ?? "",
     description: p.description ?? "",
@@ -133,6 +147,7 @@ function fromProject(p: PortalProject): Draft {
       longitude: String(x.longitude),
       checkInRadiusM: x.checkInRadiusM,
     })),
+    districtIds: (p.districts ?? []).map((d) => d.id),
     documents: p.documents,
   };
 }
@@ -218,23 +233,40 @@ export function ProjectEditor() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id");
+  const wantsNational = params.get("national") === "1";
 
   const [project, setProject] = useState<PortalProject | null>(null);
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
+  const [allDistricts, setAllDistricts] = useState<District[]>([]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [step, setStep] = useState(1);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
-  const allowed = user ? canCreateProjects(user) : false;
+  const allowed = user
+    ? canCreateProjects(user) ||
+      isNational(user) ||
+      (Boolean(id) && projectIds(user).length > 0)
+    : false;
+  // National project: a new one started from "Create national project", or an existing one.
+  const national = project
+    ? Boolean(project.isNational)
+    : wantsNational && !!user && isNational(user);
 
   useEffect(() => {
     if (user && !allowed) router.replace("/projects/");
   }, [user, allowed, router]);
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!national || project) return;
+    api<District[]>("/portal/districts")
+      .then(setAllDistricts)
+      .catch(() => setAllDistricts([]));
+  }, [national, project]);
+
+  useEffect(() => {
+    if (!allowed || wantsNational) return;
     api<ClubListItem[]>("/portal/clubs")
       .then((list) => {
         const own = user!.isSuperAdmin
@@ -249,7 +281,7 @@ export function ProjectEditor() {
         );
       })
       .catch(() => setClubs([]));
-  }, [allowed, user]);
+  }, [allowed, user, wantsNational]);
 
   useEffect(() => {
     if (!id || !allowed) return;
@@ -283,10 +315,15 @@ export function ProjectEditor() {
             method: "PATCH",
             body,
           })
-        : await api<PortalProject>("/portal/projects", {
-            method: "POST",
-            body: { ...body, clubId: draft.clubId },
-          });
+        : national
+          ? await api<PortalProject>("/portal/national-projects", {
+              method: "POST",
+              body: { ...body, districtIds: draft.districtIds },
+            })
+          : await api<PortalProject>("/portal/projects", {
+              method: "POST",
+              body: { ...body, clubId: draft.clubId },
+            });
       setProject(saved);
       if (!project) router.replace(`/projects/edit/?id=${saved.id}`);
       return saved;
@@ -298,9 +335,19 @@ export function ProjectEditor() {
     }
   }
 
+  function placeMissing(): string | null {
+    if (project) return null;
+    if (national)
+      return draft.districtIds.length
+        ? null
+        : "Pick the districts whose Directors approve it.";
+    return draft.clubId ? null : "Pick the chapter first.";
+  }
+
   async function saveDraft() {
-    if (!draft.clubId) {
-      setError("Pick the chapter first.");
+    const missing = placeMissing();
+    if (missing) {
+      setError(missing);
       return;
     }
     if (await save(step)) toast.success("Draft saved");
@@ -309,8 +356,9 @@ export function ProjectEditor() {
   async function next() {
     setShowErrors(true);
     if (Object.keys(stepErrors(draft, step)).length > 0) return;
-    if (!draft.clubId) {
-      setError("Pick the chapter first.");
+    const missing = placeMissing();
+    if (missing) {
+      setError(missing);
       return;
     }
     const saved = await save(step + 1);
@@ -358,7 +406,8 @@ export function ProjectEditor() {
 
   const revising = project && project.status !== "DRAFT";
   const clubName =
-    clubs.find((c) => c.id === draft.clubId)?.name ?? project?.club.name;
+    clubs.find((c) => c.id === draft.clubId)?.name ??
+    (project ? hostName(project) : undefined);
 
   return (
     <div className="mx-auto max-w-[900px] space-y-6">
@@ -374,7 +423,9 @@ export function ProjectEditor() {
               ? "Revise project"
               : project
                 ? "Continue project"
-                : "Create project"}
+                : national
+                  ? "Create national project"
+                  : "Create project"}
           </h1>
           <div className="flex items-center gap-3">
             {project ? <ProjectStatusBadge status={project.status} /> : null}
@@ -446,7 +497,8 @@ export function ProjectEditor() {
             set={set}
             errors={errors}
             clubs={clubs}
-            canPickClub={!project && clubs.length > 1}
+            canPickClub={!national && !project && clubs.length > 1}
+            districts={!project && national ? allDistricts : null}
           />
         ) : null}
         {step === 2 ? (
@@ -494,12 +546,15 @@ function StepDetails({
   errors,
   clubs,
   canPickClub,
+  districts,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
   errors: Errors;
   clubs: ClubListItem[];
   canPickClub: boolean;
+  /** New national project: pick the districts whose Directors approve it. */
+  districts: District[] | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -522,6 +577,37 @@ function StepDetails({
   return (
     <>
       <h2 className="text-heading-sm text-contrast">Project details</h2>
+      {districts ? (
+        <div className="space-y-2">
+          <Label>Districts</Label>
+          <p className="text-body-sm text-muted-foreground">
+            A national project isn&apos;t tied to a chapter. The District
+            Directors of the districts you pick approve it, its partners and its
+            report. Volunteers in these districts see it under their club.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {districts.map((d) => (
+              <label
+                key={d.id}
+                className="flex items-center gap-2 rounded-sm border px-3 py-2 text-body-md"
+              >
+                <Checkbox
+                  checked={draft.districtIds.includes(d.id)}
+                  onCheckedChange={(v) =>
+                    set({
+                      districtIds:
+                        v === true
+                          ? [...draft.districtIds, d.id]
+                          : draft.districtIds.filter((x) => x !== d.id),
+                    })
+                  }
+                />
+                {d.name}
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {canPickClub ? (
         <div className="space-y-2">
           <Label htmlFor="project-club">Chapter</Label>

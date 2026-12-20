@@ -314,7 +314,8 @@ export function ReportView() {
               {page.project.title}
             </Link>
             <span className="text-body-md">
-              {page.project.club.name} · {formatDateTime(page.project.startAt)}
+              {page.project.club?.name ?? "National project"} ·{" "}
+              {formatDateTime(page.project.startAt)}
             </span>
           </div>
         </div>

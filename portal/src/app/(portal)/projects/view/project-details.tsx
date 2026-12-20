@@ -40,7 +40,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { canCreateProjects, isReviewer } from "@/lib/access";
+import {
+  hostName,
+  isNational,
+  isProjectLeader,
+  isProjectReviewer,
+} from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
@@ -168,11 +173,8 @@ export function ProjectDetails() {
     );
   }
 
-  const leader =
-    canCreateProjects(user) &&
-    (user.isSuperAdmin ||
-      user.roles.some((r) => r.scope === "CLUB" && r.scopeId === p.club.id));
-  const reviewer = isReviewer(user, p.district.id);
+  const leader = isProjectLeader(user, p);
+  const reviewer = isProjectReviewer(user, p);
   const pending = p.status === "PENDING_REVIEW";
   // Volunteers tab from Approved (chapter leader journey 4).
   const tabbed = ["APPROVED", "LIVE", "COMPLETED"].includes(p.status);
@@ -254,7 +256,7 @@ export function ProjectDetails() {
           <div className="flex flex-wrap items-center gap-3">
             <ProjectStatusBadge status={p.status} />
             <span className="text-body-md">
-              {p.club.name} · {formatDateTime(p.startAt)}
+              {hostName(p)} · {formatDateTime(p.startAt)}
             </span>
           </div>
         </div>
@@ -388,6 +390,7 @@ export function ProjectDetails() {
                 <PointsAndSites
                   project={p}
                   canChange={reviewer}
+                  canChangeDistricts={isNational(user)}
                   onChanged={setP}
                 />
                 {p.status === "APPROVED" ? (
@@ -399,7 +402,7 @@ export function ProjectDetails() {
             </div>
           </TabsContent>
           <TabsContent value="volunteers" className="pt-4">
-            <ProjectVolunteers projectId={p.id} clubId={p.club.id} />
+            <ProjectVolunteers projectId={p.id} clubId={p.club?.id ?? null} />
           </TabsContent>
           {p.status === "COMPLETED" ? (
             <TabsContent value="report" className="pt-4">
@@ -518,7 +521,12 @@ export function ProjectDetails() {
                 ? `${p.expectedParticipants} volunteers`
                 : "—"}
             </Fact>
-            <PointsAndSites project={p} canChange={reviewer} onChanged={setP} />
+            <PointsAndSites
+              project={p}
+              canChange={reviewer}
+              canChangeDistricts={isNational(user)}
+              onChanged={setP}
+            />
             {p.status === "APPROVED" ? (
               <Fact icon={InfoIcon} label="RSVP">
                 {p.rsvpClosed ? "Closed" : "Open"}

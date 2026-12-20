@@ -8,6 +8,8 @@ export interface PortalAccess {
   national: boolean;
   clubIds: string[];
   districtIds: string[];
+  /** National projects this person heads (project head login). */
+  projectIds: string[];
 }
 
 export async function loadPortalAccess(portalUserId: string): Promise<PortalAccess> {
@@ -21,6 +23,7 @@ export async function loadPortalAccess(portalUserId: string): Promise<PortalAcce
     national: user.isSuperAdmin || user.roles.some((r) => r.scope === 'NATIONAL'),
     clubIds: user.roles.filter((r) => r.scope === 'CLUB' && r.scopeId).map((r) => r.scopeId!),
     districtIds: user.roles.filter((r) => r.scope === 'DISTRICT' && r.scopeId).map((r) => r.scopeId!),
+    projectIds: user.roles.filter((r) => r.scope === 'PROJECT' && r.scopeId).map((r) => r.scopeId!),
   };
 }
 
