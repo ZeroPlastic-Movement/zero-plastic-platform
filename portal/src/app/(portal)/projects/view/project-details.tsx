@@ -46,6 +46,7 @@ import { useAuth } from "@/lib/auth";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
+import { CommitteeCard, canManageClubOf } from "./committee-card";
 
 type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
 
@@ -302,6 +303,11 @@ export function ProjectDetails() {
                     </div>
                   ) : null}
                 </section>
+                <CommitteeCard
+                  project={p}
+                  canEdit={canManageClubOf(user, p)}
+                  onChanged={load}
+                />
                 {p.partners.length || p.documents.length ? (
                   <section className="rounded-md border bg-card p-6">
                     <h2 className="text-heading-sm text-contrast">
@@ -427,6 +433,11 @@ export function ProjectDetails() {
                 </div>
               ) : null}
             </section>
+            <CommitteeCard
+              project={p}
+              canEdit={canManageClubOf(user, p)}
+              onChanged={load}
+            />
             {p.partners.length || p.documents.length ? (
               <section className="rounded-md border bg-card p-6">
                 <h2 className="text-heading-sm text-contrast">

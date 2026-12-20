@@ -1,3 +1,4 @@
+import { projectRolesForUser } from './committeeService';
 import { PositionKind, PositionStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, isCoordinatorOrAbove, requireCoordinatorClub, requireManagedClub } from './portalAccess';
@@ -175,5 +176,7 @@ export async function positionsForUser(userId: string) {
   return {
     current: rows.filter((p) => p.term === now && p.status !== 'REMOVED').map(item),
     history: rows.filter((p) => p.term !== now || p.status === 'REMOVED').map(item),
+    // Organizing committee roles on projects (the record of what they did).
+    projects: await projectRolesForUser(userId),
   };
 }

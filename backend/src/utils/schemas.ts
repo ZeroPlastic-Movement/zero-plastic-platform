@@ -466,3 +466,29 @@ export const positionStatusSchema: ObjectSchema = Joi.object({
 export const blacklistSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(3).max(500).required(),
 });
+
+// ---------- project committee and manual points ----------
+
+const contactPhone = Joi.string().trim().pattern(/^\+?[0-9 ()-]{7,20}$/).message('Enter a valid phone number');
+
+export const committeeRoleSchema: ObjectSchema = Joi.object({
+  userId: uuid.required(),
+  title: Joi.string().trim().min(2).max(60).required(),
+  contactPhone: contactPhone.allow('', null),
+});
+
+export const updateCommitteeRoleSchema: ObjectSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(60),
+  contactPhone: contactPhone.allow('', null),
+}).min(1);
+
+export const bonusPointsSchema: ObjectSchema = Joi.object({
+  userId: uuid.required(),
+  points: Joi.number().integer().min(1).max(100000).required(),
+  reason: Joi.string().trim().min(3).max(300).required(),
+  projectId: uuid.allow(null),
+});
+
+export const rejectBonusSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(3).max(300).required(),
+});

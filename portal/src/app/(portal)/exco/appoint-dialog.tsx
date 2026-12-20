@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { SearchIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { VolunteerPicker } from "@/components/volunteer-picker";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -22,13 +22,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { VolunteerAvatar, volunteerName } from "@/components/volunteer-badges";
+import { volunteerName } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
-import type {
-  ClubVolunteer,
-  ClubVolunteerPage,
-  PositionKind,
-} from "@/lib/types";
+import type { ClubVolunteer, PositionKind } from "@/lib/types";
 
 const EXCO_TITLES = [
   "President",
@@ -61,32 +57,13 @@ export function AppointDialog({
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
-  const [q, setQ] = useState("");
-  const [results, setResults] = useState<ClubVolunteer[]>([]);
   const [picked, setPicked] = useState<ClubVolunteer | null>(null);
   const [kind, setKind] = useState<PositionKind>("EXCO");
   const [title, setTitle] = useState("");
   const [term, setTerm] = useState(String(defaultTerm));
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    let stale = false;
-    const qs = new URLSearchParams({ status: "ACTIVE", pageSize: "8" });
-    if (q.trim()) qs.set("q", q.trim());
-    const t = setTimeout(() => {
-      api<ClubVolunteerPage>(`/portal/clubs/${clubId}/volunteers?${qs}`)
-        .then((r) => !stale && setResults(r.items))
-        .catch(() => !stale && setResults([]));
-    }, 250);
-    return () => {
-      stale = true;
-      clearTimeout(t);
-    };
-  }, [open, clubId, q]);
-
   function reset() {
-    setQ("");
     setPicked(null);
     setTitle("");
     setKind("EXCO");
@@ -131,69 +108,12 @@ export function AppointDialog({
         <div className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="appoint-search">Volunteer</Label>
-            {picked ? (
-              <div className="flex items-center justify-between gap-3 rounded-md border p-3">
-                <span className="flex items-center gap-3">
-                  <VolunteerAvatar
-                    name={picked.name}
-                    photoUrl={picked.photoUrl}
-                    size={32}
-                  />
-                  <span className="text-body-md-strong text-contrast">
-                    {volunteerName(picked)}
-                  </span>
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPicked(null)}
-                >
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <>
-                <div className="relative">
-                  <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-icon-subtle" />
-                  <Input
-                    id="appoint-search"
-                    value={q}
-                    placeholder="Search by name, email or phone"
-                    style={{ paddingLeft: 36 }}
-                    onChange={(e) => setQ(e.target.value)}
-                  />
-                </div>
-                <ul className="max-h-[220px] overflow-y-auto rounded-md border">
-                  {results.length ? (
-                    results.map((v) => (
-                      <li key={v.userId}>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent"
-                          onClick={() => setPicked(v)}
-                        >
-                          <VolunteerAvatar
-                            name={v.name}
-                            photoUrl={v.photoUrl}
-                            size={28}
-                          />
-                          <span className="text-body-md text-contrast">
-                            {volunteerName(v)}
-                          </span>
-                          <span className="ml-auto text-body-sm text-muted-foreground">
-                            {v.phone ?? v.email ?? ""}
-                          </span>
-                        </button>
-                      </li>
-                    ))
-                  ) : (
-                    <li className="px-3 py-4 text-body-sm text-muted-foreground">
-                      No active Volunteers match.
-                    </li>
-                  )}
-                </ul>
-              </>
-            )}
+            <VolunteerPicker
+              clubId={clubId}
+              picked={picked}
+              onPick={setPicked}
+              inputId="appoint-search"
+            />
           </div>
 
           <div className="space-y-2">

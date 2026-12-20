@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma';
 import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor } from './pointsService';
 import {
   PortalAccess,
+  isCoordinatorOrAbove,
   isDistrictLevel,
   requireDistrictClub,
   requireManagedClub,
@@ -375,6 +376,8 @@ export async function getClubVolunteer(access: PortalAccess, clubId: string, mem
     blacklisted: m.user.status === 'BANNED',
     blacklistReason: m.user.blacklistReason,
     canBlacklist: access.national || isDistrictLevel(access, club.districtId),
+    // Manual points: coordinator and above, not the President.
+    canAwardPoints: await isCoordinatorOrAbove(access, club),
     club: { id: club.id, name: club.name, type: club.type, districtId: club.districtId, status: club.status },
   };
 }

@@ -9,6 +9,7 @@ import {
   CircleCheckIcon,
   CirclePauseIcon,
   InfoIcon,
+  PlusCircleIcon,
   UserMinusIcon,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/breadcrumb";
@@ -27,10 +28,11 @@ import { useAuth } from "@/lib/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { ReasonDialog } from "@/components/reason-dialog";
-import type { VolunteerPosition } from "@/lib/types";
+import type { VolunteerPosition, VolunteerProjectRole } from "@/lib/types";
 import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { VolunteerGems } from "./volunteer-gems";
+import { GivePointsDialog } from "./give-points-dialog";
 import {
   MoveDialog,
   RejectDialog,
@@ -42,7 +44,14 @@ import {
 const TABS = ["profile", "points", "gems"] as const;
 type Tab = (typeof TABS)[number];
 
-type Open = null | "reject" | "suspend" | "remove" | "move" | "blacklist";
+type Open =
+  | null
+  | "reject"
+  | "suspend"
+  | "remove"
+  | "move"
+  | "blacklist"
+  | "points";
 
 export function VolunteerProfile() {
   const { user } = useAuth();
@@ -244,6 +253,10 @@ export function VolunteerProfile() {
                 current={v.positions.current}
                 history={v.positions.history}
               />
+              <h2 className="mt-8 text-heading-sm text-contrast">
+                Project roles
+              </h2>
+              <ProjectRoles roles={v.positions.projects} />
             </>
           )}
         </section>
@@ -297,6 +310,19 @@ export function VolunteerProfile() {
               </ActionButton>
             </aside>
           ) : null}
+          {v.canAwardPoints && v.status === "ACTIVE" ? (
+            <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
+              <h2 className="px-2 pb-2 text-label-section text-contrast">
+                Extra points
+              </h2>
+              <ActionButton
+                icon={PlusCircleIcon}
+                onClick={() => setOpen("points")}
+              >
+                Give points
+              </ActionButton>
+            </aside>
+          ) : null}
           {v.canBlacklist ? (
             <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
               <h2 className="px-2 pb-2 text-label-section text-contrast">
@@ -324,6 +350,18 @@ export function VolunteerProfile() {
         </div>
       </div>
 
+      <GivePointsDialog
+        open={open === "points"}
+        clubId={clubId}
+        userId={v.userId}
+        name={name}
+        districtLevel={districtLevel}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={() => {
+          setOpen(null);
+          load();
+        }}
+      />
       <ReasonDialog
         open={open === "blacklist"}
         title={`Blacklist ${name}?`}
@@ -511,5 +549,34 @@ function Positions({
         </>
       ) : null}
     </div>
+  );
+}
+
+function ProjectRoles({ roles }: { roles: VolunteerProjectRole[] }) {
+  if (!roles.length) {
+    return (
+      <p className="mt-3 text-body-md text-muted-foreground">
+        No organizing committee roles yet.
+      </p>
+    );
+  }
+  return (
+    <ul className="mt-3 divide-y">
+      {roles.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-2 py-2">
+          <span className="text-body-md-strong text-contrast">{r.title}</span>
+          <a
+            href={`/projects/view/?id=${r.projectId}`}
+            className="text-body-md text-link hover:underline"
+          >
+            {r.projectTitle ?? "Untitled project"}
+          </a>
+          <span className="text-body-sm text-muted-foreground">
+            {r.date ? formatDate(r.date) : ""} · {r.clubName}
+          </span>
+          {r.cancelled ? <Badge data-tone="muted">Cancelled</Badge> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
