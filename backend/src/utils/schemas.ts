@@ -747,6 +747,7 @@ export const nominationSchema: ObjectSchema = Joi.object({
 });
 export const candidatesQuerySchema: ObjectSchema = Joi.object({ districtId: uuid.required(), month: monthKey });
 export const monthAwardsQuerySchema: ObjectSchema = Joi.object({ districtId: uuid, month: monthKey });
+export const chapterMonthQuerySchema: ObjectSchema = Joi.object({ clubId: uuid.required(), month: monthKey });
 export const chooseWinnerSchema: ObjectSchema = Joi.object({
   month: monthKey.required(),
   districtId: uuid.required(),
