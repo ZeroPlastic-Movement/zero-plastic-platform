@@ -365,24 +365,24 @@ who did what, kept forever.
 - **Status: specification only.** Full rule and proposed details are in
   `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1. Nish will confirm before it is built.
 
-## Compulsory meeting attendance (PENDING Nish's approval of the screens, 20 Dec 2026)
+## Compulsory meeting attendance (approved and built 20 Dec 2026)
 
-- Nish asked (20 Dec 2026) for attendance of two compulsory meetings: the **Saturday Exco meeting**
-  (every chapter's President, or a representative in their place; Secretary and other Exco recorded
-  too) and the **Sunday Coordinators meeting** (every Coordinator).
-- Exco attendance is recorded per chapter by its Coordinator or anyone above (District Director,
-  national team, super admin). Coordinators attendance is recorded by a District Director.
-- Each chapter shows meetings Present / Represented / Absent, who attended and who replaced the
-  President; each person's attendance is kept against that person and chapter.
-- **Status: specification and mockups only.** Full rule and proposed details are in
-  `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.2. Nish approves the screens before it is built.
-
-## Social media auto-publishing (PHASE 2, do not build yet, 20 Dec 2026)
-
-- Nish asked (20 Dec 2026) for a Social media section in the project report (caption and photos)
-  that is published automatically to the Facebook, LinkedIn and Instagram pages when the report is
-  approved. **Phase 2: not built in Phase 1.** Nish will provide API access then. Details and open
-  points: `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.3.
+- **Saturday Exco meeting**: every chapter's President attends, or a representative in their place;
+  Secretary and the rest of the Exco/board are recorded too. Recorded per chapter by its Coordinator
+  (a district club's Coordinator covers the district's chapters) or anyone above (District Director,
+  national team, super admin). Presidents can view their own chapter's record.
+- **Sunday Coordinators meeting**: every Coordinator of the district. Recorded only by a District
+  Director (or national team / super admin). A Coordinator sees only their own attendance.
+- The chapter's result is worked out: Present (the President came), Represented (someone replaced
+  the President; any Volunteer of the chapter can), Absent, or Excused (apologies, note required,
+  counts as absent). Who attended is stored against each person and chapter.
+- Defaults approved with the screens: meetings are per district; Coordinators can save or correct
+  a record for 7 days after the meeting, after that only a District Director or above; no points
+  or gems; the chapter's leaders get a "Missed Exco meeting" alert when it is marked Absent;
+  portal only (not in the Volunteer app).
+- Code: `meetingService.ts`, tables `meetings`, `meeting_records`, `meeting_attendees`; portal
+  `/meetings/` (overview), `/meetings/exco/`, `/meetings/coordinators/`, `/meetings/club/`.
+  Test: `meetings.db.test.ts`.
 
 ## How changes are made
 

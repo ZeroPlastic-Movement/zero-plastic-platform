@@ -13,6 +13,8 @@ import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
 import * as rewards from '../controllers/rewardController';
 import * as messages from '../controllers/messageController';
+import * as meetings from '../controllers/meetingController';
+import { meetingsQuerySchema, excoAttendanceSchema, coordinatorsAttendanceSchema } from '../utils/schemas';
 import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
@@ -347,5 +349,15 @@ router.post(`${project}/partners`, authenticatePortal, validateBody(projectPartn
 router.delete('/project-partners/:linkId', authenticatePortal, partners.removeFromProject);
 router.post('/project-partners/:linkId/approve', authenticatePortal, partners.approveLink);
 router.post('/project-partners/:linkId/reject', authenticatePortal, validateBody(partnerRejectSchema), partners.rejectLink);
+
+// Compulsory meetings: Saturday Exco (chapter Coordinator and above record) and Sunday
+// Coordinators (District Director records). Dates are YYYY-MM-DD, checked in the service.
+router.get('/meetings', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.overview);
+router.get('/meetings/exco/:date', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.exco);
+router.get('/meetings/exco/:date/clubs/:clubId', authenticatePortal, meetings.excoClub);
+router.put('/meetings/exco/:date/clubs/:clubId', authenticatePortal, validateBody(excoAttendanceSchema), meetings.saveExcoClub);
+router.get('/meetings/coordinators/:date', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.coordinators);
+router.put('/meetings/coordinators/:date', authenticatePortal, validateBody(coordinatorsAttendanceSchema), meetings.saveCoordinators);
+router.get('/clubs/:clubId/meetings', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.clubRecord);
 
 export default router;

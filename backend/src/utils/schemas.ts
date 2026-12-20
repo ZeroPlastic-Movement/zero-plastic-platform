@@ -795,3 +795,34 @@ export const auditQuerySchema = Joi.object({
   before: Joi.string().pattern(/^\d{1,19}$/),
   limit: Joi.number().integer().min(1).max(200),
 });
+
+// ---------- compulsory meetings (Saturday Exco, Sunday Coordinators) ----------
+
+export const meetingsQuerySchema: ObjectSchema = Joi.object({
+  type: Joi.string().valid('EXCO', 'COORDINATORS'),
+  districtId: uuid,
+  term: Joi.number().integer().min(2020).max(2100),
+});
+
+export const excoAttendanceSchema: ObjectSchema = Joi.object({
+  presentUserIds: Joi.array().items(uuid).max(100).unique().required(),
+  representativeUserId: uuid.allow(null),
+  excused: Joi.boolean(),
+  note: Joi.string().trim().max(500).allow('', null),
+});
+
+export const coordinatorsAttendanceSchema: ObjectSchema = Joi.object({
+  districtId: uuid.required(),
+  entries: Joi.array()
+    .items(
+      Joi.object({
+        portalUserId: uuid.required(),
+        status: Joi.string().valid('PRESENT', 'ABSENT', 'EXCUSED').required(),
+        note: Joi.string().trim().max(300).allow('', null),
+      }),
+    )
+    .min(1)
+    .max(200)
+    .unique('portalUserId')
+    .required(),
+});

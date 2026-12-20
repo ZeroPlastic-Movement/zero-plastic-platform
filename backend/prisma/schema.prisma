@@ -1648,3 +1648,79 @@ model AuditLog {
   @@index([action])
   @@map("audit_logs")
 }
+
+// ============ Compulsory meetings (Saturday Exco, Sunday Coordinators) ============
+// Product owner, 20 Dec 2026: every chapter's President (or a representative) attends the
+// Saturday Exco meeting, and every Coordinator the Sunday Coordinators meeting. One meeting per
+// district per date per type. Ids of people and chapters are kept without foreign keys so the
+// record survives a Volunteer or chapter being removed.
+
+enum MeetingType {
+  EXCO
+  COORDINATORS
+}
+
+enum MeetingStatus {
+  PRESENT
+  REPRESENTED
+  ABSENT
+  EXCUSED
+}
+
+model Meeting {
+  id          String      @id @default(uuid()) @db.Uuid
+  districtId  String      @db.Uuid
+  type        MeetingType
+  date        DateTime    @db.Date
+  createdById String      @db.Uuid
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  records   MeetingRecord[]
+  attendees MeetingAttendee[]
+
+  @@unique([districtId, type, date])
+  @@map("meetings")
+}
+
+// EXCO: one row per chapter (clubId). COORDINATORS: one row per Coordinator (portalUserId).
+model MeetingRecord {
+  id                   String        @id @default(uuid()) @db.Uuid
+  meetingId            String        @db.Uuid
+  clubId               String?       @db.Uuid
+  portalUserId         String?       @db.Uuid
+  status               MeetingStatus
+  representativeUserId String?       @db.Uuid
+  note                 String?
+  firstRecordedById    String        @db.Uuid
+  recordedById         String        @db.Uuid
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, clubId])
+  @@unique([meetingId, portalUserId])
+  @@index([clubId])
+  @@index([portalUserId])
+  @@map("meeting_records")
+}
+
+// EXCO only: each Exco/board official of the chapter (present or not) and the representative.
+model MeetingAttendee {
+  id               String  @id @default(uuid()) @db.Uuid
+  meetingId        String  @db.Uuid
+  clubId           String  @db.Uuid
+  userId           String  @db.Uuid
+  positionTitle    String?
+  isPresident      Boolean @default(false)
+  present          Boolean
+  isRepresentative Boolean @default(false)
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@unique([meetingId, clubId, userId])
+  @@index([userId])
+  @@index([clubId])
+  @@map("meeting_attendees")
+}

@@ -237,10 +237,10 @@ mislead the movement and earn volunteer marks (volunteer points = volunteer hour
 9. The project counts as suspended, not completed, in chapter and district numbers (hours, projects,
    plastic), and Volunteer of the month and letters ignore it.
 
-### 8.2 Compulsory meeting attendance (Exco and Coordinators) — PENDING NISH'S APPROVAL TO BUILD
+### 8.2 Compulsory meeting attendance (Exco and Coordinators) — APPROVED AND BUILT (20 Dec 2026)
 
-Requested by Nish on 20 Dec 2026. Recorded in the specification only, with portal mockups shown to
-Nish; **do not build until Nish approves the screens.**
+Requested 20 Dec 2026. Screens and the proposed details below were approved as shown and built
+(see DECISIONS.md).
 
 **The two meetings (both compulsory).**
 

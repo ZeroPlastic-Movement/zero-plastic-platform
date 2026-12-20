@@ -35,6 +35,7 @@ export async function resetDatabase(): Promise<void> {
     'project_partners',
     'projects',
     'districts',
+    'meetings',
   ];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(', ')} CASCADE`);
 }
