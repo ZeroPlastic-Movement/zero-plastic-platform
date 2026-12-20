@@ -295,7 +295,7 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
 
 async function notifyApproved(
   project: ProjectScope & { title: string | null; fixedPoints: number | null },
-  earners: Array<{ userId: string; minutes: number }>,
+  earners: Array<{ userId: string; minutes: number; points: number }>,
   before: Map<string, { points: number }>,
 ) {
   await notifyProjectLeaders(project, 'REPORT_REVIEWED', {
@@ -306,7 +306,7 @@ async function notifyApproved(
   const after = await addedTotals(earners.map((r) => r.userId));
   for (const r of earners) {
     await notifyVolunteers([r.userId], 'POINTS_ADDED', {
-      title: `${pointsFor(r.minutes, project)} points added`,
+      title: `${r.points} points added`,
       body: `Your points for ${project.title} are approved.`,
       link: 'points',
     });
@@ -348,26 +348,48 @@ export async function sendBack(
 }
 
 /** Approve: points reach every Volunteer who attended (10 per hour, 15-minute steps). */
+/**
+ * Who gets volunteer points when a report is approved. In person: everyone who attended, for the
+ * time they were there. Online (webinar, seminar): only the organizing committee, for the whole
+ * project time; people who joined online get no points.
+ */
+async function pointEarners(
+  project: { id: string; format: Project['format'] | null; durationMinutes: number | null; fixedPoints: number | null },
+  rows: Array<{ userId: string; status: string | null; minutes: number }>,
+) {
+  if (project.format !== 'ONLINE') {
+    return rows
+      .filter((r) => (r.status === 'ATTENDED' || r.status === 'LEFT_EARLY') && r.minutes > 0)
+      .map((r) => ({ userId: r.userId, minutes: r.minutes, points: pointsFor(r.minutes, project) }));
+  }
+  const minutes = project.durationMinutes ?? 0;
+  const committee = await prisma.projectRole.findMany({ where: { projectId: project.id }, select: { userId: true } });
+  const ids = [...new Set(committee.map((c) => c.userId))];
+  return minutes > 0
+    ? ids.map((userId) => ({ userId, minutes, points: pointsFor(minutes, { fixedPoints: project.fixedPoints }) }))
+    : [];
+}
+
 export async function approveReport(access: PortalAccess, projectId: string, now = new Date()) {
   const project = await loadCompleted(access, projectId, now);
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
   if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved');
   const rows = await attendanceRows(project, now);
-  const earners = rows.filter((r) => (r.status === 'ATTENDED' || r.status === 'LEFT_EARLY') && r.minutes > 0);
+  const earners = await pointEarners(project, rows);
   const before = await addedTotals(earners.map((r) => r.userId));
   await prisma.$transaction(async (tx) => {
     await tx.projectReport.update({ where: { id: report.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: access.portalUserId } });
     for (const r of earners) {
       await tx.pointsEntry.upsert({
         where: { userId_projectId: { userId: r.userId, projectId } },
-        create: { userId: r.userId, projectId, minutes: r.minutes, points: pointsFor(r.minutes, project), addedAt: now },
-        update: { minutes: r.minutes, points: pointsFor(r.minutes, project), status: 'ADDED', addedAt: now },
+        create: { userId: r.userId, projectId, minutes: r.minutes, points: r.points, addedAt: now },
+        update: { minutes: r.minutes, points: r.points, status: 'ADDED', addedAt: now },
       });
     }
     await record(tx, projectId, access.portalUserId, 'REPORT_APPROVED', {
       volunteers: earners.length,
-      points: earners.reduce((s, r) => s + pointsFor(r.minutes, project), 0),
+      points: earners.reduce((s, r) => s + r.points, 0),
     });
   });
   // 500 points unlocks the certificate; the app shows its popup on the next open.
