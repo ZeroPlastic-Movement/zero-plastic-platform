@@ -48,7 +48,7 @@ export const updateTierSchema: ObjectSchema = Joi.object({
 });
 
 export const uploadUrlSchema: ObjectSchema = Joi.object({
-  folder: Joi.string().valid('profile-photos', 'project-photos', 'project-flyers', 'gem-photos').required(),
+  folder: Joi.string().valid('profile-photos', 'project-photos', 'project-flyers', 'gem-photos', 'founder-inbox').required(),
   contentType: Joi.string().required(),
   sizeBytes: Joi.number().integer().min(1).required(),
 });
@@ -594,3 +594,33 @@ export const approveRegistrationSchema: ObjectSchema = Joi.object({
 export const rejectRegistrationSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().max(500).allow(''),
 });
+
+// ---------- Complaints and suggestions to the founder ----------
+
+export const founderMessageSchema: ObjectSchema = Joi.object({
+  kind: Joi.string().valid('COMPLAINT', 'SUGGESTION').required(),
+  subject: Joi.string().trim().min(3).max(150).required(),
+  body: Joi.string().trim().min(5).max(5000).required(),
+  attachments: Joi.array()
+    .items(
+      Joi.object({
+        key: Joi.string()
+          .pattern(/^founder-inbox\/[0-9a-f-]{36}\.[a-z]{3,4}$/)
+          .required()
+          .messages({ 'string.pattern.base': 'Upload attachments to the founder-inbox folder first' }),
+        name: Joi.string().trim().max(200).required(),
+      }),
+    )
+    .max(5)
+    .default([]),
+});
+
+export const founderInboxQuerySchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('NEW', 'READ', 'CLOSED'),
+  kind: Joi.string().valid('COMPLAINT', 'SUGGESTION'),
+});
+
+export const founderMessageUpdateSchema: ObjectSchema = Joi.object({
+  status: Joi.string().valid('READ', 'CLOSED'),
+  founderNote: Joi.string().trim().max(2000).allow(''),
+}).min(1);

@@ -185,6 +185,7 @@ model User {
   blacklistDistrictId String?          @db.Uuid
   projectRoles        ProjectRole[]
   bonusPoints         BonusPoints[]
+  founderMessages     FounderMessage[]
 
   @@index([status])
   @@map("users")
@@ -444,6 +445,45 @@ model PortalPasswordToken {
 
   @@index([portalUserId])
   @@map("portal_password_tokens")
+}
+
+// ============ Complaints and suggestions to the founder ============
+// Volunteers write straight to the founder. Only super admins can read these: no District
+// Director, Coordinator or chapter leader route returns them. Attachments live in a private
+// storage folder and are only handed out as short-lived download links to super admins.
+
+enum FounderMessageKind {
+  COMPLAINT
+  SUGGESTION
+}
+
+enum FounderMessageStatus {
+  NEW
+  READ
+  CLOSED
+}
+
+model FounderMessage {
+  id          String               @id @default(uuid()) @db.Uuid
+  userId      String               @db.Uuid
+  kind        FounderMessageKind
+  subject     String
+  body        String
+  // [{ key, name }] in the private founder-inbox folder.
+  attachments Json                 @default("[]")
+  status      FounderMessageStatus @default(NEW)
+  // Private note for the founder; never shown to the Volunteer.
+  founderNote String?
+  readAt      DateTime?
+  closedAt    DateTime?
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@map("founder_messages")
 }
 
 // ============ Leader self-registration ============

@@ -32,7 +32,7 @@ jobs:
         run: |
           # Unauthenticated calls must get 401 (route exists), not 404. The old container
           # can still answer for a few minutes after a deploy, so retry before failing.
-          paths="/portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export /portal/message-approvals /portal/blacklist /users/me/positions /portal/bonus-approvals /portal/partners /portal/partner-approvals /portal/admin/registrations"
+          paths="/portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export /portal/message-approvals /portal/blacklist /users/me/positions /portal/bonus-approvals /portal/partners /portal/partner-approvals /portal/admin/registrations /portal/admin/founder-inbox /users/me/founder-messages"
           for i in $(seq 1 20); do
             bad=""
             for path in $paths; do

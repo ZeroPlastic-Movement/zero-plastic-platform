@@ -14,6 +14,7 @@ import * as messages from '../controllers/messageController';
 import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
+import * as founderInbox from '../controllers/founderInboxController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -84,6 +85,8 @@ import {
   registrationsQuerySchema,
   approveRegistrationSchema,
   rejectRegistrationSchema,
+  founderInboxQuerySchema,
+  founderMessageUpdateSchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -131,6 +134,11 @@ router.post('/admin/signup-links/:linkId/revoke', registrations.revokeLink);
 router.get('/admin/registrations', validateQuery(registrationsQuerySchema), registrations.list);
 router.post('/admin/registrations/:id/approve', validateBody(approveRegistrationSchema), registrations.approve);
 router.post('/admin/registrations/:id/reject', validateBody(rejectRegistrationSchema), registrations.reject);
+// Founder inbox: super admin only (guarded by the /admin middleware above).
+router.get('/admin/founder-inbox', validateQuery(founderInboxQuerySchema), founderInbox.list);
+router.get('/admin/founder-inbox/:id', founderInbox.open);
+router.patch('/admin/founder-inbox/:id', validateBody(founderMessageUpdateSchema), founderInbox.update);
+router.get('/admin/founder-inbox/:id/attachments/:index', founderInbox.attachment);
 
 // Districts and chapters. Access is checked per call against the caller's portal roles:
 // national/super admin, District Director (district), chapter leader (club).

@@ -13,6 +13,7 @@ import {
   GemIcon,
   HandshakeIcon,
   HouseIcon,
+  InboxIcon,
   LogOutIcon,
   MapIcon,
   MegaphoneIcon,
@@ -119,6 +120,12 @@ const NAV: NavItem[] = [
     show: canManageChapters,
   },
   { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },
+  {
+    href: "/founder-inbox/",
+    label: "Founder inbox",
+    icon: InboxIcon,
+    show: (u) => u.isSuperAdmin,
+  },
   {
     href: "/admin/users/",
     label: "Portal users",

@@ -92,6 +92,19 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - Code: `registrationService.ts`; portal: Portal users > Registrations and Sign-up links tabs,
   `/register`. Test: `registration.db.test.ts`.
 
+## Complaints and suggestions to the Founder (decided 20 Dec 2026)
+
+- A Volunteer can send a complaint or a suggestion (subject, text, up to 5 attachments: images, PDF or
+  Word) straight to the founder: `POST /users/me/founder-messages`; their own list: `GET`.
+- **Only super admins can read them.** The routes are under `/portal/admin` (super admin only); no
+  District Director, Coordinator or chapter route returns them. The new-message alert goes only to super
+  admins and names no one and quotes nothing.
+- Attachments go to the private `founder-inbox` storage folder: no public URL is ever returned, and the
+  founder downloads them through 5-minute signed links.
+- The founder marks messages read or closed and keeps a private note; the Volunteer sees the status but
+  never the note. Portal: Founder inbox. Code: `founderInboxService.ts`. Test: `founderInbox.db.test.ts`.
+- The app screen comes with the mobile app.
+
 ## Queued for the volunteer app (requested 20 Dec 2026, app not built yet)
 
 - Invite a friend over WhatsApp; the inviter earns gems when the friend registers.
