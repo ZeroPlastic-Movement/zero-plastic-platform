@@ -221,7 +221,8 @@ mislead the movement and earn volunteer marks (volunteer points = volunteer hour
 **Proposed details (Claude's suggestions, for Nish to confirm or change).**
 1. Who: the project's District Director; for national projects, its assigned District Directors; the
    national team and super admin can too. Chapter leaders cannot.
-2. A reason is required and is kept with the project (who suspended it and when).
+2. A reason is required and is kept with the project (who suspended it and when). The permanent audit
+   log records the suspension and every points change it makes.
 3. How marks are taken back: each Volunteer's points entries for that project are marked reversed (not
    deleted), so the history shows "+30 Clean-up" and then "−30 Clean-up (project suspended)" in red.
    Pending points that were not yet added are simply dropped.
