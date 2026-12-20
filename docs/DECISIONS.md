@@ -365,6 +365,13 @@ who did what, kept forever.
 - **Status: specification only.** Full rule and proposed details are in
   `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1. Nish will confirm before it is built.
 
+## Social media auto-publishing (PHASE 2, do not build yet, 20 Dec 2026)
+
+- Nish asked (20 Dec 2026) for a Social media section in the project report (caption and photos)
+  that is published automatically to the Facebook, LinkedIn and Instagram pages when the report is
+  approved. **Phase 2: not built in Phase 1.** Nish will provide API access then. Details and open
+  points: `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.2.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
