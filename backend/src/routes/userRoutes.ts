@@ -5,6 +5,7 @@ import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
 import * as awards from '../controllers/awardsController';
+import * as rewards from '../controllers/rewardController';
 import { letterRequestSchema, monthAwardsQuerySchema, nominationSchema } from '../utils/schemas';
 import { authenticate } from '../middleware/authMiddleware';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
@@ -41,6 +42,8 @@ router.get('/me/leaderboards', authenticate, validateQuery(leaderboardQuerySchem
 router.get('/me/founder-messages', authenticate, founderInbox.mine);
 router.post('/me/founder-messages', authenticate, validateBody(founderMessageSchema), founderInbox.send);
 router.get('/me/certificate', authenticate, points.myCertificate);
+// Rewards I got with gems (codes to show partners) and my gem balance.
+router.get('/me/rewards', authenticate, rewards.mine);
 // Recommendation letters: rules, my requests, ask for one, download.
 router.get('/me/letters', authenticate, awards.myLetters);
 router.post('/me/letters', authenticate, validateBody(letterRequestSchema), awards.requestLetter);

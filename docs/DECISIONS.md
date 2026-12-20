@@ -288,6 +288,22 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   before (only when at least 3 took part before).
 - Lists show the Volunteer's phone so leaders can call, and link to the Volunteer's profile.
 
+## Rewards marketplace (requested 20 Dec 2026)
+
+- **Rewards are bought with gems** (product owner's choice on 20 Dec 2026). Spending lowers the
+  Volunteer's **spendable** gems only; the all-time gem total (competition, leaderboards, Volunteer of
+  the month) and volunteer points never change.
+- **The super admin manages rewards** on the portal **Rewards** page (Claude's choice): title, what
+  the Volunteer gets, how to use it, an approved partner (or Zero Plastic Movement itself), gem cost,
+  how many in total (or no limit), how many per Volunteer (default 1) and an end date. Rewards can be
+  paused or removed; codes already given out stay valid.
+- **In the app** (`GET /rewards`, `POST /rewards/:id/redeem`, `GET /users/me/rewards`): the Volunteer
+  gets a short code (e.g. `AB7K-9QXP`) to show the partner. Spending is locked per Volunteer and per
+  reward, so double taps can't spend the same gems twice or give out more than the stock.
+- **Codes given out:** the super admin can check a code, mark it used (once), or cancel an unused one
+  with a reason. Cancelling gives the gems back and notifies the Volunteer. Partners have no portal
+  login yet.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

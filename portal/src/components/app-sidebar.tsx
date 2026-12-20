@@ -13,6 +13,7 @@ import {
   GemIcon,
   FileSignatureIcon,
   TrophyIcon,
+  GiftIcon,
   HeartPulseIcon,
   ListChecksIcon,
   HandshakeIcon,
@@ -146,6 +147,12 @@ const NAV: NavItem[] = [
     href: "/gem-table/",
     label: "Gem table",
     icon: ListChecksIcon,
+    show: (u) => u.isSuperAdmin,
+  },
+  {
+    href: "/rewards/",
+    label: "Rewards",
+    icon: GiftIcon,
     show: (u) => u.isSuperAdmin,
   },
   {

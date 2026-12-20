@@ -759,3 +759,24 @@ export const retentionQuerySchema = Joi.object({
   districtId: Joi.string().uuid(),
   segment: Joi.string().valid('ACTIVE', 'NEW', 'NEVER', 'INACTIVE_30', 'INACTIVE_60', 'INACTIVE_90', 'POTENTIAL_LEADER', 'FREQUENT_CANCELLER'),
 }).oxor('clubId', 'districtId');
+
+const rewardFields = {
+  title: Joi.string().trim().min(2).max(120),
+  description: Joi.string().trim().min(2).max(2000),
+  howToUse: Joi.string().trim().max(1000).allow('', null),
+  imageUrl: Joi.string().uri({ scheme: ['https'] }).max(500).allow('', null),
+  partnerId: Joi.string().uuid().allow(null),
+  gemCost: Joi.number().integer().min(1).max(100000),
+  stock: Joi.number().integer().min(0).max(1000000).allow(null),
+  perVolunteer: Joi.number().integer().min(1).max(100),
+  validUntil: Joi.date().iso().allow(null),
+  status: Joi.string().valid('ACTIVE', 'PAUSED', 'ARCHIVED'),
+};
+export const rewardCreateSchema = Joi.object(rewardFields).fork(['title', 'description', 'gemCost'], (x) => x.required());
+export const rewardUpdateSchema = Joi.object(rewardFields).min(1);
+export const redemptionsQuerySchema = Joi.object({
+  code: Joi.string().trim().max(20),
+  rewardId: Joi.string().uuid(),
+  status: Joi.string().valid('ISSUED', 'USED', 'CANCELLED'),
+});
+export const cancelRedemptionSchema = Joi.object({ reason: Joi.string().trim().min(3).max(300).required() });

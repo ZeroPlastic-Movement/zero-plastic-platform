@@ -196,6 +196,7 @@ model User {
   nominationsGiven    MonthNomination[]      @relation("NominationsGiven")
   nominationsReceived MonthNomination[]      @relation("NominationsReceived")
   monthAwards         MonthAward[]
+  redemptions         RewardRedemption[]
 
   @@index([status])
   @@map("users")
@@ -1347,6 +1348,7 @@ model Partner {
 
   district District         @relation(fields: [districtId], references: [id])
   projects ProjectPartner[]
+  rewards  Reward[]
 
   @@index([status])
   @@index([districtId, status])
@@ -1509,4 +1511,68 @@ model MonthAward {
   @@unique([month, districtId])
   @@index([userId])
   @@map("month_awards")
+}
+
+// ---------- Rewards marketplace (spends gems) ----------
+
+enum RewardStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum RedemptionStatus {
+  ISSUED
+  USED
+  CANCELLED
+}
+
+// A benefit Volunteers can get for gems, usually offered by an approved partner.
+model Reward {
+  id           String       @id @default(uuid()) @db.Uuid
+  title        String
+  description  String
+  // How to use it: where to show the code, opening hours, conditions.
+  howToUse     String?
+  imageUrl     String?
+  partnerId    String?      @db.Uuid
+  gemCost      Int
+  // How many can be given out in total (null = no limit).
+  stock        Int?
+  // How many one Volunteer can get.
+  perVolunteer Int          @default(1)
+  validUntil   DateTime?
+  status       RewardStatus @default(ACTIVE)
+  createdById  String       @db.Uuid
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  partner     Partner?           @relation(fields: [partnerId], references: [id])
+  redemptions RewardRedemption[]
+
+  @@index([status])
+  @@map("rewards")
+}
+
+// One reward a Volunteer got. Gems spent = sum of non-cancelled redemptions.
+model RewardRedemption {
+  id           String           @id @default(uuid()) @db.Uuid
+  rewardId     String           @db.Uuid
+  userId       String           @db.Uuid
+  gems         Int
+  // Short code the Volunteer shows to the partner.
+  code         String           @unique
+  status       RedemptionStatus @default(ISSUED)
+  usedAt       DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+  handledById  String?          @db.Uuid
+  createdAt    DateTime         @default(now())
+
+  reward Reward @relation(fields: [rewardId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([rewardId])
+  @@map("reward_redemptions")
 }
