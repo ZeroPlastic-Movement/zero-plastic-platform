@@ -16,6 +16,7 @@ export const nav = {
   messages: "Messages",
   volunteers: "Volunteers",
   exco: "Exco and board",
+  meetings: "Meetings",
   retention: "Retention",
   blacklist: "Blacklist",
   gems: "Gems",

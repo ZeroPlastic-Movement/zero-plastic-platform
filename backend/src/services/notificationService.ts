@@ -32,6 +32,7 @@ export const CLUB_ALERTS = {
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
   MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },
   PARTNER_REVIEWED: { group: 'Partners', label: 'Partner reviewed', hint: 'The District Director approves or rejects a partner or a project partner.' },
+  MEETING_ABSENT: { group: 'Meetings', label: 'Missed Exco meeting', hint: 'Your chapter is marked absent from the Saturday Exco meeting.' },
   BONUS_REVIEWED: { group: 'Points', label: 'Manual points reviewed', hint: 'The District Director approves or rejects manual points over 100.' },
 } as const;
 export type ClubAlert = keyof typeof CLUB_ALERTS;

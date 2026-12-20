@@ -3,6 +3,7 @@ import {
   AwardIcon,
   BanIcon,
   BriefcaseIcon,
+  CalendarCheckIcon,
   Building2Icon,
   ClipboardCheckIcon,
   FileSignatureIcon,
@@ -95,6 +96,12 @@ export const NAV: NavSection[] = [
     items: [
       { key: "volunteers", href: "/volunteers/", icon: UsersIcon, show: leads },
       { key: "exco", href: "/exco/", icon: UsersRoundIcon, show: leads },
+      {
+        key: "meetings",
+        href: "/meetings/",
+        icon: CalendarCheckIcon,
+        show: leads,
+      },
       {
         key: "retention",
         href: "/retention/",

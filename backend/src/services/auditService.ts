@@ -95,6 +95,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'PATCH /portal/committee/:roleId': 'Changed an organizing committee role',
   'DELETE /portal/committee/:roleId': 'Removed an organizing committee role',
   'POST /portal/clubs/:clubId/positions': 'Appointed an Exco or board position',
+  'PUT /portal/meetings/exco/:date/clubs/:clubId': 'Recorded Exco meeting attendance',
+  'PUT /portal/meetings/coordinators/:date': 'Recorded Coordinators meeting attendance',
   'PATCH /portal/positions/:positionId': 'Changed an Exco or board position',
   'POST /portal/positions/:positionId/status': 'Suspended or removed an Exco or board position',
   // Gems, letters, awards
