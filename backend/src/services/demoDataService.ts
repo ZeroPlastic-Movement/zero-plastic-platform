@@ -1,3 +1,4 @@
+import { districtClubName } from '../utils/sriLanka';
 import { currentTerm } from './positionService';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
@@ -11,7 +12,11 @@ import { hashPassword } from '../utils/password';
 // end to end before real chapters and Volunteers exist. Everything it creates can be removed
 // again with removeDemoData. Emails use example.org (reserved, never delivered).
 
-export const DEMO_DISTRICT = 'Demo District';
+/** Old demo data lived in its own district; still removed if found. */
+export const LEGACY_DEMO_DISTRICT = 'Demo District';
+/** Demo data now lives in the real Colombo district: its district club plus a demo university chapter. */
+export const DEMO_HOME_DISTRICT = 'Colombo';
+const DEMO_UNI_CLUB = 'Demo University Chapter';
 const DEMO_EMAIL_SUFFIX = '.demo@example.org';
 
 const PORTAL_ACCOUNTS = [
@@ -34,16 +39,36 @@ function demoPassword(): string {
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
 }
 
+async function demoExists() {
+  const [uni, legacy, accounts] = await Promise.all([
+    prisma.club.findFirst({ where: { name: DEMO_UNI_CLUB, deletedAt: null } }),
+    prisma.district.findUnique({ where: { name: LEGACY_DEMO_DISTRICT } }),
+    prisma.portalUser.count({ where: { email: { in: PORTAL_ACCOUNTS.map((a) => a.email) } } }),
+  ]);
+  return Boolean(uni || legacy || accounts);
+}
+
+/** The Colombo district and its district club (created if missing, e.g. on a fresh database). */
+async function colomboHome(tx: Prisma.TransactionClient, createdById: string) {
+  const district =
+    (await tx.district.findFirst({
+      where: { name: { in: [DEMO_HOME_DISTRICT, `${DEMO_HOME_DISTRICT} District`], mode: 'insensitive' } },
+    })) ?? (await tx.district.create({ data: { name: DEMO_HOME_DISTRICT } }));
+  const club =
+    (await tx.club.findFirst({ where: { name: districtClubName(DEMO_HOME_DISTRICT), deletedAt: null } })) ??
+    (await tx.club.create({ data: { districtId: district.id, type: 'DISTRICT', name: districtClubName(DEMO_HOME_DISTRICT), createdById } }));
+  return { district, club };
+}
+
 export async function getDemoStatus() {
-  const district = await prisma.district.findUnique({ where: { name: DEMO_DISTRICT } });
   return {
-    exists: Boolean(district),
+    exists: await demoExists(),
     accounts: PORTAL_ACCOUNTS.map((a) => ({ name: a.name, email: a.email, role: a.label })),
   };
 }
 
 export async function createDemoData(createdById: string) {
-  if (await prisma.district.findUnique({ where: { name: DEMO_DISTRICT } })) {
+  if (await demoExists()) {
     throw new ConflictError('Demo data already exists. Remove it first to create it again.');
   }
   const taken = await prisma.portalUser.findFirst({ where: { email: { in: PORTAL_ACCOUNTS.map((a) => a.email) } } });
@@ -55,24 +80,12 @@ export async function createDemoData(createdById: string) {
   const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
 
   await prisma.$transaction(async (tx) => {
-    const district = await tx.district.create({
-      data: { name: DEMO_DISTRICT, about: 'Test district for trying the portal. Safe to remove.' },
-    });
-    const districtClub = await tx.club.create({
-      data: {
-        districtId: district.id,
-        type: 'DISTRICT',
-        name: 'Demo District Club',
-        about: 'Test district club. Volunteers join straight away.',
-        contactEmail: `club${DEMO_EMAIL_SUFFIX}`,
-        createdById,
-      },
-    });
+    const { district, club: districtClub } = await colomboHome(tx, createdById);
     const uniClub = await tx.club.create({
       data: {
         districtId: district.id,
         type: 'UNIVERSITY',
-        name: 'Demo University Chapter',
+        name: DEMO_UNI_CLUB,
         university: 'Demo University',
         about: 'Test university chapter. New Volunteers need approval.',
         contactEmail: `uni${DEMO_EMAIL_SUFFIX}`,
@@ -249,8 +262,8 @@ export async function createDemoData(createdById: string) {
   return {
     password,
     accounts: PORTAL_ACCOUNTS.map((a) => ({ name: a.name, email: a.email, role: a.label })),
-    district: DEMO_DISTRICT,
-    chapters: ['Demo District Club', 'Demo University Chapter'],
+    district: DEMO_HOME_DISTRICT,
+    chapters: [districtClubName(DEMO_HOME_DISTRICT), DEMO_UNI_CLUB],
     volunteers: { districtClub: 6, universityChapter: 2, waitingForApproval: 3 },
     projects: [
       'Live now (with check-ins)',
@@ -380,7 +393,7 @@ async function createDemoProjects(
       plasticKg: 42.5,
       bags: 12,
       wasteSentTo: 'Demo recycler',
-      spending: [{ party: 'Demo District Club', amount: 3500, gave: 'Snacks' }],
+      spending: [{ party: 'Colombo District Club', amount: 3500, gave: 'Snacks' }],
       peopleReached: 60,
       links: { social: ['https://example.org/demo-post'], blog: [], press: [] },
       photoUrls: [],
@@ -650,12 +663,12 @@ async function createDemoNotifications(
 ) {
   const hoursAgo = (h: number) => daysAgo(h / 24);
   const rows: Prisma.NotificationCreateManyInput[] = [
-    { portalUserId: portalIds.districtDirector, type: 'REPORT_SUBMITTED', needsAction: true, createdAt: hoursAgo(2), title: 'Report sent for review', body: 'Demo: beach clean-up report · Demo District Club. Approve it or ask for changes.', link: '/reports/' },
+    { portalUserId: portalIds.districtDirector, type: 'REPORT_SUBMITTED', needsAction: true, createdAt: hoursAgo(2), title: 'Report sent for review', body: 'Demo: beach clean-up report · Colombo District Club. Approve it or ask for changes.', link: '/reports/' },
     { portalUserId: portalIds.districtDirector, type: 'PROJECT_SUBMITTED', needsAction: true, createdAt: hoursAgo(5), title: 'New project sent for review', body: 'Demo: a project from Demo University Chapter. Approve or reject it.', link: '/projects/' },
     { portalUserId: portalIds.districtDirector, type: 'PROJECT_SUBMITTED', createdAt: daysAgo(3), readAt: daysAgo(2), title: 'New project sent for review', body: 'Demo: an earlier project you already looked at.', link: '/projects/' },
     { portalUserId: portalIds.chapterLeader, type: 'GEM_CLAIM_NEW', needsAction: true, createdAt: hoursAgo(1), title: 'New gem claim', body: 'Demo: a Volunteer sent a gem claim to review.', link: '/gems/' },
     { portalUserId: portalIds.chapterLeader, type: 'REPORT_REVIEWED', createdAt: hoursAgo(20), title: 'Report approved', body: 'Demo: your report is approved. Volunteers got their points.', link: '/reports/' },
-    { portalUserId: portalIds.chapterLeader, type: 'VOLUNTEER_JOINED', createdAt: daysAgo(1), readAt: daysAgo(1), title: 'New volunteer joined', body: 'Demo: a new Volunteer joined Demo District Club.', link: '/volunteers/' },
+    { portalUserId: portalIds.chapterLeader, type: 'VOLUNTEER_JOINED', createdAt: daysAgo(1), readAt: daysAgo(1), title: 'New volunteer joined', body: 'Demo: a new Volunteer joined Colombo District Club.', link: '/volunteers/' },
     { portalUserId: portalIds.universityCoordinator, type: 'VOLUNTEER_WAITING', needsAction: true, createdAt: hoursAgo(3), title: 'Volunteer waiting for approval', body: 'Demo: a student asked to join Demo University Chapter.', link: '/volunteers/' },
     { portalUserId: portalIds.universityCoordinator, type: 'PROJECT_REVIEWED', createdAt: daysAgo(2), title: 'Project not approved', body: 'Demo: a project needs changes before it can go live.', link: '/projects/' },
     ...volunteers.map((userId) => ({ userId, type: 'NEW_PROJECT', createdAt: daysAgo(1), title: 'New project in your club', body: 'Demo: RSVP to save your spot.' })),
@@ -664,33 +677,39 @@ async function createDemoNotifications(
 }
 
 export async function removeDemoData(removedById: string) {
-  const district = await prisma.district.findUnique({ where: { name: DEMO_DISTRICT }, include: { clubs: true } });
+  if (!(await demoExists())) throw new NotFoundError('There is no demo data to remove');
   const portalEmails = PORTAL_ACCOUNTS.map((a) => a.email);
-  if (!district && !(await prisma.portalUser.count({ where: { email: { in: portalEmails } } }))) {
-    throw new NotFoundError('There is no demo data to remove');
-  }
-  const clubIds = district?.clubs.map((c) => c.id) ?? [];
+  const legacy = await prisma.district.findUnique({ where: { name: LEGACY_DEMO_DISTRICT }, include: { clubs: true } });
+  const uni = await prisma.club.findFirst({ where: { name: DEMO_UNI_CLUB } });
+  const home = await prisma.club.findFirst({ where: { name: districtClubName(DEMO_HOME_DISTRICT), deletedAt: null } });
+  // Only demo chapters go; the real Colombo District Club stays and loses just its demo projects.
+  const demoClubIds = [
+    ...(legacy?.clubs.filter((c) => !/ District Club$/.test(c.name) || c.name === 'Demo District Club').map((c) => c.id) ?? []),
+    ...(uni ? [uni.id] : []),
+  ];
   await prisma.$transaction(async (tx) => {
     await tx.portalUser.deleteMany({ where: { email: { in: portalEmails } } });
-    if (district) {
-      const nationals = await tx.project.findMany({
-        where: { isNational: true, title: NATIONAL_DEMO_TITLE, districts: { some: { districtId: district.id } } },
-        select: { id: true },
-      });
-      await tx.portalRole.deleteMany({ where: { scope: 'PROJECT', scopeId: { in: nationals.map((p) => p.id) } } });
-      await tx.project.deleteMany({ where: { id: { in: nationals.map((p) => p.id) } } });
-    }
-    if (clubIds.length) {
-      // Projects (and their partners, documents, reviews, history by cascade) in demo chapters.
-      await tx.project.deleteMany({ where: { clubId: { in: clubIds } } });
-      await tx.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: { in: clubIds } } });
-      await tx.clubMembership.deleteMany({ where: { clubId: { in: clubIds } } });
-    }
-    if (district) await tx.portalRole.deleteMany({ where: { scope: 'DISTRICT', scopeId: district.id } });
+    const nationals = await tx.project.findMany({ where: { isNational: true, title: NATIONAL_DEMO_TITLE }, select: { id: true } });
+    await tx.portalRole.deleteMany({ where: { scope: 'PROJECT', scopeId: { in: nationals.map((p) => p.id) } } });
+    await tx.project.deleteMany({ where: { id: { in: nationals.map((p) => p.id) } } });
+    // Projects (and their partners, documents, reviews, history by cascade).
+    await tx.project.deleteMany({ where: { clubId: { in: demoClubIds } } });
+    if (home) await tx.project.deleteMany({ where: { clubId: home.id, title: { startsWith: 'Demo' } } });
+    await tx.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: { in: demoClubIds } } });
+    await tx.clubMembership.deleteMany({ where: { clubId: { in: demoClubIds } } });
+    if (legacy) await tx.portalRole.deleteMany({ where: { scope: 'DISTRICT', scopeId: legacy.id } });
+    // Demo Volunteers (their memberships, RSVPs, gems and points go with them).
     await tx.user.deleteMany({ where: { email: { endsWith: DEMO_EMAIL_SUFFIX } } });
-    if (clubIds.length) await tx.club.deleteMany({ where: { id: { in: clubIds } } });
-    if (district) await tx.partner.deleteMany({ where: { districtId: district.id } });
-    if (district) await tx.district.delete({ where: { id: district.id } });
+    await tx.partner.deleteMany({ where: { email: { endsWith: DEMO_EMAIL_SUFFIX } } });
+    if (demoClubIds.length) await tx.club.deleteMany({ where: { id: { in: demoClubIds } } });
+    if (legacy) {
+      // Any real clubs left in the old demo district (none expected) keep the district alive.
+      const left = await tx.club.count({ where: { districtId: legacy.id } });
+      if (!left) {
+        await tx.partner.deleteMany({ where: { districtId: legacy.id } });
+        await tx.district.delete({ where: { id: legacy.id } });
+      }
+    }
   });
   logger.info(`Demo data removed by ${removedById}`);
 }

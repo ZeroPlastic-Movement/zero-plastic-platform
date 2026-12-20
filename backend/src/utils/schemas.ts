@@ -1,4 +1,3 @@
-import { SRI_LANKA_DISTRICTS } from './sriLanka';
 import Joi, { ObjectSchema } from 'joi';
 
 const TIERS = ['ROOKIE', 'CONTRIBUTOR', 'HERO', 'CHAMPION'];
@@ -247,15 +246,6 @@ export const projectDistrictsSchema: ObjectSchema = Joi.object({ districtIds: di
 export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
 
 const fixedPoints = Joi.number().integer().min(1).max(10000).allow(null);
-export const districtClubsSchema: ObjectSchema = Joi.object({
-  names: Joi.array()
-    .items(Joi.string().valid(...SRI_LANKA_DISTRICTS))
-    .unique()
-    .min(1)
-    .max(SRI_LANKA_DISTRICTS.length)
-    .required(),
-});
-
 export const approveProjectSchema: ObjectSchema = Joi.object({ fixedPoints });
 export const projectPointsSchema: ObjectSchema = Joi.object({ fixedPoints: fixedPoints.required() });
 

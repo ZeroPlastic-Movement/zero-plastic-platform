@@ -37,7 +37,7 @@ describeDb('Demo data (database)', () => {
     expect(login.status).toBe(200);
     const ddAuth = { Authorization: `Bearer ${login.body.tokens.accessToken}` };
     const clubs = (await request(app).get('/portal/clubs').set(ddAuth)).body as Array<{ id: string; name: string; type: string }>;
-    expect(clubs.map((c) => c.name)).toEqual(['Demo District Club', 'Demo University Chapter']);
+    expect(clubs.map((c) => c.name)).toEqual(['Colombo District Club', 'Demo University Chapter']);
     const uni = clubs.find((c) => c.type === 'UNIVERSITY')!;
     const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(ddAuth);
     expect(waiting.body.approvalsWaiting).toBe(3);
@@ -54,8 +54,8 @@ describeDb('Demo data (database)', () => {
     await prisma.project.create({ data: { clubId: uni.id, createdById: login.body.user.id, title: 'Demo cleanup' } });
 
     await request(app).delete('/portal/admin/demo-data').set(auth).expect(204);
-    expect(await prisma.district.count()).toBe(0);
-    expect(await prisma.club.count()).toBe(0);
+    expect(await prisma.district.count()).toBe(1); // the real Colombo district stays
+    expect((await prisma.club.findMany()).map((c) => c.name)).toEqual(['Colombo District Club']);
     expect(await prisma.user.count()).toBe(0);
     expect(await prisma.project.count()).toBe(0);
     expect(await prisma.rsvp.count()).toBe(0);

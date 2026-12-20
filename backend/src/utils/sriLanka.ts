@@ -6,6 +6,7 @@ export const SRI_LANKA_DISTRICTS = [
   'Mullaitivu', 'Nuwara Eliya', 'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
 ] as const;
 
-export function districtClubName(sriLankaDistrict: string) {
-  return `${sriLankaDistrict} District Club`;
+/** "Colombo" (or "Colombo District") gives "Colombo District Club". */
+export function districtClubName(district: string) {
+  return `${district.trim().replace(/\s+district$/i, '')} District Club`;
 }

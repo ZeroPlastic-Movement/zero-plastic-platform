@@ -17,14 +17,35 @@ export async function loadPortalAccess(portalUserId: string): Promise<PortalAcce
   if (!user || user.status !== 'ACTIVE') {
     throw new UnauthorizedError('Portal account not found or disabled');
   }
+  const own = user.roles.filter((r) => r.scope === 'CLUB' && r.scopeId).map((r) => r.scopeId!);
   return {
     portalUserId,
     superAdmin: user.isSuperAdmin,
     national: user.isSuperAdmin || user.roles.some((r) => r.scope === 'NATIONAL'),
-    clubIds: user.roles.filter((r) => r.scope === 'CLUB' && r.scopeId).map((r) => r.scopeId!),
+    clubIds: [...new Set([...own, ...(await districtClubReach(user.roles))])],
     districtIds: user.roles.filter((r) => r.scope === 'DISTRICT' && r.scopeId).map((r) => r.scopeId!),
     projectIds: user.roles.filter((r) => r.scope === 'PROJECT' && r.scopeId).map((r) => r.scopeId!),
   };
+}
+
+/**
+ * A district club runs the other clubs of its district (product owner, 20 Dec 2026): its
+ * President and Coordinator also lead every chapter in that district.
+ */
+export async function districtClubReach(roles: Array<{ scope: string; scopeId: string | null; isClubAdmin: boolean; isCoordinator: boolean }>) {
+  const ids = roles.filter((r) => r.scope === 'CLUB' && r.scopeId && (r.isClubAdmin || r.isCoordinator)).map((r) => r.scopeId!);
+  if (!ids.length) return [];
+  const led = await prisma.club.findMany({ where: { id: { in: ids }, type: 'DISTRICT', deletedAt: null }, select: { id: true, districtId: true } });
+  if (!led.length) return [];
+  // Only the district's own club (the first district club, made with the district) runs the other clubs there.
+  const districtIds: string[] = [];
+  for (const c of led) {
+    const first = await prisma.club.findFirst({ where: { districtId: c.districtId, type: 'DISTRICT', deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    if (first?.id === c.id) districtIds.push(c.districtId);
+  }
+  if (!districtIds.length) return [];
+  const clubs = await prisma.club.findMany({ where: { districtId: { in: districtIds }, deletedAt: null }, select: { id: true } });
+  return clubs.map((c) => c.id);
 }
 
 export function isDistrictLevel(access: PortalAccess, districtId: string): boolean {
