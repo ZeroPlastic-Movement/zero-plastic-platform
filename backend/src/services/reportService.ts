@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
 import { rewardInviter } from './inviteService';
-import { ProjectScope, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers } from './projectAccess';
+import { scopeInclude, ProjectScope, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
 // Due 7 days after the project ends; overdue reports can still be sent.
@@ -155,18 +155,7 @@ export async function getReport(access: PortalAccess, projectId: string, now = n
     comments: report ? report.comments.filter((c) => c.round === report.round).map(commentView) : [],
     earlierComments: report ? report.comments.filter((c) => c.round < report.round).map(commentView) : [],
     attendance: { counts: attendanceCounts(rows), volunteers: rows },
-    feedback: {
-      count: feedback.length,
-      average: feedback.length ? Math.round((feedback.reduce((s, f) => s + f.rating, 0) / feedback.length) * 10) / 10 : null,
-      items: feedback.map((f) => ({
-        id: f.id,
-        rating: f.rating,
-        comment: f.comment,
-        highlighted: f.highlighted,
-        name: f.user.profile?.name ?? 'Volunteer',
-        createdAt: f.createdAt,
-      })),
-    },
+    feedback: feedbackSummary(feedback),
   };
 }
 
@@ -467,10 +456,67 @@ export async function reportStatuses(projects: Array<Pick<Project, 'id' | 'start
   return new Map(projects.map((p) => [p.id, listStatus(p, by.get(p.id) ?? null, now)]));
 }
 
+// ---------- feedback ----------
+
+type FeedbackRow = Prisma.FeedbackGetPayload<object>;
+
+function feedbackView(f: FeedbackRow) {
+  return {
+    id: f.id,
+    rating: f.rating,
+    organisation: f.organisation,
+    safety: f.safety,
+    leadership: f.leadership,
+    volunteerAgain: f.volunteerAgain,
+    comment: f.comment,
+    createdAt: f.createdAt,
+  };
+}
+
+const avg = (xs: Array<number | null>) => {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? Math.round((v.reduce((s, x) => s + x, 0) / v.length) * 10) / 10 : null;
+};
+
+/** Averages per survey question, "volunteer again" counts, and low scores to look at. */
+export function feedbackSummary(feedback: Array<FeedbackRow & { user?: { profile: { name: string | null } | null } }>) {
+  return {
+    count: feedback.length,
+    average: avg(feedback.map((f) => f.rating)),
+    averages: {
+      overall: avg(feedback.map((f) => f.rating)),
+      organisation: avg(feedback.map((f) => f.organisation)),
+      safety: avg(feedback.map((f) => f.safety)),
+      leadership: avg(feedback.map((f) => f.leadership)),
+    },
+    volunteerAgain: {
+      yes: feedback.filter((f) => f.volunteerAgain === 'YES').length,
+      maybe: feedback.filter((f) => f.volunteerAgain === 'MAYBE').length,
+      no: feedback.filter((f) => f.volunteerAgain === 'NO').length,
+    },
+    // Problems to look at: any answer of 2 or less.
+    concerns: feedback.filter((f) => [f.rating, f.organisation, f.safety, f.leadership].some((x) => x !== null && x <= 2)).length,
+    items: feedback.map((f) => ({ ...feedbackView(f), highlighted: f.highlighted, name: f.user?.profile?.name ?? 'Volunteer' })),
+  };
+}
+
 // ---------- volunteer app ----------
 
-/** Star rating and optional comment, once, after the project, for Volunteers who attended. */
-export async function giveFeedback(userId: string, projectId: string, rating: number, comment: string | undefined, now = new Date()) {
+export interface SurveyInput {
+  rating: number;
+  organisation?: number;
+  safety?: number;
+  leadership?: number;
+  volunteerAgain?: 'YES' | 'MAYBE' | 'NO';
+  comment?: string;
+}
+
+/**
+ * Post-event survey, once, for Volunteers who attended: organisation, safety, team leadership and
+ * overall experience (1 to 5), suggestions, and whether they'd volunteer again.
+ */
+export async function giveFeedback(userId: string, projectId: string, input: SurveyInput, now = new Date()) {
+  const { rating, comment } = input;
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: 'APPROVED' } });
   if (!project) throw new NotFoundError('Project not found');
   if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('You can rate a project once it has ended');
@@ -482,6 +528,28 @@ export async function giveFeedback(userId: string, projectId: string, rating: nu
   if (!attended) throw new ForbiddenError('Only Volunteers who attended can rate this project');
   const existing = await prisma.feedback.findUnique({ where: { projectId_userId: { projectId, userId } } });
   if (existing) throw new ConflictError('You have already rated this project');
-  const fb = await prisma.feedback.create({ data: { projectId, userId, rating, comment: comment?.trim() || null } });
-  return { id: fb.id, rating: fb.rating, comment: fb.comment, createdAt: fb.createdAt };
+  const fb = await prisma.feedback.create({
+    data: {
+      projectId,
+      userId,
+      rating,
+      organisation: input.organisation ?? null,
+      safety: input.safety ?? null,
+      leadership: input.leadership ?? null,
+      volunteerAgain: input.volunteerAgain ?? null,
+      comment: comment?.trim() || null,
+    },
+  });
+  if (fb.safety !== null && fb.safety <= 2) {
+    // A low safety score goes straight to the project's leaders and District Director.
+    const p = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, include: scopeInclude });
+    const msg = {
+      title: `Safety concern: ${p.title}`,
+      body: `A Volunteer rated safety ${fb.safety} out of 5${fb.comment ? `: "${fb.comment.slice(0, 140)}"` : '.'}`,
+      link: `/reports/view/?projectId=${projectId}`,
+    };
+    await notifyProjectLeaders(p, 'SAFETY_CONCERN', msg);
+    await notifyProjectReviewers(p, 'SAFETY_CONCERN', msg);
+  }
+  return feedbackView(fb);
 }

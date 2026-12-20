@@ -32,6 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { GemTableActivity } from "@/lib/types";
+import { AwardRules } from "./award-rules";
 
 // Super admin: the gem table. What good deeds earn gems, how many, and which are compulsory
 // before a Volunteer is eligible for awards.
@@ -101,7 +102,7 @@ export default function GemTablePage() {
   return (
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
-        title="Gem table"
+        title="Gem table and award rules"
         description="Gems are for good deeds Volunteers do on their own, outside approved projects. Changes apply to gems given from now on. A compulsory activity must be done before a Volunteer can be Volunteer of the month or get a recommendation letter."
         actions={
           <Button onClick={() => setEditing("new")}>
@@ -109,6 +110,8 @@ export default function GemTablePage() {
           </Button>
         }
       />
+
+      <AwardRules />
 
       <label className="flex items-center gap-2 text-body-md">
         <Switch checked={showRemoved} onCheckedChange={setShowRemoved} />

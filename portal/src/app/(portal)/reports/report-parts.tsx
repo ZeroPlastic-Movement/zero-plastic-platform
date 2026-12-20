@@ -391,8 +391,42 @@ export function FeedbackList({
   }
 
   const visible = showAll ? items : items.filter((f) => f.highlighted);
+  const a = feedback.averages;
+  const again = feedback.volunteerAgain;
   return (
     <div className="space-y-3">
+      {a ? (
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(
+            [
+              ["Overall", a.overall],
+              ["Organisation", a.organisation],
+              ["Safety", a.safety],
+              ["Team leadership", a.leadership],
+            ] as const
+          ).map(([label, v]) => (
+            <div
+              key={label}
+              className={`rounded-md border p-3 ${v !== null && v <= 2.5 ? "border-destructive" : ""}`}
+            >
+              <dt className="text-body-sm text-muted-foreground">{label}</dt>
+              <dd className="text-number-md text-contrast">
+                {v ?? "–"}
+                <span className="text-body-sm text-muted-foreground"> / 5</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {again && again.yes + again.maybe + again.no > 0 ? (
+        <p className="text-body-sm">
+          Would volunteer again: {again.yes} yes, {again.maybe} maybe,{" "}
+          {again.no} no.
+          {feedback.concerns
+            ? ` ${feedback.concerns} ${feedback.concerns === 1 ? "response has" : "responses have"} a score of 2 or less.`
+            : ""}
+        </p>
+      ) : null}
       <p className="text-body-sm text-muted-foreground">
         From the app · {feedback.count}{" "}
         {feedback.count === 1 ? "response" : "responses"} · {feedback.average}{" "}
@@ -409,6 +443,15 @@ export function FeedbackList({
           >
             <div>
               <Stars rating={f.rating} />
+              {f.organisation != null ? (
+                <p className="mt-1 text-body-sm text-muted-foreground">
+                  Organisation {f.organisation} · Safety {f.safety} · Team
+                  leadership {f.leadership}
+                  {f.volunteerAgain
+                    ? ` · Again: ${f.volunteerAgain === "YES" ? "yes" : f.volunteerAgain === "MAYBE" ? "maybe" : "no"}`
+                    : ""}
+                </p>
+              ) : null}
               {f.comment ? (
                 <p className="mt-1 text-body-md">“{f.comment}”</p>
               ) : null}

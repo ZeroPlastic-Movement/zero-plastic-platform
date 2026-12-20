@@ -91,10 +91,16 @@ describeDb('Reports, review and points (database)', () => {
     expect(empty.body.project.partners).toEqual(['Local hotel']);
 
     // Feedback from the app: only Volunteers who attended, once.
-    expect((await request(app).post(`/projects/${p.id}/feedback`).set(noShow.auth).send({ rating: 5 })).status).toBe(403);
-    await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send({ rating: 4, comment: 'Well organised' }).expect(201);
-    expect((await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send({ rating: 5 })).status).toBe(409);
-    expect((await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send({ rating: 6 })).status).toBe(400);
+    const survey = { rating: 4, organisation: 5, safety: 2, leadership: 4, volunteerAgain: 'YES', comment: 'Well organised, but no first aid kit' };
+    expect((await request(app).post(`/projects/${p.id}/feedback`).set(noShow.auth).send(survey)).status).toBe(403);
+    // All four scores and "volunteer again" are needed.
+    expect((await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send({ rating: 4 })).status).toBe(400);
+    const given = await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send(survey).expect(201);
+    expect(given.body).toMatchObject({ rating: 4, organisation: 5, safety: 2, leadership: 4, volunteerAgain: 'YES' });
+    expect((await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send(survey)).status).toBe(409);
+    expect((await request(app).post(`/projects/${p.id}/feedback`).set(stayed.auth).send({ ...survey, rating: 6 })).status).toBe(400);
+    // Safety 2 or less alerts the leaders and the District Director.
+    expect(await prisma.notification.count({ where: { type: 'SAFETY_CONCERN' } })).toBe(2);
 
     // Fix attendance for the volunteer whose GPS failed.
     expect((await request(app).put(`/portal/projects/${p.id}/attendance/${gpsFailed.id}`).set(leaderAuth).send({ status: 'ATTENDED' })).status).toBe(400);
@@ -118,7 +124,13 @@ describeDb('Reports, review and points (database)', () => {
     expect((await request(app).put(`/portal/projects/${p.id}/report`).set(leaderAuth).send({ photoUrls: Array(11).fill('https://x.org/a.jpg') })).status).toBe(400);
     const saved = await request(app).put(`/portal/projects/${p.id}/report`).set(leaderAuth).send(FULL).expect(200);
     expect(saved.body.report).toMatchObject({ status: 'DRAFT', plasticKg: 124.5, spendingTotal: 16500 });
-    expect(saved.body.feedback).toMatchObject({ count: 1, average: 4 });
+    expect(saved.body.feedback).toMatchObject({
+      count: 1,
+      average: 4,
+      averages: { overall: 4, organisation: 5, safety: 2, leadership: 4 },
+      volunteerAgain: { yes: 1, maybe: 0, no: 0 },
+      concerns: 1,
+    });
     await request(app).post(`/portal/projects/${p.id}/report/submit`).set(leaderAuth).expect(200);
 
     // Locked while in review.

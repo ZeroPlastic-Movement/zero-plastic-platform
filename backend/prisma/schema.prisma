@@ -184,14 +184,18 @@ model User {
   // Blacklist (District Director and above): status is BANNED while these are set.
   blacklistedAt       DateTime?
   blacklistReason     String?
-  blacklistedById     String?           @db.Uuid
+  blacklistedById     String?                @db.Uuid
   // District whose Directors may lift it (the chapter's district at the time).
-  blacklistDistrictId String?           @db.Uuid
+  blacklistDistrictId String?                @db.Uuid
   projectRoles        ProjectRole[]
   bonusPoints         BonusPoints[]
   founderMessages     FounderMessage[]
   gemAwards           GemAward[]
   projectReminders    ProjectReminder[]
+  letters             RecommendationLetter[]
+  nominationsGiven    MonthNomination[]      @relation("NominationsGiven")
+  nominationsReceived MonthNomination[]      @relation("NominationsReceived")
+  monthAwards         MonthAward[]
 
   @@index([status])
   @@map("users")
@@ -578,9 +582,10 @@ model District {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  clubs    Club[]
-  partners Partner[]
-  projects ProjectDistrict[]
+  clubs       Club[]
+  partners    Partner[]
+  projects    ProjectDistrict[]
+  monthAwards MonthAward[]
 
   @@map("districts")
 }
@@ -606,13 +611,14 @@ model Club {
   updatedAt     DateTime   @updatedAt
   deletedAt     DateTime?
 
-  district    District         @relation(fields: [districtId], references: [id])
+  district    District               @relation(fields: [districtId], references: [id])
   memberships ClubMembership[]
   projects    Project[]
   gemClaims   GemClaim[]
   messages    ClubMessage[]
   positions   ClubPosition[]
   bonuses     BonusPoints[]
+  letters     RecommendationLetter[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -864,14 +870,27 @@ model AttendanceFix {
 }
 
 // Star rating after the project (once), shown in the report. Leaders highlight quotes.
+enum VolunteerAgain {
+  YES
+  MAYBE
+  NO
+}
+
 model Feedback {
-  id          String   @id @default(uuid()) @db.Uuid
-  projectId   String   @db.Uuid
-  userId      String   @db.Uuid
-  rating      Int
-  comment     String?
-  highlighted Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id             String          @id @default(uuid()) @db.Uuid
+  projectId      String          @db.Uuid
+  userId         String          @db.Uuid
+  // Overall experience, 1 to 5.
+  rating         Int
+  // Post-event survey (1 to 5); null on ratings sent before the survey existed.
+  organisation   Int?
+  safety         Int?
+  leadership     Int?
+  volunteerAgain VolunteerAgain?
+  // Suggestions.
+  comment        String?
+  highlighted    Boolean         @default(false)
+  createdAt      DateTime        @default(now())
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1405,4 +1424,89 @@ model ProjectLeaderReminder {
 
   @@unique([projectId, kind])
   @@map("project_leader_reminders")
+}
+
+// ============ Awards: settings, recommendation letters, Volunteer of the month ============
+
+// Rules the super admin can change (for example what a recommendation letter needs).
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+
+  @@map("app_settings")
+}
+
+enum LetterStatus {
+  WAITING
+  APPROVED
+  REJECTED
+}
+
+// A Volunteer asks for a recommendation letter; a leader of their chapter approves it and the
+// system writes it from verified contributions (frozen in `facts` when approved).
+model RecommendationLetter {
+  id           String       @id @default(uuid()) @db.Uuid
+  number       Int          @default(autoincrement())
+  userId       String       @db.Uuid
+  clubId       String       @db.Uuid
+  purpose      String
+  addressedTo  String?
+  note         String?
+  status       LetterStatus @default(WAITING)
+  leaderNote   String?
+  rejectReason String?
+  reviewedById String?      @db.Uuid
+  reviewedAt   DateTime?
+  signerName   String?
+  signerTitle  String?
+  facts        Json?
+  createdAt    DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+
+  @@unique([number])
+  @@index([clubId, status])
+  @@index([userId])
+  @@map("recommendation_letters")
+}
+
+// A Volunteer nominates someone in their chapter for Volunteer of the month (once a month).
+model MonthNomination {
+  id          String   @id @default(uuid()) @db.Uuid
+  // "2027-01" (Sri Lanka time)
+  month       String
+  nominatorId String   @db.Uuid
+  nomineeId   String   @db.Uuid
+  reason      String
+  createdAt   DateTime @default(now())
+
+  nominator User @relation("NominationsGiven", fields: [nominatorId], references: [id], onDelete: Cascade)
+  nominee   User @relation("NominationsReceived", fields: [nomineeId], references: [id], onDelete: Cascade)
+
+  @@unique([month, nominatorId])
+  @@index([month, nomineeId])
+  @@map("month_nominations")
+}
+
+// The Volunteer of the month for a district, approved by its District Director (or the national team).
+model MonthAward {
+  id           String   @id @default(uuid()) @db.Uuid
+  month        String
+  districtId   String   @db.Uuid
+  userId       String   @db.Uuid
+  note         String?
+  // The scores the choice was made from.
+  scores       Json?
+  approvedById String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  district District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([month, districtId])
+  @@index([userId])
+  @@map("month_awards")
 }

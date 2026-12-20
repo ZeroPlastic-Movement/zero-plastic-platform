@@ -230,6 +230,31 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   `calendar.icsPath` (`GET /projects/:id/calendar.ics`, for Apple Calendar and Outlook, with a 2-hour
   alarm). "My upcoming commitments" is `GET /users/me/projects?when=UPCOMING`.
 
+## Post-event survey (requested 20 Dec 2026)
+
+- After a project, Volunteers who attended answer once: organisation, safety, team leadership and
+  overall experience (1 to 5 each), suggestions (free text) and whether they'd volunteer again
+  (yes, maybe, no). All scores are required; suggestions are optional. Old one-question ratings stay
+  (`rating` is the overall score).
+- The report page shows averages per question, "volunteer again" counts and how many answers scored
+  2 or less. **A safety score of 2 or less alerts the chapter's leaders and the District Director at
+  once** (`SAFETY_CONCERN`, Claude's choice), so problems are seen before the report.
+
+## Recommendation letters (requested 20 Dec 2026)
+
+- **Rules** (super admin, on the Gem table page): every compulsory gem activity done, at least
+  `LETTER_MIN_POINTS` volunteer points (default 100 = 10 hours) and `LETTER_MIN_PROJECTS` projects
+  attended (default 2). Defaults are Claude's choices. Stored in `app_settings`.
+- **Flow:** the Volunteer asks in the app (`POST /users/me/letters`: purpose, who it's addressed to, a
+  note), one waiting request at a time. Their chapter's leaders (Coordinator, President) see it on the
+  portal **Letters** page with exactly what the letter will say, add a few words if they like, and
+  approve or decline with a reason. District Directors and the national team can view; only the
+  chapter's own leaders (or the super admin) sign.
+- **The letter is written from verified contributions only**: added volunteer points and hours,
+  projects attended, organising-committee roles in projects that took place, Exco/board positions and
+  approved gems. The facts are frozen at approval, numbered, and signed with the leader's name and
+  role. PDF: `GET /users/me/letters/:id/pdf` (app) and `/portal/letters/:id/pdf`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

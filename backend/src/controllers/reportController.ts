@@ -48,5 +48,5 @@ export const highlight = asyncHandler(async (req, res) => {
 
 // Volunteer app
 export const feedback = asyncHandler(async (req, res) => {
-  res.status(201).json(await reports.giveFeedback(req.user!.sub, req.params.projectId, req.body.rating, req.body.comment));
+  res.status(201).json(await reports.giveFeedback(req.user!.sub, req.params.projectId, req.body));
 });

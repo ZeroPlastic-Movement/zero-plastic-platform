@@ -428,8 +428,14 @@ export const listReportsQuerySchema: ObjectSchema = Joi.object({
   pageSize: Joi.number().integer().min(1).max(100).default(25),
 });
 
+// Post-event survey. rating = overall experience; comment = suggestions.
+const score = Joi.number().integer().min(1).max(5);
 export const feedbackSchema: ObjectSchema = Joi.object({
-  rating: Joi.number().integer().min(1).max(5).required(),
+  rating: score.required(),
+  organisation: score.required(),
+  safety: score.required(),
+  leadership: score.required(),
+  volunteerAgain: Joi.string().valid('YES', 'MAYBE', 'NO').required(),
   comment: Joi.string().trim().max(1000).allow(''),
 });
 
@@ -709,3 +715,27 @@ export const founderMessageUpdateSchema: ObjectSchema = Joi.object({
   status: Joi.string().valid('READ', 'CLOSED'),
   founderNote: Joi.string().trim().max(2000).allow(''),
 }).min(1);
+
+// ---- awards ----
+export const letterRequestSchema: ObjectSchema = Joi.object({
+  purpose: Joi.string().trim().min(3).max(200).required(),
+  addressedTo: Joi.string().trim().max(200).allow(''),
+  note: Joi.string().trim().max(1000).allow(''),
+});
+
+export const letterListQuerySchema: ObjectSchema = Joi.object({
+  clubId: uuid,
+  status: Joi.string().valid('WAITING', 'APPROVED', 'REJECTED'),
+});
+
+export const approveLetterSchema: ObjectSchema = Joi.object({
+  note: Joi.string().trim().max(1500).allow(''),
+});
+
+export const rejectLetterSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(3).max(500).required(),
+});
+
+export const settingsSchema: ObjectSchema = Joi.object({
+  values: Joi.object().pattern(Joi.string(), Joi.number().integer()).min(1).required(),
+});

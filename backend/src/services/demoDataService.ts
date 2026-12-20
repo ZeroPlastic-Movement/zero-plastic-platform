@@ -369,8 +369,8 @@ async function createDemoProjects(
 
   await tx.feedback.createMany({
     data: [
-      { projectId: past.id, userId: v1, rating: 5, comment: 'Well organised, loved the team sorting.' },
-      { projectId: past.id, userId: v2, rating: 4, comment: 'Start earlier, it got very hot.' },
+      { projectId: past.id, userId: v1, rating: 5, organisation: 5, safety: 5, leadership: 4, volunteerAgain: 'YES', comment: 'Well organised, loved the team sorting.' },
+      { projectId: past.id, userId: v2, rating: 4, organisation: 3, safety: 4, leadership: 4, volunteerAgain: 'MAYBE', comment: 'Start earlier, it got very hot.' },
     ],
   });
 
@@ -548,7 +548,7 @@ async function createDemoProjects(
       { projectId: done.id, userId: u2, checkedInAt: doneStart, checkedOutAt: new Date(doneStart.getTime() + 90 * 60 * 1000), checkOutType: 'EARLY', distanceM: 35 },
     ],
   });
-  await tx.feedback.create({ data: { projectId: done.id, userId: u1, rating: 5, comment: 'Learned a lot about sorting plastics.', highlighted: true } });
+  await tx.feedback.create({ data: { projectId: done.id, userId: u1, rating: 5, organisation: 5, safety: 5, leadership: 5, volunteerAgain: 'YES', comment: 'Learned a lot about sorting plastics.', highlighted: true } });
   const approvedAt = new Date(now - 6 * 24 * HOUR);
   await tx.projectReport.create({
     data: {
