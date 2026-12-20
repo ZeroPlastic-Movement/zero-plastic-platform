@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as dashboards from '../services/dashboardService';
 import { loadPortalAccess } from '../services/portalAccess';
+import * as retentionService from '../services/retentionService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -28,4 +29,9 @@ export const reportsCsv = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
   res.send(file.csv);
+});
+
+export const retention = asyncHandler(async (req, res) => {
+  const access = await loadPortalAccess(req.portalUser!.sub);
+  res.json(await retentionService.retention(access, req.query as never));
 });
