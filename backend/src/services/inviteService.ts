@@ -5,11 +5,14 @@ import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { notifyVolunteers } from './notificationService';
 
-// Invite a friend. Each Volunteer has a code to share (the app opens WhatsApp with a ready
-// message). A friend enters it when signing up; once the friend finishes their details, the
-// inviter earns gems. One reward per friend, a yearly cap per inviter, and no self-invites.
+// Invite a friend. Each Volunteer has a code and link to share (WhatsApp, Facebook, Instagram or a
+// QR code). A friend enters the code when signing up (or opens the link). Once the friend finishes
+// their FIRST VERIFIED ACTIVITY (points added for a project, or an approved gem claim), the inviter
+// earns the "Recruit a volunteer" gem activity (25 gems, set in the gem table). One reward per
+// friend, a yearly cap per inviter, and no self-invites.
 
-export const INVITE_GEMS = 2;
+/** Used only if the gem table has no REFERRAL activity. */
+export const INVITE_GEMS = 25;
 export const MAX_REWARDED_INVITES_PER_YEAR = 25;
 /** A friend may add a code up to this many days after creating their account. */
 export const INVITE_WINDOW_DAYS = 14;
@@ -35,8 +38,18 @@ async function codeFor(userId: string): Promise<string> {
   throw new Error('Could not make an invite code');
 }
 
+async function referralGems() {
+  const a = await prisma.gemActivity.findUnique({ where: { key: 'REFERRAL' } });
+  if (!a) return INVITE_GEMS;
+  return a.archivedAt ? 0 : a.gems;
+}
+
+function inviteLink(code: string) {
+  return process.env.INVITE_LINK_BASE ? `${process.env.INVITE_LINK_BASE.replace(/\/+$/, '')}/${code}` : null;
+}
+
 function shareText(code: string) {
-  const link = process.env.INVITE_LINK_BASE ? `\n${process.env.INVITE_LINK_BASE.replace(/\/+$/, '')}/${code}` : '';
+  const link = inviteLink(code) ? `\n${inviteLink(code)}` : '';
   return (
     `Join me on the Zero Plastic Movement app! We clean beaches, plant mangroves and earn points for every hour. ` +
     `Use my invite code ${code} when you sign up.${link}`
@@ -56,18 +69,24 @@ export async function myInvite(userId: string) {
     prisma.gemAward.findMany({ where: { userId, kind: 'INVITE' }, select: { relatedUserId: true, gems: true } }),
   ]);
   const gemsBy = new Map(awards.map((a) => [a.relatedUserId, a.gems]));
+  const link = inviteLink(code);
   return {
     code,
+    // The app draws the QR code from this (the link, or just the code until a link is set).
+    link,
+    qrPayload: link ?? code,
     shareText: text,
     whatsappUrl: `https://wa.me/?text=${encodeURIComponent(text)}`,
-    gemsPerFriend: INVITE_GEMS,
+    // Facebook shares a link only; Instagram has no share link, so the app uses the phone's share sheet.
+    facebookUrl: link ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}` : null,
+    gemsPerFriend: await referralGems(),
     gemsEarned: awards.reduce((s, a) => s + a.gems, 0),
     friends: friends.map((f) => ({
       name: f.profile?.name ?? null,
       imageUrl: f.profile?.imageUrl ?? null,
       joinedAt: f.invitedAt,
-      // Gems come once the friend finishes signing up.
-      status: gemsBy.has(f.id) ? 'GEMS_ADDED' : f.detailsCompletedAt ? 'NO_GEMS' : 'SIGNING_UP',
+      // Gems come once the friend finishes their first verified activity.
+      status: gemsBy.has(f.id) ? 'GEMS_ADDED' : f.detailsCompletedAt ? 'WAITING_FIRST_ACTIVITY' : 'SIGNING_UP',
       gems: gemsBy.get(f.id) ?? 0,
     })),
   };
@@ -90,17 +109,29 @@ export async function useInviteCode(userId: string, rawCode: string, now = new D
   return { invitedBy: (await prisma.profile.findUnique({ where: { userId: inviter.id }, select: { name: true } }))?.name ?? null };
 }
 
-/** Called when a Volunteer finishes their details (and when a finished one adds a code). */
+/** Has the Volunteer done a verified activity: project points added, or a gem claim approved? */
+async function hasVerifiedActivity(userId: string) {
+  const [points, claim] = await Promise.all([
+    prisma.pointsEntry.findFirst({ where: { userId, status: 'ADDED' }, select: { id: true } }),
+    prisma.gemClaim.findFirst({ where: { userId, status: 'APPROVED' }, select: { id: true } }),
+  ]);
+  return !!points || !!claim;
+}
+
+/** Called after a friend's points are added or a gem claim is approved (and when a code is added). */
 export async function rewardInviter(friendId: string, now = new Date()) {
   const friend = await prisma.user.findUnique({ where: { id: friendId }, include: { profile: { select: { name: true } } } });
   if (!friend?.invitedById || !friend.detailsCompletedAt) return;
+  if (!(await hasVerifiedActivity(friendId))) return;
+  const gems = await referralGems();
+  if (gems <= 0) return;
   const inviterId = friend.invitedById;
   const yearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
   const thisYear = await prisma.gemAward.count({ where: { userId: inviterId, kind: 'INVITE', createdAt: { gte: yearStart } } });
   if (thisYear >= MAX_REWARDED_INVITES_PER_YEAR) return;
   try {
     await prisma.gemAward.create({
-      data: { userId: inviterId, kind: 'INVITE', gems: INVITE_GEMS, reason: `Invited ${friend.profile?.name ?? 'a friend'}`, relatedUserId: friendId },
+      data: { userId: inviterId, kind: 'INVITE', gems, reason: `Recruited ${friend.profile?.name ?? 'a friend'}`, relatedUserId: friendId },
     });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return; // already rewarded
@@ -108,8 +139,8 @@ export async function rewardInviter(friendId: string, now = new Date()) {
   }
   logger.info(`Invite reward: ${inviterId} for ${friendId}`);
   await notifyVolunteers([inviterId], 'INVITE_GEMS', {
-    title: `You earned ${INVITE_GEMS} gems`,
-    body: `${friend.profile?.name ?? 'Your friend'} joined Zero Plastic with your invite. Thank you!`,
+    title: `You earned ${gems} gems`,
+    body: `${friend.profile?.name ?? 'Your friend'}, who joined with your invite, finished their first activity. Thank you!`,
     link: 'invite',
   });
 }

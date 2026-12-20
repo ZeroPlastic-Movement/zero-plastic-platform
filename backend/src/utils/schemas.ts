@@ -423,6 +423,8 @@ export const feedbackSchema: ObjectSchema = Joi.object({
 
 // ---- gems (Kindness Quest) ----
 export const gemClaimSchema: ObjectSchema = Joi.object({
+  // A gem activity from GET /gems/activities; left out = "Other act of kindness".
+  activityId: uuid,
   title: Joi.string().trim().min(1).max(120).required(),
   description: Joi.string().trim().min(1).max(2000).required(),
   happenedOn: Joi.date().iso().required(),
@@ -445,7 +447,20 @@ export const clubGemsQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const approveGemSchema: ObjectSchema = Joi.object({
-  gems: Joi.number().integer().min(1).max(5).required(),
+  // Left out = the activity's full value.
+  gems: Joi.number().integer().min(1).max(1000),
+});
+
+export const gemActivitySchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(120),
+  description: Joi.string().trim().max(500).allow('', null),
+  gems: Joi.number().integer().min(0).max(1000),
+  compulsory: Joi.boolean(),
+  sortOrder: Joi.number().integer().min(0).max(1000),
+});
+
+export const archiveGemActivitySchema: ObjectSchema = Joi.object({
+  archived: Joi.boolean().required(),
 });
 
 export const rejectGemSchema: ObjectSchema = Joi.object({
@@ -454,7 +469,7 @@ export const rejectGemSchema: ObjectSchema = Joi.object({
 });
 
 export const editGemsSchema: ObjectSchema = Joi.object({
-  gems: Joi.number().integer().min(1).max(5).required(),
+  gems: Joi.number().integer().min(1).max(1000).required(),
   reason: Joi.string().trim().min(1).max(500).required(),
 });
 

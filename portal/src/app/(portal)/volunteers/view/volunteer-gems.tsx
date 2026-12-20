@@ -54,6 +54,12 @@ export function VolunteerGems({
         <Stat label="Claims waiting" value={String(data.waiting)} />
         <Stat label="Activity" value={ACTIVITY_LABELS[data.activity]} />
       </div>
+      {data.awards && !data.awards.eligible ? (
+        <p className="text-body-sm text-muted-foreground">
+          Not yet eligible for awards. Still to do:{" "}
+          {data.awards.missing.map((m) => m.name).join(", ")}.
+        </p>
+      ) : null}
       {data.claims.length === 0 ? (
         <div className="py-10 text-center">
           <p className="text-heading-sm text-contrast">No gem claims yet</p>

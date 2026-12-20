@@ -992,6 +992,8 @@ model GemClaim {
   id                String           @id @default(uuid()) @db.Uuid
   userId            String           @db.Uuid
   clubId            String           @db.Uuid
+  // The gem activity claimed (null for claims sent before the gem table existed).
+  activityId        String?          @db.Uuid
   title             String
   description       String
   happenedOn        DateTime         @db.Date
@@ -1009,10 +1011,11 @@ model GemClaim {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  club            Club      @relation(fields: [clubId], references: [id], onDelete: Cascade)
-  resubmittedFrom GemClaim? @relation("GemResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
-  resubmission    GemClaim? @relation("GemResubmit")
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club            Club         @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  activity        GemActivity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  resubmittedFrom GemClaim?    @relation("GemResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
+  resubmission    GemClaim?    @relation("GemResubmit")
   edits           GemEdit[]
 
   @@index([clubId, status, createdAt])
@@ -1024,6 +1027,38 @@ model GemClaim {
 // Gems given by the system rather than for a claimed activity (e.g. inviting a friend).
 enum GemAwardKind {
   INVITE
+  // An automatic gem activity (for example "Complete volunteer profile").
+  ACTIVITY
+}
+
+// How a gem activity is earned: the Volunteer claims it (a chapter leader reviews), or the system gives it.
+enum GemActivityKind {
+  CLAIM
+  AUTO
+}
+
+// The gem table. The super admin edits values, adds and removes activities. Gems are for self-driven
+// good deeds (not project hours, which give volunteer points). A compulsory activity must be done
+// before a Volunteer is eligible for awards (Volunteer of the month, recommendation letters).
+model GemActivity {
+  id          String          @id @default(uuid()) @db.Uuid
+  // Fixed key for activities the system awards itself (PROFILE_COMPLETE, REFERRAL) and for "Other".
+  key         String?         @unique
+  name        String
+  description String?
+  gems        Int
+  kind        GemActivityKind @default(CLAIM)
+  compulsory  Boolean         @default(false)
+  sortOrder   Int             @default(0)
+  // Removed activities stay for history but can't be claimed.
+  archivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  claims GemClaim[]
+  awards GemAward[]
+
+  @@map("gem_activities")
 }
 
 model GemAward {
@@ -1034,10 +1069,14 @@ model GemAward {
   reason        String
   // For INVITE: the friend who signed up. One award per friend.
   relatedUserId String?      @db.Uuid
+  activityId    String?      @db.Uuid
   createdAt     DateTime     @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activity GemActivity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
 
+  // One automatic award per activity per Volunteer.
+  @@unique([userId, activityId])
   @@unique([kind, relatedUserId])
   @@index([userId, createdAt])
   @@map("gem_awards")

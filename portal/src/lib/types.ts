@@ -506,6 +506,8 @@ export type GemActivity = "COLLECTING" | "QUIET" | "STOPPED" | "NONE";
 export interface GemClaim {
   id: string;
   clubId: string;
+  activity?: { id: string; name: string; maxGems: number } | null;
+  maxGems?: number;
   title: string;
   description: string;
   happenedOn: string;
@@ -597,6 +599,7 @@ export interface VolunteerGems {
   totalGems: number;
   waiting: number;
   activity: GemActivity;
+  awards?: { eligible: boolean; missing: { id: string; name: string }[] };
   claims: (GemClaim & {
     clubName: string;
     canReview: boolean;
@@ -926,4 +929,18 @@ export interface CheckInSite {
   latitude: number;
   longitude: number;
   checkInRadiusM: number;
+}
+
+/** A row of the gem table (what earns gems). */
+export interface GemTableActivity {
+  id: string;
+  key: string | null;
+  name: string;
+  description: string | null;
+  gems: number;
+  kind: "CLAIM" | "AUTO";
+  compulsory: boolean;
+  sortOrder: number;
+  archived: boolean;
+  removable: boolean;
 }

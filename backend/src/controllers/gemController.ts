@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as gems from '../services/gemService';
 import { loadPortalAccess } from '../services/portalAccess';
+import * as activities from '../services/gemActivityService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -56,4 +57,26 @@ export const editGems = asyncHandler(async (req, res) => {
 
 export const volunteerGems = asyncHandler(async (req, res) => {
   res.json(await gems.volunteerGems(await access(req), req.params.clubId, req.params.membershipId));
+});
+
+// ---------- gem table ----------
+
+export const myActivities = asyncHandler(async (req, res) => {
+  res.json(await activities.myActivities(req.user!.sub));
+});
+
+export const listActivities = asyncHandler(async (req, res) => {
+  res.json({ activities: await activities.listActivities(req.query.archived === 'true') });
+});
+
+export const createActivity = asyncHandler(async (req, res) => {
+  res.status(201).json(await activities.createActivity(req.body));
+});
+
+export const updateActivity = asyncHandler(async (req, res) => {
+  res.json(await activities.updateActivity(req.params.activityId, req.body));
+});
+
+export const archiveActivity = asyncHandler(async (req, res) => {
+  res.json(await activities.archiveActivity(req.params.activityId, req.body.archived));
 });

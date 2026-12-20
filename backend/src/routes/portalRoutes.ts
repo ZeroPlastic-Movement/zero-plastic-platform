@@ -42,6 +42,8 @@ import {
   alertSwitchSchema,
   clubGemsQuerySchema,
   approveGemSchema,
+  archiveGemActivitySchema,
+  gemActivitySchema,
   approveProjectSchema,
   projectPointsSchema,
   rejectGemSchema,
@@ -101,6 +103,7 @@ router.param('userId', requireUuidParam);
 router.param('claimId', requireUuidParam);
 router.param('feedbackId', requireUuidParam);
 router.param('messageId', requireUuidParam);
+router.param('activityId', requireUuidParam);
 router.param('positionId', requireUuidParam);
 router.param('bonusId', requireUuidParam);
 router.param('partnerId', requireUuidParam);
@@ -135,6 +138,11 @@ router.get('/admin/registrations', validateQuery(registrationsQuerySchema), regi
 router.post('/admin/registrations/:id/approve', validateBody(approveRegistrationSchema), registrations.approve);
 router.post('/admin/registrations/:id/reject', validateBody(rejectRegistrationSchema), registrations.reject);
 // Founder inbox: super admin only (guarded by the /admin middleware above).
+// Gem table (super admin): change values, add and remove activities, mark compulsory ones.
+router.get('/admin/gem-activities', gems.listActivities);
+router.post('/admin/gem-activities', validateBody(gemActivitySchema.fork(['name', 'gems'], (x) => x.required())), gems.createActivity);
+router.patch('/admin/gem-activities/:activityId', validateBody(gemActivitySchema), gems.updateActivity);
+router.post('/admin/gem-activities/:activityId/archive', validateBody(archiveGemActivitySchema), gems.archiveActivity);
 router.get('/admin/founder-inbox', validateQuery(founderInboxQuerySchema), founderInbox.list);
 router.get('/admin/founder-inbox/:id', founderInbox.open);
 router.patch('/admin/founder-inbox/:id', validateBody(founderMessageUpdateSchema), founderInbox.update);
@@ -226,6 +234,8 @@ router.post(
 );
 
 // Gems (chapter leader journey 8). Leaders review; District Directors only view.
+// Leaders see the gem table when reviewing claims.
+router.get('/gem-activities', authenticatePortal, gems.listActivities);
 router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);
 router.get('/gem-claims/:claimId', authenticatePortal, gems.getClaim);
 router.post('/gem-claims/:claimId/approve', authenticatePortal, validateBody(approveGemSchema), gems.approve);

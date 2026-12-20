@@ -4,6 +4,8 @@ import { PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { notifyClubLeaders, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
+import { rewardInviter } from './inviteService';
+import { awardEligibility } from './gemActivityService';
 
 // Gems / Kindness Quest (plan build step 6; volunteer journey 7, chapter leader journey 8,
 // Volunteer profile Gems tab). Volunteers claim, chapter leaders review one by one, DDs only view.
@@ -54,13 +56,21 @@ export async function gemTotals(userIds: string[]): Promise<Map<string, number>>
   return totals;
 }
 
-const claimInclude = { resubmission: { select: { id: true } } } as const;
+/** Most gems a claim can get: its activity's value, or the old 1-to-5 scale for older claims. */
+function maxGemsFor(c: { activity: { gems: number } | null }) {
+  return c.activity ? c.activity.gems : MAX_GEMS;
+}
+
+const claimInclude = { resubmission: { select: { id: true } }, activity: { select: { id: true, name: true, gems: true } } } as const;
 type ClaimWithResubmission = Prisma.GemClaimGetPayload<{ include: typeof claimInclude }>;
 
 function claimView(c: ClaimWithResubmission) {
   return {
     id: c.id,
     clubId: c.clubId,
+    // The gem activity claimed and the most gems it can give (null for claims sent before the gem table).
+    activity: c.activity ? { id: c.activity.id, name: c.activity.name, maxGems: c.activity.gems } : null,
+    maxGems: maxGemsFor(c),
     title: c.title,
     description: c.description,
     happenedOn: c.happenedOn,
@@ -107,6 +117,7 @@ export async function myClaim(userId: string, claimId: string) {
 }
 
 export interface ClaimInput {
+  activityId?: string;
   title: string;
   description: string;
   happenedOn: string | Date;
@@ -125,6 +136,13 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
   if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future');
   if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos`);
 
+  // Which gem activity: one from the gem table, or "Other act of kindness" when none is picked.
+  const activity = input.activityId
+    ? await prisma.gemActivity.findUnique({ where: { id: input.activityId } })
+    : await prisma.gemActivity.findUnique({ where: { key: 'OTHER' } });
+  if (input.activityId && (!activity || activity.archivedAt)) throw new NotFoundError('That gem activity isn’t available');
+  if (activity?.kind === 'AUTO') throw new BadRequestError('These gems are given automatically, no claim needed');
+
   let resubmittedFromId: string | null = null;
   if (input.resubmitOf) {
     const earlier = await prisma.gemClaim.findFirst({ where: { id: input.resubmitOf, userId }, include: claimInclude });
@@ -136,6 +154,7 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
     data: {
       userId,
       clubId: membership.clubId,
+      activityId: activity?.id ?? null,
       title: input.title.trim(),
       description: input.description.trim(),
       happenedOn,
@@ -307,9 +326,12 @@ async function waitingClaim(access: PortalAccess, claimId: string) {
   return claim;
 }
 
-export async function approveClaim(access: PortalAccess, claimId: string, gems: number, now = new Date()) {
+export async function approveClaim(access: PortalAccess, claimId: string, requested: number | undefined, now = new Date()) {
   const claim = await waitingClaim(access, claimId);
-  if (!Number.isInteger(gems) || gems < 1 || gems > MAX_GEMS) throw new BadRequestError(`Grant 1 to ${MAX_GEMS} gems`);
+  // A leader gives the activity's gems, or fewer when only part of it was done.
+  const max = maxGemsFor(claim);
+  const gems = requested ?? max;
+  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems`);
   // Guard against two leaders reviewing the same claim at once.
   const res = await prisma.gemClaim.updateMany({
     where: { id: claim.id, status: 'WAITING' },
@@ -322,6 +344,8 @@ export async function approveClaim(access: PortalAccess, claimId: string, gems: 
     body: `Your claim "${claim.title}" is approved.`,
     link: `gem:${claim.id}`,
   });
+  // A friend's first verified activity earns the Volunteer who invited them their referral gems.
+  await rewardInviter(claim.userId, now);
   return getClaim(access, claim.id, now);
 }
 
@@ -362,7 +386,8 @@ export async function editGems(access: PortalAccess, claimId: string, gems: numb
   const claim = await loadClaim(access, claimId);
   requireReviewer(access, claim.clubId);
   if (claim.status !== 'APPROVED' || claim.gems === null) throw new ConflictError('Only granted claims can be changed');
-  if (!Number.isInteger(gems) || gems < 1 || gems > MAX_GEMS) throw new BadRequestError(`Grant 1 to ${MAX_GEMS} gems`);
+  const max = maxGemsFor(claim);
+  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems`);
   if (gems === claim.gems) throw new BadRequestError('Pick a different number of gems');
   if (!reason.trim()) throw new BadRequestError('Add a reason');
   await prisma.$transaction([
@@ -382,13 +407,16 @@ export async function volunteerGems(access: PortalAccess, clubId: string, member
   await requireManagedClub(access, clubId);
   const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
   if (!m) throw new NotFoundError('Volunteer not found in this chapter');
-  const [claims, totals] = await Promise.all([
+  const [claims, totals, eligibility] = await Promise.all([
     prisma.gemClaim.findMany({ where: { userId: m.userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
     gemTotals([m.userId]),
+    awardEligibility([m.userId]),
   ]);
   const last = claims[0]?.createdAt ?? null;
   return {
     totalGems: totals.get(m.userId) ?? 0,
+    // Compulsory gem activities still to do before awards (Volunteer of the month, letters).
+    awards: eligibility.get(m.userId)!,
     waiting: claims.filter((c) => c.status === 'WAITING').length,
     activity: gemActivity(last, now),
     claims: claims.map((c) => ({

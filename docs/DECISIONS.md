@@ -110,8 +110,8 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **Invite a friend.** `GET /users/me/invite` gives the Volunteer's own 8-character code, a ready
   message and a WhatsApp share link (the app opens WhatsApp so they can pick a friend), plus the
   friends who joined. The friend enters the code in their first 14 days (`POST /users/me/invite-code`,
-  or `inviteCode` with their details). When the friend finishes their details, the inviter gets
-  **2 gems** (Claude's choice; gems per claim are 1 to 5). One reward per friend, at most 25 rewarded
+  or `inviteCode` with their details). Changed 20 Dec: see "Gem table, compulsory activities and referrals" below
+  (25 gems after the friend's first verified activity). One reward per friend, at most 25 rewarded
   invites a year, no own code. Set `INVITE_LINK_BASE` to add an app download link to the message.
   Code: `inviteService.ts`, `gem_awards` table. Test: `activity.db.test.ts`.
 - **Gems history.** `GET /gems` now has `history`: every gem earned (approved claims and invite gems),
@@ -178,6 +178,35 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   Test: `publicProjects.db.test.ts`.
 - **Privacy note:** committee contact numbers are public on this page, as asked. Leaders can type a
   different contact number for a role (for example a chapter phone) instead of the Volunteer's own.
+
+## Gem table, compulsory activities and referrals (Nish, 20 Dec 2026)
+
+- **The gem table** (`gem_activities`) lists what earns gems and how many. The super admin edits
+  values and wording, adds and removes activities, and marks compulsory ones on the portal's
+  **Gem table** page (`/portal/admin/gem-activities`). Changes apply to gems given from then on.
+  Starting values (Nish's list): complete volunteer profile 10 (automatic), orientation 25, training
+  course 30, organise an approved event 100, awareness programme 75, verified pollution report 15,
+  recruit a volunteer who completes an event 25 (automatic), monthly challenge 50, mentor a new
+  volunteer 50, plus "Other act of kindness" up to 5 (the old 1-to-5 claims). **No gems for project
+  hours** (Nish dropped "one verified volunteering hour = 20 gems"): hours give volunteer points only.
+- **Claims pick an activity.** `GET /gems/activities` gives the app the list, what the Volunteer has
+  done and their award eligibility. A claim sends `activityId` (none = "Other act of kindness"). The
+  chapter leader gives the activity's value, or fewer if only part was done (slider up to the value).
+  Automatic activities can't be claimed. Removed activities stay in history but can't be claimed;
+  built-in ones (profile, referral, other) can't be removed, only changed.
+- **Complete volunteer profile** is given once, automatically, when name, birthday, phone, photo and at
+  least one skill are filled in (Claude's definition).
+- **Compulsory activities gate awards.** A Volunteer is eligible for awards (Volunteer of the month,
+  recommendation letters) only after doing every compulsory activity. The app and the Volunteer's
+  Gems tab in the portal show what is still missing. The 500-point certificate is NOT gated: it stays
+  on volunteer points as decided earlier (Claude's reading).
+- **Referrals (replaces "2 gems at sign-up").** Every Volunteer has a code, a link (once
+  `INVITE_LINK_BASE` is set) and a QR payload, with WhatsApp and Facebook share links; Instagram uses
+  the phone's share sheet. The inviter gets the "Recruit a volunteer" gems (25) when the friend
+  finishes their **first verified activity**: project points added after report approval, or a gem
+  claim approved. Still one reward per friend and at most 25 rewarded friends a year.
+- **Rewards marketplace will spend gems** (Nish): a spendable balance; the all-time gem total for the
+  competition and volunteer points are never reduced.
 
 ## How changes are made
 
