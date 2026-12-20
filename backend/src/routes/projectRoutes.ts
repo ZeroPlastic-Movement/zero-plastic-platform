@@ -14,6 +14,7 @@ router.get('/', authenticate, validateQuery(listProjectsQuerySchema), projects.l
 // Discover: every chapter's upcoming projects with filters; the lists behind the pickers.
 router.get('/discover', authenticate, validateQuery(discoverQuerySchema), discoverCtl.discover);
 router.get('/options', discoverCtl.options);
+router.get('/:projectId/calendar.ics', authenticate, projects.calendarIcs);
 router.get('/:projectId', authenticate, projects.get);
 router.put('/:projectId/rsvp', authenticate, validateBody(rsvpSchema), projects.rsvp);
 router.post('/:projectId/check-in', authenticate, validateBody(checkInSchema), projects.checkIn);

@@ -12,6 +12,8 @@ export async function resetDatabase(): Promise<void> {
     'users',
     'founder_messages',
     'gem_awards',
+    'project_reminders',
+    'project_leader_reminders',
     'portal_registrations',
     'portal_signup_links',
     'portal_password_tokens',

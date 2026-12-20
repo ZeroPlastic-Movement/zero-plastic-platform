@@ -184,13 +184,14 @@ model User {
   // Blacklist (District Director and above): status is BANNED while these are set.
   blacklistedAt       DateTime?
   blacklistReason     String?
-  blacklistedById     String?          @db.Uuid
+  blacklistedById     String?           @db.Uuid
   // District whose Directors may lift it (the chapter's district at the time).
-  blacklistDistrictId String?          @db.Uuid
+  blacklistDistrictId String?           @db.Uuid
   projectRoles        ProjectRole[]
   bonusPoints         BonusPoints[]
   founderMessages     FounderMessage[]
   gemAwards           GemAward[]
+  projectReminders    ProjectReminder[]
 
   @@index([status])
   @@map("users")
@@ -695,22 +696,24 @@ model Project {
   updatedAt            DateTime             @updatedAt
   deletedAt            DateTime?
 
-  club        Club?             @relation(fields: [clubId], references: [id], onDelete: Restrict)
-  districts   ProjectDistrict[]
-  partners    ProjectPartner[]
-  documents   ProjectDocument[]
-  reviews     ProjectReview[]
-  history     ProjectEvent[]
-  rsvps       Rsvp[]
-  attendances Attendance[]
-  fixes       AttendanceFix[]
-  feedback    Feedback[]
-  report      ProjectReport?
-  messages    ClubMessage[]
-  points      PointsEntry[]
-  committee   ProjectRole[]
-  bonuses     BonusPoints[]
-  sites       CheckInSite[]
+  club            Club?                   @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  districts       ProjectDistrict[]
+  partners        ProjectPartner[]
+  documents       ProjectDocument[]
+  reviews         ProjectReview[]
+  history         ProjectEvent[]
+  rsvps           Rsvp[]
+  attendances     Attendance[]
+  fixes           AttendanceFix[]
+  feedback        Feedback[]
+  report          ProjectReport?
+  messages        ClubMessage[]
+  points          PointsEntry[]
+  committee       ProjectRole[]
+  bonuses         BonusPoints[]
+  sites           CheckInSite[]
+  reminders       ProjectReminder[]
+  leaderReminders ProjectLeaderReminder[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -1362,4 +1365,44 @@ model ProjectDistrict {
   @@id([projectId, districtId])
   @@index([districtId])
   @@map("project_districts")
+}
+
+// ============ Event reminders ============
+
+enum ReminderKind {
+  RSVP_CONFIRMED
+  DAYS_3
+  DAY_1
+  HOURS_2
+  FEEDBACK
+}
+
+// One row per reminder sent, so the reminder job never sends the same one twice. Time reminders are
+// cleared when a project's time changes, so they go out again for the new time.
+model ProjectReminder {
+  id        String       @id @default(uuid()) @db.Uuid
+  projectId String       @db.Uuid
+  userId    String       @db.Uuid
+  kind      ReminderKind
+  sentAt    DateTime     @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId, kind])
+  @@map("project_reminders")
+}
+
+// Reminders to a project's leaders (day before; report due in 3 days and on the due date), once each.
+model ProjectLeaderReminder {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  // TOMORROW, REPORT_DUE_3, REPORT_DUE_0
+  kind      String
+  sentAt    DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, kind])
+  @@map("project_leader_reminders")
 }

@@ -22,8 +22,8 @@ export const CLUB_ALERTS = {
     universityOnly: true,
   },
   PROJECT_REVIEWED: { group: 'Projects', label: 'Project reviewed', hint: 'The District Director approves or rejects a project.' },
-  PROJECT_TOMORROW: { group: 'Projects', label: 'Day before a project', hint: 'Reminder with RSVPs and check-in details. Coming soon.' },
-  REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date. Coming soon.' },
+  PROJECT_TOMORROW: { group: 'Projects', label: 'Day before a project', hint: 'Reminder with RSVPs and check-in details.' },
+  REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date.' },
   REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
   MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },
@@ -37,13 +37,15 @@ export const DISTRICT_ALERTS = {
   REPORT_SUBMITTED: { group: 'Projects and reports', label: 'Report sent for review', hint: 'A chapter sends a project report for your review.' },
   BONUS_APPROVAL: { group: 'Points', label: 'Manual points to approve', hint: 'A coordinator gives a Volunteer more than 100 points at once.' },
   PARTNER_APPROVAL: { group: 'Partners', label: 'Partners to approve', hint: 'A new partner, a partner edit, or a partner added to a project.' },
+  PROJECT_CHANGED: { group: 'Projects and reports', label: 'Approved project changed', hint: 'A chapter moves the time or place of an approved project.' },
 } as const;
 export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
 
 export const VOLUNTEER_ALERTS = {
   NEW_PROJECT: { group: 'Projects', label: 'New projects in your club', hint: 'When your leader posts a new project' },
-  PROJECT_REMINDER: { group: 'Projects', label: 'Reminders', hint: 'Day before, starting soon, check out (coming soon)' },
+  PROJECT_REMINDER: { group: 'Projects', label: 'Reminders', hint: 'When you say you’re going, 3 days, 1 day and 2 hours before, and a feedback request after' },
   PROJECT_CANCELLED: { group: 'Projects', label: 'Cancellations', hint: 'Always on, so you never go to a cancelled project', locked: true },
+  PROJECT_CHANGED: { group: 'Projects', label: 'Time or place changes', hint: 'Always on, so you go at the right time and place', locked: true },
   POINTS_ADDED: { group: 'Points and levels', label: 'Points added', hint: 'When your points are approved' },
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
