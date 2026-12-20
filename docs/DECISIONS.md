@@ -273,6 +273,21 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   notification and shows in the app (`GET /users/me/month-awards`). A choice can be undone.
 - In the first 7 days of each month, District Directors who haven't chosen get one reminder.
 
+## Volunteer retention (requested 20 Dec 2026)
+
+- **Portal page "Retention"** (`GET /portal/retention`) for chapter leaders (their chapters), District
+  Directors (their district, with a chapter breakdown) and the national team (all districts).
+- "Taking part" = checking in at a project. Each Volunteer has one status (Claude's definitions):
+  **Active** (took part in the last 30 days), **New** (joined in the last 30 days, not yet taken part),
+  **Never took part** (joined over 30 days ago), **Inactive 30+ / 60+ / 90+ days** (last took part
+  30-60 / 60-90 / over 90 days ago).
+- Flags on top: **Potential leader** = 3+ projects in 90 days, came to at least 80% of the projects
+  they said "going" to, and no active Exco/board position yet. **Often drops out** = 3+ no-shows or
+  "going" changed to "can't go" in 90 days.
+- **Declining chapter** = Volunteers taking part in the last 30 days fell to 75% or less of the 30 days
+  before (only when at least 3 took part before).
+- Lists show the Volunteer's phone so leaders can call, and link to the Volunteer's profile.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

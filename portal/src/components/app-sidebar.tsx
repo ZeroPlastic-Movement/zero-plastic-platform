@@ -13,6 +13,7 @@ import {
   GemIcon,
   FileSignatureIcon,
   TrophyIcon,
+  HeartPulseIcon,
   ListChecksIcon,
   HandshakeIcon,
   HouseIcon,
@@ -123,6 +124,12 @@ const NAV: NavItem[] = [
     show: canManageChapters,
   },
   { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },
+  {
+    href: "/retention/",
+    label: "Retention",
+    icon: HeartPulseIcon,
+    show: canSeeVolunteers,
+  },
   {
     href: "/volunteer-of-the-month/",
     label: "Volunteer of the month",

@@ -37,6 +37,7 @@ import {
   messageAudienceQuerySchema,
   rejectMessageSchema,
   dashboardQuerySchema,
+  retentionQuerySchema,
   exportReportsQuerySchema,
   portalNotificationsQuerySchema,
   notificationChannelSchema,
@@ -284,6 +285,7 @@ router.put('/districts/:districtId/alerts', authenticatePortal, validateBody(ale
 // Dashboards: chapter leader (one chapter) and District Director (district, or all for national).
 router.get('/dashboard/clubs/:clubId', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.club);
 router.get('/dashboard/district', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.district);
+router.get('/retention', authenticatePortal, validateQuery(retentionQuerySchema), dashboards.retention);
 
 // Chapter messages to its own Volunteers; push messages need the coordinator's approval.
 router.get('/clubs/:clubId/messages', authenticatePortal, messages.list);

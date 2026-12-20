@@ -753,3 +753,9 @@ export const chooseWinnerSchema: ObjectSchema = Joi.object({
   userId: uuid.required(),
   note: Joi.string().trim().max(500).allow(''),
 });
+
+export const retentionQuerySchema = Joi.object({
+  clubId: Joi.string().uuid(),
+  districtId: Joi.string().uuid(),
+  segment: Joi.string().valid('ACTIVE', 'NEW', 'NEVER', 'INACTIVE_30', 'INACTIVE_60', 'INACTIVE_90', 'POTENTIAL_LEADER', 'FREQUENT_CANCELLER'),
+}).oxor('clubId', 'districtId');
