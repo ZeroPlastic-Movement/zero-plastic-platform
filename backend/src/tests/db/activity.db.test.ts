@@ -4,7 +4,7 @@ import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
-import { describeDb, resetDatabase } from './helpers';
+import { describeDb, resetDatabase, resetGemTable } from './helpers';
 
 type Auth = Record<string, string>;
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,6 +19,7 @@ describeDb('Invite a friend, my projects and leaderboards (database)', () => {
   describe('invite a friend', () => {
     beforeEach(async () => {
       await resetDatabase();
+      await resetGemTable();
     });
 
     async function newUser(email: string, opts: { done?: boolean; daysOld?: number } = {}) {
@@ -34,12 +35,13 @@ describeDb('Invite a friend, my projects and leaderboards (database)', () => {
     }
     const details = (phone: string, extra: object = {}) => ({ name: 'Nimal Perera', phone, birthday: '2001-04-05', ...extra });
 
-    it('the inviter earns gems once the friend finishes signing up', async () => {
+    it('the inviter earns gems once the friend finishes their first verified activity', async () => {
       const amaya = await newUser('amaya@example.org', { done: true });
       const invite = await request(app).get('/users/me/invite').set(amaya.auth).expect(200);
       expect(invite.body.code).toMatch(/^[A-Z2-9]{8}$/);
       expect(invite.body.whatsappUrl).toContain('https://wa.me/?text=');
       expect(decodeURIComponent(invite.body.whatsappUrl)).toContain(invite.body.code);
+      expect(invite.body).toMatchObject({ gemsPerFriend: 25, qrPayload: invite.body.code, link: null, facebookUrl: null });
       // The code stays the same.
       expect((await request(app).get('/users/me/invite').set(amaya.auth)).body.code).toBe(invite.body.code);
 
@@ -54,21 +56,44 @@ describeDb('Invite a friend, my projects and leaderboards (database)', () => {
       let mine = (await request(app).get('/users/me/invite').set(amaya.auth)).body;
       expect(mine.friends).toEqual([expect.objectContaining({ status: 'SIGNING_UP', gems: 0 })]);
 
+      // Signing up alone earns nothing yet.
       await request(app).post('/users/me/details').set(nimal.auth).send(details('+94771110001')).expect(200);
       mine = (await request(app).get('/users/me/invite').set(amaya.auth)).body;
-      expect(mine.gemsEarned).toBe(2);
-      expect(mine.friends[0]).toMatchObject({ status: 'GEMS_ADDED', gems: 2, name: 'Nimal Perera' });
+      expect(mine.gemsEarned).toBe(0);
+      expect(mine.friends[0]).toMatchObject({ status: 'WAITING_FIRST_ACTIVITY', gems: 0 });
+
+      // The friend's first approved gem claim is their first verified activity.
+      const district = await prisma.district.create({ data: { name: 'Colombo' } });
+      const club = await prisma.club.create({ data: { districtId: district.id, type: 'DISTRICT', name: 'Colombo District Club' } });
+      await prisma.clubMembership.create({ data: { clubId: club.id, userId: nimal.id, status: 'ACTIVE', joinedAt: new Date() } });
+      const lead = await prisma.portalUser.create({ data: { email: 'lead@example.org', name: 'Lead', roles: { create: [{ scope: 'CLUB', scopeId: club.id }] } } });
+      const claim = await request(app)
+        .post('/gems/claims')
+        .set(nimal.auth)
+        .send({ title: 'Beach bags', description: 'Picked up bags', happenedOn: new Date().toISOString().slice(0, 10), photoUrls: ['https://x.org/a.jpg'] })
+        .expect(201);
+      await request(app)
+        .post(`/portal/gem-claims/${claim.body.id}/approve`)
+        .set({ Authorization: `Bearer ${signPortalAccessToken({ sub: lead.id, superAdmin: false })}` })
+        .send({ gems: 2 })
+        .expect(200);
+      mine = (await request(app).get('/users/me/invite').set(amaya.auth)).body;
+      expect(mine.gemsEarned).toBe(25);
+      expect(mine.friends[0]).toMatchObject({ status: 'GEMS_ADDED', gems: 25, name: 'Nimal Perera' });
       const gems = (await request(app).get('/gems').set(amaya.auth)).body;
-      expect(gems.totalGems).toBe(2);
-      expect(gems.history).toEqual([expect.objectContaining({ kind: 'INVITE', gems: 2, title: 'Invited Nimal Perera' })]);
+      expect(gems.totalGems).toBe(25);
+      expect(gems.history).toEqual([expect.objectContaining({ kind: 'INVITE', gems: 25, title: 'Recruited Nimal Perera' })]);
       expect(await prisma.notification.count({ where: { userId: amaya.id, type: 'INVITE_GEMS' } })).toBe(1);
+      // The gem table shows the referral activity as done.
+      const acts = (await request(app).get('/gems/activities').set(amaya.auth)).body;
+      expect(acts.activities.find((a: { key: string }) => a.key === 'REFERRAL')).toMatchObject({ gems: 25, timesDone: 1, done: true });
 
       // The code can also be given with the details; a bad code saves nothing.
       const kasun = await newUser('kasun@example.org');
       expect((await request(app).post('/users/me/details').set(kasun.auth).send(details('+94771110002', { inviteCode: 'ZZZZZZZZ' }))).status).toBe(404);
       expect((await prisma.user.findUnique({ where: { id: kasun.id } }))!.detailsCompletedAt).toBeNull();
       await request(app).post('/users/me/details').set(kasun.auth).send(details('+94771110002', { inviteCode: invite.body.code })).expect(200);
-      expect((await request(app).get('/users/me/invite').set(amaya.auth)).body.gemsEarned).toBe(4);
+      expect((await request(app).get('/users/me/invite').set(amaya.auth)).body.friends).toHaveLength(2);
 
       // Too late for an old account.
       const old = await newUser('old@example.org', { done: true, daysOld: 20 });

@@ -11,6 +11,7 @@ import {
   Building2Icon,
   ClipboardCheckIcon,
   GemIcon,
+  ListChecksIcon,
   HandshakeIcon,
   HouseIcon,
   InboxIcon,
@@ -120,6 +121,12 @@ const NAV: NavItem[] = [
     show: canManageChapters,
   },
   { href: "/districts/", label: "Districts", icon: MapIcon, show: isNational },
+  {
+    href: "/gem-table/",
+    label: "Gem table",
+    icon: ListChecksIcon,
+    show: (u) => u.isSuperAdmin,
+  },
   {
     href: "/founder-inbox/",
     label: "Founder inbox",

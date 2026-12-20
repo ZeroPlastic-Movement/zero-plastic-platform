@@ -7,6 +7,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
+import { rewardInviter } from './inviteService';
 import { ProjectScope, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
@@ -396,6 +397,8 @@ export async function approveReport(access: PortalAccess, projectId: string, now
   await issueDueCertificates(earners.map((r) => r.userId), now);
   logger.info(`Report for project ${projectId} approved; points for ${earners.length} volunteers`);
   await notifyApproved(project, earners, before);
+  // A Volunteer's first verified activity earns whoever invited them their referral gems.
+  for (const r of earners) await rewardInviter(r.userId, now);
   return getReport(access, projectId, now);
 }
 

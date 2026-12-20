@@ -75,6 +75,8 @@ export function ClaimReview() {
     api<GemClaimDetails>(`/portal/gem-claims/${id}`)
       .then((res) => {
         setC(res);
+        // Start at the activity's full value; the leader can give fewer.
+        setGems(res.maxGems ?? 1);
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
@@ -190,6 +192,11 @@ export function ClaimReview() {
         <h1 className="text-display-md text-contrast">{c.title}</h1>
         <GemStatusBadge status={c.status} />
       </header>
+      {c.activity ? (
+        <p className="text-body-md text-muted-foreground">
+          Gem activity: {c.activity.name} (up to {c.activity.maxGems} gems)
+        </p>
+      ) : null}
 
       {c.earlier ? (
         <div
@@ -291,7 +298,11 @@ export function ClaimReview() {
 
           {c.canReview ? (
             <div className="space-y-5 rounded-md border bg-card p-4">
-              <GemsSlider value={gems} onChange={setGems} />
+              <GemsSlider
+                value={gems}
+                onChange={setGems}
+                max={c.maxGems ?? 5}
+              />
               <div className="flex gap-2">
                 <Button
                   variant="outline"

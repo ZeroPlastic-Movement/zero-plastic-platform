@@ -9,6 +9,8 @@ const router = Router();
 router.param('claimId', requireUuidParam);
 
 router.get('/', authenticate, validateQuery(myGemsQuerySchema), gems.myGems);
+// The gem table: what earns gems, what the Volunteer has done, and award eligibility.
+router.get('/activities', authenticate, gems.myActivities);
 router.post('/claims', authenticate, validateBody(gemClaimSchema), gems.submit);
 router.get('/claims/:claimId', authenticate, gems.myClaim);
 

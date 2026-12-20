@@ -29,3 +29,24 @@ export async function resetDatabase(): Promise<void> {
   ];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(', ')} CASCADE`);
 }
+
+/** The gem table is seeded by a migration (not truncated): put it back to the starting values. */
+export const SEED_GEM_TABLE: Array<[string, number]> = [
+  ['Complete volunteer profile', 10],
+  ['Complete orientation', 25],
+  ['Complete a training course', 30],
+  ['Organise an approved event', 100],
+  ['Conduct an awareness programme', 75],
+  ['Submit a verified pollution report', 15],
+  ['Recruit a volunteer who completes an event', 25],
+  ['Complete a monthly challenge', 50],
+  ['Mentor a new volunteer', 50],
+  ['Other act of kindness', 5],
+];
+
+export async function resetGemTable(): Promise<void> {
+  await prisma.gemActivity.deleteMany({ where: { name: { notIn: SEED_GEM_TABLE.map(([n]) => n) } } });
+  for (const [name, gems] of SEED_GEM_TABLE) {
+    await prisma.gemActivity.updateMany({ where: { name }, data: { gems, compulsory: false, archivedAt: null } });
+  }
+}

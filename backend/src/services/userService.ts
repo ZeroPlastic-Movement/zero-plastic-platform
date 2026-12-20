@@ -1,5 +1,6 @@
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
-import { rewardInviter, useInviteCode } from './inviteService';
+import { useInviteCode } from './inviteService';
+import { checkProfileComplete } from './gemActivityService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
@@ -138,6 +139,8 @@ export async function updateProfile(
   if (Object.keys(profileFields).length > 0) {
     await userRepository.updateProfile(userId, profileFields);
   }
+  // "Complete volunteer profile" gems, once everything is filled in.
+  if (existing.detailsCompletedAt) await checkProfileComplete(userId);
   return getProfile(userId);
 }
 
@@ -180,7 +183,7 @@ export async function completeDetails(
   // A friend's invite code, if given, is checked before anything is saved.
   if (inviteCode) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);
-  await rewardInviter(userId);
+  await checkProfileComplete(userId);
   logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);
 }

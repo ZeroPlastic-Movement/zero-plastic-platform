@@ -70,11 +70,16 @@ export function GemsSlider({
   value,
   onChange,
   id = "gems",
+  max = 5,
 }: {
   value: number;
   onChange: (n: number) => void;
   id?: string;
+  /** The gem activity's value (older claims: 5). */
+  max?: number;
 }) {
+  const ticks =
+    max <= 10 ? Array.from({ length: max }, (_, i) => i + 1) : [1, max];
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
@@ -85,14 +90,14 @@ export function GemsSlider({
         id={id}
         type="range"
         min={1}
-        max={5}
+        max={max}
         step={1}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className="w-full accent-[var(--brand)]"
       />
       <div className="flex justify-between text-body-sm text-muted-foreground">
-        {[1, 2, 3, 4, 5].map((n) => (
+        {ticks.map((n) => (
           <span key={n}>{n}</span>
         ))}
       </div>
@@ -106,7 +111,12 @@ export function EditGemsDialog({
   onOpenChange,
   onDone,
 }: {
-  claim: { id: string; gems: number | null; title: string } | null;
+  claim: {
+    id: string;
+    gems: number | null;
+    title: string;
+    maxGems?: number;
+  } | null;
   onOpenChange: (o: boolean) => void;
   onDone: (c: GemClaimDetails) => void;
 }) {
@@ -131,7 +141,7 @@ function EditGemsForm({
   onCancel,
   onDone,
 }: {
-  claim: { id: string; gems: number | null; title: string };
+  claim: { id: string; gems: number | null; title: string; maxGems?: number };
   onCancel: () => void;
   onDone: (c: GemClaimDetails) => void;
 }) {
@@ -164,7 +174,12 @@ function EditGemsForm({
           {claim.title}. The Volunteer sees only the new number.
         </DialogDescription>
       </DialogHeader>
-      <GemsSlider value={gems} onChange={setGems} id="edit-gems" />
+      <GemsSlider
+        value={gems}
+        onChange={setGems}
+        id="edit-gems"
+        max={claim.maxGems ?? 5}
+      />
       <div className="space-y-2">
         <Label htmlFor="edit-gems-reason">Reason</Label>
         <Textarea
