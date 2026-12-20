@@ -196,3 +196,43 @@ District Director review step (step 3, without RSVP and notifications) in its ow
    "add co-leader" and "invite District team member" actions only work for users who already have a portal account.]
 5. **DD open points.** [Invites expire after 7 days. A deactivated chapter's upcoming projects are
    cancelled with a notice. Moving a volunteer cancels their upcoming RSVPs. No "nudge leader" in v1.]
+
+## 8. Pending requirements (recorded, not built)
+
+### 8.1 District Director suspends a project — PENDING NISH'S APPROVAL TO BUILD
+
+Requested by Nish on 20 Dec 2026. Recorded in the specification only; **do not build until Nish
+confirms.**
+
+**Why.** A project, finished or not, may later turn out to be unethical or fake, for example set up to
+mislead the movement and earn volunteer marks (volunteer points = volunteer hours).
+
+**Rule.**
+- The District Director of the project's district can **suspend** a project at any stage, including
+  after it is completed and its report is approved. (Nish's words use both "cancel" and "suspend";
+  this is a separate state from the leader's existing `CANCELLED`, so it is called **Suspended**.)
+- A suspended project is **never deleted**. It stays on record everywhere it appeared: the project page,
+  every Volunteer's profile and history, the chapter (club) profile, dashboards, reports and exports.
+- Everywhere it appears it is shown **in red and labelled "Suspended"**.
+- **Volunteer marks are taken back**: each Volunteer loses exactly the volunteer points (marks) they
+  earned **from that project only**. Points from other projects are not touched. Their total goes down
+  by that amount.
+
+**Proposed details (Claude's suggestions, for Nish to confirm or change).**
+1. Who: the project's District Director; for national projects, its assigned District Directors; the
+   national team and super admin can too. Chapter leaders cannot.
+2. A reason is required and is kept with the project (who suspended it and when). The permanent audit
+   log records the suspension and every points change it makes.
+3. How marks are taken back: each Volunteer's points entries for that project are marked reversed (not
+   deleted), so the history shows "+30 Clean-up" and then "−30 Clean-up (project suspended)" in red.
+   Pending points that were not yet added are simply dropped.
+4. Also reversed: manual (bonus) points given for that project and committee points for online
+   projects. Gems are not affected (gems are separate from volunteer marks).
+5. Certificates and levels follow the new total. A certificate already issued stays in the history but
+   is marked superseded if the Volunteer drops below 500 points.
+6. The Volunteers who took part and the chapter's leaders get a notification with the reason.
+7. Upcoming suspended projects disappear from Discover; RSVPs are cancelled.
+8. A suspension can be lifted by a District Director or above (with a reason), which gives the marks
+   back. (Or: suspension is final. Nish to choose.)
+9. The project counts as suspended, not completed, in chapter and district numbers (hours, projects,
+   plastic), and Volunteer of the month and letters ignore it.

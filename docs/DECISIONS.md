@@ -356,6 +356,15 @@ who did what, kept forever.
 - Only the super admin sees it (portal Admin > Audit log): search, filter by person, action and
   date, per-record history, CSV download (the download is itself recorded).
 
+## Project suspension by the District Director (PENDING Nish's approval to build, 20 Dec 2026)
+
+- Nish asked (20 Dec 2026) that a District Director can suspend a project, finished or not, that turns
+  out to be unethical or fake. The project is never deleted; it shows in red as "Suspended" everywhere
+  (project, Volunteer profiles, chapter profile), and each Volunteer loses exactly the volunteer marks
+  earned from that project.
+- **Status: specification only.** Full rule and proposed details are in
+  `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1. Nish will confirm before it is built.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
