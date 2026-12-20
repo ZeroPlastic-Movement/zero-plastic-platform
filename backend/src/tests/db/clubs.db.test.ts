@@ -81,8 +81,9 @@ describeDb('Districts, chapters and membership (database)', () => {
     expect((await request(app).post('/portal/clubs').set(leader.auth).send({ districtId: colombo.id, type: 'DISTRICT', name: 'X' })).status).toBe(403);
 
     const list = await request(app).get('/portal/clubs').set(dd.auth);
-    expect(list.body).toHaveLength(1);
-    expect(list.body[0].needsLeader).toBe(true);
+    // The district's own club (made with the district) and the new one.
+    expect(list.body.map((c: { name: string }) => c.name)).toEqual(['Colombo District Club', 'Colombo North']);
+    expect(list.body[1].needsLeader).toBe(true);
   });
 
   it('volunteer joins a district club instantly and sees My Club with leaders', async () => {
@@ -91,7 +92,7 @@ describeDb('Districts, chapters and membership (database)', () => {
     const v = await volunteer('v1@example.org');
 
     const picks = await request(app).get('/clubs').query({ type: 'DISTRICT', districtId: colombo.id }).set(v.auth);
-    expect(picks.body.map((c: { name: string }) => c.name)).toEqual(['Colombo North']);
+    expect(picks.body.map((c: { name: string }) => c.name)).toEqual(['Colombo District Club', 'Colombo North']);
 
     const joined = await request(app).post(`/clubs/${club.id}/join`).set(v.auth).send({});
     expect(joined.status).toBe(201);
@@ -313,7 +314,7 @@ describeDb('Districts, chapters and membership (database)', () => {
       expect((await request(app).post(`/portal/clubs/${a.id}/deactivate`).set(dd.auth).send({})).status).toBe(409);
       expect((await request(app).get('/clubs/me').set(v.auth)).body.name).toBe('A');
       const listed = await request(app).get('/clubs').set(v.auth);
-      expect(listed.body.map((c: { name: string }) => c.name)).toEqual(['B']);
+      expect(listed.body.map((c: { name: string }) => c.name)).toEqual(['B', 'Colombo District Club', 'Gampaha District Club']);
 
       const other = await volunteer('o@example.org');
       expect((await request(app).post(`/clubs/${a.id}/join`).set(other.auth).send({})).status).toBe(404);

@@ -32,7 +32,7 @@ describeDb('Dashboards (database)', () => {
       ({ Authorization: `Bearer ${(await request(app).post('/portal/auth/login').send({ email, password: created.body.password })).body.tokens.accessToken}` });
     ddAuth = await login('district.director.demo@example.org');
     leaderAuth = await login('chapter.leader.demo@example.org');
-    clubId = (await prisma.club.findFirstOrThrow({ where: { name: 'Demo District Club' } })).id;
+    clubId = (await prisma.club.findFirstOrThrow({ where: { name: 'Colombo District Club' } })).id;
   });
   afterAll(async () => {
     await prisma.$disconnect();
@@ -40,7 +40,7 @@ describeDb('Dashboards (database)', () => {
 
   it('chapter leader dashboard', async () => {
     const res = await request(app).get(`/portal/dashboard/clubs/${clubId}`).set(leaderAuth).expect(200);
-    expect(res.body.club.name).toBe('Demo District Club');
+    expect(res.body.club.name).toBe('Colombo District Club');
     expect(res.body.month).toBe(monthOf(new Date()));
     expect(res.body.metrics.totalVolunteers).toBe(7); // 6 active (one is switching to the university chapter) + 1 suspended
     expect(res.body.engagement.total).toBe(6);
@@ -59,7 +59,7 @@ describeDb('Dashboards (database)', () => {
 
   it('District Director dashboard', async () => {
     const res = await request(app).get('/portal/dashboard/district').set(ddAuth).expect(200);
-    expect(res.body.district.name).toBe('Demo District');
+    expect(res.body.district.name).toBe('Colombo');
     expect(res.body.trend).toHaveLength(6);
     expect(res.body.trend[5].month).toBe(res.body.month);
     const kinds = res.body.waiting.map((w: { kind: string }) => w.kind);

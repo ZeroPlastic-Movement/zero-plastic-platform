@@ -37,7 +37,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { canCreateProjects, canSeeVolunteers, projectIds } from "@/lib/access";
+import {
+  canCreateProjects,
+  canSeeVolunteers,
+  clubIds,
+  projectIds,
+} from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
@@ -66,11 +71,8 @@ function isLeaderOf(
 ): boolean {
   return (
     user.isSuperAdmin ||
-    user.roles.some(
-      (r) =>
-        (r.scope === "CLUB" && r.scopeId === clubId) ||
-        (r.scope === "PROJECT" && r.scopeId === projectId),
-    )
+    (!!clubId && clubIds(user).includes(clubId)) ||
+    user.roles.some((r) => r.scope === "PROJECT" && r.scopeId === projectId)
   );
 }
 

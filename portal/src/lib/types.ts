@@ -19,6 +19,8 @@ export interface PortalUser {
   hasPassword: boolean;
   lastLoginAt: string | null;
   roles: PortalRole[];
+  /** Chapters run through the district club this user leads. */
+  managedClubIds?: string[];
 }
 
 export interface PortalTokens {

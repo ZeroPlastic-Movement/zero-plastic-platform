@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   canCreateProjects,
+  clubIds,
   hostName,
   isNational,
   projectIds,
@@ -271,9 +272,7 @@ export function ProjectEditor() {
       .then((list) => {
         const own = user!.isSuperAdmin
           ? list
-          : list.filter((c) =>
-              user!.roles.some((r) => r.scope === "CLUB" && r.scopeId === c.id),
-            );
+          : list.filter((c) => clubIds(user!).includes(c.id));
         const active = own.filter((c) => c.status === "ACTIVE");
         setClubs(active);
         setDraft((d) =>

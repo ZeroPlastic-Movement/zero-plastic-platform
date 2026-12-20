@@ -41,7 +41,6 @@ import {
   clubGemsQuerySchema,
   approveGemSchema,
   approveProjectSchema,
-  districtClubsSchema,
   projectPointsSchema,
   rejectGemSchema,
   editGemsSchema,
@@ -120,7 +119,6 @@ router.delete('/admin/demo-data', portal.removeDemo);
 router.get('/districts', authenticatePortal, clubs.portalListDistricts);
 router.post('/districts', authenticatePortal, validateBody(createDistrictSchema), clubs.portalCreateDistrict);
 router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDistrictSchema), clubs.portalUpdateDistrict);
-router.post('/districts/:districtId/district-clubs', authenticatePortal, validateBody(districtClubsSchema), clubs.portalCreateDistrictClubs);
 
 router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
 router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);

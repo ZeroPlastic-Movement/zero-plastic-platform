@@ -1,3 +1,4 @@
+import { districtClubReach } from './portalAccess';
 import { PortalTokenPurpose, PortalUser } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { env } from '../config/env';
@@ -37,6 +38,8 @@ export interface PortalUserDto {
   hasPassword: boolean;
   lastLoginAt: Date | null;
   roles: Array<{ id: string; scope: string; scopeId: string | null; title: string | null; isClubAdmin: boolean; isCoordinator: boolean }>;
+  /** Chapters run through a district club (its President/Coordinator leads every club in the district). Sign-in and "me" only. */
+  managedClubIds?: string[];
 }
 
 type PortalUserWithRoles = PortalUser & {
@@ -144,7 +147,8 @@ export async function login(rawEmail: string, password: string): Promise<{ user:
     data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
   });
   const tokens = await issueTokens(updated);
-  return { user: toPortalUserDto({ ...updated, roles: user.roles }), tokens };
+  const dto = toPortalUserDto({ ...updated, roles: user.roles });
+  return { user: { ...dto, managedClubIds: await districtClubReach(user.roles) }, tokens };
 }
 
 export async function refreshTokens(rawRefreshToken: string): Promise<PortalTokens> {
@@ -180,7 +184,7 @@ export async function getMe(portalUserId: string): Promise<PortalUserDto> {
   if (!user || user.status !== 'ACTIVE') {
     throw new UnauthorizedError('Portal account not found or disabled');
   }
-  return toPortalUserDto(user);
+  return { ...toPortalUserDto(user), managedClubIds: await districtClubReach(user.roles) };
 }
 
 /** Always answers the same way, so the form can't be used to find out who has an account. */

@@ -92,19 +92,25 @@ describeDb('Project points, check-in sites and district clubs (database)', () =>
     expect(view.body.fixedPoints).toBe(30);
   });
 
-  it('super admin adds Sri Lankan district clubs that Volunteers can join at once', async () => {
-    expect((await request(app).post(`/portal/districts/${district.id}/district-clubs`).set(director).send({ names: ['Colombo'] })).status).toBe(403);
-    expect((await request(app).post(`/portal/districts/${district.id}/district-clubs`).set(superAdmin).send({ names: ['Atlantis'] })).status).toBe(400);
-    const first = await request(app).post(`/portal/districts/${district.id}/district-clubs`).set(superAdmin).send({ names: ['Colombo', 'Gampaha'] }).expect(201);
-    expect(first.body.created).toEqual(['Colombo District Club', 'Gampaha District Club']);
-    const again = await request(app).post(`/portal/districts/${district.id}/district-clubs`).set(superAdmin).send({ names: ['Colombo', 'Kalutara'] }).expect(201);
-    expect(again.body).toEqual({ created: ['Kalutara District Club'], skipped: ['Colombo District Club'] });
-    const colombo = await prisma.club.findFirstOrThrow({ where: { name: 'Colombo District Club' } });
-    expect(colombo.type).toBe('DISTRICT');
+  it('a new district gets its district club, which runs the other clubs of the district', async () => {
+    const created = await request(app).post('/portal/districts').set(superAdmin).send({ name: 'Galle' }).expect(201);
+    const galleClub = await prisma.club.findFirstOrThrow({ where: { districtId: created.body.id } });
+    expect(galleClub).toMatchObject({ name: 'Galle District Club', type: 'DISTRICT' });
+
+    // Non-students join it straight away.
     const v = await volunteer('corp@example.org');
     await prisma.profile.update({ where: { userId: v.id }, data: { volunteerType: 'CORPORATE', companyName: 'Acme' } });
-    const joined = await request(app).post(`/clubs/${colombo.id}/join`).set(v.auth).send({});
+    const joined = await request(app).post(`/clubs/${galleClub.id}/join`).set(v.auth).send({});
     expect(joined.status).toBeLessThan(300);
-    expect(await prisma.clubMembership.count({ where: { userId: v.id, clubId: colombo.id, status: 'ACTIVE' } })).toBe(1);
+    expect(await prisma.clubMembership.count({ where: { userId: v.id, clubId: galleClub.id, status: 'ACTIVE' } })).toBe(1);
+
+    // The district club's President manages a university chapter in the same district, not elsewhere.
+    const ruhuna = await prisma.club.create({ data: { districtId: created.body.id, type: 'UNIVERSITY', name: 'Ruhuna Club', university: 'Ruhuna' } });
+    const uniElsewhere = await prisma.club.create({ data: { districtId: district.id, type: 'UNIVERSITY', name: 'Colombo Uni', university: 'UoC' } });
+    const galleHead = await portal('galle@example.org', [{ scope: 'CLUB', scopeId: galleClub.id, title: 'President', isClubAdmin: true }]);
+    await request(app).get(`/portal/clubs/${ruhuna.id}/volunteers`).set(galleHead.auth).expect(200);
+    expect((await request(app).get(`/portal/clubs/${uniElsewhere.id}/volunteers`).set(galleHead.auth)).status).toBe(403);
+    const me = await request(app).get('/portal/auth/me').set(galleHead.auth).expect(200);
+    expect(me.body.managedClubIds.sort()).toEqual([galleClub.id, ruhuna.id].sort());
   });
 });
