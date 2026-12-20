@@ -1,0 +1,38 @@
+# Checks the live API after each deploy (and on demand from the Actions tab).
+# The container runs "prisma migrate deploy" before it starts, so a healthy API also
+# means every migration applied.
+name: Health check
+
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      API: ${{ vars.API_URL || 'https://api.zeroplasticmovement.org' }}
+    steps:
+      - name: API and database are up
+        run: |
+          # The new container can take a few minutes to start after a deploy.
+          for i in $(seq 1 30); do
+            h=$(curl -s -m 15 "$API/health" || true)
+            d=$(curl -s -m 15 "$API/db-health" || true)
+            echo "try $i: health=$h db=$d"
+            if echo "$h" | grep -q '"OK"\|"ok"' && echo "$d" | grep -q '"Connected"'; then exit 0; fi
+            sleep 20
+          done
+          echo "::error::API not healthy after 10 minutes"
+          exit 1
+      - name: Latest routes are served
+        run: |
+          # Unauthenticated calls must get 401 (route exists), not 404.
+          for path in /portal/notifications /notifications /gems; do
+            code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")
+            echo "$path -> $code"
+            [ "$code" = "401" ] || { echo "::error::$path returned $code"; exit 1; }
+          done
