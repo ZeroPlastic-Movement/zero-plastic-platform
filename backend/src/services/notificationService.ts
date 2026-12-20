@@ -58,6 +58,7 @@ export const VOLUNTEER_ALERTS = {
   CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
   LETTER_UPDATE: { group: 'Awards', label: 'Recommendation letters', hint: 'When your letter is ready or needs changes' },
   MONTH_AWARD: { group: 'Awards', label: 'Volunteer of the month', hint: 'When you are chosen as Volunteer of the month' },
+  REWARD_UPDATE: { group: 'Gems', label: 'Rewards', hint: 'When a reward you got is cancelled and your gems come back' },
   POSITION_UPDATE: { group: 'Club', label: 'Your positions', hint: 'When you are appointed to, or leave, an Exco, board or project role' },
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;

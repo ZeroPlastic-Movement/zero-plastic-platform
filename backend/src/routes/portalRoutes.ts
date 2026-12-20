@@ -11,6 +11,7 @@ import * as gems from '../controllers/gemController';
 import * as awards from '../controllers/awardsController';
 import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
+import * as rewards from '../controllers/rewardController';
 import * as messages from '../controllers/messageController';
 import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
@@ -38,6 +39,10 @@ import {
   rejectMessageSchema,
   dashboardQuerySchema,
   retentionQuerySchema,
+  rewardCreateSchema,
+  rewardUpdateSchema,
+  redemptionsQuerySchema,
+  cancelRedemptionSchema,
   exportReportsQuerySchema,
   portalNotificationsQuerySchema,
   notificationChannelSchema,
@@ -106,6 +111,8 @@ const router = Router();
 router.param('clubId', requireUuidParam);
 router.param('membershipId', requireUuidParam);
 router.param('districtId', requireUuidParam);
+router.param('rewardId', requireUuidParam);
+router.param('redemptionId', requireUuidParam);
 router.param('id', requireUuidParam);
 router.param('roleId', requireUuidParam);
 router.param('projectId', requireUuidParam);
@@ -150,6 +157,13 @@ router.get('/admin/registrations', validateQuery(registrationsQuerySchema), regi
 router.post('/admin/registrations/:id/approve', validateBody(approveRegistrationSchema), registrations.approve);
 router.post('/admin/registrations/:id/reject', validateBody(rejectRegistrationSchema), registrations.reject);
 // Founder inbox: super admin only (guarded by the /admin middleware above).
+// Rewards marketplace (super admin): rewards Volunteers get with gems, and the codes given out.
+router.get('/admin/rewards', rewards.adminList);
+router.post('/admin/rewards', validateBody(rewardCreateSchema), rewards.create);
+router.patch('/admin/rewards/:rewardId', validateBody(rewardUpdateSchema), rewards.update);
+router.get('/admin/redemptions', validateQuery(redemptionsQuerySchema), rewards.redemptions);
+router.post('/admin/redemptions/:redemptionId/use', rewards.markUsed);
+router.post('/admin/redemptions/:redemptionId/cancel', validateBody(cancelRedemptionSchema), rewards.cancel);
 // Award rules (super admin): what a recommendation letter needs.
 router.get('/admin/settings', awards.getSettings);
 router.put('/admin/settings', validateBody(settingsSchema), awards.putSettings);

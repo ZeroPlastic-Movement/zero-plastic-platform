@@ -18,6 +18,8 @@ export async function resetDatabase(): Promise<void> {
     'recommendation_letters',
     'month_nominations',
     'month_awards',
+    'reward_redemptions',
+    'rewards',
     'portal_registrations',
     'portal_signup_links',
     'portal_password_tokens',

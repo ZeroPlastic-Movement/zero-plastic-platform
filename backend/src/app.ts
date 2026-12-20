@@ -12,6 +12,7 @@ import mediaRoutes from './routes/mediaRoutes';
 import portalRoutes from './routes/portalRoutes';
 import clubRoutes from './routes/clubRoutes';
 import gemRoutes from './routes/gemRoutes';
+import rewardRoutes from './routes/rewardRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import publicRoutes from './routes/publicRoutes';
 import projectRoutes from './routes/projectRoutes';
@@ -35,6 +36,7 @@ app.use('/media', mediaRoutes);
 app.use('/portal', portalRoutes);
 app.use('/projects', projectRoutes);
 app.use('/gems', gemRoutes);
+app.use('/rewards', rewardRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/public', publicRoutes);
 // Mounted at the root: /districts, /clubs. Keep last so it doesn't shadow other routes.

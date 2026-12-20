@@ -100,6 +100,8 @@ export async function myGems(userId: string, status?: GemClaim['status']) {
     prisma.gemClaim.count({ where: { userId, status: 'WAITING' } }),
     prisma.gemAward.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
   ]);
+  // Gems spent in the rewards marketplace lower what can be spent, never the all-time total.
+  const spent = (await prisma.rewardRedemption.aggregate({ where: { userId, status: { in: ['ISSUED', 'USED'] } }, _sum: { gems: true } }))._sum.gems ?? 0;
   // Gems history: every gem earned, newest first (approved claims and invite rewards).
   const history = [
     ...claims
@@ -107,7 +109,8 @@ export async function myGems(userId: string, status?: GemClaim['status']) {
       .map((c) => ({ kind: 'CLAIM' as const, id: c.id, title: c.title, gems: c.gems ?? 0, date: c.reviewedAt ?? c.updatedAt })),
     ...awards.map((a) => ({ kind: a.kind, id: a.id, title: a.reason, gems: a.gems, date: a.createdAt })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
-  return { totalGems: total.get(userId) ?? 0, inReview, claims: claims.map(claimView), history };
+  const totalGems = total.get(userId) ?? 0;
+  return { totalGems, spentGems: spent, spendableGems: Math.max(0, totalGems - spent), inReview, claims: claims.map(claimView), history };
 }
 
 export async function myClaim(userId: string, claimId: string) {
