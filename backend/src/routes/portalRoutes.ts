@@ -9,9 +9,12 @@ import * as reports from '../controllers/reportController';
 import * as points from '../controllers/pointsController';
 import * as gems from '../controllers/gemController';
 import * as notifications from '../controllers/notificationController';
+import * as dashboards from '../controllers/dashboardController';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  dashboardQuerySchema,
+  exportReportsQuerySchema,
   portalNotificationsQuerySchema,
   notificationChannelSchema,
   alertSwitchSchema,
@@ -130,6 +133,7 @@ router.get(`${project}/volunteers`, authenticatePortal, projects.portalVolunteer
 router.post(`${project}/volunteers/:userId/mark-here`, authenticatePortal, projects.markHere);
 
 // Reports (chapter leader journey 5, District Director journey 3)
+router.get('/reports/export', authenticatePortal, validateQuery(exportReportsQuerySchema), dashboards.reportsCsv);
 router.get('/reports', authenticatePortal, validateQuery(listReportsQuerySchema), reports.list);
 router.get(`${project}/report`, authenticatePortal, reports.get);
 router.put(`${project}/report`, authenticatePortal, validateBody(reportFieldsSchema), reports.save);
@@ -180,5 +184,9 @@ router.get('/clubs/:clubId/alerts', authenticatePortal, notifications.getClubAle
 router.put('/clubs/:clubId/alerts', authenticatePortal, validateBody(alertSwitchSchema), notifications.setClubAlert);
 router.get('/districts/:districtId/alerts', authenticatePortal, notifications.getDistrictAlerts);
 router.put('/districts/:districtId/alerts', authenticatePortal, validateBody(alertSwitchSchema), notifications.setDistrictAlert);
+
+// Dashboards: chapter leader (one chapter) and District Director (district, or all for national).
+router.get('/dashboard/clubs/:clubId', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.club);
+router.get('/dashboard/district', authenticatePortal, validateQuery(dashboardQuerySchema), dashboards.district);
 
 export default router;

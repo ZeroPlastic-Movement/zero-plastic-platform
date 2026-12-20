@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ClipboardCheckIcon,
+  DownloadIcon,
   SearchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
@@ -37,7 +38,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { canCreateProjects, canSeeVolunteers } from "@/lib/access";
-import { api, errorMessage } from "@/lib/api";
+import { api, downloadFile, errorMessage } from "@/lib/api";
+import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import type {
   ClubListItem,
@@ -98,6 +100,7 @@ export function ReportsList() {
   const allowed = user ? canSeeVolunteers(user) : false;
 
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
+  const [exporting, setExporting] = useState(false);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [clubId, setClubId] = useState(ALL);
@@ -157,6 +160,20 @@ export function ReportsList() {
   const showChapter = clubs.length > 1;
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   const m = list?.metrics;
+  async function exportCsv() {
+    const qs = new URLSearchParams();
+    if (debounced) qs.set("q", debounced);
+    if (clubId !== ALL) qs.set("clubId", clubId);
+    if (status !== ALL) qs.set("status", status);
+    setExporting(true);
+    try {
+      await downloadFile(`/portal/reports/export?${qs}`, "reports.csv");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
   const clear = () => {
     setQuery("");
     setClubId(ALL);
@@ -171,6 +188,15 @@ export function ReportsList() {
           reviewer && !leader
             ? "Review project reports from your chapters. Approving a report releases points to the Volunteers who attended."
             : "Send a report within 7 days of each project. Points reach Volunteers once the report is approved."
+        }
+        actions={
+          <Button
+            variant="outline"
+            disabled={exporting || !list || list.metrics.total === 0}
+            onClick={() => void exportCsv()}
+          >
+            <DownloadIcon /> {exporting ? "Exporting…" : "Export"}
+          </Button>
         }
       />
 

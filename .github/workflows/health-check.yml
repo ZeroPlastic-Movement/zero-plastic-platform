@@ -31,7 +31,7 @@ jobs:
       - name: Latest routes are served
         run: |
           # Unauthenticated calls must get 401 (route exists), not 404.
-          for path in /portal/notifications /notifications /gems; do
+          for path in /portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export; do
             code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")
             echo "$path -> $code"
             [ "$code" = "401" ] || { echo "::error::$path returned $code"; exit 1; }
