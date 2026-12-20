@@ -196,6 +196,7 @@ model User {
   nominationsGiven    MonthNomination[]      @relation("NominationsGiven")
   nominationsReceived MonthNomination[]      @relation("NominationsReceived")
   monthAwards         MonthAward[]
+  chapterMonthAwards  ChapterMonthAward[]
   redemptions         RewardRedemption[]
 
   @@index([status])
@@ -620,6 +621,7 @@ model Club {
   positions   ClubPosition[]
   bonuses     BonusPoints[]
   letters     RecommendationLetter[]
+  monthAwards ChapterMonthAward[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -1575,4 +1577,23 @@ model RewardRedemption {
   @@index([userId])
   @@index([rewardId])
   @@map("reward_redemptions")
+}
+
+// A chapter's Volunteer of the month: chosen automatically after the month ends (the top-ranked
+// Volunteer who finished the compulsory gem activities). No winner = no row.
+model ChapterMonthAward {
+  id        String   @id @default(uuid()) @db.Uuid
+  month     String
+  clubId    String   @db.Uuid
+  userId    String   @db.Uuid
+  score     Int
+  scores    Json?
+  createdAt DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([month, clubId])
+  @@index([userId])
+  @@map("chapter_month_awards")
 }

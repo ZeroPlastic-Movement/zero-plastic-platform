@@ -3,7 +3,7 @@ jest.mock('../../config/mailer', () => ({ sendEmail: jest.fn(async () => undefin
 import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
-import { monthKey, previousMonth, remindDistrictDirectors } from '../../services/monthService';
+import { monthKey, previousMonth, remindDistrictDirectors, settleAllChapters } from '../../services/monthService';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase, resetGemTable } from './helpers';
 
@@ -102,5 +102,61 @@ describeDb('Volunteer of the month (database)', () => {
     expect(await remindDistrictDirectors(early)).toBe(2);
     expect(await remindDistrictDirectors(early)).toBe(0);
     expect(await remindDistrictDirectors(new Date('2027-02-15T04:00:00Z'))).toBe(0);
+  });
+
+  it('each chapter gets its own Volunteer of the month automatically; its leaders see the ranking', async () => {
+    const lead = { Authorization: `Bearer ${signPortalAccessToken({ sub: leadId, superAdmin: false })}` };
+    const last = previousMonth();
+    const amaya = await volunteer('Amaya');
+    const kasun = await volunteer('Kasun');
+    const other = await prisma.club.create({ data: { districtId: district.id, type: 'UNIVERSITY', name: 'Uni B' } });
+
+    // Last month: Kasun worked 3 hours, Amaya 1 hour.
+    const [y, m] = last.split('-').map(Number);
+    const start = new Date(Date.UTC(y, m - 1, 10, 4));
+    const p = await prisma.project.create({ data: { clubId: club.id, status: 'APPROVED', title: 'Clean-up', format: 'IN_PERSON', startAt: start, durationMinutes: 180, createdById: leadId } });
+    for (const [v, min] of [[kasun, 180], [amaya, 60]] as const) {
+      await prisma.rsvp.create({ data: { projectId: p.id, userId: v.id, status: 'GOING' } });
+      await prisma.attendance.create({ data: { projectId: p.id, userId: v.id, checkedInAt: start } });
+      await prisma.pointsEntry.create({ data: { userId: v.id, projectId: p.id, minutes: min, points: min / 6 } });
+    }
+
+    // The chapter's leaders see the ranking and the winner, chosen and saved automatically.
+    const r = await request(app).get('/portal/month/chapter').query({ clubId: club.id, month: last }).set(lead).expect(200);
+    expect(r.body.ended).toBe(true);
+    expect(r.body.candidates.map((c: { name: string }) => c.name)).toEqual(['Kasun', 'Amaya']);
+    expect(r.body.winner).toMatchObject({ name: 'Kasun', userId: kasun.id });
+    expect(await prisma.chapterMonthAward.count()).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: kasun.id, type: 'MONTH_AWARD' } })).toBe(1);
+    expect(await prisma.notification.count({ where: { type: 'MONTH_CHAPTER' } })).toBe(1);
+    // Looking again doesn't pick or notify twice; the early-month job finds it done.
+    await request(app).get('/portal/month/chapter').query({ clubId: club.id, month: last }).set(lead).expect(200);
+    expect(await prisma.notification.count({ where: { userId: kasun.id, type: 'MONTH_AWARD' } })).toBe(1);
+
+    // This month is still running: who is leading so far, nothing saved.
+    const now = await request(app).get('/portal/month/chapter').query({ clubId: club.id, month: monthKey() }).set(lead).expect(200);
+    expect(now.body).toMatchObject({ ended: false, winner: null });
+
+    // Another chapter's page is off limits to this leader; the District Director can look.
+    await request(app).get('/portal/month/chapter').query({ clubId: other.id, month: last }).set(lead).expect(403);
+    await request(app).get('/portal/month/chapter').query({ clubId: club.id, month: last }).set(dd).expect(200);
+
+    // District candidates show who won their chapter; the app shows the chapter winner.
+    const c = await request(app).get('/portal/month/candidates').query({ districtId: district.id, month: last }).set(dd).expect(200);
+    expect(c.body.candidates.find((x: { name: string }) => x.name === 'Kasun').chapterWinner).toBe(true);
+    const appList = await request(app).get('/users/me/month-awards').set(amaya.auth).expect(200);
+    expect(appList.body.chapterAwards).toEqual([expect.objectContaining({ name: 'Kasun', month: last })]);
+  });
+
+  it('the early-month job picks every chapter once', async () => {
+    const early = new Date('2027-02-02T04:00:00Z');
+    const v = await volunteer('Ruwan');
+    const start = new Date('2027-01-12T04:00:00Z');
+    const p = await prisma.project.create({ data: { clubId: club.id, status: 'APPROVED', title: 'Clean-up', format: 'IN_PERSON', startAt: start, durationMinutes: 120, createdById: leadId } });
+    await prisma.attendance.create({ data: { projectId: p.id, userId: v.id, checkedInAt: start } });
+    await prisma.pointsEntry.create({ data: { userId: v.id, projectId: p.id, minutes: 120, points: 20 } });
+    expect(await settleAllChapters(early)).toBe(1);
+    expect(await settleAllChapters(early)).toBe(0);
+    expect(await prisma.chapterMonthAward.findFirst()).toMatchObject({ month: '2027-01', userId: v.id });
   });
 });

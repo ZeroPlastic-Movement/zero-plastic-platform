@@ -1,9 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, isDistrictLevel } from './portalAccess';
+import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { awardEligibility } from './gemActivityService';
-import { notifyDistrictTeam, notifyVolunteers } from './notificationService';
+import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
 
 // Volunteer of the month. Each district's District Director (management) picks one Volunteer a
 // month from candidates the system ranks; the national team can pick for any district. Claude's
@@ -100,13 +100,22 @@ export interface CandidateParts {
 
 export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20) {
   if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can see candidates');
+  const list = await rank({ districtId, deletedAt: null }, month);
+  // Mark each chapter's own Volunteer of the month (chosen automatically once the month is over).
+  const chapterWins = await prisma.chapterMonthAward.findMany({ where: { month, club: { districtId } }, select: { userId: true } });
+  const won = new Set(chapterWins.map((w) => w.userId));
+  return { month, districtId, weights: WEIGHTS, candidates: list.slice(0, limit).map((c) => ({ ...c, chapterWinner: won.has(c.userId) })) };
+}
+
+/** Ranks the Volunteers of some chapters for a month; each part is compared with the best among them. */
+async function rank(clubWhere: Prisma.ClubWhereInput, month: string) {
   const range = monthRange(month);
   const members = await prisma.clubMembership.findMany({
-    where: { status: 'ACTIVE', club: { districtId, deletedAt: null }, user: { status: { not: 'BANNED' }, deletedAt: null } },
+    where: { status: 'ACTIVE', club: clubWhere, user: { status: { not: 'BANNED' }, deletedAt: null } },
     include: { club: { select: { name: true } }, user: { select: { profile: { select: { name: true, imageUrl: true } } } } },
   });
   const ids = members.map((m) => m.userId);
-  if (!ids.length) return { month, districtId, weights: WEIGHTS, candidates: [] };
+  if (!ids.length) return [];
   const inMonth = { startAt: range };
   const [entries, rsvps, attendances, roles, positions, claims, awards, noms] = await Promise.all([
     prisma.pointsEntry.findMany({ where: { userId: { in: ids }, status: 'ADDED', project: inMonth }, select: { userId: true, minutes: true } }),
@@ -171,9 +180,108 @@ export async function candidates(access: PortalAccess, districtId: string, month
       };
     })
     .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-    .slice(0, limit);
-  return { month, districtId, weights: WEIGHTS, candidates: list };
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return list;
+}
+
+// ---------- each chapter's Volunteer of the month (automatic) ----------
+
+function monthLabel(month: string) {
+  return new Date(`${month}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+}
+
+/**
+ * After a month ends, the chapter's top-ranked Volunteer who finished the compulsory gem
+ * activities becomes its Volunteer of the month. Saved once; the Volunteer and the chapter's leaders
+ * are told. Returns the saved award, or null when nobody qualified.
+ */
+export async function settleChapterMonth(clubId: string, month: string, now = new Date()) {
+  if (month >= monthKey(now)) return null; // not over yet
+  const saved = await prisma.chapterMonthAward.findUnique({ where: { month_clubId: { month, clubId } } });
+  if (saved) return saved;
+  const club = await prisma.club.findUnique({ where: { id: clubId }, select: { name: true } });
+  if (!club) return null;
+  const top = (await rank({ id: clubId }, month)).find((c) => c.eligible);
+  if (!top) return null;
+  let award;
+  try {
+    award = await prisma.chapterMonthAward.create({
+      data: { month, clubId, userId: top.userId, score: top.score, scores: top.parts as unknown as Prisma.InputJsonValue, createdAt: now },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      return prisma.chapterMonthAward.findUnique({ where: { month_clubId: { month, clubId } } });
+    }
+    throw err;
+  }
+  await notifyVolunteers([top.userId], 'MONTH_AWARD', {
+    title: 'You’re your chapter’s Volunteer of the month!',
+    body: `${club.name}, ${monthLabel(month)}. Thank you!`,
+    link: 'awards',
+  });
+  await notifyClubLeaders(clubId, 'MONTH_CHAPTER', {
+    title: `Volunteer of the month: ${top.name}`,
+    body: `${top.name} is ${club.name}'s Volunteer of the month for ${monthLabel(month)}.`,
+    link: `/volunteer-of-the-month/?view=chapter&clubId=${clubId}&month=${month}`,
+  });
+  return award;
+}
+
+/** Portal: a chapter's ranking for a month and its Volunteer of the month (chapter leaders and above). */
+export async function chapterMonth(access: PortalAccess, clubId: string, month: string, now = new Date()) {
+  const club = await requireManagedClub(access, clubId);
+  monthRange(month);
+  const list = await rank({ id: clubId }, month);
+  const award = await settleChapterMonth(clubId, month, now);
+  const winner = award ? (list.find((c) => c.userId === award.userId) ?? (await awardPerson(award.userId))) : null;
+  return {
+    month,
+    club: { id: club.id, name: club.name },
+    weights: WEIGHTS,
+    ended: month < monthKey(now),
+    // Past months: the saved winner. This month: who is leading so far.
+    winner: winner ? { ...winner, score: award!.score } : null,
+    leading: month >= monthKey(now) ? (list.find((c) => c.eligible) ?? null) : null,
+    candidates: list.slice(0, 30),
+  };
+}
+
+async function awardPerson(userId: string) {
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { profile: { select: { name: true, imageUrl: true } } } });
+  return { userId, name: u?.profile?.name ?? 'Volunteer', photoUrl: u?.profile?.imageUrl ?? null };
+}
+
+/** Recent chapter winners (portal history and the app). */
+export async function listChapterAwards(filter: { clubId?: string; month?: string; userId?: string }) {
+  const rows = await prisma.chapterMonthAward.findMany({
+    where: { ...(filter.clubId ? { clubId: filter.clubId } : {}), ...(filter.month ? { month: filter.month } : {}), ...(filter.userId ? { userId: filter.userId } : {}) },
+    include: { club: { select: { name: true } }, user: { select: { profile: { select: { name: true, imageUrl: true } } } } },
+    orderBy: [{ month: 'desc' }],
+    take: 60,
+  });
+  return rows.map((a) => ({
+    id: a.id,
+    month: a.month,
+    chapter: { id: a.clubId, name: a.club.name },
+    userId: a.userId,
+    name: a.user.profile?.name ?? 'Volunteer',
+    photoUrl: a.user.profile?.imageUrl ?? null,
+    score: a.score,
+  }));
+}
+
+/** Early each month: pick every chapter's Volunteer of the month for last month (once per chapter). */
+export async function settleAllChapters(now = new Date()) {
+  const month = previousMonth(now);
+  const sl = new Date(now.getTime() + SL_OFFSET);
+  if (sl.getUTCDate() > 7) return 0;
+  const doneKey = `chapterMonthDone:${month}`;
+  if (await prisma.appSetting.findUnique({ where: { key: doneKey } })) return 0;
+  const clubs = await prisma.club.findMany({ where: { deletedAt: null, memberships: { some: { status: 'ACTIVE' } } }, select: { id: true } });
+  let n = 0;
+  for (const c of clubs) if (await settleChapterMonth(c.id, month, now)) n++;
+  await prisma.appSetting.create({ data: { key: doneKey, value: { chapters: clubs.length, winners: n } } }).catch(() => undefined);
+  return n;
 }
 
 // ---------- awards ----------
@@ -197,7 +305,7 @@ export async function chooseWinner(access: PortalAccess, input: { month: string;
   if (!isDistrictLevel(access, input.districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can choose');
   monthRange(input.month);
   if (input.month > monthKey(now)) throw new BadRequestError('That month hasn’t started yet');
-  const list = await candidates(access, input.districtId, input.month, 1000);
+  const list = await candidates(access, input.districtId, input.month, 100000);
   const c = list.candidates.find((x) => x.userId === input.userId);
   if (!c) throw new BadRequestError('Pick one of the candidates');
   if (!c.eligible) throw new ConflictError(`Not eligible yet: still to do ${c.missing.join(', ')}`);
@@ -261,4 +369,15 @@ export async function remindDistrictDirectors(now = new Date()) {
     sent++;
   }
   return sent;
+}
+
+/** App: district winners, plus the Volunteer's own chapter winners and any chapter awards they won. */
+export async function appAwards(userId: string, month?: string) {
+  const own = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, select: { clubId: true } });
+  const [awards, chapterAwards, mine] = await Promise.all([
+    listAwards({ month }),
+    own ? listChapterAwards({ clubId: own.clubId, month }) : Promise.resolve([]),
+    listChapterAwards({ userId }),
+  ]);
+  return { awards, chapterAwards, myChapterAwards: mine };
 }

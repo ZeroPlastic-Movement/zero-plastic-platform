@@ -26,6 +26,7 @@ export const CLUB_ALERTS = {
   REPORT_DUE: { group: 'Reports', label: 'Report due', hint: 'Reminders 3 days before and on the due date.' },
   SAFETY_CONCERN: { group: 'Reports', label: 'Safety concerns', hint: 'A Volunteer rates safety 2 or less after a project.' },
   REPORT_REVIEWED: { group: 'Reports', label: 'Report reviewed', hint: 'The District Director approves a report or asks for changes.' },
+  MONTH_CHAPTER: { group: 'Volunteers', label: 'Chapter Volunteer of the month', hint: 'Who became your chapter’s Volunteer of the month, early each month.' },
   LETTER_REQUEST: { group: 'Volunteers', label: 'Recommendation letter requests', hint: 'A Volunteer asks for a recommendation letter.' },
   GEM_CLAIM_NEW: { group: 'Kindness Quest', label: 'New gem claim', hint: 'A volunteer sends a gem claim to review.' },
   MESSAGE_REVIEWED: { group: 'Messages', label: 'Push message reviewed', hint: 'The coordinator approves or rejects a push message.' },

@@ -117,7 +117,7 @@ export const NAV: NavSection[] = [
         key: "volunteerOfTheMonth",
         href: "/volunteer-of-the-month/",
         icon: TrophyIcon,
-        show: district,
+        show: leads,
       },
       {
         key: "letters",
