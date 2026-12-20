@@ -33,6 +33,7 @@ function toDrafts(user: PortalUser | null): RoleDraft[] {
     scopeId: r.scopeId ?? "",
     title: r.title ?? "",
     isClubAdmin: r.isClubAdmin,
+    isCoordinator: r.isCoordinator,
   }));
 }
 
@@ -42,6 +43,7 @@ function toInput(roles: RoleDraft[]): RoleInput[] {
     scopeId: r.scope === "NATIONAL" ? null : r.scopeId,
     title: r.title.trim() || null,
     isClubAdmin: r.scope === "CLUB" ? r.isClubAdmin : false,
+    isCoordinator: r.scope === "CLUB" ? r.isCoordinator : false,
   }));
 }
 

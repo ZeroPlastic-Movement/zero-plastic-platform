@@ -34,6 +34,7 @@ export interface ClubLeader {
   phone: string | null;
   title: string | null;
   isClubAdmin: boolean;
+  isCoordinator: boolean;
   accountStatus: "ACTIVE" | "DISABLED";
 }
 
@@ -68,7 +69,9 @@ export function CoLeaders({ clubId }: { clubId: string }) {
   if (error && !data) return <FormError message={error} />;
   if (!data) return <Skeleton className="h-64 w-full" />;
 
-  const coLeaders = data.leaders.filter((l) => !l.isClubAdmin);
+  const coLeaders = data.leaders.filter(
+    (l) => !l.isClubAdmin && !l.isCoordinator,
+  );
 
   return (
     <div className="space-y-4">
@@ -115,7 +118,9 @@ export function CoLeaders({ clubId }: { clubId: string }) {
             <span className="text-body-md text-contrast">
               {l.title ?? "Leader"}
             </span>
-            {l.isClubAdmin ? (
+            {l.isCoordinator ? (
+              <Badge data-tone="brand">Coordinator</Badge>
+            ) : l.isClubAdmin ? (
               <Badge data-tone="navy">Club admin</Badge>
             ) : data.canManage ? (
               <DropdownMenu>

@@ -384,13 +384,16 @@ model PortalUser {
 // What a portal user can manage. scopeId points at a club or district once those
 // modules exist (no FK yet). title is free text ("President", "Co-leader", ...).
 model PortalRole {
-  id           String          @id @default(uuid()) @db.Uuid
-  portalUserId String          @db.Uuid
-  scope        PortalRoleScope
-  scopeId      String?         @db.Uuid
-  title        String?
-  isClubAdmin  Boolean         @default(false)
-  createdAt    DateTime        @default(now())
+  id            String          @id @default(uuid()) @db.Uuid
+  portalUserId  String          @db.Uuid
+  scope         PortalRoleScope
+  scopeId       String?         @db.Uuid
+  title         String?
+  isClubAdmin   Boolean         @default(false)
+  // Chapter coordinator, appointed by the super admin: ranks above the President and
+  // approves the chapter's push messages.
+  isCoordinator Boolean         @default(false)
+  createdAt     DateTime        @default(now())
 
   portalUser PortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
 
@@ -475,6 +478,7 @@ model Club {
   memberships ClubMembership[]
   projects    Project[]
   gemClaims   GemClaim[]
+  messages    ClubMessage[]
 
   @@index([districtId, type, status])
   @@map("clubs")
@@ -552,6 +556,7 @@ model Project {
   fixes       AttendanceFix[]
   feedback    Feedback[]
   report      ProjectReport?
+  messages    ClubMessage[]
   points      PointsEntry[]
 
   @@index([clubId, status])
@@ -901,4 +906,42 @@ model PushToken {
 
   @@index([userId])
   @@map("push_tokens")
+}
+
+enum MessageAudience {
+  ALL // every active Volunteer in the chapter
+  GOING // Volunteers who RSVP'd going to one project
+}
+
+enum MessageStatus {
+  SENT
+  WAITING_APPROVAL // push messages wait for the chapter's coordinator
+  REJECTED
+}
+
+// A chapter's message to its own Volunteers: in the app's notification list, and as a phone
+// push once a coordinator approves it.
+model ClubMessage {
+  id           String          @id @default(uuid()) @db.Uuid
+  clubId       String          @db.Uuid
+  audience     MessageAudience
+  projectId    String?         @db.Uuid
+  title        String
+  body         String
+  push         Boolean         @default(false)
+  status       MessageStatus
+  createdById  String          @db.Uuid
+  createdAt    DateTime        @default(now())
+  reviewedById String?         @db.Uuid
+  reviewedAt   DateTime?
+  rejectReason String?
+  sentAt       DateTime?
+  recipients   Int             @default(0)
+
+  club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([clubId, createdAt])
+  @@index([status])
+  @@map("club_messages")
 }

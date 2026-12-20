@@ -30,9 +30,18 @@ jobs:
           exit 1
       - name: Latest routes are served
         run: |
-          # Unauthenticated calls must get 401 (route exists), not 404.
-          for path in /portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export; do
-            code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")
-            echo "$path -> $code"
-            [ "$code" = "401" ] || { echo "::error::$path returned $code"; exit 1; }
+          # Unauthenticated calls must get 401 (route exists), not 404. The old container
+          # can still answer for a few minutes after a deploy, so retry before failing.
+          paths="/portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export /portal/message-approvals"
+          for i in $(seq 1 20); do
+            bad=""
+            for path in $paths; do
+              code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path")
+              echo "try $i: $path -> $code"
+              [ "$code" = "401" ] || bad="$bad $path=$code"
+            done
+            [ -z "$bad" ] && exit 0
+            sleep 30
           done
+          echo "::error::routes not served:$bad"
+          exit 1
