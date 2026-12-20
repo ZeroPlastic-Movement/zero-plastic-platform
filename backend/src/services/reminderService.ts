@@ -166,7 +166,12 @@ let timer: NodeJS.Timeout | null = null;
 /** Started by server.ts (not in tests). Runs every 5 minutes. */
 export function startReminderJob(everyMs = 5 * 60 * 1000) {
   if (timer) return;
-  const tick = () => runReminders().catch((err) => logger.error(`Reminder job failed: ${err instanceof Error ? err.message : String(err)}`));
+  const fail = (err: unknown) => logger.error(`Reminder job failed: ${err instanceof Error ? err.message : String(err)}`);
+  const tick = () => {
+    runReminders().catch(fail);
+    // Early each month: District Directors pick last month's Volunteer of the month.
+    import('./monthService').then((m) => m.remindDistrictDirectors()).catch(fail);
+  };
   timer = setInterval(tick, everyMs);
   timer.unref();
   setTimeout(tick, 30_000).unref();
