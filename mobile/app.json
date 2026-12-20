@@ -67,7 +67,8 @@
       [
         "expo-notifications",
         {
-          "color": "#8BBA35"
+          "color": "#8BBA35",
+          "mode": "production"
         }
       ],
       "expo-sharing"
