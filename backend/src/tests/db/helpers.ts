@@ -10,6 +10,7 @@ export async function resetDatabase(): Promise<void> {
     'refresh_tokens',
     'profiles',
     'users',
+    'founder_messages',
     'portal_registrations',
     'portal_signup_links',
     'portal_password_tokens',

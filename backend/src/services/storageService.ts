@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { env } from '../config/env';
 import { BadRequestError } from '../utils/errors';
@@ -13,7 +13,7 @@ import { BadRequestError } from '../utils/errors';
  * presigned URL, so photos never pass through (or load) the API server.
  */
 
-export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos';
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos' | 'founder-inbox';
 
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -28,6 +28,13 @@ const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
   'report-photos': IMAGE_TYPES,
   'gem-photos': IMAGE_TYPES,
   'partner-logos': IMAGE_TYPES,
+  // Complaints and suggestions to the founder: private, never given a public URL.
+  'founder-inbox': {
+    ...IMAGE_TYPES,
+    'application/pdf': 'pdf',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  },
   // Budget report: Word, PDF or Excel (chapter leader journey 5).
   'report-files': {
     'application/pdf': 'pdf',
@@ -109,7 +116,21 @@ export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket>
   });
   const uploadUrl = await getSignedUrl(getClient(), command, { expiresIn: UPLOAD_URL_TTL_SECONDS });
 
-  return { key, uploadUrl, publicUrl: publicUrlFor(key), expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
+  // Private folders get no public URL: the file is only fetched through the API.
+  const publicUrl = PRIVATE_FOLDERS.has(req.folder) ? '' : publicUrlFor(key);
+  return { key, uploadUrl, publicUrl, expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
+}
+
+const PRIVATE_FOLDERS = new Set<MediaFolder>(['founder-inbox']);
+
+/** Short-lived download link for a private file, for the one person allowed to see it. */
+export async function privateDownloadUrl(key: string, filename: string): Promise<string> {
+  const command = new GetObjectCommand({
+    Bucket: env.storage.bucket,
+    Key: key,
+    ResponseContentDisposition: `attachment; filename="${filename.replace(/[^\w.-]/g, '_')}"`,
+  });
+  return getSignedUrl(getClient(), command, { expiresIn: 5 * 60 });
 }
 
 export async function deleteObject(key: string): Promise<void> {

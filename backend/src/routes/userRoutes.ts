@@ -1,4 +1,5 @@
 import * as positionsCtl from '../controllers/positionController';
+import * as founderInbox from '../controllers/founderInboxController';
 import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
@@ -11,6 +12,7 @@ import {
   listUsersQuerySchema,
   searchUsersQuerySchema,
   updateTierSchema,
+  founderMessageSchema,
 } from '../utils/schemas';
 
 // Volunteer admin actions are done from the web portal (separate login), by the super admin
@@ -24,6 +26,9 @@ router.patch('/me', authenticate, validateBody(updateProfileSchema), userControl
 // Points and levels (design journey 6). The certificate unlocks at 500 points.
 router.get('/me/points', authenticate, points.myPoints);
 router.get('/me/positions', authenticate, positionsCtl.mine);
+// Complaints and suggestions to the founder (only the founder can read them).
+router.get('/me/founder-messages', authenticate, founderInbox.mine);
+router.post('/me/founder-messages', authenticate, validateBody(founderMessageSchema), founderInbox.send);
 router.get('/me/certificate', authenticate, points.myCertificate);
 router.post('/me/certificate/seen', authenticate, points.myCertificateSeen);
 router.post('/me/details', authenticate, validateBody(completeDetailsSchema), userController.completeDetails);
