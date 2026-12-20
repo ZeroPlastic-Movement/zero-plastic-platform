@@ -123,6 +123,10 @@ export interface ClubVolunteerPage {
 }
 
 export interface ClubVolunteerDetails extends ClubVolunteer {
+  positions: { current: VolunteerPosition[]; history: VolunteerPosition[] };
+  blacklisted: boolean;
+  blacklistReason: string | null;
+  canBlacklist: boolean;
   club: {
     id: string;
     name: string;
@@ -717,4 +721,59 @@ export interface ClubMessagesPage {
   canApprove: boolean;
   coordinators: string[];
   items: ClubMessage[];
+}
+
+// ---------- Exco / board and blacklist ----------
+
+export type PositionKind = "EXCO" | "BOARD";
+export type PositionStatus = "ACTIVE" | "SUSPENDED" | "REMOVED";
+
+export interface VolunteerPosition {
+  id: string;
+  clubId: string;
+  clubName: string;
+  term: number;
+  kind: PositionKind;
+  title: string;
+  status: PositionStatus;
+  reason: string | null;
+}
+
+export interface ClubPosition {
+  id: string;
+  clubId: string;
+  userId: string;
+  term: number;
+  kind: PositionKind;
+  title: string;
+  sortOrder: number;
+  status: PositionStatus;
+  reason: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  name: string | null;
+  photoUrl: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface ClubPositionsPage {
+  clubName: string;
+  term: number;
+  currentTerm: number;
+  terms: number[];
+  canManage: boolean;
+  items: ClubPosition[];
+}
+
+export interface BlacklistEntry {
+  userId: string;
+  name: string | null;
+  photoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  reason: string | null;
+  blacklistedAt: string | null;
+  blacklistedBy: string | null;
+  districtName: string | null;
 }

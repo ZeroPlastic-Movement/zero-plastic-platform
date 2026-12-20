@@ -45,6 +45,7 @@ export const VOLUNTEER_ALERTS = {
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club approves you' },
   CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
+  POSITION_UPDATE: { group: 'Club', label: 'Your positions', hint: 'When you are appointed to, or leave, an Exco, board or project role' },
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
