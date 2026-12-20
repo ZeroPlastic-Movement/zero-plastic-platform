@@ -105,12 +105,26 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   never the note. Portal: Founder inbox. Code: `founderInboxService.ts`. Test: `founderInbox.db.test.ts`.
 - The app screen comes with the mobile app.
 
-## Queued for the volunteer app (requested 20 Dec 2026, app not built yet)
+## Volunteer app: invites, history and leaderboards (requested 20 Dec 2026; API built, app screens come with the app)
 
-- Invite a friend over WhatsApp; the inviter earns gems when the friend registers.
-- Gems history, project roles, past projects, points, and check-in/check-out times for each Volunteer.
-- Leaderboards: chapter top 10 and network top 10 for 2027, top gem earners and top gem activities.
-- Plastic amounts are never shown to Volunteers.
+- **Invite a friend.** `GET /users/me/invite` gives the Volunteer's own 8-character code, a ready
+  message and a WhatsApp share link (the app opens WhatsApp so they can pick a friend), plus the
+  friends who joined. The friend enters the code in their first 14 days (`POST /users/me/invite-code`,
+  or `inviteCode` with their details). When the friend finishes their details, the inviter gets
+  **2 gems** (Claude's choice; gems per claim are 1 to 5). One reward per friend, at most 25 rewarded
+  invites a year, no own code. Set `INVITE_LINK_BASE` to add an app download link to the message.
+  Code: `inviteService.ts`, `gem_awards` table. Test: `activity.db.test.ts`.
+- **Gems history.** `GET /gems` now has `history`: every gem earned (approved claims and invite gems),
+  newest first. Gem totals everywhere include invite gems.
+- **My projects.** `GET /users/me/projects?when=UPCOMING|PAST|ALL`: each project with the Volunteer's
+  RSVP, organising-committee roles, check-in and check-out times, how check-out happened, any leader
+  fix, time counted and points (Pending or Added), plus a summary. `GET /users/me/points` and
+  `/users/me/positions` keep the points history and Exco/board positions.
+- **Leaderboards.** `GET /users/me/leaderboards?year=2027`: chapter top 10 and network top 10 by points
+  added in that (Sri Lankan) calendar year, top 10 gem earners, and the top 10 gem activities (highest
+  gems). Ties share a place; the Volunteer's own rank is included; suspended or blacklisted Volunteers
+  are left out.
+- **Plastic amounts are never shown to Volunteers** (they only appear in leader reports).
 
 ## How changes are made
 

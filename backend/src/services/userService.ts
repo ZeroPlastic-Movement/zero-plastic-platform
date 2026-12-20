@@ -1,3 +1,4 @@
+import { rewardInviter, useInviteCode } from './inviteService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
@@ -125,7 +126,7 @@ export async function updateProfile(
 /** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
 export async function completeDetails(
   userId: string,
-  input: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string },
+  input: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; inviteCode?: string },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
   if (!existing) {
@@ -138,7 +139,11 @@ export async function completeDetails(
   if (taken && taken.id !== userId) {
     throw new ConflictError('This mobile number is already used by another account');
   }
-  await userRepository.completeDetails(userId, input);
+  const { inviteCode, ...details } = input;
+  // A friend's invite code, if given, is checked before anything is saved.
+  if (inviteCode) await useInviteCode(userId, inviteCode);
+  await userRepository.completeDetails(userId, details);
+  await rewardInviter(userId);
   logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);
 }

@@ -26,6 +26,19 @@ export const completeDetailsSchema: ObjectSchema = Joi.object({
   phone: phone.required(),
   birthday: Joi.date().iso().less('now').greater('1900-01-01').required(),
   imageUrl: Joi.string().uri().max(2048),
+  inviteCode: Joi.string().trim().uppercase().alphanum().min(6).max(12),
+});
+
+export const inviteCodeSchema: ObjectSchema = Joi.object({
+  code: Joi.string().trim().uppercase().alphanum().min(6).max(12).required(),
+});
+
+export const leaderboardQuerySchema: ObjectSchema = Joi.object({
+  year: Joi.number().integer().min(2024).max(2100),
+});
+
+export const myProjectsQuerySchema: ObjectSchema = Joi.object({
+  when: Joi.string().valid('UPCOMING', 'PAST', 'ALL').default('ALL'),
 });
 
 export const listUsersQuerySchema: ObjectSchema = Joi.object({

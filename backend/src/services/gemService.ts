@@ -38,14 +38,20 @@ function canResubmit(c: Pick<GemClaim, 'status' | 'rejectReason'>, alreadyResubm
 }
 
 /** Approved gems per Volunteer, across every club (gems stay when a Volunteer switches club). */
+/** Gems from approved claims plus gems given by the system (inviting friends). */
 export async function gemTotals(userIds: string[]): Promise<Map<string, number>> {
   if (!userIds.length) return new Map();
-  const rows = await prisma.gemClaim.groupBy({
-    by: ['userId'],
-    where: { userId: { in: userIds }, status: 'APPROVED' },
-    _sum: { gems: true },
-  });
-  return new Map(rows.map((r) => [r.userId, r._sum.gems ?? 0]));
+  const [rows, awards] = await Promise.all([
+    prisma.gemClaim.groupBy({
+      by: ['userId'],
+      where: { userId: { in: userIds }, status: 'APPROVED' },
+      _sum: { gems: true },
+    }),
+    prisma.gemAward.groupBy({ by: ['userId'], where: { userId: { in: userIds } }, _sum: { gems: true } }),
+  ]);
+  const totals = new Map(rows.map((r) => [r.userId, r._sum.gems ?? 0]));
+  for (const a of awards) totals.set(a.userId, (totals.get(a.userId) ?? 0) + (a._sum.gems ?? 0));
+  return totals;
 }
 
 const claimInclude = { resubmission: { select: { id: true } } } as const;
@@ -78,12 +84,20 @@ function claimView(c: ClaimWithResubmission) {
 // ---------- volunteer app ----------
 
 export async function myGems(userId: string, status?: GemClaim['status']) {
-  const [claims, total, inReview] = await Promise.all([
+  const [claims, total, inReview, awards] = await Promise.all([
     prisma.gemClaim.findMany({ where: { userId, ...(status ? { status } : {}) }, include: claimInclude, orderBy: { createdAt: 'desc' } }),
     gemTotals([userId]),
     prisma.gemClaim.count({ where: { userId, status: 'WAITING' } }),
+    prisma.gemAward.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
   ]);
-  return { totalGems: total.get(userId) ?? 0, inReview, claims: claims.map(claimView) };
+  // Gems history: every gem earned, newest first (approved claims and invite rewards).
+  const history = [
+    ...claims
+      .filter((c) => c.status === 'APPROVED')
+      .map((c) => ({ kind: 'CLAIM' as const, id: c.id, title: c.title, gems: c.gems ?? 0, date: c.reviewedAt ?? c.updatedAt })),
+    ...awards.map((a) => ({ kind: a.kind, id: a.id, title: a.reason, gems: a.gems, date: a.createdAt })),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime());
+  return { totalGems: total.get(userId) ?? 0, inReview, claims: claims.map(claimView), history };
 }
 
 export async function myClaim(userId: string, claimId: string) {
