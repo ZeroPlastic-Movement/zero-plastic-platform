@@ -61,8 +61,19 @@ interface Draft {
   checkInRadiusM: number;
   meetingUrl: string;
   expectedParticipants: string;
+  suggestedPoints: string;
+  sites: SiteDraft[];
   documents: Array<{ fileName: string; url: string }>;
 }
+
+interface SiteDraft {
+  name: string;
+  latitude: string;
+  longitude: string;
+  checkInRadiusM: number;
+}
+
+const coordOk = (v: string) => v !== "" && !Number.isNaN(Number(v));
 
 const EMPTY: Draft = {
   clubId: "",
@@ -80,6 +91,8 @@ const EMPTY: Draft = {
   checkInRadiusM: 100,
   meetingUrl: "",
   expectedParticipants: "",
+  suggestedPoints: "",
+  sites: [],
   documents: [],
 };
 
@@ -113,6 +126,13 @@ function fromProject(p: PortalProject): Draft {
     checkInRadiusM: p.checkInRadiusM ?? 100,
     meetingUrl: p.meetingUrl ?? "",
     expectedParticipants: p.expectedParticipants?.toString() ?? "",
+    suggestedPoints: p.suggestedPoints?.toString() ?? "",
+    sites: (p.sites ?? []).map((x) => ({
+      name: x.name,
+      latitude: String(x.latitude),
+      longitude: String(x.longitude),
+      checkInRadiusM: x.checkInRadiusM,
+    })),
     documents: p.documents,
   };
 }
@@ -135,11 +155,26 @@ function toBody(d: Draft, step: number): Record<string, unknown> {
     if (d.longitude !== "" && !Number.isNaN(Number(d.longitude)))
       body.longitude = Number(d.longitude);
     body.checkInRadiusM = d.checkInRadiusM;
+    // Only finished extra sites are saved; half-typed ones stay in the form.
+    body.sites = d.sites
+      .filter(
+        (x) => x.name.trim() && coordOk(x.latitude) && coordOk(x.longitude),
+      )
+      .map((x) => ({
+        name: x.name.trim(),
+        latitude: Number(x.latitude),
+        longitude: Number(x.longitude),
+        checkInRadiusM: x.checkInRadiusM,
+      }));
   }
   if (d.format === "ONLINE" && d.meetingUrl.trim())
     body.meetingUrl = d.meetingUrl.trim();
   if (d.expectedParticipants)
     body.expectedParticipants = Number(d.expectedParticipants);
+  body.suggestedPoints =
+    d.suggestedPoints && Number(d.suggestedPoints) >= 1
+      ? Math.round(Number(d.suggestedPoints))
+      : null;
   body.documents = d.documents;
   return body;
 }
@@ -800,6 +835,7 @@ function StepDate({
               to 400 m).
             </p>
           </div>
+          <ExtraSites draft={draft} set={set} />
         </>
       )}
 
@@ -828,7 +864,136 @@ function StepDate({
         </div>
         <FieldError message={errors.expectedParticipants} />
       </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="project-points">Suggested points (Optional)</Label>
+        <Input
+          id="project-points"
+          type="number"
+          min={1}
+          max={10000}
+          className="w-32"
+          value={draft.suggestedPoints}
+          onChange={(e) => set({ suggestedPoints: e.target.value })}
+        />
+        <p className="text-body-sm text-muted-foreground">
+          Points each Volunteer gets for taking part. The District Director
+          decides the final number. Leave empty for the usual 10 points an hour.
+        </p>
+      </div>
     </>
+  );
+}
+
+function ExtraSites({
+  draft,
+  set,
+}: {
+  draft: Draft;
+  set: (p: Partial<Draft>) => void;
+}) {
+  const update = (i: number, patch: Partial<SiteDraft>) =>
+    set({
+      sites: draft.sites.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+    });
+  return (
+    <div className="space-y-3 rounded-md border p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-body-md font-medium text-contrast">
+            More check-in points (Optional)
+          </p>
+          <p className="text-body-sm text-muted-foreground">
+            For a project held at several places. Volunteers check in at the
+            nearest point.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={draft.sites.length >= 20}
+          onClick={() =>
+            set({
+              sites: [
+                ...draft.sites,
+                { name: "", latitude: "", longitude: "", checkInRadiusM: 100 },
+              ],
+            })
+          }
+        >
+          Add check-in point
+        </Button>
+      </div>
+      {draft.sites.map((x, i) => (
+        <div key={i} className="space-y-3 rounded-sm bg-muted p-3">
+          <div className="flex items-end gap-3">
+            <div className="flex-1 space-y-2">
+              <Label htmlFor={`site-name-${i}`}>Place name</Label>
+              <Input
+                id={`site-name-${i}`}
+                value={x.name}
+                maxLength={200}
+                onChange={(e) => update(i, { name: e.target.value })}
+                placeholder="e.g. Negombo beach, main entrance"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove check-in point ${i + 1}`}
+              onClick={() =>
+                set({ sites: draft.sites.filter((_, j) => j !== i) })
+              }
+            >
+              <Trash2Icon />
+            </Button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor={`site-lat-${i}`}>Latitude</Label>
+              <Input
+                id={`site-lat-${i}`}
+                inputMode="decimal"
+                value={x.latitude}
+                onChange={(e) => update(i, { latitude: e.target.value.trim() })}
+                aria-invalid={x.latitude !== "" && !coordOk(x.latitude)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`site-lng-${i}`}>Longitude</Label>
+              <Input
+                id={`site-lng-${i}`}
+                inputMode="decimal"
+                value={x.longitude}
+                onChange={(e) =>
+                  update(i, { longitude: e.target.value.trim() })
+                }
+                aria-invalid={x.longitude !== "" && !coordOk(x.longitude)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`site-radius-${i}`}>
+                Radius: {x.checkInRadiusM} m
+              </Label>
+              <input
+                id={`site-radius-${i}`}
+                type="range"
+                min={25}
+                max={400}
+                step={25}
+                value={x.checkInRadiusM}
+                onChange={(e) =>
+                  update(i, { checkInRadiusM: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--brand)]"
+              />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

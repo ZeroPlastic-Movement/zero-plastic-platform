@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MapIcon, PencilIcon, PlusIcon } from "lucide-react";
+import { BuildingIcon, MapIcon, PencilIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
@@ -31,6 +31,7 @@ import { isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { DistrictDetails } from "@/lib/types";
+import { DistrictClubsDialog } from "./district-clubs-dialog";
 
 export default function DistrictsPage() {
   const { user } = useAuth();
@@ -40,6 +41,7 @@ export default function DistrictsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<DistrictDetails | null>(null);
+  const [addingClubs, setAddingClubs] = useState<DistrictDetails | null>(null);
 
   useEffect(() => {
     if (user && !national) router.replace("/dashboard/");
@@ -93,7 +95,7 @@ export default function DistrictsPage() {
             <TableRow>
               <TableHead className="pl-6">District</TableHead>
               <TableHead>Chapters</TableHead>
-              <TableHead className="w-[120px] pr-6">
+              <TableHead className="w-[320px] pr-6">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -139,6 +141,14 @@ export default function DistrictsPage() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    onClick={() => setAddingClubs(d)}
+                  >
+                    <BuildingIcon />
+                    Add district clubs
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       setEditing(d);
                       setDialogOpen(true);
@@ -153,6 +163,20 @@ export default function DistrictsPage() {
           </TableBody>
         </Table>
       </div>
+
+      <DistrictClubsDialog
+        district={addingClubs}
+        onOpenChange={(o) => !o && setAddingClubs(null)}
+        onCreated={(districtId, count) =>
+          setDistricts((list) =>
+            (list ?? []).map((d) =>
+              d.id === districtId
+                ? { ...d, _count: { clubs: (d._count?.clubs ?? 0) + count } }
+                : d,
+            ),
+          )
+        }
+      />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-[480px]">

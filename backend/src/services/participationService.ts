@@ -43,7 +43,7 @@ export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-type Clock = Pick<Project, 'startAt' | 'durationMinutes'>;
+type Clock = Pick<Project, 'startAt' | 'durationMinutes'> & { fixedPoints?: number | null };
 
 /** When the volunteer counts as checked out: their own check-out, or the end time if they forgot. */
 function effectiveCheckOut(project: Clock, att: Pick<Attendance, 'checkedOutAt'>, now: Date): Date | null {
@@ -64,7 +64,10 @@ export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedIn
   return Math.floor((to - from) / MIN / STEP_MIN) * STEP_MIN;
 }
 
-export function pointsFor(minutes: number): number {
+/** 10 points an hour, unless the District Director set a number of points for the project. */
+export function pointsFor(minutes: number, project?: { fixedPoints?: number | null }): number {
+  if (minutes <= 0) return 0;
+  if (project?.fixedPoints != null) return project.fixedPoints;
   return Math.round((minutes / 60) * POINTS_PER_HOUR * 100) / 100;
 }
 
@@ -95,8 +98,9 @@ function attendanceView(project: Clock, att: Attendance | null, now: Date) {
     checkOutType: att.checkedOutAt ? att.checkOutType : effectiveCheckOut(project, att, now) ? 'AUTO' : null,
     markedByLeader: !!att.markedById,
     distanceM: att.distanceM,
+    siteId: att.siteId,
     minutes,
-    possiblePoints: pointsFor(minutes),
+    possiblePoints: pointsFor(minutes, project),
   };
 }
 
@@ -139,7 +143,7 @@ export async function myParticipation(userId: string, project: Project, now = ne
       ? { status: 'ADDED' as const, points: Number(points.points), minutes: points.minutes }
       : (() => {
           const minutes = fix ? fix.minutes : att ? attendedMinutes(project, att, now) : 0;
-          return minutes ? { status: 'PENDING' as const, points: pointsFor(minutes), minutes } : null;
+          return minutes ? { status: 'PENDING' as const, points: pointsFor(minutes, project), minutes } : null;
         })(),
     myFeedback: feedback ? { rating: feedback.rating, comment: feedback.comment } : null,
     canGiveFeedback: status === 'COMPLETED' && !feedback && (fix ? fix.status !== 'NO_SHOW' : !!att),
@@ -179,19 +183,31 @@ export async function checkIn(userId: string, projectId: string, lat: number, ln
   }
   const existing = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
   if (existing) throw new ConflictError('You have already checked in');
-  if (project.latitude === null || project.longitude === null || !project.checkInRadiusM) {
-    throw new ConflictError('This project has no check-in location');
-  }
-  const distance = Math.round(distanceMeters(Number(project.latitude), Number(project.longitude), lat, lng));
-  if (distance > project.checkInRadiusM) {
+  // The main location plus any extra check-in sites: the nearest one counts.
+  const extra = await prisma.checkInSite.findMany({ where: { projectId }, orderBy: { sortOrder: 'asc' } });
+  const sites = [
+    ...(project.latitude !== null && project.longitude !== null && project.checkInRadiusM
+      ? [{ id: null as string | null, name: project.locationName ?? 'the project', lat: Number(project.latitude), lng: Number(project.longitude), radius: project.checkInRadiusM }]
+      : []),
+    ...extra.map((x) => ({ id: x.id as string | null, name: x.name, lat: Number(x.latitude), lng: Number(x.longitude), radius: x.checkInRadiusM })),
+  ];
+  if (!sites.length) throw new ConflictError('This project has no check-in location');
+  const measured = sites
+    .map((site) => ({ site, distance: Math.round(distanceMeters(site.lat, site.lng, lat, lng)) }))
+    .sort((a, b) => a.distance - b.distance);
+  // A site whose area the Volunteer is inside wins over a nearer site with a smaller radius.
+  const nearest = measured.find((m) => m.distance <= m.site.radius) ?? measured[0];
+  const distance = nearest.distance;
+  if (distance > nearest.site.radius) {
+    const where = sites.length > 1 ? `the nearest check-in point (${nearest.site.name})` : 'the project';
     throw new AppError(
-      `You're ${distance} m from the project. Move within ${project.checkInRadiusM} m to check in, or ask your leader to mark you as here.`,
+      `You're ${distance} m from ${where}. Move within ${nearest.site.radius} m to check in, or ask your leader to mark you as here.`,
       422,
       'OUTSIDE_CHECK_IN_AREA',
     );
   }
   await prisma.$transaction([
-    prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, checkInLat: lat, checkInLng: lng, distanceM: distance } }),
+    prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, checkInLat: lat, checkInLng: lng, distanceM: distance, siteId: nearest.site.id } }),
     // Walk-ins count as going.
     prisma.rsvp.upsert({
       where: { projectId_userId: { projectId, userId } },
@@ -260,7 +276,7 @@ export async function attendanceRows(project: Project, now = new Date()) {
         status,
         attendance: view,
         minutes,
-        possiblePoints: pointsFor(minutes),
+        possiblePoints: pointsFor(minutes, project),
         fix: fix ? { status: fix.status, minutes: fix.minutes, reason: fix.reason, fixedAt: fix.updatedAt } : null,
       };
     })

@@ -59,12 +59,15 @@ export interface ProjectFields {
   expectedParticipants?: number;
   lastSavedStep?: number;
   documents?: Array<{ fileName: string; url: string }>;
+  suggestedPoints?: number | null;
+  sites?: Array<{ name: string; latitude: number; longitude: number; checkInRadiusM: number }>;
 }
 
 const detailInclude = {
   club: { select: { id: true, name: true, type: true, districtId: true, district: { select: { id: true, name: true } } } },
   partners: { orderBy: { sortOrder: 'asc' as const } },
   documents: { orderBy: { createdAt: 'asc' as const } },
+  sites: { orderBy: { sortOrder: 'asc' as const } },
   reviews: { orderBy: { createdAt: 'asc' as const } },
   history: { orderBy: { createdAt: 'asc' as const } },
   committee: committeeInclude,
@@ -104,6 +107,9 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     // Portal sees every link with its status; the app only gets approved ones.
     partners: p.partners.map(projectPartnerView),
     documents: p.documents.map(({ fileName, url }) => ({ fileName, url })),
+    sites: p.sites.map(siteView),
+    suggestedPoints: p.suggestedPoints,
+    fixedPoints: p.fixedPoints,
     latestReview: p.reviews.length ? p.reviews[p.reviews.length - 1] : null,
     // Pending past its date: approve is disabled, only reject (DD journey 2, screen 8).
     datePassed: p.status === 'PENDING_REVIEW' && !!p.startAt && p.startAt <= now,
@@ -112,6 +118,10 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     history: p.history.map(({ type, actorId, data, createdAt }) => ({ type, actorId, data, createdAt })),
     committee: p.committee.map(committeeView),
   };
+}
+
+export function siteView(s: { id: string; name: string; latitude: Prisma.Decimal; longitude: Prisma.Decimal; checkInRadiusM: number }) {
+  return { id: s.id, name: s.name, latitude: Number(s.latitude), longitude: Number(s.longitude), checkInRadiusM: s.checkInRadiusM };
 }
 
 async function record(tx: Prisma.TransactionClient, projectId: string, actorId: string | null, type: string, data?: object) {
@@ -141,7 +151,7 @@ function requireReviewer(access: PortalAccess, project: { club: { districtId: st
 }
 
 function fieldData(fields: ProjectFields): Prisma.ProjectUncheckedUpdateInput {
-  const { documents: _d, ...rest } = fields;
+  const { documents: _d, sites: _s, ...rest } = fields;
   return rest;
 }
 
@@ -150,10 +160,15 @@ async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, 
     await tx.projectDocument.deleteMany({ where: { projectId } });
     await tx.projectDocument.createMany({ data: fields.documents.map((d) => ({ projectId, ...d })) });
   }
+  if (fields.sites) {
+    await tx.checkInSite.deleteMany({ where: { projectId } });
+    await tx.checkInSite.createMany({ data: fields.sites.map((site, i) => ({ projectId, ...site, sortOrder: i })) });
+  }
 }
 
 function checkRadius(fields: ProjectFields) {
-  if (fields.checkInRadiusM !== undefined && (fields.checkInRadiusM < MIN_RADIUS_M || fields.checkInRadiusM > MAX_RADIUS_M)) {
+  const radii = [fields.checkInRadiusM, ...(fields.sites ?? []).map((s) => s.checkInRadiusM)];
+  if (radii.some((r) => r !== undefined && (r < MIN_RADIUS_M || r > MAX_RADIUS_M))) {
     throw new BadRequestError(`Check-in radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} m`);
   }
 }
@@ -263,7 +278,7 @@ export async function deleteProject(access: PortalAccess, projectId: string) {
 
 // ---------- District Director: review ----------
 
-export async function approve(access: PortalAccess, projectId: string, now = new Date()) {
+export async function approve(access: PortalAccess, projectId: string, input: { fixedPoints?: number | null } = {}, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
   if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review');
@@ -271,9 +286,11 @@ export async function approve(access: PortalAccess, projectId: string, now = new
     throw new ConflictError('The event date has passed. You can only reject it so the leader can pick a new date');
   }
   await prisma.$transaction(async (tx) => {
-    await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', approvedAt: now } });
+    // The District Director sets the points; without a choice the creator's suggestion stands.
+    const fixedPoints = input.fixedPoints !== undefined ? input.fixedPoints : project.suggestedPoints;
+    await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', approvedAt: now, fixedPoints } });
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: true } });
-    await record(tx, projectId, access.portalUserId, 'APPROVED');
+    await record(tx, projectId, access.portalUserId, 'APPROVED', fixedPoints !== null ? { fixedPoints } : undefined);
   });
   logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
   await notifyClubLeaders(project.clubId, 'PROJECT_REVIEWED', {
@@ -286,6 +303,19 @@ export async function approve(access: PortalAccess, projectId: string, now = new
     title: 'New project in your club',
     body: `${project.title}. RSVP to save your spot.`,
     link: `project:${projectId}`,
+  });
+  return getProject(access, projectId);
+}
+
+/** District Director changes the project's points (any time before its report is approved). */
+export async function setPoints(access: PortalAccess, projectId: string, fixedPoints: number | null) {
+  const project = await loadForPortal(access, projectId);
+  requireReviewer(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId }, select: { status: true } });
+  if (report?.status === 'APPROVED') throw new ConflictError('Points are already added for this project');
+  await prisma.$transaction(async (tx) => {
+    await tx.project.update({ where: { id: projectId }, data: { fixedPoints } });
+    await record(tx, projectId, access.portalUserId, 'POINTS_SET', { fixedPoints });
   });
   return getProject(access, projectId);
 }
@@ -431,6 +461,9 @@ function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Dat
     latitude: full.latitude,
     longitude: full.longitude,
     checkInRadiusM: full.checkInRadiusM,
+    sites: full.sites,
+    // Points for attending: a set number, or null for 10 points an hour.
+    fixedPoints: full.fixedPoints,
     expectedParticipants: full.expectedParticipants,
     rsvpClosed: full.rsvpClosed,
     partners: full.partners.filter((x) => x.status === 'APPROVED'),

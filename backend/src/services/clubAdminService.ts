@@ -1,3 +1,4 @@
+import { districtClubName } from '../utils/sriLanka';
 import { ClubType, MembershipStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor } from './pointsService';
@@ -47,6 +48,28 @@ export async function updateDistrict(
     throw new ForbiddenError('The district name is set by the national team');
   }
   return prisma.district.update({ where: { id: districtId }, data: input });
+}
+
+/**
+ * Super admin adds district clubs in one go. They start with no leaders or Exco/board,
+ * and Volunteers can join at once; the District Director (or super admin) runs them.
+ */
+export async function createDistrictClubs(access: PortalAccess, districtId: string, names: string[]) {
+  if (!access.national) throw new ForbiddenError('Only the national team can add district clubs');
+  const district = await prisma.district.findUnique({ where: { id: districtId } });
+  if (!district) throw new NotFoundError('District not found');
+  const wanted = names.map(districtClubName);
+  const existing = await prisma.club.findMany({
+    where: { deletedAt: null, name: { in: wanted, mode: 'insensitive' } },
+    select: { name: true },
+  });
+  const taken = new Set(existing.map((c) => c.name.toLowerCase()));
+  const toCreate = wanted.filter((n) => !taken.has(n.toLowerCase()));
+  await prisma.club.createMany({
+    data: toCreate.map((name) => ({ districtId, type: 'DISTRICT' as const, name, createdById: access.portalUserId })),
+  });
+  logger.info(`District clubs created in ${districtId}: ${toCreate.length}`);
+  return { created: toCreate, skipped: wanted.filter((n) => taken.has(n.toLowerCase())) };
 }
 
 // ---------- chapters ----------

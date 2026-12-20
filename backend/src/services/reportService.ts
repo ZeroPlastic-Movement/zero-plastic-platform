@@ -292,7 +292,7 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
 // ---------- District Director ----------
 
 async function notifyApproved(
-  project: { id: string; title: string | null; clubId: string },
+  project: { id: string; title: string | null; clubId: string; fixedPoints: number | null },
   earners: Array<{ userId: string; minutes: number }>,
   before: Map<string, { points: number }>,
 ) {
@@ -304,7 +304,7 @@ async function notifyApproved(
   const after = await addedTotals(earners.map((r) => r.userId));
   for (const r of earners) {
     await notifyVolunteers([r.userId], 'POINTS_ADDED', {
-      title: `${pointsFor(r.minutes)} points added`,
+      title: `${pointsFor(r.minutes, project)} points added`,
       body: `Your points for ${project.title} are approved.`,
       link: 'points',
     });
@@ -359,13 +359,13 @@ export async function approveReport(access: PortalAccess, projectId: string, now
     for (const r of earners) {
       await tx.pointsEntry.upsert({
         where: { userId_projectId: { userId: r.userId, projectId } },
-        create: { userId: r.userId, projectId, minutes: r.minutes, points: pointsFor(r.minutes), addedAt: now },
-        update: { minutes: r.minutes, points: pointsFor(r.minutes), status: 'ADDED', addedAt: now },
+        create: { userId: r.userId, projectId, minutes: r.minutes, points: pointsFor(r.minutes, project), addedAt: now },
+        update: { minutes: r.minutes, points: pointsFor(r.minutes, project), status: 'ADDED', addedAt: now },
       });
     }
     await record(tx, projectId, access.portalUserId, 'REPORT_APPROVED', {
       volunteers: earners.length,
-      points: earners.reduce((s, r) => s + pointsFor(r.minutes), 0),
+      points: earners.reduce((s, r) => s + pointsFor(r.minutes, project), 0),
     });
   });
   // 500 points unlocks the certificate; the app shows its popup on the next open.

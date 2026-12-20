@@ -48,6 +48,7 @@ import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
 import { CommitteeCard, canManageClubOf } from "./committee-card";
 import { PartnersCard, canEditPartners } from "./partners-card";
+import { PointsAndSites, PointsDialog } from "./points-sites";
 
 type Open = null | "approve" | "reject" | "cancel" | "withdraw" | "delete";
 
@@ -384,6 +385,11 @@ export function ProjectDetails() {
                     ? `${p.expectedParticipants} volunteers`
                     : "—"}
                 </Fact>
+                <PointsAndSites
+                  project={p}
+                  canChange={reviewer}
+                  onChanged={setP}
+                />
                 {p.status === "APPROVED" ? (
                   <Fact icon={InfoIcon} label="RSVP">
                     {p.rsvpClosed ? "Closed" : "Open"}
@@ -512,6 +518,7 @@ export function ProjectDetails() {
                 ? `${p.expectedParticipants} volunteers`
                 : "—"}
             </Fact>
+            <PointsAndSites project={p} canChange={reviewer} onChanged={setP} />
             {p.status === "APPROVED" ? (
               <Fact icon={InfoIcon} label="RSVP">
                 {p.rsvpClosed ? "Closed" : "Open"}
@@ -521,17 +528,21 @@ export function ProjectDetails() {
         </div>
       )}
 
-      <ConfirmDialog
+      <PointsDialog
         open={open === "approve"}
         onOpenChange={(o) => !o && setOpen(null)}
         title="Approve this project?"
-        text="It goes live in the volunteer app straight away, and Volunteers can RSVP."
+        description={
+          p.suggestedPoints != null
+            ? `It goes live in the volunteer app straight away. The chapter suggested ${p.suggestedPoints} points each; you decide.`
+            : "It goes live in the volunteer app straight away, and Volunteers can RSVP. Choose the points."
+        }
+        initial={p.suggestedPoints ?? null}
         confirm="Approve"
-        busy={busy}
-        onConfirm={() =>
-          void act(
+        onSave={(fixedPoints) =>
+          act(
             "/approve",
-            undefined,
+            { fixedPoints },
             "Project approved. It's now live in the volunteer app.",
           )
         }
