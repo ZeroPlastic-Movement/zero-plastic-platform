@@ -716,6 +716,10 @@ model Project {
   suspendedAt          DateTime?
   suspendedById        String?              @db.Uuid
   suspendReason        String?
+  // Project Excellence Rating System (ZPERS): category from the framework's list, and reach.
+  category             String?
+  subcategory          String?
+  reachLevel           ProjectReachLevel?
   createdById          String               @db.Uuid
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
@@ -739,6 +743,15 @@ model Project {
   sites           CheckInSite[]
   reminders       ProjectReminder[]
   leaderReminders ProjectLeaderReminder[]
+  proposal        ProjectProposal?
+  objectives      ProjectObjective[]
+  excellence      ExcellenceReport?
+  evidence        EvidenceFile[]
+  impacts         ImpactMeasurement[]
+  evaluation      ProjectEvaluation?
+  clarifications  ClarificationRequest[]
+  followUps       FollowUpCommitment[]
+  complianceFlags ComplianceFlag[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -1745,4 +1758,641 @@ model MeetingAttendee {
   @@index([userId])
   @@index([clubId])
   @@map("meeting_attendees")
+}
+
+// =============================================================================================
+// Project Excellence Rating System (ZPERS). Requested by the product owner 21 Dec 2026.
+// The short project report (points) stays as it is; the Excellence report, the evaluation and
+// its results are separate records with their own statuses.
+
+enum ProjectReachLevel {
+  FACULTY
+  UNIVERSITY
+  COMMUNITY
+  DISTRICT
+  PROVINCIAL
+  NATIONAL
+  INTERNATIONAL
+}
+
+enum ExcellenceReportStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CLARIFICATION_REQUESTED
+  RESUBMITTED
+  ACCEPTED
+}
+
+enum EvaluationStage {
+  EVIDENCE_VERIFICATION
+  DISCUSSION_SCHEDULED
+  DISCUSSION_COMPLETED
+  IN_PROGRESS
+  PENDING_MODERATION
+  PENDING_APPROVAL
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum FrameworkStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  REMOVED
+}
+
+enum ConflictDeclaration {
+  NONE_DECLARED
+  NO_CONFLICT
+  CONFLICT
+}
+
+enum RevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  PARTIALLY_VERIFIED
+  NOT_VERIFIED
+}
+
+enum ClarificationStatus {
+  OPEN
+  RESPONDED
+  CLOSED
+}
+
+enum FollowUpStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  NOT_COMPLETED
+}
+
+enum ComplianceCategory {
+  FINANCIAL_MISCONDUCT
+  FABRICATED_IMPACT
+  MISLEADING_ATTENDANCE
+  ENVIRONMENTAL_DAMAGE
+  IMPROPER_WASTE_DISPOSAL
+  SAFETY_VIOLATION
+  MISREPRESENTATION
+  ETHICAL_MISCONDUCT
+  OTHER
+}
+
+enum ComplianceStatus {
+  OPEN
+  UNDER_INVESTIGATION
+  SUBSTANTIATED
+  DISMISSED
+}
+
+enum AwardLevel {
+  PROJECT
+  CLUB
+}
+
+enum AwardCandidateStatus {
+  SHORTLISTED
+  WINNER
+  NOT_SELECTED
+}
+
+/**
+ * Versioned framework: pillars, criteria, weights, rubrics, classifications and settings (JSON).
+ */
+model EvaluationFramework {
+  id            String          @id @default(uuid()) @db.Uuid
+  version       Int             @unique
+  name          String
+  status        FrameworkStatus @default(DRAFT)
+  config        Json
+  effectiveFrom DateTime?
+  notes         String?
+  createdById   String?         @db.Uuid
+  activatedById String?         @db.Uuid
+  activatedAt   DateTime?
+  retiredAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  evaluations ProjectEvaluation[]
+  results     EvaluationResult[]
+
+  @@index([status, effectiveFrom])
+  @@map("evaluation_frameworks")
+}
+
+/**
+ * Portal accounts on the National Committee evaluation panel.
+ */
+model EvaluationPanelMember {
+  portalUserId String   @id @db.Uuid
+  isEvaluator  Boolean  @default(true)
+  isModerator  Boolean  @default(false)
+  addedById    String?  @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("evaluation_panel_members")
+}
+
+/**
+ * Proposal-stage answers (sections B and C) and planning documents.
+ */
+model ProjectProposal {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @unique @db.Uuid
+  answers     Json      @default("{}")
+  documents   Json      @default("[]")
+  lockedAt    DateTime?
+  updatedById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_proposals")
+}
+
+/**
+ * Structured objectives. Once the project is approved the original values are kept and changes need approval.
+ */
+model ProjectObjective {
+  id              String    @id @default(uuid()) @db.Uuid
+  projectId       String    @db.Uuid
+  position        Int       @default(0)
+  objective       String
+  indicator       String?
+  baseline        Decimal?  @db.Decimal(14, 2)
+  target          Decimal?  @db.Decimal(14, 2)
+  unit            String?
+  method          String?
+  targetDate      DateTime?
+  expectedOutcome String?
+  // The values approved with the project, frozen when it was approved (null if added later).
+  originalValues  Json?
+  lockedAt        DateTime?
+  removedAt       DateTime?
+  createdById     String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project   Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  revisions ObjectiveRevision[]
+  impacts   ImpactMeasurement[]
+
+  @@index([projectId])
+  @@map("project_objectives")
+}
+
+model ObjectiveRevision {
+  id            String         @id @default(uuid()) @db.Uuid
+  objectiveId   String         @db.Uuid
+  kind          String // UPDATE, REMOVE, ADD
+  previous      Json?
+  proposed      Json?
+  reason        String
+  status        RevisionStatus @default(PENDING)
+  requestedById String         @db.Uuid
+  decidedById   String?        @db.Uuid
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime       @default(now())
+
+  objective ProjectObjective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+
+  @@index([objectiveId])
+  @@index([status])
+  @@map("objective_revisions")
+}
+
+/**
+ * The final (excellence) report, sections A to O. Narrative answers and repeatable groups are validated JSON.
+ */
+model ExcellenceReport {
+  id             String                 @id @default(uuid()) @db.Uuid
+  projectId      String                 @unique @db.Uuid
+  status         ExcellenceReportStatus @default(DRAFT)
+  answers        Json                   @default("{}")
+  // Section E numbers, section I money, and repeatable groups (team, stakeholders, media, social, income, expenses, in-kind).
+  volunteerStats Json                   @default("{}")
+  finance        Json                   @default("{}")
+  groups         Json                   @default("{}")
+  notApplicable  Json                   @default("{}")
+  declaration    Json?
+  declaredById   String?                @db.Uuid
+  declaredRole   String?
+  declaredAt     DateTime?
+  round          Int                    @default(0)
+  submittedAt    DateTime?
+  submittedById  String?                @db.Uuid
+  acceptedAt     DateTime?
+  // Optimistic lock: every save must send the version it read.
+  lockVersion    Int                    @default(0)
+  createdById    String                 @db.Uuid
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  project  Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions ExcellenceReportVersion[]
+
+  @@index([status])
+  @@map("excellence_reports")
+}
+
+/**
+ * A frozen copy of the report each time it is submitted. Never changed.
+ */
+model ExcellenceReportVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  reportId      String   @db.Uuid
+  version       Int
+  snapshot      Json
+  submittedById String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  report ExcellenceReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@unique([reportId, version])
+  @@map("excellence_report_versions")
+}
+
+/**
+ * Categorised evidence. One file can be referenced from many sections, so nothing is uploaded twice.
+ */
+model EvidenceFile {
+  id           String    @id @default(uuid()) @db.Uuid
+  projectId    String    @db.Uuid
+  category     String
+  section      String?
+  name         String
+  url          String
+  mimeType     String?
+  sizeBytes    Int?
+  // Financial and personal records: hidden from anyone outside the chapter and the national team.
+  restricted   Boolean   @default(false)
+  description  String?
+  uploadedById String    @db.Uuid
+  createdAt    DateTime  @default(now())
+  removedAt    DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, category])
+  @@map("evidence_files")
+}
+
+/**
+ * Impact table rows (section F), linked to the approved objectives where there is one.
+ */
+model ImpactMeasurement {
+  id                String   @id @default(uuid()) @db.Uuid
+  projectId         String   @db.Uuid
+  objectiveId       String?  @db.Uuid
+  presetKey         String?
+  name              String
+  category          String
+  level             String // ACTIVITY, OUTPUT, OUTCOME, IMPACT
+  baseline          Decimal? @db.Decimal(14, 2)
+  target            Decimal? @db.Decimal(14, 2)
+  actual            Decimal? @db.Decimal(14, 2)
+  qualitativeResult String?
+  unit              String?
+  direction         String // INCREASE, DECREASE, QUALITATIVE
+  dataType          String // MEASURED, ESTIMATED, PROJECTED, SELF_REPORTED
+  method            String?
+  evidenceIds       String[]
+  remarks           String?
+  position          Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  objective ProjectObjective? @relation(fields: [objectiveId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([presetKey, unit])
+  @@map("impact_measurements")
+}
+
+model ClarificationRequest {
+  id                String              @id @default(uuid()) @db.Uuid
+  projectId         String              @db.Uuid
+  fields            String[]
+  message           String
+  evidenceRequested Boolean             @default(false)
+  dueAt             DateTime?
+  status            ClarificationStatus @default(OPEN)
+  response          String?
+  respondedById     String?             @db.Uuid
+  respondedAt       DateTime?
+  raisedById        String              @db.Uuid
+  closedAt          DateTime?
+  createdAt         DateTime            @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("clarification_requests")
+}
+
+/**
+ * One evaluation per project. Reopening starts a new round on the same record; results are kept.
+ */
+model ProjectEvaluation {
+  id                String          @id @default(uuid()) @db.Uuid
+  projectId         String          @unique @db.Uuid
+  frameworkId       String          @db.Uuid
+  stage             EvaluationStage @default(EVIDENCE_VERIFICATION)
+  round             Int             @default(1)
+  dueAt             DateTime?
+  // Set when the club changes material report data after scoring started.
+  materialChangeAt  DateTime?
+  materialChangeAck Boolean         @default(true)
+  currentResultId   String?         @db.Uuid
+  publishedAt       DateTime?
+  publishedById     String?         @db.Uuid
+  archivedAt        DateTime?
+  lockVersion       Int             @default(0)
+  createdById       String          @db.Uuid
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  project       Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  framework     EvaluationFramework    @relation(fields: [frameworkId], references: [id])
+  assignments   EvaluatorAssignment[]
+  moderation    ModerationFlag[]
+  meetings      EvaluationMeeting[]
+  verifications EvidenceVerification[]
+  results       EvaluationResult[]
+
+  @@index([stage])
+  @@map("project_evaluations")
+}
+
+model EvaluatorAssignment {
+  id            String              @id @default(uuid()) @db.Uuid
+  evaluationId  String              @db.Uuid
+  portalUserId  String              @db.Uuid
+  round         Int
+  status        AssignmentStatus    @default(ASSIGNED)
+  conflict      ConflictDeclaration @default(NONE_DECLARED)
+  conflictNote  String?
+  conflictAt    DateTime?
+  internalNotes String?
+  submittedAt   DateTime?
+  dueAt         DateTime?
+  removedAt     DateTime?
+  removedReason String?
+  assignedById  String              @db.Uuid
+  lockVersion   Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  evaluation ProjectEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  ratings    CriterionRating[]
+
+  @@unique([evaluationId, portalUserId, round])
+  @@index([portalUserId, status])
+  @@map("evaluator_assignments")
+}
+
+model CriterionRating {
+  id            String   @id @default(uuid()) @db.Uuid
+  assignmentId  String   @db.Uuid
+  criterionKey  String
+  // 1 to 10 (database check); null while not rated or pending verification.
+  rating        Int?
+  pending       Boolean  @default(false)
+  comment       String?
+  justification String?
+  evidenceRefs  String[]
+  updatedAt     DateTime @updatedAt
+
+  assignment EvaluatorAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@unique([assignmentId, criterionKey])
+  @@map("criterion_ratings")
+}
+
+model ModerationFlag {
+  id             String    @id @default(uuid()) @db.Uuid
+  evaluationId   String    @db.Uuid
+  round          Int
+  criterionKey   String
+  ratings        Json
+  spread         Int
+  resolvedRating Int?
+  resolution     String?
+  resolvedById   String?   @db.Uuid
+  resolvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  evaluation ProjectEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@unique([evaluationId, round, criterionKey])
+  @@map("moderation_flags")
+}
+
+model EvaluationMeeting {
+  id                   String    @id @default(uuid()) @db.Uuid
+  evaluationId         String    @db.Uuid
+  scheduledAt          DateTime
+  format               String // IN_PERSON, ONLINE, PHONE
+  place                String?
+  evaluatorIds         String[]
+  clubRepresentatives  Json      @default("[]")
+  chairperson          String?
+  status               String    @default("SCHEDULED") // SCHEDULED, COMPLETED, CANCELLED
+  answers              Json      @default("[]")
+  internalNotes        String?
+  clubFeedback         String?
+  clarifications       String?
+  followUpRequirements String?
+  verificationStatus   String?
+  evidenceIds          String[]
+  createdById          String    @db.Uuid
+  completedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  evaluation ProjectEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@index([evaluationId])
+  @@map("evaluation_meetings")
+}
+
+/**
+ * Verification of a claim: an impact row, a media or social record, attendance, finance, or anything else.
+ */
+model EvidenceVerification {
+  id           String             @id @default(uuid()) @db.Uuid
+  evaluationId String             @db.Uuid
+  subject      String
+  label        String?
+  status       VerificationStatus
+  note         String?
+  verifiedById String             @db.Uuid
+  createdAt    DateTime           @default(now())
+
+  evaluation ProjectEvaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+
+  @@index([evaluationId, subject, createdAt])
+  @@map("evidence_verifications")
+}
+
+/**
+ * Each approval of an evaluation. The newest one is current; older ones are kept as history.
+ */
+model EvaluationResult {
+  id               String    @id @default(uuid()) @db.Uuid
+  evaluationId     String    @db.Uuid
+  frameworkId      String    @db.Uuid
+  round            Int
+  referenceNo      String    @unique
+  finalScore       Decimal   @db.Decimal(5, 2)
+  classification   String
+  criterionResults Json
+  pillarResults    Json
+  evaluatorCount   Int
+  strengths        String[]
+  improvements     String[]
+  overallComments  String
+  recommendations  String
+  approvedById     String    @db.Uuid
+  approvedAt       DateTime  @default(now())
+  supersededAt     DateTime?
+  supersededReason String?
+
+  evaluation ProjectEvaluation   @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
+  framework  EvaluationFramework @relation(fields: [frameworkId], references: [id])
+
+  @@unique([evaluationId, round])
+  @@map("evaluation_results")
+}
+
+model FollowUpCommitment {
+  id               String             @id @default(uuid()) @db.Uuid
+  projectId        String             @db.Uuid
+  activity         String
+  responsible      String?
+  dueDate          DateTime?
+  reviewDay        Int?
+  expectedResult   String?
+  indicator        String?
+  status           FollowUpStatus     @default(PLANNED)
+  clubUpdate       String?
+  evidenceIds      String[]
+  verification     VerificationStatus @default(PENDING)
+  verifiedById     String?            @db.Uuid
+  verifiedAt       DateTime?
+  verificationNote String?
+  createdById      String             @db.Uuid
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([dueDate, status])
+  @@map("follow_up_commitments")
+}
+
+model ComplianceFlag {
+  id           String             @id @default(uuid()) @db.Uuid
+  projectId    String             @db.Uuid
+  category     ComplianceCategory
+  description  String
+  evidence     Json               @default("[]")
+  serious      Boolean            @default(true)
+  status       ComplianceStatus   @default(OPEN)
+  raisedById   String             @db.Uuid
+  resolution   String?
+  resolvedById String?            @db.Uuid
+  resolvedAt   DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@map("compliance_flags")
+}
+
+model AwardConfig {
+  id                    String     @id @default(uuid()) @db.Uuid
+  name                  String
+  description           String?
+  level                 AwardLevel @default(PROJECT)
+  // WEIGHTED (criteria weights), CLUB_AVERAGE, CLUB_IMPROVEMENT
+  method                String     @default("WEIGHTED")
+  periodStart           DateTime
+  periodEnd             DateTime
+  categories            String[]
+  criteriaWeights       Json       @default("{}")
+  minScore              Decimal?   @db.Decimal(5, 2)
+  minEvidence           Int        @default(0)
+  requireVerifiedImpact Boolean    @default(false)
+  minProjectCount       Int        @default(1)
+  tieBreak              String     @default("FINAL_SCORE")
+  eligibilityNotes      String?
+  approvalNotes         String?
+  leaderboardVisible    Boolean    @default(false)
+  archivedAt            DateTime?
+  createdById           String     @db.Uuid
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  candidates AwardCandidate[]
+
+  @@map("award_configs")
+}
+
+model AwardCandidate {
+  id             String               @id @default(uuid()) @db.Uuid
+  awardId        String               @db.Uuid
+  // A project (project awards) or a club (club awards).
+  subjectId      String               @db.Uuid
+  selectionScore Decimal              @db.Decimal(7, 3)
+  officialScore  Decimal?             @db.Decimal(5, 2)
+  sampleSize     Int                  @default(1)
+  rank           Int
+  details        Json?
+  status         AwardCandidateStatus @default(SHORTLISTED)
+  decidedById    String?              @db.Uuid
+  decidedAt      DateTime?
+  note           String?
+  createdAt      DateTime             @default(now())
+
+  award AwardConfig @relation(fields: [awardId], references: [id], onDelete: Cascade)
+
+  @@unique([awardId, subjectId])
+  @@map("award_candidates")
+}
+
+/**
+ * One row per reminder sent, so the reminder job never sends the same one twice.
+ */
+model EvaluationReminder {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      String
+  subjectId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  @@unique([kind, subjectId])
+  @@map("evaluation_reminders")
 }

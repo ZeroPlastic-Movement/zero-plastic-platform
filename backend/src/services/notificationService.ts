@@ -35,6 +35,11 @@ export const CLUB_ALERTS = {
   PARTNER_REVIEWED: { group: 'Partners', label: 'Partner reviewed', hint: 'The District Director approves or rejects a partner or a project partner.' },
   MEETING_ABSENT: { group: 'Meetings', label: 'Missed Exco meeting', hint: 'Your chapter is marked absent from the Saturday Exco meeting.' },
   BONUS_REVIEWED: { group: 'Points', label: 'Manual points reviewed', hint: 'The District Director approves or rejects manual points over 100.' },
+  EXCELLENCE_CLARIFICATION: { group: 'Project excellence', label: 'Clarification or evidence requested', hint: 'The national team asks for changes or more evidence on an Excellence report.' },
+  EXCELLENCE_DISCUSSION: { group: 'Project excellence', label: 'Evaluation discussion', hint: 'The national team schedules a discussion about a project.' },
+  EXCELLENCE_RESULT: { group: 'Project excellence', label: 'Results published', hint: 'A project’s excellence score is published or updated.' },
+  EXCELLENCE_FOLLOW_UP: { group: 'Project excellence', label: 'Follow-up reviews', hint: 'A follow-up commitment is coming up or overdue.' },
+  EXCELLENCE_UPDATE: { group: 'Project excellence', label: 'Target changes', hint: 'A change to an approved target is approved or rejected.' },
 } as const;
 export type ClubAlert = keyof typeof CLUB_ALERTS;
 
@@ -68,7 +73,7 @@ export const VOLUNTEER_ALERTS = {
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'MONTH_CANDIDATES']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'MONTH_CANDIDATES', 'EXCELLENCE_SUBMITTED', 'EXCELLENCE_ASSIGNED', 'EXCELLENCE_MODERATION', 'EXCELLENCE_APPROVAL', 'EXCELLENCE_TARGET_CHANGE', 'EXCELLENCE_CLARIFICATION', 'EXCELLENCE_CONFLICT']);
 
 export interface Message {
   title: string;

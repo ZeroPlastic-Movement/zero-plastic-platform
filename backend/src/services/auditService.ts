@@ -13,6 +13,52 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // pattern itself, so a new route is still recorded before it gets a label here.
 
 export const ACTION_LABELS: Record<string, string> = {
+  // Project Excellence Rating System (ZPERS)
+  'POST /portal/excellence/frameworks': 'Created a draft evaluation framework version',
+  'PATCH /portal/excellence/frameworks/:frameworkId': 'Changed a draft evaluation framework',
+  'POST /portal/excellence/frameworks/:frameworkId/activate': 'Activated an evaluation framework version',
+  'POST /portal/excellence/frameworks/:frameworkId/retire': 'Retired an evaluation framework version',
+  'DELETE /portal/excellence/frameworks/:frameworkId': 'Deleted a draft evaluation framework',
+  'PUT /portal/excellence/panel/:portalUserId': 'Changed the evaluation panel',
+  'PUT /portal/excellence/projects/:projectId/report': 'Saved an Excellence report',
+  'PUT /portal/excellence/projects/:projectId/proposal': 'Saved a project proposal',
+  'POST /portal/excellence/projects/:projectId/report/submit': 'Submitted an Excellence report',
+  'PUT /portal/excellence/projects/:projectId/impacts': 'Saved the impact table',
+  'POST /portal/excellence/projects/:projectId/objectives': 'Added a project objective',
+  'PATCH /portal/excellence/objectives/:objectiveId': 'Changed a project objective (or asked to)',
+  'DELETE /portal/excellence/objectives/:objectiveId': 'Removed a project objective (or asked to)',
+  'POST /portal/excellence/revisions/:revisionId/decide': 'Decided on a change to an approved target',
+  'POST /portal/excellence/projects/:projectId/evidence': 'Added evidence',
+  'DELETE /portal/excellence/evidence/:evidenceId': 'Removed evidence',
+  'POST /portal/excellence/projects/:projectId/follow-ups': 'Added a follow-up commitment',
+  'PATCH /portal/excellence/follow-ups/:followUpId': 'Updated a follow-up commitment',
+  'DELETE /portal/excellence/follow-ups/:followUpId': 'Removed a follow-up commitment',
+  'POST /portal/excellence/follow-ups/:followUpId/verify': 'Verified a follow-up commitment',
+  'POST /portal/excellence/projects/:projectId/review/start': 'Started reviewing an Excellence report',
+  'POST /portal/excellence/projects/:projectId/clarifications': 'Asked a club for clarification or evidence',
+  'POST /portal/excellence/clarifications/:clarificationId/close': 'Closed a clarification request',
+  'POST /portal/excellence/projects/:projectId/review/accept': 'Accepted an Excellence report for evaluation',
+  'POST /portal/excellence/projects/:projectId/assignments': 'Assigned an evaluator',
+  'POST /portal/excellence/assignments/:assignmentId/remove': 'Removed an evaluator',
+  'POST /portal/excellence/assignments/:assignmentId/conflict': 'Declared a conflict of interest (or none)',
+  'PUT /portal/excellence/assignments/:assignmentId/ratings': 'Saved evaluation ratings (draft)',
+  'POST /portal/excellence/assignments/:assignmentId/submit': 'Submitted an evaluation',
+  'POST /portal/excellence/moderation/:flagId/resolve': 'Resolved a scoring disagreement (moderation)',
+  'POST /portal/excellence/projects/:projectId/meetings': 'Scheduled an evaluation discussion',
+  'PATCH /portal/excellence/meetings/:meetingId': 'Recorded an evaluation discussion',
+  'POST /portal/excellence/projects/:projectId/verifications': 'Recorded an evidence verification',
+  'POST /portal/excellence/projects/:projectId/material-change/ack': 'Reviewed a change to report figures',
+  'POST /portal/excellence/projects/:projectId/stage': 'Changed an evaluation stage',
+  'POST /portal/excellence/projects/:projectId/approve': 'Approved an evaluation result',
+  'POST /portal/excellence/projects/:projectId/publish': 'Published an evaluation result',
+  'POST /portal/excellence/projects/:projectId/reopen': 'Reopened an evaluation',
+  'POST /portal/excellence/projects/:projectId/compliance': 'Raised a compliance flag',
+  'PATCH /portal/excellence/compliance/:flagId': 'Changed a compliance investigation',
+  'POST /portal/excellence/awards': 'Created an award',
+  'POST /portal/excellence/awards/standard': 'Added the standard awards',
+  'PATCH /portal/excellence/awards/:awardId': 'Changed an award',
+  'POST /portal/excellence/awards/:awardId/shortlist': 'Generated an award shortlist',
+  'POST /portal/excellence/candidates/:candidateId/decide': 'Decided on an award candidate',
   // Portal sign-in and accounts
   'POST /portal/auth/login': 'Signed in to the portal',
   'POST /portal/auth/login#failed': 'Failed portal sign-in',
@@ -226,6 +272,25 @@ const LOADERS: Record<string, Loader> = {
   registration: (id) => prisma.portalRegistration.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   founderMessage: (id) => prisma.founderMessage.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   feedback: (id) => prisma.feedback.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  framework: async (id) => {
+    const f = await prisma.evaluationFramework.findUnique({ where: { id } });
+    return f ? ({ ...f, config: { pillars: (f.config as { pillars?: unknown }).pillars, classifications: (f.config as { classifications?: unknown }).classifications } } as AnyRecord) : null;
+  },
+  objective: (id) => prisma.projectObjective.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  objectiveRevision: (id) => prisma.objectiveRevision.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  evidence: (id) => prisma.evidenceFile.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  followUp: (id) => prisma.followUpCommitment.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  clarification: (id) => prisma.clarificationRequest.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  assignment: (id) => prisma.evaluatorAssignment.findUnique({ where: { id }, include: { ratings: { select: { criterionKey: true, rating: true, pending: true } } } }) as Promise<AnyRecord | null>,
+  moderationFlag: (id) => prisma.moderationFlag.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  evaluationMeeting: (id) => prisma.evaluationMeeting.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  complianceFlag: (id) => prisma.complianceFlag.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  award: (id) => prisma.awardConfig.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  awardCandidate: (id) => prisma.awardCandidate.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  panelMember: async (id) => {
+    const m = await prisma.evaluationPanelMember.findUnique({ where: { portalUserId: id } });
+    return (m as AnyRecord | null) ?? { portalUserId: id, isEvaluator: false, isModerator: false };
+  },
 };
 
 // Path segment before an id (or the collection a POST creates into) -> record type.
@@ -252,6 +317,18 @@ const COLLECTIONS: Record<string, string> = {
   registrations: 'registration',
   'founder-inbox': 'founderMessage',
   feedback: 'feedback',
+  frameworks: 'framework',
+  objectives: 'objective',
+  revisions: 'objectiveRevision',
+  evidence: 'evidence',
+  'follow-ups': 'followUp',
+  clarifications: 'clarification',
+  assignments: 'assignment',
+  moderation: 'moderationFlag',
+  meetings: 'evaluationMeeting',
+  compliance: 'complianceFlag',
+  candidates: 'awardCandidate',
+  panel: 'panelMember',
 };
 
 function loaderTarget(type: string, id: string): Target | null {
@@ -288,6 +365,15 @@ export function targetFromUrl(path: string): Target | null {
   const before = segs[i - 1];
   const after = segs[i + 1];
 
+  if (segs[1] === 'excellence') {
+    if (before === 'projects' && (after === 'report' || after === 'impacts')) {
+      return { type: 'excellenceReport', id, load: () => prisma.excellenceReport.findUnique({ where: { projectId: id } }) as Promise<AnyRecord | null> };
+    }
+    if (before === 'projects' && ['approve', 'publish', 'reopen', 'stage', 'review', 'material-change'].includes(after ?? '')) {
+      return { type: 'evaluation', id, load: () => prisma.projectEvaluation.findUnique({ where: { projectId: id } }) as Promise<AnyRecord | null> };
+    }
+    if (before === 'awards') return loaderTarget('award', id);
+  }
   if (before === 'projects' && after === 'report') {
     return { type: 'report', id, load: () => prisma.projectReport.findUnique({ where: { projectId: id } }) as Promise<AnyRecord | null> };
   }
@@ -406,7 +492,7 @@ async function targetLabel(type: string, rec: AnyRecord | null): Promise<string 
   if (type === 'volunteer') {
     const profile = rec.profile as { name?: string | null } | null;
     parts.push(String(profile?.name ?? rec.email ?? rec.id));
-  } else if (type === 'report' && typeof rec.projectId === 'string') {
+  } else if ((type === 'report' || ['excellenceReport', 'evaluation', 'objective', 'evidence', 'followUp', 'clarification', 'complianceFlag'].includes(type)) && typeof rec.projectId === 'string') {
     const p = await prisma.project.findUnique({ where: { id: rec.projectId }, select: { title: true } });
     if (p?.title) parts.push(p.title);
   } else {
