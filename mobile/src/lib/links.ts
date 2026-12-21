@@ -18,9 +18,11 @@ export function openLink(link: string | null | undefined) {
       return router.push('/points');
     case 'club':
       return router.push('/club');
-    case 'profile':
     case 'awards':
+      return router.push('/month');
     case 'letter':
+      return router.push('/letters');
+    case 'profile':
     case 'rewards':
     case 'invite':
       return router.push('/profile');

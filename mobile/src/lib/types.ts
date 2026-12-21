@@ -220,3 +220,58 @@ export type Notification = {
 };
 
 export type AlertSwitch = { type: string; group: string; label: string; hint: string; on: boolean; locked: boolean };
+
+export interface FounderMessage {
+  id: string;
+  kind: 'COMPLAINT' | 'SUGGESTION';
+  subject: string;
+  body: string;
+  attachments: { name: string }[];
+  status: string;
+  createdAt: string;
+  readAt: string | null;
+  closedAt: string | null;
+}
+
+export interface Letter {
+  id: string;
+  number: number | null;
+  purpose: string;
+  addressedTo: string | null;
+  note: string | null;
+  status: 'WAITING' | 'APPROVED' | 'REJECTED';
+  chapter: string | null;
+  leaderNote: string | null;
+  rejectReason: string | null;
+  signerName: string | null;
+  signerTitle: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  pdfReady: boolean;
+}
+
+export interface Letters {
+  canAsk: boolean;
+  minPoints: number;
+  minProjects: number;
+  missing: string[];
+  waiting: boolean;
+  letters: Letter[];
+}
+
+export interface ChapterVolunteer {
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+}
+
+export interface MonthAward {
+  id: string;
+  month: string;
+  district?: { id: string; name: string };
+  chapter?: { id: string; name: string };
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+  note?: string | null;
+}
