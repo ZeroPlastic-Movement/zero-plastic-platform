@@ -407,7 +407,7 @@ export default function ProjectScreen() {
           </Row>
           <H v="headingLg">{p.title}</H>
           <Txt v="bodySm" color={colors.mutedForeground}>
-            Hosted by {p.club.name}
+            Hosted by {p.club?.name ?? 'Zero Plastic Movement'}
           </Txt>
 
           {cancelled && (
