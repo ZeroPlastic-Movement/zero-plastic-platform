@@ -1,17 +1,36 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import * as Notifications from 'expo-notifications';
-import { Stack } from 'expo-router';
+import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ToastProvider } from '@/components/ui';
+import { Button, Empty, ToastProvider } from '@/components/ui';
 import { openLink } from '@/lib/links';
 import { SessionProvider, useSession } from '@/lib/session';
 import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// A screen that fails to draw shows this instead of closing the app.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: colors.background }}>
+      <Empty
+        icon="alert-triangle"
+        title="Something went wrong"
+        body="This screen couldn't open. Try again, or go back to Home."
+        action={
+          <View style={{ gap: 12, alignSelf: 'stretch' }}>
+            <Button label="Try again" onPress={() => void retry()} />
+            <Button kind="outline" label="Go to Home" onPress={() => router.replace('/')} />
+          </View>
+        }
+      />
+    </View>
+  );
+}
 
 function NotificationTaps() {
   const { status } = useSession();
