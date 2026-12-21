@@ -104,6 +104,14 @@ describeDb('Districts, chapters and membership (database)', () => {
     const mine = await request(app).get('/clubs/me').set(v.auth);
     expect(mine.body.name).toBe('Colombo North');
     expect(mine.body.stats.volunteers).toBe(1);
+    expect(mine.body.stats.projects).toBe(0);
+
+    // Approved projects count; drafts don't.
+    const pres = await prisma.portalUser.findUniqueOrThrow({ where: { email: 'pres@example.org' } });
+    for (const status of ['APPROVED', 'DRAFT'] as const) {
+      await prisma.project.create({ data: { clubId: club.id, status, title: `P ${status}`, createdById: pres.id } });
+    }
+    expect((await request(app).get('/clubs/me').set(v.auth)).body.stats.projects).toBe(1);
     expect(mine.body.leaders).toEqual([{ name: 'pres', title: 'President', email: 'pres@example.org', phone: '+94770000000' }]);
 
     expect((await request(app).post(`/clubs/${club.id}/join`).set(v.auth).send({})).status).toBe(409);

@@ -245,8 +245,8 @@ export default function Home() {
                 item.status !== 'CANCELLED' ? (
                   <Button
                     small
-                    kind={item.myRsvp === 'GOING' ? 'outline' : 'primary'}
-                    label={item.myRsvp === 'GOING' ? 'Going' : "I'm going"}
+                    kind={item.myRsvp === 'GOING' || item.status !== 'APPROVED' || item.rsvpClosed ? 'outline' : 'primary'}
+                    label={item.myRsvp === 'GOING' ? 'Going' : item.status === 'APPROVED' && !item.rsvpClosed ? "I'm going" : 'View project'}
                     style={{ marginTop: space(2) }}
                     onPress={() => router.push({ pathname: '/project/[id]', params: { id: item.id } })}
                   />
