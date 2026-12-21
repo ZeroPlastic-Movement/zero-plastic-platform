@@ -162,7 +162,7 @@ export type Points = {
   nextLevel: (Level & { pointsToGo: number }) | null;
   progressPercent: number;
   levels: Level[];
-  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean };
+  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean; needsStudentVerification?: boolean };
   suspendedPoints?: number;
   history: {
     month: string;
@@ -263,8 +263,26 @@ export interface Letters {
   minProjects: number;
   missing: string[];
   waiting: boolean;
+  needsStudentVerification?: boolean;
   letters: Letter[];
 }
+
+/** Verified student profile (university chapters). */
+export type StudentVerification =
+  | { required: false; status: 'NOT_NEEDED' }
+  | {
+      required: boolean;
+      status: 'NOT_VERIFIED' | 'WAITING' | 'VERIFIED' | 'REJECTED';
+      method: 'UNIVERSITY_EMAIL' | 'STUDENT_ID' | null;
+      clubName: string;
+      university: string | null;
+      emailDomains: string[];
+      universityEmail: string | null;
+      studentId: string | null;
+      askedAt: string | null;
+      verifiedAt: string | null;
+      reason: string | null;
+    };
 
 export interface ChapterVolunteer {
   userId: string;

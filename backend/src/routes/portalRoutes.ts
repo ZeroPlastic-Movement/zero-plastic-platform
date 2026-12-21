@@ -83,6 +83,7 @@ import {
   deleteClubSchema,
   listClubVolunteersQuerySchema,
   rejectRequestSchema,
+  verifyStudentSchema,
   optionalReasonSchema,
   moveVolunteerSchema,
   listReportsQuerySchema,
@@ -211,6 +212,10 @@ router.get(`${member}/gems`, authenticatePortal, gems.volunteerGems);
 router.get(`${member}/certificate`, authenticatePortal, points.volunteerCertificate);
 router.post(`${member}/approve`, authenticatePortal, clubs.approve);
 router.post(`${member}/reject`, authenticatePortal, validateBody(rejectRequestSchema), clubs.reject);
+// Verified student profiles: leaders confirm a student ID, or send it back with a reason.
+router.post(`${member}/verify-student`, authenticatePortal, validateBody(verifyStudentSchema), clubs.verifyStudent);
+router.post(`${member}/reject-student-id`, authenticatePortal, validateBody(rejectRequestSchema), clubs.rejectStudentId);
+router.post(`${member}/unverify-student`, authenticatePortal, validateBody(rejectRequestSchema), clubs.unverifyStudent);
 router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReasonSchema), clubs.suspend);
 router.post(`${member}/activate`, authenticatePortal, clubs.activate);
 router.post(`${member}/remove`, authenticatePortal, validateBody(optionalReasonSchema), clubs.remove);

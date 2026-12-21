@@ -42,6 +42,20 @@ enum MembershipStatus {
   CANCELLED // volunteer withdrew a pending request
 }
 
+// University chapters: anyone can join and take part straight away; some things
+// (certificate, recommendation letters) need a verified student profile first.
+enum StudentVerifyStatus {
+  NOT_VERIFIED
+  WAITING // student ID sent, chapter leaders to check
+  VERIFIED
+  REJECTED // leaders could not confirm the student ID (reason shown)
+}
+
+enum StudentVerifyMethod {
+  UNIVERSITY_EMAIL // code sent to an email on the university's domain
+  STUDENT_ID // checked by chapter leaders in the portal
+}
+
 // Stored status. LIVE and COMPLETED are worked out from the clock for APPROVED projects.
 enum ProjectStatus {
   DRAFT
@@ -612,6 +626,9 @@ model Club {
   status        ClubStatus @default(ACTIVE)
   // Club alert switches (Club Settings, Notifications): types switched off for the club's leaders.
   alertsOff     String[]
+  // University email domains (e.g. pdn.ac.lk; subdomains like eng.pdn.ac.lk count too).
+  // A code sent to such an email verifies the student without a leader.
+  emailDomains  String[]
   deactivatedAt DateTime?
   createdById   String?    @db.Uuid
   createdAt     DateTime   @default(now())
@@ -649,15 +666,44 @@ model ClubMembership {
   decidedById     String?          @db.Uuid
   reason          String?
   endedAt         DateTime?
+  // Verified student profile (university chapters only).
+  verifyStatus    StudentVerifyStatus  @default(NOT_VERIFIED)
+  verifyMethod    StudentVerifyMethod?
+  studentId       String?
+  verifyAskedAt   DateTime?
+  verifiedAt      DateTime?
+  // Portal user who verified or rejected the student ID.
+  verifiedById    String?              @db.Uuid
+  // Leader's comment when verifying, or the reason when not verifying / taking it back.
+  verifyReason    String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
-  club Club @relation(fields: [clubId], references: [id])
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club        Club                @relation(fields: [clubId], references: [id])
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifyCodes StudentEmailCode[]
 
   @@index([clubId, status])
   @@index([userId, status])
+  @@index([clubId, verifyStatus])
   @@map("club_memberships")
+}
+
+// Code emailed to a university address to verify a student profile.
+model StudentEmailCode {
+  id           String    @id @default(uuid()) @db.Uuid
+  membershipId String    @db.Uuid
+  email        String
+  codeHash     String
+  attempts     Int       @default(0)
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  membership ClubMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, createdAt])
+  @@map("student_email_codes")
 }
 
 // ============ Projects ============

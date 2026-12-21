@@ -182,6 +182,8 @@ export const updateClubSchema: ObjectSchema = Joi.object({
   contactPhone: optionalText(30),
   type: clubType,
   university: Joi.string().trim().max(160),
+  // University email domains for student verification (District Director and above).
+  emailDomains: Joi.array().items(Joi.string().trim().max(253)).max(10),
   districtId: uuid,
 }).min(1);
 
@@ -196,6 +198,8 @@ export const deleteClubSchema: ObjectSchema = Joi.object({
 
 export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT'),
+  // University chapters: filter by student profile verification.
+  verify: Joi.string().valid('NOT_VERIFIED', 'WAITING', 'VERIFIED', 'REJECTED'),
   q: Joi.string().trim().max(100),
   page: Joi.number().integer().min(1).default(1),
   pageSize: Joi.number().integer().min(1).max(100).default(25),
@@ -841,4 +845,28 @@ export const coordinatorsAttendanceSchema: ObjectSchema = Joi.object({
     .max(200)
     .unique('portalUserId')
     .required(),
+});
+
+// ---------- verified student profiles ----------
+
+const studentIdField = Joi.string().trim().min(2).max(40).pattern(/^[A-Za-z0-9/._ -]+$/).messages({
+  'string.pattern.base': 'Use the student ID number as printed on your student card',
+});
+
+export const studentEmailSchema: ObjectSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().max(254).required(),
+});
+
+export const studentEmailCodeSchema: ObjectSchema = Joi.object({
+  code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+});
+
+export const studentIdSchema: ObjectSchema = Joi.object({
+  studentId: studentIdField.required(),
+});
+
+// Leaders mark any Volunteer verified with a comment (what they checked: photo, profile, ID card).
+export const verifyStudentSchema: ObjectSchema = Joi.object({
+  note: Joi.string().trim().min(2).max(500).required(),
+  studentId: studentIdField,
 });

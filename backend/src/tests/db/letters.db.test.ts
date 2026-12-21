@@ -38,7 +38,7 @@ describeDb('Recommendation letters and award rules (database)', () => {
 
   async function volunteerWithPoints(email: string, projects: number) {
     const u = await prisma.user.create({ data: { email, detailsCompletedAt: new Date(), profile: { create: { name: 'Amaya Perera' } } } });
-    await prisma.clubMembership.create({ data: { clubId: club.id, userId: u.id, status: 'ACTIVE', joinedAt: new Date('2026-03-01') } });
+    await prisma.clubMembership.create({ data: { clubId: club.id, userId: u.id, status: 'ACTIVE', joinedAt: new Date('2026-03-01'), verifyStatus: 'VERIFIED' } });
     for (let i = 0; i < projects; i++) {
       const p = await prisma.project.create({
         data: { clubId: club.id, status: 'APPROVED', title: `Beach clean-up ${i + 1}`, format: 'IN_PERSON', startAt: new Date(Date.now() - (i + 2) * DAY), durationMinutes: 360, createdById: leadId },

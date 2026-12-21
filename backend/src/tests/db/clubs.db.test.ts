@@ -127,33 +127,37 @@ describeDb('Districts, chapters and membership (database)', () => {
     expect((await request(app).get('/clubs/me').set(v.auth)).status).toBe(404);
   });
 
-  it('university club: request, leaders approve or reject with a reason', async () => {
+  it('university club: students join straight away (no approval), details kept for leaders', async () => {
+    const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'UoC Club', university: 'University of Colombo' });
+    const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });
+    const v1 = await volunteer('v1@example.org');
+
+    expect((await request(app).post(`/clubs/${uni.id}/join`).set(v1.auth).send({})).status).toBe(400);
+    const res = await request(app).post(`/clubs/${uni.id}/join`).set(v1.auth).send({ faculty: 'Science', studyYear: 2, universityEmail: 'v1@cmb.ac.lk' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ status: 'ACTIVE', verifyStudent: true });
+    expect((await request(app).get('/clubs/me/state').set(v1.auth)).body.state).toBe('ACTIVE');
+
+    const list = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).set(leader.auth).expect(200);
+    expect(list.body.approvalsWaiting).toBe(0);
+    expect(list.body.items[0]).toEqual(
+      expect.objectContaining({ faculty: 'Science', studyYear: 2, universityEmail: 'v1@cmb.ac.lk', verifyStatus: 'NOT_VERIFIED' }),
+    );
+  });
+
+  it('older waiting requests can still be approved or rejected with a reason', async () => {
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'UoC Club', university: 'University of Colombo' });
     const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });
     const v1 = await volunteer('v1@example.org');
     const v2 = await volunteer('v2@example.org');
+    const r1 = await prisma.clubMembership.create({ data: { clubId: uni.id, userId: v1.id, status: 'PENDING' } });
+    const r2 = await prisma.clubMembership.create({ data: { clubId: uni.id, userId: v2.id, status: 'PENDING' } });
 
-    expect((await request(app).post(`/clubs/${uni.id}/join`).set(v1.auth).send({})).status).toBe(400);
-    const req1 = await request(app).post(`/clubs/${uni.id}/join`).set(v1.auth).send({ faculty: 'Science', studyYear: 2, universityEmail: 'v1@cmb.ac.lk' });
-    expect(req1.status).toBe(202);
-    expect(req1.body.status).toBe('PENDING');
-    expect((await request(app).get('/clubs/me/state').set(v1.auth)).body.state).toBe('PENDING');
-    const req2 = await request(app).post(`/clubs/${uni.id}/join`).set(v2.auth).send({ faculty: 'Arts', studyYear: 1 });
-
-    const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(leader.auth);
-    expect(waiting.body.approvalsWaiting).toBe(2);
-    expect(waiting.body.items[0]).toEqual(expect.objectContaining({ faculty: 'Science', studyYear: 2, universityEmail: 'v1@cmb.ac.lk' }));
-
-    await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req1.body.membershipId}/approve`).set(leader.auth).expect(204);
-    expect((await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req1.body.membershipId}/approve`).set(leader.auth)).status).toBe(409);
+    await request(app).post(`/portal/clubs/${uni.id}/volunteers/${r1.id}/approve`).set(leader.auth).expect(204);
+    expect((await request(app).post(`/portal/clubs/${uni.id}/volunteers/${r1.id}/approve`).set(leader.auth)).status).toBe(409);
     expect((await request(app).get('/clubs/me/state').set(v1.auth)).body.state).toBe('ACTIVE');
-
-    expect((await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req2.body.membershipId}/reject`).set(leader.auth).send({})).status).toBe(400);
-    await request(app)
-      .post(`/portal/clubs/${uni.id}/volunteers/${req2.body.membershipId}/reject`)
-      .set(leader.auth)
-      .send({ reason: 'Not a student here' })
-      .expect(204);
+    expect((await request(app).post(`/portal/clubs/${uni.id}/volunteers/${r2.id}/reject`).set(leader.auth).send({})).status).toBe(400);
+    await request(app).post(`/portal/clubs/${uni.id}/volunteers/${r2.id}/reject`).set(leader.auth).send({ reason: 'Not a student here' }).expect(204);
     const rejected = await request(app).get('/clubs/me/state').set(v2.auth);
     expect(rejected.body.state).toBe('REJECTED');
     expect(rejected.body.lastDecision.reason).toBe('Not a student here');
@@ -163,7 +167,7 @@ describeDb('Districts, chapters and membership (database)', () => {
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'U', university: 'U' });
     const club = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'D' });
     const v = await volunteer('v@example.org');
-    await request(app).post(`/clubs/${uni.id}/join`).set(v.auth).send({ faculty: 'Arts', studyYear: 1 }).expect(202);
+    await prisma.clubMembership.create({ data: { clubId: uni.id, userId: v.id, status: 'PENDING' } });
     expect((await request(app).post(`/clubs/${club.id}/join`).set(v.auth).send({})).status).toBe(409);
     await request(app).delete('/clubs/me/request').set(v.auth).expect(204);
     expect((await request(app).delete('/clubs/me/request').set(v.auth)).status).toBe(404);
@@ -337,9 +341,9 @@ describeDb('Districts, chapters and membership (database)', () => {
       const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
       const member = await volunteer('m@example.org');
       const applicant = await volunteer('p@example.org');
-      const req = (await request(app).post(`/clubs/${uni.id}/join`).set(member.auth).send({ faculty: 'A', studyYear: 1 })).body;
-      await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req.membershipId}/approve`).set(dd.auth).expect(204);
-      await request(app).post(`/clubs/${uni.id}/join`).set(applicant.auth).send({ faculty: 'A', studyYear: 1 }).expect(202);
+      await request(app).post(`/clubs/${uni.id}/join`).set(member.auth).send({ faculty: 'A', studyYear: 1 }).expect(201);
+      // A request left from before joining became instant.
+      await prisma.clubMembership.create({ data: { clubId: uni.id, userId: applicant.id, status: 'PENDING' } });
 
       await request(app).post(`/portal/clubs/${uni.id}/deactivate`).set(dd.auth).send({ volunteers: 'LET_PICK' }).expect(200);
       expect((await request(app).get('/clubs/me/state').set(member.auth)).body.state).toBe('REMOVED');

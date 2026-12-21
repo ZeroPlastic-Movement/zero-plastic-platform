@@ -50,7 +50,6 @@ export function ClubPicker({
   const [uniForm, setUniForm] = useState(false);
   const [faculty, setFaculty] = useState("");
   const [year, setYear] = useState("");
-  const [uniEmail, setUniEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -253,14 +252,10 @@ export function ClubPicker({
         visible={!!picked && !uniForm}
         onClose={() => setPicked(null)}
         icon={isUni ? "send" : "users"}
-        title={
-          isUni
-            ? `Ask to join ${picked?.name}?`
-            : `Join ${picked?.name}?`
-        }
+        title={`Join ${picked?.name}?`}
         body={
           isUni
-            ? "The club’s leaders review your request. We’ll let you know when they reply."
+            ? "You can start joining projects straight away. Later, verify your student profile with your university email or student ID to download your certificate and letters."
             : "You can start joining projects straight away."
         }
       >
@@ -293,19 +288,10 @@ export function ClubPicker({
           keyboardType="number-pad"
           placeholder="1"
         />
-        <Field
-          label="University email"
-          optional
-          value={uniEmail}
-          onChangeText={setUniEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          hint="Helps leaders confirm you study there."
-        />
         {error ? <Banner tone="error" title={error} /> : null}
         <Row style={{ marginTop: space(2) }}>
           <Button
-            label="Send request"
+            label="Join club"
             style={{ flex: 1 }}
             loading={busy}
             disabled={!faculty.trim() || !Number(year)}
@@ -314,7 +300,6 @@ export function ClubPicker({
               join(picked, {
                 faculty: faculty.trim(),
                 studyYear: Number(year),
-                universityEmail: uniEmail.trim() || undefined,
               })
             }
           />

@@ -34,6 +34,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ClubDetails, ClubSummary, District } from "@/lib/types";
 import { UserDialog } from "../../admin/users/user-dialog";
+import { EmailDomains } from "./email-domains";
 import { newRoleDraft } from "../../admin/users/roles-editor";
 import {
   ActivateDialog,
@@ -211,6 +212,10 @@ export function ChapterPage() {
         />
       </div>
 
+      {club.type === "UNIVERSITY" ? (
+        <EmailDomains club={club} canEdit={districtLevel} onSaved={setClub} />
+      ) : null}
+
       <section className="rounded-md border bg-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -219,7 +224,7 @@ export function ChapterPage() {
             </h2>
             <p className="mt-1 text-body-sm text-muted-foreground">
               {club.type === "UNIVERSITY"
-                ? "The President approves new university volunteers. Leaders run the chapter in the portal."
+                ? "Leaders run the chapter in the portal and check student IDs sent by Volunteers."
                 : "Leaders run the chapter in the portal."}
             </p>
           </div>
@@ -237,7 +242,7 @@ export function ChapterPage() {
               ? "Assign a leader to create their portal account."
               : "Ask the national team to create a portal account for the chapter's leader."}
             {club.type === "UNIVERSITY"
-              ? " Until then, university volunteer approvals come to the District Director."
+              ? " Until then, the District Director checks student IDs."
               : ""}
           </p>
         ) : (

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import * as clubService from '../services/clubService';
 import * as clubAdmin from '../services/clubAdminService';
 import { loadPortalAccess } from '../services/portalAccess';
+import * as studentVerify from '../services/studentVerificationService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -114,6 +115,28 @@ export const suspend = membershipAction((a, c, id, b) => clubAdmin.suspendVolunt
 export const activate = membershipAction((a, c, id) => clubAdmin.activateVolunteer(a, c, id));
 export const remove = membershipAction((a, c, id, b) => clubAdmin.removeVolunteer(a, c, id, b.reason));
 export const move = membershipAction((a, c, id, b) => clubAdmin.moveVolunteer(a, c, id, b.toClubId));
+// Verified student profiles (university chapters).
+export const verifyStudent = membershipAction((a, c, id, b) => studentVerify.verifyStudent(a, c, id, b.note, b.studentId));
+export const rejectStudentId = membershipAction((a, c, id, b) => studentVerify.rejectStudentId(a, c, id, b.reason));
+export const unverifyStudent = membershipAction((a, c, id, b) => studentVerify.unverifyStudent(a, c, id, b.reason));
+
+// ---------- Volunteer app: verify my student profile ----------
+
+export const myStudentVerification = asyncHandler(async (req, res) => {
+  res.json(await studentVerify.getMyVerification(req.user!.sub));
+});
+
+export const requestStudentEmailCode = asyncHandler(async (req, res) => {
+  res.json(await studentVerify.requestStudentEmailCode(req.user!.sub, req.body.email));
+});
+
+export const confirmStudentEmailCode = asyncHandler(async (req, res) => {
+  res.json(await studentVerify.confirmStudentEmailCode(req.user!.sub, req.body.code));
+});
+
+export const submitStudentId = asyncHandler(async (req, res) => {
+  res.json(await studentVerify.submitStudentId(req.user!.sub, req.body.studentId));
+});
 
 export const portalListLeaders = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.listLeaders(await access(req), req.params.clubId));

@@ -27,6 +27,7 @@ export async function resetDatabase(): Promise<void> {
     'portal_refresh_tokens',
     'portal_roles',
     'portal_users',
+    'student_email_codes',
     'club_memberships',
     'clubs',
     'project_events',

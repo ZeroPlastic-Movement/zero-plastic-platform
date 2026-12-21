@@ -4,6 +4,7 @@ import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { attendedMinutes, pointsFor } from './participationService';
 import { ConflictError, NotFoundError } from '../utils/errors';
+import { studentVerificationNeeded } from './studentVerificationService';
 
 // Points, levels and the 500-point certificate (plan build step 5, design journey 6).
 // Added points come from PointsEntry rows (written when a report is approved).
@@ -226,6 +227,8 @@ export async function pointsOverview(userId: string, now = new Date()) {
       // The app shows the popup once, on the next open after reaching 500.
       showPopup: !!cert && !cert.seenAt,
       withdrawn,
+      // University chapter Volunteers verify their student profile before downloading it.
+      needsStudentVerification: await studentVerificationNeeded(userId),
     },
     history,
   };

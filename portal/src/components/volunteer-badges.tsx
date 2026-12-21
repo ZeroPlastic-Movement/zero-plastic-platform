@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { VolunteerStatus } from "@/lib/types";
+import type { StudentVerifyStatus, VolunteerStatus } from "@/lib/types";
 
 const STATUS: Record<VolunteerStatus, { label: string; tone: string }> = {
   ACTIVE: { label: "Active", tone: "brand" },
@@ -16,6 +16,23 @@ export function volunteerStatusLabel(status: VolunteerStatus): string {
 
 export function VolunteerStatusBadge({ status }: { status: VolunteerStatus }) {
   const s = STATUS[status];
+  return <Badge data-tone={s.tone}>{s.label}</Badge>;
+}
+
+const VERIFY: Record<StudentVerifyStatus, { label: string; tone: string }> = {
+  VERIFIED: { label: "Verified student", tone: "brand" },
+  WAITING: { label: "Student ID to check", tone: "amber" },
+  NOT_VERIFIED: { label: "Not verified", tone: "outlined" },
+  REJECTED: { label: "Not verified", tone: "dotted" },
+};
+
+export function studentVerifyLabel(status: StudentVerifyStatus): string {
+  return VERIFY[status].label;
+}
+
+/** University chapters: whether the Volunteer's student profile is verified. */
+export function StudentVerifyBadge({ status }: { status: StudentVerifyStatus }) {
+  const s = VERIFY[status];
   return <Badge data-tone={s.tone}>{s.label}</Badge>;
 }
 

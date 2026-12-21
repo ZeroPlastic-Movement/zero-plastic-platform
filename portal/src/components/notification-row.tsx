@@ -21,6 +21,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   GEM_CLAIM_NEW: GemIcon,
   VOLUNTEER_JOINED: UsersIcon,
   VOLUNTEER_WAITING: UsersIcon,
+  STUDENT_ID_WAITING: UsersIcon,
 };
 
 /** "Today" is the calendar day in the viewer's time zone. */

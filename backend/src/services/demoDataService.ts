@@ -87,7 +87,8 @@ export async function createDemoData(createdById: string) {
         type: 'UNIVERSITY',
         name: DEMO_UNI_CLUB,
         university: 'Demo University',
-        about: 'Test university chapter. New Volunteers need approval.',
+        about: 'Test university chapter. Students verify with a university email or student ID.',
+        emailDomains: ['uni.example.org'],
         contactEmail: `uni${DEMO_EMAIL_SUFFIX}`,
         createdById,
       },
@@ -121,16 +122,17 @@ export async function createDemoData(createdById: string) {
       portalIds[a.key] = created.id;
     }
 
-    // Volunteers: 6 active in the district club (one suspended), 2 active in the university
-    // chapter, and 3 waiting for approval there (one switching from the district club).
-    const plan: Array<{ club: string; status: 'ACTIVE' | 'SUSPENDED' | 'PENDING'; days: number; faculty?: string; year?: number; previous?: string }> = [
+    // Volunteers: 6 active in the district club (one suspended) and 5 in the university chapter
+    // (joining is instant): 2 verified students, 2 student IDs waiting for leaders, 1 not verified.
+    type Verify = 'NOT_VERIFIED' | 'WAITING' | 'VERIFIED';
+    const plan: Array<{ club: string; status: 'ACTIVE' | 'SUSPENDED'; days: number; faculty?: string; year?: number; previous?: string; verify?: Verify; byEmail?: boolean }> = [
       ...[1, 3, 8, 15, 30].map((d) => ({ club: districtClub.id, status: 'ACTIVE' as const, days: d })),
       { club: districtClub.id, status: 'SUSPENDED', days: 45 },
-      { club: uniClub.id, status: 'ACTIVE', days: 5, faculty: 'Science', year: 2 },
-      { club: uniClub.id, status: 'ACTIVE', days: 20, faculty: 'Engineering', year: 3 },
-      { club: uniClub.id, status: 'PENDING', days: 1, faculty: 'Arts', year: 1 },
-      { club: uniClub.id, status: 'PENDING', days: 2, faculty: 'Law', year: 2 },
-      { club: uniClub.id, status: 'PENDING', days: 3, faculty: 'Medicine', year: 1, previous: districtClub.id },
+      { club: uniClub.id, status: 'ACTIVE', days: 5, faculty: 'Science', year: 2, verify: 'VERIFIED', byEmail: true },
+      { club: uniClub.id, status: 'ACTIVE', days: 20, faculty: 'Engineering', year: 3, verify: 'VERIFIED' },
+      { club: uniClub.id, status: 'ACTIVE', days: 1, faculty: 'Arts', year: 1, verify: 'WAITING' },
+      { club: uniClub.id, status: 'ACTIVE', days: 2, faculty: 'Law', year: 2, verify: 'WAITING' },
+      { club: uniClub.id, status: 'ACTIVE', days: 3, faculty: 'Medicine', year: 1, previous: districtClub.id },
     ];
     const userIds: string[] = [];
     for (const [i, p] of plan.entries()) {
@@ -154,9 +156,9 @@ export async function createDemoData(createdById: string) {
         },
       });
       if (p.previous) {
-        // Switching: still active in the district club while the university request waits.
+        // Moved here from the district club by the District Director.
         await tx.clubMembership.create({
-          data: { clubId: p.previous, userId, status: 'ACTIVE', joinedAt: daysAgo(60), requestedAt: daysAgo(60) },
+          data: { clubId: p.previous, userId, status: 'LEFT', joinedAt: daysAgo(60), requestedAt: daysAgo(60), endedAt: daysAgo(p.days) },
         });
       }
       await tx.clubMembership.create({
@@ -165,10 +167,15 @@ export async function createDemoData(createdById: string) {
           userId,
           status: p.status,
           requestedAt: daysAgo(p.days),
-          joinedAt: p.status === 'PENDING' ? null : daysAgo(p.days),
+          joinedAt: daysAgo(p.days),
           faculty: p.faculty,
           studyYear: p.year,
-          universityEmail: p.faculty ? `student${n}.demo@uni.example.org` : null,
+          universityEmail: p.byEmail ? `student${n}.demo@uni.example.org` : null,
+          verifyStatus: p.verify ?? 'NOT_VERIFIED',
+          verifyMethod: p.verify && p.verify !== 'NOT_VERIFIED' ? (p.byEmail ? 'UNIVERSITY_EMAIL' : 'STUDENT_ID') : null,
+          studentId: p.verify && !p.byEmail ? `DEMO/${2025 - (p.year ?? 1)}/${String(100 + n)}` : null,
+          verifyAskedAt: p.verify === 'WAITING' ? daysAgo(Math.max(0, p.days - 1)) : null,
+          verifiedAt: p.verify === 'VERIFIED' ? daysAgo(p.days - 1) : null,
           previousClubId: p.previous ?? null,
           reason: p.status === 'SUSPENDED' ? 'Demo: suspended for testing' : null,
           decidedAt: p.status === 'SUSPENDED' ? daysAgo(2) : null,
@@ -669,7 +676,7 @@ async function createDemoNotifications(
     { portalUserId: portalIds.chapterLeader, type: 'GEM_CLAIM_NEW', needsAction: true, createdAt: hoursAgo(1), title: 'New gem claim', body: 'Demo: a Volunteer sent a gem claim to review.', link: '/gems/' },
     { portalUserId: portalIds.chapterLeader, type: 'REPORT_REVIEWED', createdAt: hoursAgo(20), title: 'Report approved', body: 'Demo: your report is approved. Volunteers got their points.', link: '/reports/' },
     { portalUserId: portalIds.chapterLeader, type: 'VOLUNTEER_JOINED', createdAt: daysAgo(1), readAt: daysAgo(1), title: 'New volunteer joined', body: 'Demo: a new Volunteer joined Colombo District Club.', link: '/volunteers/' },
-    { portalUserId: portalIds.universityCoordinator, type: 'VOLUNTEER_WAITING', needsAction: true, createdAt: hoursAgo(3), title: 'Volunteer waiting for approval', body: 'Demo: a student asked to join Demo University Chapter.', link: '/volunteers/' },
+    { portalUserId: portalIds.universityCoordinator, type: 'STUDENT_ID_WAITING', needsAction: true, createdAt: hoursAgo(3), title: 'Student ID to check', body: 'Demo: a student sent their student ID to verify their student profile.', link: '/volunteers/?verify=WAITING' },
     { portalUserId: portalIds.universityCoordinator, type: 'PROJECT_REVIEWED', createdAt: daysAgo(2), title: 'Project not approved', body: 'Demo: a project needs changes before it can go live.', link: '/projects/' },
     ...volunteers.map((userId) => ({ userId, type: 'NEW_PROJECT', createdAt: daysAgo(1), title: 'New project in your club', body: 'Demo: RSVP to save your spot.' })),
   ];

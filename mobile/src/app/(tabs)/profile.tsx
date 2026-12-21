@@ -8,7 +8,7 @@ import { openPdf } from '@/lib/download';
 import { num } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
-import type { Points } from '@/lib/types';
+import type { Points, StudentVerification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
@@ -30,6 +30,7 @@ export default function Profile() {
   const positions = useApi<Positions>('/users/me/positions');
   const invite = useApi<Invite>('/users/me/invite');
   const publicLink = useApi<PublicLink>('/users/me/public-profile');
+  const verify = useApi<StudentVerification>('/clubs/me/student-verification');
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -48,6 +49,9 @@ export default function Profile() {
           <Tag label={suspended ? 'Suspended' : 'Active'} tone={suspended ? 'error' : 'success'} />
           {points.data ? <Tag label={points.data.level.name} tone="navy" /> : null}
           {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
+          {verify.data && verify.data.status !== 'NOT_NEEDED' ? (
+            <Tag label={verify.data.status === 'VERIFIED' ? 'Verified student' : 'Not verified'} tone={verify.data.status === 'VERIFIED' ? 'brand' : 'amber'} />
+          ) : null}
         </Row>
         <Row gap={2} style={{ marginTop: space(4) }}>
           <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} onPress={() => router.push('/profile-edit')} />
@@ -87,6 +91,21 @@ export default function Profile() {
           </View>
         </Row>
       </Card>
+      {club?.current?.clubType === 'UNIVERSITY' && verify.data && verify.data.status !== 'NOT_NEEDED' ? (
+        <ListRow
+          icon={verify.data.status === 'VERIFIED' ? 'check-circle' : 'shield'}
+          title="Student profile"
+          subtitle={
+            verify.data.status === 'VERIFIED'
+              ? 'Verified student'
+              : verify.data.status === 'WAITING'
+                ? 'Student ID sent, waiting for your leaders'
+                : 'Not verified: needed for your certificate and letters'
+          }
+          onPress={() => router.push('/verify-student')}
+          right={verify.data.status === 'VERIFIED' ? <Tag label="Verified" tone="brand" /> : undefined}
+        />
+      ) : null}
       {club?.pendingRequest && (
         <View style={{ marginTop: space(3) }}>
           <Banner tone="warning" title={`Waiting for ${club.pendingRequest.clubName}`} body="Your request to switch is with that club’s leaders." />
@@ -116,10 +135,18 @@ export default function Profile() {
       <ListRow
         icon="download"
         title="Certificate"
-        subtitle={points.data?.certificate.unlocked ? 'Download your certificate' : `Unlocks at ${num(points.data?.certificate.points ?? 500)} points`}
+        subtitle={
+          points.data?.certificate.unlocked
+            ? points.data.certificate.needsStudentVerification
+              ? 'Verify your student profile to download it'
+              : 'Download your certificate'
+            : `Unlocks at ${num(points.data?.certificate.points ?? 500)} points`
+        }
         onPress={
           points.data?.certificate.unlocked
-            ? () => openPdf('/users/me/certificate', 'Zero-Plastic-certificate.pdf').catch((e: Error) => toast(e.message, 'error'))
+            ? points.data.certificate.needsStudentVerification
+              ? () => router.push('/verify-student')
+              : () => openPdf('/users/me/certificate', 'Zero-Plastic-certificate.pdf').catch((e: Error) => toast(e.message, 'error'))
             : undefined
         }
         right={points.data?.certificate.unlocked ? undefined : <Icon name="lock" size={18} color={colors.mutedForeground} />}

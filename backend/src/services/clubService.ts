@@ -141,6 +141,8 @@ export async function getClubDetails(clubId: string) {
     name: club.name,
     type: club.type,
     university: club.university,
+    // University email domains that verify a student profile by email code.
+    emailDomains: club.emailDomains ?? [],
     status: club.status,
     about: club.about,
     coverUrl: club.coverUrl,
@@ -165,7 +167,8 @@ export interface JoinInput {
 }
 
 /**
- * Join a club. District clubs: immediate. University clubs: a request that leaders approve.
+ * Join a club: immediate for district and university clubs alike (university students verify
+ * their student profile later, see studentVerificationService).
  * Volunteers who already have a club can't switch from the app (Nish, 21 Dec 2026): club
  * changes are made in the portal (District Director "move"). Removed Volunteers pick again here.
  */
@@ -192,8 +195,9 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     throw new ConflictError('You already have a join request waiting. Cancel it first to pick another club');
   }
 
-  if (club.type === 'UNIVERSITY') {
-    // University clubs are for students only (product owner, 20 Dec 2026); leaders verify on approval.
+  const isUni = club.type === 'UNIVERSITY';
+  if (isUni) {
+    // University clubs are for students only (product owner, 20 Dec 2026).
     const profile = await prisma.profile.findUnique({ where: { userId }, select: { volunteerType: true } });
     if (profile?.volunteerType && profile.volunteerType !== 'UNIVERSITY_STUDENT') {
       throw new ForbiddenError('University clubs are for university students. Please join a district club.');
@@ -201,28 +205,18 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     if (!input.faculty || !input.studyYear) {
       throw new BadRequestError('Faculty and year of study are needed to join a university club');
     }
-    const request = await prisma.clubMembership.create({
-      data: {
-        clubId,
-        userId,
-        status: 'PENDING',
-        faculty: input.faculty,
-        studyYear: input.studyYear,
-        universityEmail: input.universityEmail,
-      },
-    });
-    logger.info(`Join request ${request.id} for club ${clubId}`);
-    const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
-    await notifyClubLeaders(clubId, 'VOLUNTEER_WAITING', {
-      title: 'Volunteer waiting for approval',
-      body: `${who} asked to join ${club.name}.`,
-      link: `/volunteers/view/?clubId=${clubId}&id=${request.id}`,
-    });
-    return { status: 'PENDING' as const, membershipId: request.id };
   }
 
+  // University chapters too join straight away (Nish, 21 Dec 2026): no approval step. The
+  // student verifies their profile later, before the certificate or a recommendation letter.
   const created = await prisma.clubMembership.create({
-    data: { clubId, userId, status: 'ACTIVE', joinedAt: new Date() },
+    data: {
+      clubId,
+      userId,
+      status: 'ACTIVE',
+      joinedAt: new Date(),
+      ...(isUni ? { faculty: input.faculty, studyYear: input.studyYear, universityEmail: input.universityEmail } : {}),
+    },
   });
   const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
   await notifyClubLeaders(clubId, 'VOLUNTEER_JOINED', {
@@ -230,7 +224,7 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     body: `${who} joined ${club.name}.`,
     link: `/volunteers/view/?clubId=${clubId}&id=${created.id}`,
   });
-  return { status: 'ACTIVE' as const, membershipId: created.id };
+  return { status: 'ACTIVE' as const, membershipId: created.id, verifyStudent: isUni };
 }
 
 export async function cancelJoinRequest(userId: string): Promise<void> {

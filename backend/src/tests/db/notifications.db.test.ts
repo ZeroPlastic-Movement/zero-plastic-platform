@@ -82,8 +82,8 @@ describeDb('Notifications (database)', () => {
   it('chapter switches: only its leaders edit; an alert switched off is not sent', async () => {
     const alerts = await request(app).get(`/portal/clubs/${club.id}/alerts`).set(leader.auth).expect(200);
     expect(alerts.body.canEdit).toBe(true);
-    // District club: the university-only approval alert is hidden.
-    expect(alerts.body.alerts.map((a: { type: string }) => a.type)).not.toContain('VOLUNTEER_WAITING');
+    // District club: the university-only student ID alert is hidden.
+    expect(alerts.body.alerts.map((a: { type: string }) => a.type)).not.toContain('STUDENT_ID_WAITING');
     expect((await request(app).get(`/portal/clubs/${club.id}/alerts`).set(dd.auth)).body.canEdit).toBe(false);
     expect((await request(app).put(`/portal/clubs/${club.id}/alerts`).set(dd.auth).send({ type: 'GEM_CLAIM_NEW', on: false })).status).toBe(403);
     expect((await request(app).put(`/portal/clubs/${club.id}/alerts`).set(leader.auth).send({ type: 'NOPE', on: false })).status).toBe(400);
