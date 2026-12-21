@@ -20,7 +20,7 @@ export async function registerPush(): Promise<void> {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'Zero Plastic',
+        name: 'ZeroPlastic One',
         // eslint-disable-next-line import/namespace
         importance: Notifications.AndroidImportance.HIGH,
         lightColor: '#8BBA35',
