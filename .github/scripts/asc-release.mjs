@@ -112,11 +112,31 @@ if (MODE !== 'check' && newest && attached?.id !== newest.id) {
 }
 if (!attached) missing.push('build');
 
+// Notes for Apple's reviewer. Anyone can create an account (Sign in with Apple, Google or an email code),
+// so no demo account is needed.
+const REVIEW_NOTES = process.env.REVIEW_NOTES || [
+  'No demo account is needed: anyone can create a free Volunteer account in the app.',
+  'Tap Get started, then use Sign in with Apple (or Continue with email: a 6-digit code is emailed to any address you can read).',
+  'Fill in your details, pick "District club", then "Colombo District Club": it has sample projects (names start with "Demo:") so you can open a project, RSVP, see points, gems and rewards.',
+  'Check-in only works within about 150 m of a project location, so it cannot be tried away from Sri Lanka.',
+  'Account deletion: Profile > Delete account.',
+].join('\n');
 try {
   const rd = await asc('GET', `/v1/appStoreVersions/${vid}/appStoreReviewDetail`);
   const a = rd.data?.attributes ?? {};
   log(`Review details: contact ${a.contactFirstName ?? '?'} ${a.contactLastName ?? ''}, demo account required ${a.demoAccountRequired}, notes ${a.notes ? 'set' : 'empty'}`);
-} catch (e) { log(`Review details: none yet (${e.message.slice(0, 120)})`); }
+  if (MODE !== 'check' && rd.data) {
+    await asc('PATCH', `/v1/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: { demoAccountRequired: false, demoAccountName: null, demoAccountPassword: null, notes: REVIEW_NOTES } } });
+    log('Review details: no demo account needed, notes set');
+  }
+} catch (e) { log(`Review details: ${e.message.slice(0, 300)}`); }
+
+// Release by hand after approval (so demo data can be removed first), unless RELEASE_TYPE says otherwise.
+log(`Release type: ${version.attributes.releaseType}`);
+if (MODE !== 'check' && process.env.RELEASE_TYPE && version.attributes.releaseType !== process.env.RELEASE_TYPE) {
+  await asc('PATCH', `/v1/appStoreVersions/${vid}`, { data: { type: 'appStoreVersions', id: vid, attributes: { releaseType: process.env.RELEASE_TYPE } } });
+  log(`Release type set to ${process.env.RELEASE_TYPE}`);
+}
 
 log(missing.length ? `MISSING: ${missing.join(', ')}` : 'Nothing obviously missing.');
 
