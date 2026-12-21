@@ -107,7 +107,7 @@ export function ProjectCard({
             {project.format === "ONLINE" ? (
               <Tag label="Online" tone="info" />
             ) : null}
-            {project.hostedByOtherClub ? (
+            {project.hostedByOtherClub && project.club ? (
               <Tag label={`Hosted by ${project.club.name}`} tone="outline" />
             ) : null}
             {project.isNational ? <Tag label="National" tone="accent" /> : null}

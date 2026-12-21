@@ -90,7 +90,8 @@ export type Project = {
   rsvpClosed: boolean;
   partners: { id: string; name: string; logoUrl: string | null; contribution: string | null }[];
   committee: { id: string; title: string; name: string; photoUrl: string | null; contactPhone: string | null }[];
-  club: { id: string; name: string; type: ClubType };
+  /** null for national projects (run by the national team, not one club). */
+  club: { id: string; name: string; type: ClubType } | null;
   district: District | null;
   hostedByOtherClub: boolean;
   isNational: boolean;
