@@ -129,7 +129,8 @@ export default function ProjectScreen() {
       toast('You’re checked in. Have a great project!');
       void reload();
     } catch (e) {
-      setCheckInError((e as Error).message);
+      // No GPS fix (weak signal) is not an API error: show the design's message.
+      setCheckInError(e instanceof ApiError ? e.message : 'Weak GPS signal. Couldn’t find your location. Try again, or ask your leader to mark you.');
     } finally {
       setBusy(false);
     }
@@ -413,8 +414,8 @@ export default function ProjectScreen() {
           {cancelled && (
             <Banner
               tone="error"
-              title={`Cancelled: ${CANCEL_REASONS[p.cancelReason ?? ''] ?? 'by the leader'}`}
-              body={p.cancelNote ? `Note from the leader: ${p.cancelNote}` : null}
+              title={`Cancelled by the leader${CANCEL_REASONS[p.cancelReason ?? ''] ? ` · ${CANCEL_REASONS[p.cancelReason ?? '']}` : ''}`}
+              body={p.cancelNote ? `Leader’s note: “${p.cancelNote}”` : null}
             />
           )}
           {p.rsvpClosed && !cancelled && !ended && !going && <Banner tone="warning" title="RSVP is closed" body="The leader closed RSVP for this project." />}
@@ -563,7 +564,7 @@ export default function ProjectScreen() {
       />
       <Sheet visible={earlySheet} onClose={() => setEarlySheet(false)} title="Check out early?">
         <Txt v="bodyLg">
-          The project ends at {time(p.endAt)}. If you leave now, your points count the time you spent here.
+          The project ends at {time(p.endAt)}. Your time active stops when you check out.
         </Txt>
         <Row gap={3} style={{ marginTop: space(6) }}>
           <Button kind="outline" label="Stay" style={{ flex: 1 }} onPress={() => setEarlySheet(false)} />
@@ -725,27 +726,31 @@ function CantGoSheet({ visible, id, onClose, onDone }: { visible: boolean; id: s
   return (
     <Sheet visible={visible} onClose={onClose} title="Can’t go?">
       <Txt v="bodyMd" style={{ marginBottom: space(4) }}>
-        No problem. You can say you’re going again until RSVP closes.
+        We’ll remove you from the list. You can mark “I’m going” again until RSVP closes.
       </Txt>
       <Field label="Reason" optional value={reason} onChangeText={setReason} multiline placeholder="Let the leader know why" hint="Only your club’s leaders see this." />
       {error ? <Banner tone="error" title={error} /> : null}
-      <Button
-        label="Send"
-        loading={busy}
-        onPress={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await api(`/projects/${id}/rsvp`, { method: 'PUT', body: { status: 'CANT_GO', cantGoReason: reason.trim() } });
-            setReason('');
-            onDone();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
+      <Row gap={3} style={{ marginTop: space(2) }}>
+        <Button kind="outline" label="Keep my spot" style={{ flex: 1 }} onPress={onClose} />
+        <Button
+          label="Yes, I can’t go"
+          style={{ flex: 1 }}
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await api(`/projects/${id}/rsvp`, { method: 'PUT', body: { status: 'CANT_GO', cantGoReason: reason.trim() } });
+              setReason('');
+              onDone();
+            } catch (e) {
+              setError((e as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      </Row>
     </Sheet>
   );
 }

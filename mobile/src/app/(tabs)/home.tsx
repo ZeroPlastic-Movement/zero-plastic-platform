@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AutoCheckOutPopup } from '@/components/AutoCheckOutPopup';
 import { ProjectCard } from '@/components/ProjectCard';
 import {
   Avatar,
@@ -263,7 +264,7 @@ export default function Home() {
         />
       )}
 
-      <Popup visible={certPopup} onClose={closeCertPopup} icon="award" title="You earned your certificate!" body={`You reached ${num(p?.certificate.points ?? 500)} points. Download your Zero Plastic certificate.`}>
+      <Popup visible={certPopup} onClose={closeCertPopup} icon="award" title="Congratulations!" body={`You reached ${num(p?.certificate.points ?? 500)} points and unlocked your Certificate of achievement.`}>
         <Button
           label="Download certificate"
           loading={downloading}
@@ -274,6 +275,7 @@ export default function Home() {
         />
         <Button kind="ghost" label="Later" onPress={closeCertPopup} />
       </Popup>
+      {!certPopup && <AutoCheckOutPopup />}
     </Screen>
   );
 }

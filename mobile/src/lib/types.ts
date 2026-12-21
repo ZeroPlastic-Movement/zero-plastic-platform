@@ -148,7 +148,13 @@ export type MyProjectItem = {
   upcoming: boolean;
   rsvp: 'GOING' | 'CANT_GO' | null;
   roles: string[];
-  attendance: { checkedInAt: string | null; checkedOutAt: string | null; minutes: number } | null;
+  attendance: {
+    checkedInAt: string | null;
+    checkedOutAt: string | null;
+    checkOutType?: 'NORMAL' | 'EARLY' | 'AUTO' | null;
+    fixedByLeader?: string | null;
+    minutes: number | null;
+  } | null;
   points: { status: string; points: number } | null;
 };
 
