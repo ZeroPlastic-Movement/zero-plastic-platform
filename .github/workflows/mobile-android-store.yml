@@ -19,6 +19,10 @@ on:
         description: 'First run only, when the old upload key is not available: let Expo create a new upload key'
         type: boolean
         default: false
+      export_upload_cert:
+        description: 'Only fetch the upload certificate (upload_certificate.pem) from the latest finished store build, for a Play upload key reset'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,8 +52,20 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - name: Export the upload certificate from the latest store build
+        if: inputs.export_upload_cert
+        run: |
+          URL=$(npx --yes eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const b=JSON.parse(s)[0];console.log(b.artifacts.buildUrl||b.artifacts.applicationArchiveUrl)})")
+          curl -fsSL "$URL" -o app.aab
+          keytool -printcert -jarfile app.aab -rfc > upload_certificate.pem
+          keytool -printcert -jarfile app.aab | grep -E 'Owner|SHA1|SHA256'
+      - uses: actions/upload-artifact@v4
+        if: inputs.export_upload_cert
+        with:
+          name: upload-certificate
+          path: mobile/upload_certificate.pem
       - name: Use the existing upload key from repo secrets
-        if: env.HAS_KEYSTORE == 'true'
+        if: env.HAS_KEYSTORE == 'true' && !inputs.export_upload_cert
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -65,17 +81,17 @@ jobs:
             const j=require('./eas.json'); j.build.production.credentialsSource='local';
             fs.writeFileSync('eas.json', JSON.stringify(j,null,2));"
       - name: Create an upload key on Expo (first run only)
-        if: env.HAS_KEYSTORE != 'true' && inputs.setup_credentials
+        if: env.HAS_KEYSTORE != 'true' && inputs.setup_credentials && !inputs.export_upload_cert
         env:
           APP_VARIANT: store
         # Expo only creates a keystore in interactive mode: run it in a pseudo-terminal and accept each default.
         run: |
           (while true; do printf '\r'; sleep 3; done) | env -u CI -u GITHUB_ACTIONS -u CONTINUOUS_INTEGRATION TERM=xterm timeout 900 script -qefc "npx --yes eas-cli@latest build --platform android --profile production --no-wait" /dev/null
       - name: Build the Play bundle on EAS
-        if: env.HAS_KEYSTORE == 'true' || !inputs.setup_credentials
+        if: (env.HAS_KEYSTORE == 'true' || !inputs.setup_credentials) && !inputs.export_upload_cert
         env:
           APP_VARIANT: store
         run: npx --yes eas-cli@latest build --platform android --profile production --non-interactive --no-wait
       - name: Remove key files
         if: always()
-        run: rm -f upload.keystore credentials.json
+        run: rm -f upload.keystore credentials.json app.aab
