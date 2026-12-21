@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   CircleCheckIcon,
   ClockIcon,
+  DownloadIcon,
+  Share2Icon,
   FileTextIcon,
   InfoIcon,
   MessageSquarePlusIcon,
@@ -33,7 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { api, errorMessage } from "@/lib/api";
+import { api, downloadFile, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ReportPage, ReportSection } from "@/lib/types";
 import {
@@ -239,6 +241,60 @@ export function ReportView() {
       </Button>,
       <Button key="ok" onClick={() => setDialog("approve")}>
         Approve
+      </Button>,
+    );
+  }
+  // Report approved (design: Report Review 9): Share summary and Download PDF.
+  if (page.report?.status === "APPROVED") {
+    const r = page.report;
+    const c = page.attendance.counts;
+    const summary = [
+      `${page.project.title} · ${page.project.club?.name ?? "Zero Plastic Movement"}`,
+      [
+        r.plasticKg != null ? `${r.plasticKg} kg of plastic collected` : null,
+        `${c.attended + c.leftEarly} Volunteers`,
+        `${c.volunteerHours} volunteer hours`,
+        r.peopleReached ? `${r.peopleReached} people reached` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      r.highlights ?? "",
+      "#ZeroPlastic",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    actions.push(
+      <Button
+        key="share"
+        variant="outline"
+        onClick={async () => {
+          try {
+            if (navigator.share)
+              await navigator.share({
+                title: page.project.title ?? "",
+                text: summary,
+              });
+            else {
+              await navigator.clipboard.writeText(summary);
+              toast.success("Summary copied. Paste it into a post or message.");
+            }
+          } catch {
+            // The share sheet was closed.
+          }
+        }}
+      >
+        <Share2Icon /> Share summary
+      </Button>,
+      <Button
+        key="pdf"
+        onClick={() =>
+          downloadFile(
+            `/portal/projects/${projectId}/report/pdf`,
+            "project-report.pdf",
+          ).catch((e) => toast.error(errorMessage(e)))
+        }
+      >
+        <DownloadIcon /> Download PDF
       </Button>,
     );
   }

@@ -303,6 +303,7 @@ export function ProjectEditor() {
   const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id");
+  const duplicateOf = id ? null : params.get("duplicate");
   const wantsNational = params.get("national") === "1";
 
   const [project, setProject] = useState<PortalProject | null>(null);
@@ -369,6 +370,24 @@ export function ProjectEditor() {
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, [id, allowed, router]);
+
+  // Duplicate project (design: cancelled project action): copy the details into a new draft.
+  // The date is left empty because projects must be sent at least 7 days ahead.
+  useEffect(() => {
+    if (!duplicateOf || !allowed) return;
+    api<PortalProject>(`/portal/projects/${duplicateOf}`)
+      .then((p) => {
+        if (p.isNational) return;
+        setDraft((d) => ({
+          ...fromProject(p),
+          clubId: p.club?.id ?? d.clubId,
+          date: "",
+          documents: [],
+        }));
+        toast.success("Details copied. Pick a new date.");
+      })
+      .catch((err) => setError(errorMessage(err)));
+  }, [duplicateOf, allowed]);
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const errors = showErrors ? stepErrors(draft, step) : {};
@@ -1056,8 +1075,7 @@ function FinishPoint({
     <div className="space-y-4 rounded-md border p-4">
       <div className="space-y-2">
         <p className="text-body-md-strong text-contrast">
-          Do Volunteers check out at a different place from where they check
-          in?
+          Do Volunteers check out at a different place from where they check in?
         </p>
         <div className="flex gap-6">
           {[
@@ -1072,9 +1090,7 @@ function FinishPoint({
                 type="radio"
                 name="separate-check-out"
                 checked={draft.separateCheckOut === value}
-                onChange={() =>
-                  set({ separateCheckOut: value as boolean })
-                }
+                onChange={() => set({ separateCheckOut: value as boolean })}
                 className="accent-[var(--brand)]"
               />
               {label as string}
@@ -1445,15 +1461,81 @@ function StepReview({
           {draft.documents.map((d) => d.fileName).join(", ") || "None"}
         </Row>
       </SummaryCard>
+      <VolunteerPreview draft={draft} startIso={startIso} />
       <div className="rounded-md bg-info-light p-4 text-body-md text-info">
         <p className="font-semibold">What happens next</p>
         <p className="mt-1">
-          Your District Director reviews the project. Once it&apos;s approved,
-          it goes live in the volunteer app and Volunteers can RSVP. If they ask
-          for changes, you&apos;ll see their note here and can send it again.
+          Your District Director reviews the project. You&apos;ll get the result
+          in the portal and by email. Once approved, volunteers can see it in
+          the app.
         </p>
       </div>
     </>
+  );
+}
+
+/** Create Project 7: how the project card will look in the Volunteer app once approved. */
+function VolunteerPreview({
+  draft,
+  startIso,
+}: {
+  draft: Draft;
+  startIso: string | null;
+}) {
+  const when = startIso
+    ? new Date(startIso).toLocaleString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      })
+    : "Date to be set";
+  return (
+    <div className="rounded-md border p-4">
+      <h3 className="text-body-md-strong text-contrast">Volunteer preview</h3>
+      <p className="mt-1 text-body-sm text-muted-foreground">
+        How this project will look in the volunteer app once approved.
+      </p>
+      <div className="mx-auto mt-4 w-full max-w-[320px] overflow-hidden rounded-xl border bg-card shadow-sm">
+        {draft.coverUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={draft.coverUrl}
+            alt=""
+            className="h-36 w-full object-cover"
+          />
+        ) : (
+          <div className="h-36 w-full bg-muted" />
+        )}
+        <div className="space-y-1.5 p-4">
+          <p className="text-body-md-strong text-contrast">
+            {draft.title || "Project title"}
+          </p>
+          <p className="text-body-sm text-muted-foreground">
+            {when.replace(",", " ·")}
+          </p>
+          <p className="text-body-sm text-muted-foreground">
+            {draft.format === "ONLINE"
+              ? "Online"
+              : draft.locationName || "Location"}
+          </p>
+          {draft.sdgGoals.length ? (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {draft.sdgGoals.map((g) => (
+                <span
+                  key={g}
+                  className="rounded-full bg-muted px-2 py-0.5 text-body-sm text-contrast"
+                >
+                  SDG {g}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }
 
