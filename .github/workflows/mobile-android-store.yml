@@ -58,6 +58,7 @@ jobs:
           URL=$(npx --yes eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const b=JSON.parse(s)[0];console.log(b.artifacts.buildUrl||b.artifacts.applicationArchiveUrl)})")
           curl -fsSL "$URL" -o app.aab
           keytool -printcert -jarfile app.aab -rfc > upload_certificate.pem
+          cat upload_certificate.pem  # public certificate, safe to show
           keytool -printcert -jarfile app.aab | grep -E 'Owner|SHA1|SHA256'
       - uses: actions/upload-artifact@v4
         if: inputs.export_upload_cert
