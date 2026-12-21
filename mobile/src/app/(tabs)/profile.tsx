@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
@@ -12,6 +12,7 @@ import type { Points } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
+type PublicLink = { code: string; url: string; shareText: string };
 type Invite = { code: string; shareText: string; gemsPerFriend: number; gemsEarned: number; friends: unknown[] };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -28,6 +29,7 @@ export default function Profile() {
   const points = useApi<Points>('/users/me/points');
   const positions = useApi<Positions>('/users/me/positions');
   const invite = useApi<Invite>('/users/me/invite');
+  const publicLink = useApi<PublicLink>('/users/me/public-profile');
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -47,7 +49,19 @@ export default function Profile() {
           {points.data ? <Tag label={points.data.level.name} tone="navy" /> : null}
           {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
         </Row>
-        <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} style={{ marginTop: space(4) }} onPress={() => router.push('/profile-edit')} />
+        <Row gap={2} style={{ marginTop: space(4) }}>
+          <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} onPress={() => router.push('/profile-edit')} />
+          <Button
+            small
+            label="Share my profile"
+            icon={<Icon name="share-2" size={16} />}
+            disabled={!publicLink.data}
+            onPress={() => publicLink.data && Share.share({ message: publicLink.data.shareText })}
+          />
+        </Row>
+        {publicLink.data && (
+          <Button kind="ghost" small label="See my public profile" onPress={() => void Linking.openURL(publicLink.data!.url)} />
+        )}
       </View>
 
       {suspended && (

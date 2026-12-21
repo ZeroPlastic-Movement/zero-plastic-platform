@@ -42,6 +42,8 @@ export const env = {
     // Base URL of the web portal; used to build "set your password" links.
     url: (process.env.PORTAL_URL || 'http://localhost:3001').replace(/\/+$/, ''),
   },
+  // This API's own public address; used for shareable links (public Volunteer profiles).
+  publicApiUrl: (process.env.PUBLIC_API_URL || 'https://api.zeroplasticmovement.org').replace(/\/+$/, ''),
   storage: {
     endpoint: process.env.STORAGE_ENDPOINT || '',
     region: process.env.STORAGE_REGION || 'auto',

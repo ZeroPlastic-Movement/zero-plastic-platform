@@ -37,6 +37,7 @@ router.get('/me/points', authenticate, points.myPoints);
 router.get('/me/positions', authenticate, positionsCtl.mine);
 // Invite a friend (gems when they finish signing up), my projects, leaderboards.
 router.get('/me/invite', authenticate, activity.myInvite);
+router.get('/me/public-profile', authenticate, activity.myPublicProfile);
 router.post('/me/invite-code', authenticate, validateBody(inviteCodeSchema), activity.useInviteCode);
 router.get('/me/projects', authenticate, validateQuery(myProjectsQuerySchema), activity.myProjects);
 router.get('/me/leaderboards', authenticate, validateQuery(leaderboardQuerySchema), activity.leaderboards);
