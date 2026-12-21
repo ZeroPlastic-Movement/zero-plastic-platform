@@ -297,6 +297,20 @@ Requested 20 Dec 2026. Screens and the proposed details below were approved as s
 present, role PRESIDENT|EXCO|REPRESENTATIVE|COORDINATOR). Unique on (districtId, type, date) and
 (meetingId, clubId).
 
+### 8.4 Trail projects: different check-in and check-out points — APPROVED AND BUILT (21 Dec 2026)
+
+Requested by Nish on 20 Dec 2026 for projects like the Zero Plastic Trail (start at A, walk to B).
+The plan posted on 20 Dec was approved on 21 Dec 2026 and built as follows (rules in DECISIONS.md).
+
+1. Creating a project asks "Do Volunteers check out at a different place from where they check in?"
+   (No by default). If Yes, the leader sets a finish point with a radius; online projects can't use it.
+2. Check-in at the start (the project location and its extra check-in sites), from 30 minutes before.
+3. Check-out only within the finish point's radius; the app shows "Head to the finish" with a map link.
+4. Points from check-in to check-out, 10 points an hour in 15-minute steps.
+5. Forgot to check out, or the phone died: no points until a leader marks them finished (Fix attendance,
+   reason required, audit log).
+6. Checking out at the start is blocked with a clear message; the leader's Fix attendance overrides.
+
 ### 8.3 Social media auto-publishing — PHASE 2, DO NOT BUILD YET
 
 Requested by Nish on 20 Dec 2026 as a **Phase 2** item. Recorded in the specification only; **do not

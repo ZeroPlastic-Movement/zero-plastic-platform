@@ -75,7 +75,10 @@ export default function ProjectScreen() {
   // ---- location for check-in ----
   const [perm, setPerm] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const [here, setHere] = useState<{ lat: number; lng: number; accuracy: number | null } | null>(null);
-  const watching = !!p && p.format === 'IN_PERSON' && p.canCheckIn && !suspended;
+  // Trail projects also watch the location after check-in, to guide the Volunteer to the finish.
+  const trail = !!p?.separateCheckOut && !!p.checkOutPoint;
+  const walking = trail && !!p?.myAttendance?.checkedInAt && !p.myAttendance.checkedOutAt && p.canCheckOut;
+  const watching = !!p && p.format === 'IN_PERSON' && (p.canCheckIn || walking) && !suspended;
   useEffect(() => {
     if (!watching) return;
     let sub: Location.LocationSubscription | null = null;
@@ -108,6 +111,13 @@ export default function ProjectScreen() {
     return { sites, nearest: inside ?? measured.sort((a, b) => a.distance - b.distance)[0] };
   }, [p, here]);
   const inside = !!zone?.nearest && zone.nearest.distance <= zone.nearest.radius;
+  // Trail: how far the finish point is.
+  const finish = useMemo(() => {
+    const f = p?.checkOutPoint;
+    if (!trail || !f || f.latitude == null || f.longitude == null) return null;
+    const distance = here ? metres(here.lat, here.lng, f.latitude, f.longitude) : null;
+    return { name: f.name ?? 'the finish', lat: f.latitude, lng: f.longitude, radius: f.radiusM ?? 200, distance };
+  }, [p, here, trail]);
 
   async function checkIn() {
     setCheckInError(null);
@@ -128,7 +138,13 @@ export default function ProjectScreen() {
   async function checkOut(confirmEarly: boolean) {
     setBusy(true);
     try {
-      const r = await api<Partial<ProjectDetails>>(`/projects/${id}/check-out`, { method: 'POST', body: { confirmEarly } });
+      let body: Record<string, unknown> = { confirmEarly };
+      if (trail) {
+        // Trail: check-out only counts at the finish point, so send where the Volunteer is.
+        const pos: { lat: number; lng: number } = here ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).then((x) => ({ lat: x.coords.latitude, lng: x.coords.longitude })));
+        body = { latitude: pos.lat, longitude: pos.lng };
+      }
+      const r = await api<Partial<ProjectDetails>>(`/projects/${id}/check-out`, { method: 'POST', body });
       setData((d) => (d ? { ...d, ...r } : d));
       setEarlySheet(false);
       setCheckedOutPopup(true);
@@ -218,6 +234,46 @@ export default function ProjectScreen() {
           {!started && p.canRsvp && <LinkText label="Can't go" icon={null} onPress={() => setCantGoSheet(true)} />}
         </View>
       );
+  } else if (checkedIn && trail && !p.canCheckOut) {
+    bar = (
+      <Banner
+        tone="warning"
+        title="You didn’t check out at the finish"
+        body="Ask your leader to mark you as finished, so your points count."
+      />
+    );
+  } else if (checkedIn && trail && finish) {
+    const there = finish.distance != null && finish.distance <= finish.radius;
+    bar = (
+      <View style={{ gap: space(3) }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Txt v="bodySm" color={colors.primary}>
+              {there ? 'YOU’RE AT THE FINISH' : 'HEAD TO THE FINISH'}
+            </Txt>
+            <Txt v="headingLg" color={colors.white}>
+              {timer(att!.checkedInAt!, now)}
+            </Txt>
+          </View>
+          <Button label="Check out" loading={busy} onPress={() => checkOut(false)} style={{ minWidth: 150 }} />
+        </Row>
+        <Txt v="bodySm" color={colors.white}>
+          Check out at {finish.name}
+          {finish.distance != null && !there ? ` (${distanceLabel(finish.distance - finish.radius)} away)` : ''}.
+        </Txt>
+        <LinkText
+          label="Open the finish in Maps"
+          icon={null}
+          onPress={() =>
+            Linking.openURL(
+              Platform.OS === 'ios'
+                ? `http://maps.apple.com/?daddr=${finish.lat},${finish.lng}`
+                : `https://www.google.com/maps/dir/?api=1&destination=${finish.lat},${finish.lng}`,
+            )
+          }
+        />
+      </View>
+    );
   } else if (checkedIn) {
     bar = (
       <Row style={{ justifyContent: 'space-between' }}>

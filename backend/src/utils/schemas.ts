@@ -242,6 +242,12 @@ const projectFields = {
   latitude: Joi.number().min(-90).max(90),
   longitude: Joi.number().min(-180).max(180),
   checkInRadiusM: Joi.number().integer(),
+  // Trail projects: check out at a different finish point.
+  separateCheckOut: Joi.boolean(),
+  checkOutLocationName: Joi.string().trim().max(300).allow('', null),
+  checkOutLatitude: Joi.number().min(-90).max(90).allow(null),
+  checkOutLongitude: Joi.number().min(-180).max(180).allow(null),
+  checkOutRadiusM: Joi.number().integer().allow(null),
   meetingUrl: url,
   expectedParticipants: Joi.number().integer().min(1).max(100000),
   causes: tags,
@@ -370,7 +376,12 @@ export const checkInSchema: ObjectSchema = Joi.object({
   longitude: Joi.number().min(-180).max(180).required(),
 });
 
-export const checkOutSchema: ObjectSchema = Joi.object({ confirmEarly: Joi.boolean().default(false) });
+// Where the Volunteer is: needed only on trail projects (check out at the finish point).
+export const checkOutSchema: ObjectSchema = Joi.object({
+  confirmEarly: Joi.boolean().default(false),
+  latitude: Joi.number().min(-90).max(90),
+  longitude: Joi.number().min(-180).max(180),
+}).and('latitude', 'longitude');
 
 // ---------- reports ----------
 

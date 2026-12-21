@@ -106,7 +106,7 @@ export const checkIn = asyncHandler(async (req, res) => {
 });
 
 export const checkOut = asyncHandler(async (req, res) => {
-  res.json(await participation.checkOut(req.user!.sub, req.params.projectId, req.body.confirmEarly));
+  res.json(await participation.checkOut(req.user!.sub, req.params.projectId, req.body.confirmEarly, new Date(), { latitude: req.body.latitude, longitude: req.body.longitude }));
 });
 
 export const portalVolunteers = asyncHandler(async (req, res) => {

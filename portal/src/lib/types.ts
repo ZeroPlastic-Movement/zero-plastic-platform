@@ -232,6 +232,14 @@ export interface PortalProject {
   cancelledAt: string | null;
   cancelReason: ProjectCancelReason | null;
   cancelNote: string | null;
+  /** Trail projects: Volunteers check out at the finish point. */
+  separateCheckOut?: boolean;
+  checkOutPoint?: {
+    name: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    radiusM: number | null;
+  } | null;
   /** Suspended by the District Director (fake or unethical); shown in red. */
   suspendedAt?: string | null;
   suspendReason?: string | null;
@@ -266,7 +274,8 @@ export type AttendanceStatus =
   | "CHECKED_OUT"
   | "ATTENDED"
   | "LEFT_EARLY"
-  | "NO_SHOW";
+  | "NO_SHOW"
+  | "NO_CHECK_OUT";
 
 export interface ProjectAttendance {
   checkedInAt: string;

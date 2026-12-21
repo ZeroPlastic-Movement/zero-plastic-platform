@@ -109,6 +109,8 @@ const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   ATTENDED: { label: "Attended", tone: "brand" },
   LEFT_EARLY: { label: "Left early", tone: "amber" },
   NO_SHOW: { label: "No-show", tone: "accent" },
+  // Trail: never checked out at the finish (fix it in the report).
+  NO_CHECK_OUT: { label: "Didn't check out at finish", tone: "amber" },
   CANT_GO: { label: "Can't go", tone: "muted" },
 };
 

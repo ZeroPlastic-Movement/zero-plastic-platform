@@ -681,6 +681,13 @@ model Project {
   latitude             Decimal?             @db.Decimal(9, 6)
   longitude            Decimal?             @db.Decimal(9, 6)
   checkInRadiusM       Int?
+  // Trail projects (Zero Plastic Trail, approved 21 Dec 2026): Volunteers check in at the start
+  // (the project location and any check-in sites) and check out at a different finish point.
+  separateCheckOut     Boolean              @default(false)
+  checkOutLocationName String?
+  checkOutLatitude     Decimal?             @db.Decimal(9, 6)
+  checkOutLongitude    Decimal?             @db.Decimal(9, 6)
+  checkOutRadiusM      Int?
   meetingUrl           String?
   expectedParticipants Int?
   // Discover filters (app). Causes and skills use the shared lists in utils/discover.ts or the leader's own words.
@@ -837,22 +844,26 @@ model Rsvp {
 // One row per volunteer who checked in (or was marked as here by a leader).
 // Attended / Left early / No-show are worked out from this row and the project clock.
 model Attendance {
-  id           String        @id @default(uuid()) @db.Uuid
-  projectId    String        @db.Uuid
-  userId       String        @db.Uuid
-  checkedInAt  DateTime
-  checkInLat   Decimal?      @db.Decimal(9, 6)
-  checkInLng   Decimal?      @db.Decimal(9, 6)
+  id                String        @id @default(uuid()) @db.Uuid
+  projectId         String        @db.Uuid
+  userId            String        @db.Uuid
+  checkedInAt       DateTime
+  checkInLat        Decimal?      @db.Decimal(9, 6)
+  checkInLng        Decimal?      @db.Decimal(9, 6)
   // Distance from the project pin at check-in, in metres.
-  distanceM    Int?
+  distanceM         Int?
   // Extra check-in site used (null = the project's main location).
-  siteId       String?       @db.Uuid
+  siteId            String?       @db.Uuid
   // Portal user who marked the volunteer as here (weak GPS).
-  markedById   String?       @db.Uuid
-  checkedOutAt DateTime?
-  checkOutType CheckOutType?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  markedById        String?       @db.Uuid
+  checkedOutAt      DateTime?
+  checkOutType      CheckOutType?
+  // Trail projects: where the Volunteer checked out, and how far from the finish point (metres).
+  checkOutLat       Decimal?      @db.Decimal(9, 6)
+  checkOutLng       Decimal?      @db.Decimal(9, 6)
+  checkOutDistanceM Int?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1288,16 +1299,16 @@ enum BonusStatus {
 // Points given by hand by the chapter's coordinator or above (not the President), e.g. to the
 // organizers of a webinar whose attendees get none. Over 100 at once needs the District Director.
 model BonusPoints {
-  id           String      @id @default(uuid()) @db.Uuid
-  userId       String      @db.Uuid
-  clubId       String      @db.Uuid
-  projectId    String?     @db.Uuid
+  id           String       @id @default(uuid()) @db.Uuid
+  userId       String       @db.Uuid
+  clubId       String       @db.Uuid
+  projectId    String?      @db.Uuid
   points       Int
   reason       String
   status       BonusStatus
-  createdById  String      @db.Uuid
-  createdAt    DateTime    @default(now())
-  reviewedById String?     @db.Uuid
+  createdById  String       @db.Uuid
+  createdAt    DateTime     @default(now())
+  reviewedById String?      @db.Uuid
   reviewedAt   DateTime?
   rejectReason String?
   reversedFrom BonusStatus?

@@ -381,6 +381,25 @@ who did what, kept forever.
   manual points restored, certificates re-issued at 500, Volunteers told.
 - Code: `suspensionService.ts`; test `suspension.db.test.ts`.
 
+## Trail projects: check in at the start, check out at the finish (approved and built 21 Dec 2026)
+
+- Nish asked (20 Dec 2026) for projects like the Zero Plastic Trail, which walk from place A to place B.
+  Plan approved as posted on 21 Dec 2026.
+- Create step 2 asks "Do Volunteers check out at a different place from where they check in?" (No by
+  default, so normal projects are unchanged). Yes: the leader sets a finish point (name, pin, radius
+  25-400 m), required before sending for review. In person only.
+- Check-in works as before at the start (project location and any extra check-in sites).
+- Check-out only inside the finish point's radius; the app sends the location. Checking out at the start
+  is refused with a clear message (OUTSIDE_CHECK_OUT_AREA). Reaching the finish before the end time is a
+  normal finish, not "left early". Check-out stays open until 2 hours after the end time; time after
+  the end doesn't count.
+- No automatic check-out on a trail: someone who never checks out at the finish shows "Didn't check out
+  at finish" (NO_CHECK_OUT) and earns nothing until a leader marks them finished with Fix attendance
+  (reason required, in the audit log). That is also the override for a dead phone or bad GPS.
+- Points: 10 per hour from check-in to check-out, in 15-minute steps, as for every project.
+- App: after check-in, a "Head to the finish" bar with the distance and a Maps link; Check out sends the
+  location. Code: `participationService.ts` (`trailCheckOut`); test `trail.db.test.ts`.
+
 ## Compulsory meeting attendance (approved and built 20 Dec 2026)
 
 - **Saturday Exco meeting**: every chapter's President attends, or a representative in their place;
