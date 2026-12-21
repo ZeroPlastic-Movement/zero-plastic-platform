@@ -25,4 +25,6 @@ COPY package.json ./
 USER node
 EXPOSE 8080
 # Apply pending database migrations, then start the API.
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
+# The student_verification migration failed part-way on its first live run (21 Dec 2026); marking it
+# rolled back lets the fixed, re-runnable version apply. Harmless (and ignored) once it has applied.
+CMD ["sh", "-c", "npx prisma migrate resolve --rolled-back 20261221070000_student_verification >/dev/null 2>&1; npx prisma migrate deploy && node dist/server.js"]
