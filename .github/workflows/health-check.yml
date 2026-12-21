@@ -17,7 +17,6 @@ jobs:
           echo "host=$H"
           curl -s -u "$U:$P" "https://$H/api/logs/docker" -o list.json -w 'list HTTP %{http_code}\n'
           jq -r '.[]|"\(.lastUpdated) \(.size) \(.href)"' list.json | sort | tail -6
-          for href in $(jq -r 'sort_by(.lastUpdated)|.[-3:][]|.href' list.json); do
-            echo "===== $href"
-            curl -s -u "$U:$P" "$href" | tail -60 | grep -viE 'password|secret|token=|key=' 
+          for href in $(jq -r '.[]|.href' list.json); do
+            curl -s -u "$U:$P" "$href" | grep -n -B2 -A25 -E 'student_verification|Database error|ERROR:|db error' | grep -viE 'password|secret|token=|key=' | head -80
           done
