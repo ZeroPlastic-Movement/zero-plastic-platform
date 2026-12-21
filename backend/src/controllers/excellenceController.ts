@@ -112,7 +112,7 @@ export const projects = handle((req, _res, a) => analytics.projectList(a, filter
 export const clubPerformance = handle((req, _res, a) => analytics.clubPerformance(a, req.params.clubId));
 export const exportCsv = handle(async (req, res, a) => {
   const kind = String(req.params.kind) as analytics.ExportKind;
-  if (!(analytics.EXPORTS as readonly string[]).includes(kind)) throw new BadRequestError(`Export must be one of: ${analytics.EXPORTS.join(', ')}`);
+  if (!(analytics.EXPORTS as readonly string[]).includes(kind)) throw new BadRequestError(`Export must be one of: ${analytics.EXPORTS.join(', ')}.`);
   const file = await analytics.exportCsv(a, kind, filters(req));
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);

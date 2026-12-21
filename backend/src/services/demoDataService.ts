@@ -684,7 +684,7 @@ async function createDemoNotifications(
 }
 
 export async function removeDemoData(removedById: string) {
-  if (!(await demoExists())) throw new NotFoundError('There is no demo data to remove');
+  if (!(await demoExists())) throw new NotFoundError('There is no demo data to remove.');
   const portalEmails = PORTAL_ACCOUNTS.map((a) => a.email);
   const legacy = await prisma.district.findUnique({ where: { name: LEGACY_DEMO_DISTRICT }, include: { clubs: true } });
   const uni = await prisma.club.findFirst({ where: { name: DEMO_UNI_CLUB } });

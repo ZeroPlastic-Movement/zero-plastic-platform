@@ -115,7 +115,7 @@ export async function myGems(userId: string, status?: GemClaim['status']) {
 
 export async function myClaim(userId: string, claimId: string) {
   const c = await prisma.gemClaim.findFirst({ where: { id: claimId, userId }, include: claimInclude });
-  if (!c) throw new NotFoundError('Claim not found');
+  if (!c) throw new NotFoundError('Claim not found.');
   return claimView(c);
 }
 
@@ -133,24 +133,24 @@ export interface ClaimInput {
 
 export async function submitClaim(userId: string, input: ClaimInput, now = new Date()) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
-  if (!membership || membership.status === 'PENDING') throw new ForbiddenError('Join a chapter before you claim gems');
+  if (!membership || membership.status === 'PENDING') throw new ForbiddenError('Join a chapter before you claim gems.');
   if (membership.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
   const happenedOn = new Date(input.happenedOn);
-  if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future');
-  if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos`);
+  if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future.');
+  if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos.`);
 
   // Which gem activity: one from the gem table, or "Other act of kindness" when none is picked.
   const activity = input.activityId
     ? await prisma.gemActivity.findUnique({ where: { id: input.activityId } })
     : await prisma.gemActivity.findUnique({ where: { key: 'OTHER' } });
-  if (input.activityId && (!activity || activity.archivedAt)) throw new NotFoundError('That gem activity isn’t available');
-  if (activity?.kind === 'AUTO') throw new BadRequestError('These gems are given automatically, no claim needed');
+  if (input.activityId && (!activity || activity.archivedAt)) throw new NotFoundError('That gem activity isn’t available.');
+  if (activity?.kind === 'AUTO') throw new BadRequestError('These gems are given automatically, so there’s no need to claim them.');
 
   let resubmittedFromId: string | null = null;
   if (input.resubmitOf) {
     const earlier = await prisma.gemClaim.findFirst({ where: { id: input.resubmitOf, userId }, include: claimInclude });
-    if (!earlier) throw new NotFoundError('Claim not found');
-    if (!canResubmit(earlier, !!earlier.resubmission)) throw new ConflictError('This claim can’t be resubmitted');
+    if (!earlier) throw new NotFoundError('Claim not found.');
+    if (!canResubmit(earlier, !!earlier.resubmission)) throw new ConflictError('This claim can’t be resubmitted.');
     resubmittedFromId = earlier.id;
   }
   const claim = await prisma.gemClaim.create({
@@ -186,12 +186,12 @@ function reviewer(access: PortalAccess, clubId: string) {
 }
 
 function requireReviewer(access: PortalAccess, clubId: string) {
-  if (!reviewer(access, clubId)) throw new ForbiddenError('Only the chapter’s leaders can review gem claims');
+  if (!reviewer(access, clubId)) throw new ForbiddenError('Only the chapter’s leaders can review gem claims.');
 }
 
 async function loadClaim(access: PortalAccess, claimId: string) {
   const claim = await prisma.gemClaim.findUnique({ where: { id: claimId }, include: claimInclude });
-  if (!claim) throw new NotFoundError('Claim not found');
+  if (!claim) throw new NotFoundError('Claim not found.');
   await requireManagedClub(access, claim.clubId);
   return claim;
 }
@@ -325,7 +325,7 @@ function canUndo(claim: GemClaim, edits: number, now: Date) {
 async function waitingClaim(access: PortalAccess, claimId: string) {
   const claim = await loadClaim(access, claimId);
   requireReviewer(access, claim.clubId);
-  if (claim.status !== 'WAITING') throw new ConflictError('This claim was already reviewed');
+  if (claim.status !== 'WAITING') throw new ConflictError('This claim was already reviewed.');
   return claim;
 }
 
@@ -334,13 +334,13 @@ export async function approveClaim(access: PortalAccess, claimId: string, reques
   // A leader gives the activity's gems, or fewer when only part of it was done.
   const max = maxGemsFor(claim);
   const gems = requested ?? max;
-  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems`);
+  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems.`);
   // Guard against two leaders reviewing the same claim at once.
   const res = await prisma.gemClaim.updateMany({
     where: { id: claim.id, status: 'WAITING' },
     data: { status: 'APPROVED', gems, reviewedById: access.portalUserId, reviewedAt: now },
   });
-  if (!res.count) throw new ConflictError('This claim was already reviewed');
+  if (!res.count) throw new ConflictError('This claim was already reviewed.');
   logger.info(`Gem claim ${claim.id} approved with ${gems} gems`);
   await notifyVolunteers([claim.userId], 'GEM_CLAIM_UPDATE', {
     title: `You got ${gems} gem${gems === 1 ? '' : 's'}`,
@@ -354,12 +354,12 @@ export async function approveClaim(access: PortalAccess, claimId: string, reques
 
 export async function rejectClaim(access: PortalAccess, claimId: string, reason: GemRejectReason, note: string | undefined, now = new Date()) {
   const claim = await waitingClaim(access, claimId);
-  if (reason === 'OTHER' && !note?.trim()) throw new BadRequestError('Type the reason');
+  if (reason === 'OTHER' && !note?.trim()) throw new BadRequestError('Type the reason.');
   const res = await prisma.gemClaim.updateMany({
     where: { id: claim.id, status: 'WAITING' },
     data: { status: 'REJECTED', rejectReason: reason, rejectNote: note?.trim() || null, reviewedById: access.portalUserId, reviewedAt: now },
   });
-  if (!res.count) throw new ConflictError('This claim was already reviewed');
+  if (!res.count) throw new ConflictError('This claim was already reviewed.');
   await notifyVolunteers([claim.userId], 'GEM_CLAIM_UPDATE', {
     title: 'Gem claim not approved',
     body: `Your claim "${claim.title}" wasn't approved. Open it to see why.`,
@@ -373,8 +373,8 @@ export async function undoReview(access: PortalAccess, claimId: string, now = ne
   const claim = await loadClaim(access, claimId);
   requireReviewer(access, claim.clubId);
   const edits = await prisma.gemEdit.count({ where: { claimId } });
-  if (claim.resubmission) throw new ConflictError('The Volunteer already resubmitted this claim');
-  if (!canUndo(claim, edits, now)) throw new ConflictError(`Undo is only possible for ${UNDO_MINUTES} minutes after a review`);
+  if (claim.resubmission) throw new ConflictError('The Volunteer already resubmitted this claim.');
+  if (!canUndo(claim, edits, now)) throw new ConflictError(`Undo is only possible for ${UNDO_MINUTES} minutes after a review.`);
   await prisma.gemClaim.update({
     where: { id: claim.id },
     data: { status: 'WAITING', gems: null, rejectReason: null, rejectNote: null, reviewedById: null, reviewedAt: null },
@@ -388,11 +388,11 @@ export async function undoReview(access: PortalAccess, claimId: string, now = ne
 export async function editGems(access: PortalAccess, claimId: string, gems: number, reason: string, now = new Date()) {
   const claim = await loadClaim(access, claimId);
   requireReviewer(access, claim.clubId);
-  if (claim.status !== 'APPROVED' || claim.gems === null) throw new ConflictError('Only granted claims can be changed');
+  if (claim.status !== 'APPROVED' || claim.gems === null) throw new ConflictError('Only granted claims can be changed.');
   const max = maxGemsFor(claim);
-  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems`);
-  if (gems === claim.gems) throw new BadRequestError('Pick a different number of gems');
-  if (!reason.trim()) throw new BadRequestError('Add a reason');
+  if (!Number.isInteger(gems) || gems < 1 || gems > max) throw new BadRequestError(`Grant 1 to ${max} gems.`);
+  if (gems === claim.gems) throw new BadRequestError('Pick a different number of gems.');
+  if (!reason.trim()) throw new BadRequestError('Add a reason.');
   await prisma.$transaction([
     prisma.gemEdit.create({ data: { claimId, oldGems: claim.gems, newGems: gems, reason: reason.trim(), editedById: access.portalUserId, createdAt: now } }),
     prisma.gemClaim.update({ where: { id: claimId }, data: { gems } }),
@@ -409,7 +409,7 @@ export async function editGems(access: PortalAccess, claimId: string, gems: numb
 export async function volunteerGems(access: PortalAccess, clubId: string, membershipId: string, now = new Date()) {
   await requireManagedClub(access, clubId);
   const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
-  if (!m) throw new NotFoundError('Volunteer not found in this chapter');
+  if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
   const [claims, totals, eligibility] = await Promise.all([
     prisma.gemClaim.findMany({ where: { userId: m.userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
     gemTotals([m.userId]),

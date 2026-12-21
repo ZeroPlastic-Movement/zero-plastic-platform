@@ -63,7 +63,7 @@ describeDb('Rewards marketplace (database)', () => {
     // Stock of 2 is gone.
     const rich = await volunteer('Rich', 100);
     const gone = await request(app).post(`/rewards/${coffee.body.id}/redeem`).set(rich.auth).expect(409);
-    expect(gone.body.error.message).toBe('All gone');
+    expect(gone.body.error.message).toBe('This reward is sold out.');
 
     // Partner accepts Amaya's code; super admin finds it by code and marks it used.
     const found = await request(app).get(`/portal/admin/redemptions?code=${got.body.redemption.code.toLowerCase()}`).set(admin).expect(200);

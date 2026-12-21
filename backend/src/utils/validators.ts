@@ -67,7 +67,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** For router.param: an id that isn't a UUID can't exist, so answer 404 instead of a database error. */
 export function requireUuidParam(req: Request, _res: Response, next: NextFunction, value: string): void {
   if (!UUID.test(value)) {
-    next(new NotFoundError('Not found'));
+    next(new NotFoundError('We couldn’t find that.'));
     return;
   }
   next();

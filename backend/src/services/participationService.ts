@@ -131,13 +131,13 @@ function attendanceView(project: Clock, att: Attendance | null, now: Date) {
 
 async function loadForVolunteer(projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED'] } } });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   return project;
 }
 
 async function requireActiveVolunteer(userId: string) {
   const m = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
-  if (!m || m.status === 'PENDING') throw new ForbiddenError('Join a chapter before you RSVP to projects');
+  if (!m || m.status === 'PENDING') throw new ForbiddenError('Join a chapter before you RSVP to projects.');
   if (m.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
 }
 
@@ -236,17 +236,17 @@ export async function setRsvp(
 ) {
   const project = await loadForVolunteer(projectId);
   await requireActiveVolunteer(userId);
-  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('RSVP is closed: this project has started, ended or been cancelled');
-  if (project.rsvpClosed) throw new ConflictError('The chapter has closed RSVP for this project');
+  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('RSVP is closed because this project has started, ended or been cancelled.');
+  if (project.rsvpClosed) throw new ConflictError('The chapter has closed RSVP for this project.');
   let saved: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
   if (status === 'GOING') {
-    if (!answers) throw new BadRequestError('Answer the questions before saying you’re going');
-    if (project.format !== 'ONLINE' && !answers.transport) throw new BadRequestError('Tell us how you’ll get there');
-    if (project.rsvpQuestion && !answers.custom?.trim()) throw new BadRequestError('Answer the chapter’s question');
+    if (!answers) throw new BadRequestError('Answer the questions before saying you’re going.');
+    if (project.format !== 'ONLINE' && !answers.transport) throw new BadRequestError('Tell us how you’ll get there.');
+    if (project.rsvpQuestion && !answers.custom?.trim()) throw new BadRequestError('Please answer the chapter’s question.');
     const existing = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
     if (project.maxVolunteers && existing?.status !== 'GOING') {
       const going = await prisma.rsvp.count({ where: { projectId, status: 'GOING' } });
-      if (going >= project.maxVolunteers) throw new ConflictError('This project is full');
+      if (going >= project.maxVolunteers) throw new ConflictError('This project is full.');
     }
     saved = {
       transport: project.format === 'ONLINE' ? null : answers.transport,
@@ -270,15 +270,15 @@ export async function setRsvp(
 export async function checkIn(userId: string, projectId: string, lat: number, lng: number, now = new Date()) {
   const project = await loadForVolunteer(projectId);
   await requireActiveVolunteer(userId);
-  if (project.format !== 'IN_PERSON') throw new BadRequestError('Online projects have no check-in');
+  if (project.format !== 'IN_PERSON') throw new BadRequestError('Online projects don’t have check-in.');
   const status = displayStatus(project, now);
-  if (status === 'CANCELLED') throw new ConflictError('This project was cancelled');
-  if (status === 'COMPLETED') throw new ConflictError('This project has ended');
+  if (status === 'CANCELLED') throw new ConflictError('This project was cancelled.');
+  if (status === 'COMPLETED') throw new ConflictError('This project has ended.');
   if (!project.startAt || now.getTime() < project.startAt.getTime() - CHECK_IN_OPENS_MIN * MIN) {
-    throw new ConflictError(`Check-in opens ${CHECK_IN_OPENS_MIN} minutes before the start`);
+    throw new ConflictError(`Check-in opens ${CHECK_IN_OPENS_MIN} minutes before the start.`);
   }
   const existing = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (existing) throw new ConflictError('You have already checked in');
+  if (existing) throw new ConflictError('You have already checked in.');
   // The main location plus any extra check-in sites: the nearest one counts.
   const extra = await prisma.checkInSite.findMany({ where: { projectId }, orderBy: { sortOrder: 'asc' } });
   const sites = [
@@ -287,7 +287,7 @@ export async function checkIn(userId: string, projectId: string, lat: number, ln
       : []),
     ...extra.map((x) => ({ id: x.id as string | null, name: x.name, lat: Number(x.latitude), lng: Number(x.longitude), radius: x.checkInRadiusM })),
   ];
-  if (!sites.length) throw new ConflictError('This project has no check-in location');
+  if (!sites.length) throw new ConflictError('This project has no check-in location.');
   const measured = sites
     .map((site) => ({ site, distance: Math.round(distanceMeters(site.lat, site.lng, lat, lng)) }))
     .sort((a, b) => a.distance - b.distance);
@@ -325,11 +325,11 @@ function trailCheckOutOpen(project: Clock, now: Date) {
  * time after the end doesn't count. Anyone who can't (phone died) is marked finished by a leader.
  */
 async function trailCheckOut(project: Project, att: Attendance, lat: number | undefined, lng: number | undefined, now: Date) {
-  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled');
+  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled.');
   if (!trailCheckOutOpen(project, now)) {
     throw new ConflictError('Check-out at the finish has closed. Ask your leader to mark you as finished.');
   }
-  if (lat === undefined || lng === undefined) throw new BadRequestError('Your location is needed to check out at the finish point');
+  if (lat === undefined || lng === undefined) throw new BadRequestError('We need your location to check you out at the finish point.');
   if (project.checkOutLatitude === null || project.checkOutLongitude === null || !project.checkOutRadiusM) {
     throw new ConflictError('This project has no finish point. Ask your leader to mark you as finished.');
   }
@@ -351,8 +351,8 @@ async function trailCheckOut(project: Project, att: Attendance, lat: number | un
 export async function checkOut(userId: string, projectId: string, confirmEarly: boolean, now = new Date(), where: { latitude?: number; longitude?: number } = {}) {
   const project = await loadForVolunteer(projectId);
   const att = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (!att) throw new ConflictError('You haven’t checked in');
-  if (att.checkedOutAt) throw new ConflictError('You have already checked out');
+  if (!att) throw new ConflictError('You haven’t checked in.');
+  if (att.checkedOutAt) throw new ConflictError('You have already checked out.');
   if (project.separateCheckOut) {
     await trailCheckOut(project, att, where.latitude, where.longitude, now);
     return myParticipation(userId, project, now);
@@ -473,11 +473,11 @@ function canMarkHere(access: PortalAccess, project: ProjectScope, status: string
 export async function markHere(access: PortalAccess, projectId: string, userId: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
-  if (displayStatus(project, now) !== 'LIVE') throw new ConflictError('You can only mark volunteers as here while the project is live');
+  if (displayStatus(project, now) !== 'LIVE') throw new ConflictError('You can only mark Volunteers as here while the project is live.');
   const rsvp = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (!rsvp) throw new NotFoundError('This volunteer hasn’t RSVP’d to the project');
+  if (!rsvp) throw new NotFoundError('This Volunteer hasn’t RSVP’d to the project.');
   const existing = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (existing) throw new ConflictError('This volunteer is already checked in');
+  if (existing) throw new ConflictError('This Volunteer is already checked in.');
   await prisma.$transaction([
     prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, markedById: access.portalUserId } }),
     prisma.rsvp.update({ where: { id: rsvp.id }, data: { status: 'GOING', cantGoReason: null } }),

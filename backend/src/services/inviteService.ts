@@ -25,7 +25,7 @@ function newCode() {
 
 async function codeFor(userId: string): Promise<string> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { inviteCode: true } });
-  if (!user) throw new NotFoundError('User not found');
+  if (!user) throw new NotFoundError('We couldn’t find this account.');
   if (user.inviteCode) return user.inviteCode;
   for (let i = 0; i < 5; i++) {
     try {
@@ -96,14 +96,14 @@ export async function myInvite(userId: string) {
 export async function useInviteCode(userId: string, rawCode: string, now = new Date()) {
   const code = rawCode.trim().toUpperCase();
   const me = await prisma.user.findUnique({ where: { id: userId } });
-  if (!me) throw new NotFoundError('User not found');
-  if (me.invitedById) throw new ConflictError('You already added an invite code');
+  if (!me) throw new NotFoundError('We couldn’t find this account.');
+  if (me.invitedById) throw new ConflictError('You already added an invite code.');
   if (now.getTime() - me.createdAt.getTime() > INVITE_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
-    throw new BadRequestError(`Invite codes can only be added in your first ${INVITE_WINDOW_DAYS} days`);
+    throw new BadRequestError(`Invite codes can only be added in your first ${INVITE_WINDOW_DAYS} days.`);
   }
   const inviter = await prisma.user.findUnique({ where: { inviteCode: code } });
-  if (!inviter || inviter.deletedAt || inviter.status === 'BANNED') throw new NotFoundError('We couldn’t find that invite code');
-  if (inviter.id === userId) throw new BadRequestError('You can’t use your own invite code');
+  if (!inviter || inviter.deletedAt || inviter.status === 'BANNED') throw new NotFoundError('We couldn’t find that invite code.');
+  if (inviter.id === userId) throw new BadRequestError('You can’t use your own invite code.');
   await prisma.user.update({ where: { id: userId }, data: { invitedById: inviter.id, invitedAt: now } });
   if (me.detailsCompletedAt) await rewardInviter(userId, now);
   return { invitedBy: (await prisma.profile.findUnique({ where: { userId: inviter.id }, select: { name: true } }))?.name ?? null };

@@ -202,7 +202,7 @@ async function list(owner: Owner, filter: 'all' | 'action', before?: string, lim
 async function markRead(owner: Owner, id: string | null, now = new Date()) {
   if (id) {
     const res = await prisma.notification.updateMany({ where: { id, ...owner, readAt: null }, data: { readAt: now } });
-    if (!res.count && !(await prisma.notification.count({ where: { id, ...owner } }))) throw new NotFoundError('Notification not found');
+    if (!res.count && !(await prisma.notification.count({ where: { id, ...owner } }))) throw new NotFoundError('Notification not found.');
   } else {
     await prisma.notification.updateMany({ where: { ...owner, readAt: null }, data: { readAt: now } });
   }
@@ -240,22 +240,22 @@ export async function getClubAlerts(access: PortalAccess, clubId: string) {
 
 export async function setClubAlert(access: PortalAccess, clubId: string, type: string, on: boolean) {
   await requireManagedClub(access, clubId);
-  if (!access.clubIds.includes(clubId) && !access.superAdmin) throw new ForbiddenError('Only the chapter’s leaders can change its alerts');
-  if (!(type in CLUB_ALERTS)) throw new BadRequestError('Unknown alert');
+  if (!access.clubIds.includes(clubId) && !access.superAdmin) throw new ForbiddenError('Only the chapter’s leaders can change its alerts.');
+  if (!(type in CLUB_ALERTS)) throw new BadRequestError('This alert doesn’t exist.');
   await setOff('club', clubId, type, on);
   return getClubAlerts(access, clubId);
 }
 
 export async function getDistrictAlerts(access: PortalAccess, districtId: string) {
-  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can see its alerts');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can see its alerts.');
   const d = await prisma.district.findUnique({ where: { id: districtId } });
-  if (!d) throw new NotFoundError('District not found');
+  if (!d) throw new NotFoundError('District not found.');
   return { canEdit: true, alerts: switches(DISTRICT_ALERTS, d.alertsOff) };
 }
 
 export async function setDistrictAlert(access: PortalAccess, districtId: string, type: string, on: boolean) {
-  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can change its alerts');
-  if (!(type in DISTRICT_ALERTS)) throw new BadRequestError('Unknown alert');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the district team can change its alerts.');
+  if (!(type in DISTRICT_ALERTS)) throw new BadRequestError('This alert doesn’t exist.');
   await setOff('district', districtId, type, on);
   return getDistrictAlerts(access, districtId);
 }
@@ -278,8 +278,8 @@ export async function getMySettings(userId: string) {
 }
 
 export async function setMySetting(userId: string, type: string, on: boolean) {
-  if (!(type in VOLUNTEER_ALERTS)) throw new BadRequestError('Unknown alert');
-  if ('locked' in VOLUNTEER_ALERTS[type as VolunteerAlert]) throw new BadRequestError('Cancellations are always on');
+  if (!(type in VOLUNTEER_ALERTS)) throw new BadRequestError('This alert doesn’t exist.');
+  if ('locked' in VOLUNTEER_ALERTS[type as VolunteerAlert]) throw new BadRequestError('Cancellations are always on.');
   const u = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { pushOff: true } });
   const off = new Set(u.pushOff);
   if (on) off.delete(type);

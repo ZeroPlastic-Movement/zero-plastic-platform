@@ -19,13 +19,13 @@ async function currentDistrictId(userId: string) {
 
 function requireDistrict(access: PortalAccess, districtId: string | null) {
   const ok = access.national || (districtId !== null && isDistrictLevel(access, districtId));
-  if (!ok) throw new ForbiddenError('Only the District Director or the national team can do this');
+  if (!ok) throw new ForbiddenError('Only the District Director or the national team can do this.');
 }
 
 export async function blacklistVolunteer(access: PortalAccess, userId: string, reason: string) {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-  if (!user) throw new NotFoundError('Volunteer not found');
-  if (user.status === 'BANNED') throw new ConflictError('This Volunteer is already blacklisted');
+  if (!user) throw new NotFoundError('Volunteer not found.');
+  if (user.status === 'BANNED') throw new ConflictError('This Volunteer is already blacklisted.');
   const districtId = await currentDistrictId(userId);
   requireDistrict(access, districtId);
   const now = new Date();
@@ -56,8 +56,8 @@ export async function blacklistVolunteer(access: PortalAccess, userId: string, r
 
 export async function liftBlacklist(access: PortalAccess, userId: string) {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-  if (!user) throw new NotFoundError('Volunteer not found');
-  if (user.status !== 'BANNED') throw new ConflictError('This Volunteer is not blacklisted');
+  if (!user) throw new NotFoundError('Volunteer not found.');
+  if (user.status !== 'BANNED') throw new ConflictError('This Volunteer is not blacklisted.');
   requireDistrict(access, user.blacklistDistrictId);
   await prisma.user.update({
     where: { id: userId },
@@ -66,7 +66,7 @@ export async function liftBlacklist(access: PortalAccess, userId: string) {
 }
 
 export async function listBlacklist(access: PortalAccess) {
-  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors and above see the blacklist');
+  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors and above see the blacklist.');
   const users = await prisma.user.findMany({
     where: {
       status: 'BANNED',

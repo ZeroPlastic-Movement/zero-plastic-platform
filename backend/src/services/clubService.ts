@@ -123,7 +123,7 @@ export async function getClubDetails(clubId: string) {
       _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
     },
   });
-  if (!club) throw new NotFoundError('Club not found');
+  if (!club) throw new NotFoundError('Club not found.');
 
   // Projects the club has run or has coming up (approved; live and finished follow the clock).
   const projectCount = await prisma.project.count({
@@ -174,12 +174,12 @@ export interface JoinInput {
  */
 export async function joinClub(userId: string, clubId: string, input: JoinInput) {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-  if (!user) throw new NotFoundError('User not found');
-  if (!user.detailsCompletedAt) throw new BadRequestError('Please fill in your details first');
+  if (!user) throw new NotFoundError('We couldn’t find this account.');
+  if (!user.detailsCompletedAt) throw new BadRequestError('Please fill in your details first.');
   if (user.status === 'BANNED') throw new ForbiddenError("Your account is blocked, so you can't join a club");
 
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-  if (!club || club.status !== 'ACTIVE') throw new NotFoundError('This club is not open for new volunteers');
+  if (!club || club.status !== 'ACTIVE') throw new NotFoundError('This club isn’t open for new Volunteers.');
 
   const current = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } } });
   if (current?.status === 'SUSPENDED') {
@@ -187,12 +187,12 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   }
   if (current?.clubId === clubId) throw new ConflictError("You're already in this club");
   if (current) {
-    throw new ForbiddenError('Club changes are made by your club leaders. Please contact them to move to another club.');
+    throw new ForbiddenError('Only your club leaders can move you to another club. Please contact them.');
   }
 
   const pending = await prisma.clubMembership.findFirst({ where: { userId, status: 'PENDING' } });
   if (pending) {
-    throw new ConflictError('You already have a join request waiting. Cancel it first to pick another club');
+    throw new ConflictError('You already have a join request waiting. Cancel it before you pick another club.');
   }
 
   const isUni = club.type === 'UNIVERSITY';
@@ -203,7 +203,7 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
       throw new ForbiddenError('University clubs are for university students. Please join a district club.');
     }
     if (!input.faculty || !input.studyYear) {
-      throw new BadRequestError('Faculty and year of study are needed to join a university club');
+      throw new BadRequestError('Faculty and year of study are needed to join a university club.');
     }
   }
 
@@ -229,6 +229,6 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
 
 export async function cancelJoinRequest(userId: string): Promise<void> {
   const pending = await prisma.clubMembership.findFirst({ where: { userId, status: 'PENDING' } });
-  if (!pending) throw new NotFoundError('No join request waiting');
+  if (!pending) throw new NotFoundError('No join request waiting.');
   await prisma.clubMembership.update({ where: { id: pending.id }, data: { status: 'CANCELLED', endedAt: new Date() } });
 }

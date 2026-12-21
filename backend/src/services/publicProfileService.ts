@@ -27,7 +27,7 @@ export function isPublicCode(code: string) {
 /** The Volunteer's public code, made the first time it is asked for. */
 export async function publicCodeFor(userId: string): Promise<string> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { publicCode: true } });
-  if (!user) throw new NotFoundError('User not found');
+  if (!user) throw new NotFoundError('We couldn’t find this account.');
   if (user.publicCode) return user.publicCode;
   for (let i = 0; i < 5; i++) {
     try {
@@ -74,7 +74,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Everything on the public profile page. 404 for unknown codes and for blocked or deleted accounts. */
 export async function publicProfile(code: string) {
-  if (!isPublicCode(code)) throw new NotFoundError('Profile not found');
+  if (!isPublicCode(code)) throw new NotFoundError('We couldn’t find this profile.');
   const user = await prisma.user.findUnique({
     where: { publicCode: code },
     select: {
@@ -96,7 +96,7 @@ export async function publicProfile(code: string) {
       monthAwards: { orderBy: { month: 'desc' }, select: { month: true, district: { select: { name: true } } } },
     },
   });
-  if (!user || user.deletedAt || user.status === 'BANNED') throw new NotFoundError('Profile not found');
+  if (!user || user.deletedAt || user.status === 'BANNED') throw new NotFoundError('We couldn’t find this profile.');
 
   const [items, positions, gems] = await Promise.all([historyItems(user.id, new Date()), positionsForUser(user.id), gemTotals([user.id])]);
   // Only points that are added (report approved, or manual points approved). Pending points are not public.

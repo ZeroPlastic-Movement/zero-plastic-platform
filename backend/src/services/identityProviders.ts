@@ -15,7 +15,7 @@ const googleClient = new OAuth2Client();
 
 export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedIdentity> {
   if (env.google.clientIds.length === 0) {
-    throw new UnauthorizedError('Google sign-in is not configured');
+    throw new UnauthorizedError('Google sign-in isn’t available right now. Please sign in another way.');
   }
   try {
     const ticket = await googleClient.verifyIdToken({ idToken, audience: env.google.clientIds });
@@ -28,7 +28,7 @@ export async function verifyGoogleIdToken(idToken: string): Promise<VerifiedIden
       name: payload.name ?? null,
     };
   } catch {
-    throw new UnauthorizedError('Google sign-in could not be verified');
+    throw new UnauthorizedError('We couldn’t verify your Google sign-in. Please try again.');
   }
 }
 
@@ -37,7 +37,7 @@ const appleKeys = createRemoteJWKSet(new URL(`${APPLE_ISSUER}/auth/keys`));
 
 export async function verifyAppleIdentityToken(identityToken: string): Promise<VerifiedIdentity> {
   if (env.apple.clientIds.length === 0) {
-    throw new UnauthorizedError('Apple sign-in is not configured');
+    throw new UnauthorizedError('Apple sign-in isn’t available right now. Please sign in another way.');
   }
   try {
     const { payload } = await jwtVerify(identityToken, appleKeys, {
@@ -50,6 +50,6 @@ export async function verifyAppleIdentityToken(identityToken: string): Promise<V
     // Apple only sends the person's name to the app on first sign-in, not in the token.
     return { providerUserId: payload.sub, email, emailVerified: verified, name: null };
   } catch {
-    throw new UnauthorizedError('Apple sign-in could not be verified');
+    throw new UnauthorizedError('We couldn’t verify your Apple sign-in. Please try again.');
   }
 }

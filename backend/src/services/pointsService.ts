@@ -236,7 +236,7 @@ export async function pointsOverview(userId: string, now = new Date()) {
 
 export async function markCertificateSeen(userId: string, now = new Date()) {
   const cert = await prisma.certificate.findUnique({ where: { userId } });
-  if (!cert) throw new NotFoundError('No certificate yet: it unlocks at 500 points');
+  if (!cert) throw new NotFoundError('No certificate yet. It unlocks at 500 points.');
   if (!cert.seenAt) await prisma.certificate.update({ where: { userId }, data: { seenAt: now } });
 }
 
@@ -263,12 +263,12 @@ export function hoursText(minutes: number) {
 export async function certificatePdf(userId: string): Promise<{ filename: string; pdf: Buffer }> {
   const overview = await pointsOverview(userId); // issues it if the volunteer just crossed 500
   const cert = await prisma.certificate.findUnique({ where: { userId }, include: { user: { include: { profile: true } } } });
-  if (!cert) throw new NotFoundError('No certificate yet: it unlocks at 500 points');
+  if (!cert) throw new NotFoundError('No certificate yet. It unlocks at 500 points.');
   if (overview.certificate.withdrawn) {
     throw new ConflictError('The certificate is withdrawn: a project was suspended and the points dropped under 500. It comes back at 500 points.');
   }
   const name = cert.user.profile?.name?.trim();
-  if (!name) throw new ConflictError('Add your name to your profile first: it prints on the certificate');
+  if (!name) throw new ConflictError('Add your name to your profile first. It prints on the certificate.');
   const [totals, membership] = await Promise.all([
     addedTotals([userId]),
     prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } }, include: { club: { select: { name: true } } } }),

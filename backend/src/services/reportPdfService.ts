@@ -13,7 +13,7 @@ const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleStr
 export async function reportPdf(access: PortalAccess, projectId: string): Promise<{ filename: string; pdf: Buffer }> {
   const page = await getReport(access, projectId);
   const r = page.report;
-  if (!r || r.status !== 'APPROVED') throw new ConflictError('The PDF is ready once the report is approved');
+  if (!r || r.status !== 'APPROVED') throw new ConflictError('The PDF is ready once the report is approved.');
 
   const doc = new PDFDocument({ size: 'A4', margin: 56, info: { Title: `Project report: ${page.project.title ?? ''}`, Author: 'Zero Plastic Movement' } });
   const chunks: Buffer[] = [];

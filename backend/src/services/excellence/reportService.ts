@@ -341,8 +341,8 @@ async function ensureReport(tx: Prisma.TransactionClient, projectId: string, por
 }
 
 function requireEditable(viewer: Viewer, report: ExcellenceReport | null, now: Date) {
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can fill in the Excellence report');
-  if (displayStatus(viewer.project, now) !== 'COMPLETED') throw new ConflictError('The Excellence report opens once the project has ended');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can fill in the Excellence report.');
+  if (displayStatus(viewer.project, now) !== 'COMPLETED') throw new ConflictError('The Excellence report opens once the project has ended.');
   if (report && !(EDITABLE as readonly string[]).includes(report.status)) {
     throw new ConflictError('This report is with the national team. You can change it if they ask for clarification.');
   }
@@ -362,24 +362,24 @@ export async function saveReport(access: PortalAccess, projectId: string, input:
   const proposalAnswers: Answers = {};
   for (const [key, value] of Object.entries(input.answers ?? {})) {
     const q = ALL_QUESTIONS.get(key);
-    if (!q) throw new BadRequestError(`Unknown question: ${key}`);
-    if (q.type === 'choice' && value && !q.options!.includes(value)) throw new BadRequestError(`${q.label}: pick one of ${q.options!.join(', ')}`);
-    if (q.type === 'yesno' && value && !['Yes', 'No'].includes(value)) throw new BadRequestError(`${q.label}: answer Yes or No`);
+    if (!q) throw new BadRequestError(`Unknown question: ${key}.`);
+    if (q.type === 'choice' && value && !q.options!.includes(value)) throw new BadRequestError(`${q.label}: pick one of ${q.options!.join(', ')}.`);
+    if (q.type === 'yesno' && value && !['Yes', 'No'].includes(value)) throw new BadRequestError(`${q.label}: answer Yes or No.`);
     if (q.stage === 'proposal') {
-      if (proposal?.lockedAt) throw new ConflictError('The proposal was approved with the project and can’t be changed');
+      if (proposal?.lockedAt) throw new ConflictError('The proposal was approved with the project and can’t be changed.');
       proposalAnswers[key] = value;
     } else reportAnswers[key] = value;
   }
   if (input.stats) {
     for (const [k, v] of Object.entries(input.stats)) {
       const f = NUMBER_FIELDS[k];
-      if (!f) throw new BadRequestError(`Unknown number: ${k}`);
+      if (!f) throw new BadRequestError(`Unknown number: ${k}.`);
       if (v !== null && v !== undefined && (!(typeof v === 'number') || v < 0 || (!f.decimal && !Number.isInteger(v)))) {
-        throw new BadRequestError(`${f.label}: enter ${f.decimal ? 'a number' : 'a whole number'} of 0 or more`);
+        throw new BadRequestError(`${f.label}: enter ${f.decimal ? 'a number' : 'a whole number'} of 0 or more.`);
       }
     }
   }
-  if (input.project?.category && !framework.categories.some((c) => c.key === input.project!.category)) throw new BadRequestError('Unknown project category');
+  if (input.project?.category && !framework.categories.some((c) => c.key === input.project!.category)) throw new BadRequestError('Unknown project category.');
 
   const groups = input.groups
     ? Object.fromEntries(Object.entries(input.groups).map(([k, rows]) => [k, withIds(rows as Array<{ id?: string }>)]))
@@ -422,16 +422,16 @@ export async function saveReport(access: PortalAccess, projectId: string, input:
 /** Proposal answers (B, C) and planning documents, editable until the project is approved. */
 export async function saveProposal(access: PortalAccess, projectId: string, input: { answers?: Answers; documents?: Array<{ evidenceId: string }>; category?: string | null; subcategory?: string | null; reachLevel?: string | null }) {
   const viewer = await viewerFor(access, projectId);
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can change the proposal');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can change the proposal.');
   const proposal = await prisma.projectProposal.findUnique({ where: { projectId } });
-  if (proposal?.lockedAt) throw new ConflictError('The proposal was approved with the project and can’t be changed');
+  if (proposal?.lockedAt) throw new ConflictError('The proposal was approved with the project and can’t be changed.');
   const report = await prisma.excellenceReport.findUnique({ where: { projectId } });
-  if (report && !(EDITABLE as readonly string[]).includes(report.status)) throw new ConflictError('The Excellence report has been submitted');
+  if (report && !(EDITABLE as readonly string[]).includes(report.status)) throw new ConflictError('The Excellence report has been submitted.');
   for (const key of Object.keys(input.answers ?? {})) {
-    if (ALL_QUESTIONS.get(key)?.stage !== 'proposal') throw new BadRequestError(`${key} is not a proposal question`);
+    if (ALL_QUESTIONS.get(key)?.stage !== 'proposal') throw new BadRequestError(`${key} is not a proposal question.`);
   }
   const framework = configOf(await currentFramework());
-  if (input.category && !framework.categories.some((c) => c.key === input.category)) throw new BadRequestError('Unknown project category');
+  if (input.category && !framework.categories.some((c) => c.key === input.category)) throw new BadRequestError('Unknown project category.');
   await prisma.$transaction(async (tx) => {
     await tx.projectProposal.upsert({
       where: { projectId },
@@ -492,9 +492,9 @@ function objectiveValues(o: { objective: string; indicator: string | null; basel
 
 async function objectiveContext(access: PortalAccess, projectId: string) {
   const viewer = await viewerFor(access, projectId);
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can change objectives');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can change objectives.');
   const report = await prisma.excellenceReport.findUnique({ where: { projectId } });
-  if (report && !(EDITABLE as readonly string[]).includes(report.status)) throw new ConflictError('The Excellence report has been submitted');
+  if (report && !(EDITABLE as readonly string[]).includes(report.status)) throw new ConflictError('The Excellence report has been submitted.');
   // Approved projects (or ones already locked) need a recorded revision for any change.
   const locked = !!viewer.project.approvedAt || (await prisma.projectObjective.count({ where: { projectId, lockedAt: { not: null } } })) > 0;
   return { viewer, locked };
@@ -512,7 +512,7 @@ async function notifyRevision(viewer: Viewer, title: string) {
 
 export async function addObjective(access: PortalAccess, projectId: string, input: ObjectiveInput & { reason?: string }) {
   const { viewer, locked } = await objectiveContext(access, projectId);
-  if (locked && !input.reason?.trim()) throw new BadRequestError('Give a reason: the project is approved, so new targets need approval');
+  if (locked && !input.reason?.trim()) throw new BadRequestError('Give a reason: the project is approved, so new targets need approval.');
   const count = await prisma.projectObjective.count({ where: { projectId } });
   await prisma.$transaction(async (tx) => {
     const o = await tx.projectObjective.create({
@@ -535,9 +535,9 @@ export async function addObjective(access: PortalAccess, projectId: string, inpu
 
 export async function updateObjective(access: PortalAccess, objectiveId: string, input: Partial<ObjectiveInput> & { reason?: string }) {
   const existing = await prisma.projectObjective.findUnique({ where: { id: objectiveId } });
-  if (!existing) throw new NotFoundError('Objective not found');
+  if (!existing) throw new NotFoundError('Objective not found.');
   const { viewer, locked } = await objectiveContext(access, existing.projectId);
-  if (existing.removedAt && !locked) throw new ConflictError('This objective was removed');
+  if (existing.removedAt && !locked) throw new ConflictError('This objective was removed.');
   const next = { ...objectiveValues(existing), ...input, targetDate: input.targetDate !== undefined ? (input.targetDate ? new Date(input.targetDate).toISOString() : null) : objectiveValues(existing).targetDate };
   delete (next as { reason?: string }).reason;
   delete (next as { position?: number }).position;
@@ -551,8 +551,8 @@ export async function updateObjective(access: PortalAccess, objectiveId: string,
     });
     return getExcellence(access, existing.projectId);
   }
-  if (!input.reason?.trim()) throw new BadRequestError('Give a reason: approved targets can only change with a recorded reason');
-  if (await prisma.objectiveRevision.count({ where: { objectiveId, status: 'PENDING' } })) throw new ConflictError('A change to this objective is already waiting for approval');
+  if (!input.reason?.trim()) throw new BadRequestError('Give a reason: approved targets can only change with a recorded reason.');
+  if (await prisma.objectiveRevision.count({ where: { objectiveId, status: 'PENDING' } })) throw new ConflictError('A change to this objective is already waiting for approval.');
   await prisma.$transaction(async (tx) => {
     await tx.objectiveRevision.create({ data: { objectiveId, kind: 'UPDATE', previous: objectiveValues(existing), proposed: next as Prisma.InputJsonValue, reason: input.reason!, requestedById: access.portalUserId } });
     await recordEvent(tx, existing.projectId, access.portalUserId, 'TARGET_CHANGE_REQUESTED', { objectiveId, kind: 'UPDATE', reason: input.reason });
@@ -563,7 +563,7 @@ export async function updateObjective(access: PortalAccess, objectiveId: string,
 
 export async function removeObjective(access: PortalAccess, objectiveId: string, reason?: string) {
   const existing = await prisma.projectObjective.findUnique({ where: { id: objectiveId } });
-  if (!existing) throw new NotFoundError('Objective not found');
+  if (!existing) throw new NotFoundError('Objective not found.');
   const { viewer, locked } = await objectiveContext(access, existing.projectId);
   if (!locked) {
     await prisma.$transaction([
@@ -572,7 +572,7 @@ export async function removeObjective(access: PortalAccess, objectiveId: string,
     ]);
     return getExcellence(access, existing.projectId);
   }
-  if (!reason?.trim()) throw new BadRequestError('Give a reason: approved targets can only be removed with a recorded reason');
+  if (!reason?.trim()) throw new BadRequestError('Give a reason: approved targets can only be removed with a recorded reason.');
   await prisma.$transaction(async (tx) => {
     await tx.objectiveRevision.create({ data: { objectiveId, kind: 'REMOVE', previous: objectiveValues(existing), reason, requestedById: access.portalUserId } });
     await recordEvent(tx, existing.projectId, access.portalUserId, 'TARGET_CHANGE_REQUESTED', { objectiveId, kind: 'REMOVE', reason });
@@ -584,12 +584,12 @@ export async function removeObjective(access: PortalAccess, objectiveId: string,
 /** The District Director or national team decides on a target change. Originals are never overwritten. */
 export async function decideRevision(access: PortalAccess, revisionId: string, approve: boolean, note?: string) {
   const rev = await prisma.objectiveRevision.findUnique({ where: { id: revisionId }, include: { objective: true } });
-  if (!rev) throw new NotFoundError('Change not found');
+  if (!rev) throw new NotFoundError('Change not found.');
   const project = await loadProject(rev.objective.projectId);
   if (!(access.national || (isProjectReviewer(access, project) && !access.clubIds.includes(project.clubId ?? '')))) {
-    throw new ForbiddenError('Only the District Director or the national team can approve target changes');
+    throw new ForbiddenError('Only the District Director or the national team can approve target changes.');
   }
-  if (rev.status !== 'PENDING') throw new ConflictError('This change has already been decided');
+  if (rev.status !== 'PENDING') throw new ConflictError('This change has already been decided.');
   const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.objectiveRevision.update({ where: { id: revisionId }, data: { status: approve ? 'APPROVED' : 'REJECTED', decidedById: access.portalUserId, decidedAt: now, decisionNote: note ?? null } });
@@ -645,12 +645,12 @@ export async function saveImpacts(access: PortalAccess, projectId: string, rows:
   const objectiveIds = new Set((await prisma.projectObjective.findMany({ where: { projectId }, select: { id: true } })).map((o) => o.id));
   const evidenceIds = new Set((await prisma.evidenceFile.findMany({ where: { projectId, removedAt: null }, select: { id: true } })).map((e) => e.id));
   for (const r of rows) {
-    if (r.objectiveId && !objectiveIds.has(r.objectiveId)) throw new BadRequestError('An impact row points at an objective of another project');
-    if ((r.evidenceIds ?? []).some((id) => !evidenceIds.has(id))) throw new BadRequestError('An impact row points at evidence that isn’t on this project');
+    if (r.objectiveId && !objectiveIds.has(r.objectiveId)) throw new BadRequestError('An impact row points at an objective of another project.');
+    if ((r.evidenceIds ?? []).some((id) => !evidenceIds.has(id))) throw new BadRequestError('An impact row points at evidence that isn’t on this project.');
     if (r.direction === 'QUALITATIVE' && r.actual !== null && r.actual !== undefined && !r.unit) {
       // Allowed, but a number needs a unit so nothing incompatible is ever added together.
     }
-    if (r.actual !== null && r.actual !== undefined && !r.unit?.trim() && r.direction !== 'QUALITATIVE') throw new BadRequestError(`${r.name}: add the measurement unit`);
+    if (r.actual !== null && r.actual !== undefined && !r.unit?.trim() && r.direction !== 'QUALITATIVE') throw new BadRequestError(`${r.name}: add the measurement unit.`);
   }
   const existing = await prisma.impactMeasurement.findMany({ where: { projectId }, select: { id: true } });
   const keep = new Set(rows.map((r) => r.id).filter(Boolean));
@@ -688,14 +688,14 @@ export interface EvidenceInput {
 /** Evidence can be added while the report is editable, and any time to answer a follow-up. */
 export async function addEvidence(access: PortalAccess, projectId: string, input: EvidenceInput) {
   const viewer = await viewerFor(access, projectId);
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can add evidence');
-  if (!EVIDENCE_CATEGORIES[input.category]) throw new BadRequestError('Unknown evidence category');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can add evidence.');
+  if (!EVIDENCE_CATEGORIES[input.category]) throw new BadRequestError('Unknown evidence category.');
   const isPrivate = input.url.startsWith(PRIVATE_PREFIX);
   const publicBase = env.storage.publicUrl.replace(/\/+$/, '');
   if (isPrivate) {
-    if (!/^private:excellence-private\/[0-9a-f-]{36}\.\w+$/i.test(input.url)) throw new BadRequestError('Upload restricted files through the portal');
+    if (!/^private:excellence-private\/[0-9a-f-]{36}\.\w+$/i.test(input.url)) throw new BadRequestError('Upload restricted files through the portal.');
   } else if (!(input.url.startsWith(`${publicBase}/`) || /^https:\/\//i.test(input.url))) {
-    throw new BadRequestError('Evidence must be an uploaded file or an https link');
+    throw new BadRequestError('Evidence must be an uploaded file or an https link.');
   }
   const restricted = isPrivate || !!EVIDENCE_CATEGORIES[input.category].restricted;
   const row = await prisma.$transaction(async (tx) => {
@@ -713,7 +713,7 @@ export async function addEvidence(access: PortalAccess, projectId: string, input
 
 export async function removeEvidence(access: PortalAccess, evidenceId: string, now = new Date()) {
   const e = await prisma.evidenceFile.findUnique({ where: { id: evidenceId } });
-  if (!e || e.removedAt) throw new NotFoundError('Evidence not found');
+  if (!e || e.removedAt) throw new NotFoundError('Evidence not found.');
   const viewer = await viewerFor(access, e.projectId);
   const report = await prisma.excellenceReport.findUnique({ where: { projectId: e.projectId } });
   requireEditable(viewer, report, now);
@@ -728,9 +728,9 @@ export async function removeEvidence(access: PortalAccess, evidenceId: string, n
 /** A short-lived link to a restricted file, after checking who is asking. */
 export async function evidenceDownload(access: PortalAccess, evidenceId: string) {
   const e = await prisma.evidenceFile.findUnique({ where: { id: evidenceId } });
-  if (!e) throw new NotFoundError('Evidence not found');
+  if (!e) throw new NotFoundError('Evidence not found.');
   const viewer = await viewerFor(access, e.projectId);
-  if (e.restricted && !viewer.privileged) throw new ForbiddenError('This file is restricted');
+  if (e.restricted && !viewer.privileged) throw new ForbiddenError('This file is restricted.');
   if (!e.url.startsWith(PRIVATE_PREFIX)) return { url: e.url };
   return { url: await storage.privateDownloadUrl(e.url.slice(PRIVATE_PREFIX.length), e.name) };
 }
@@ -751,7 +751,7 @@ export interface FollowUpInput {
 
 export async function addFollowUp(access: PortalAccess, projectId: string, input: FollowUpInput) {
   const viewer = await viewerFor(access, projectId);
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can add follow-up commitments');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can add follow-up commitments.');
   const end = endOf(viewer.project);
   const dueDate = input.dueDate ?? (input.reviewDay && end ? new Date(end.getTime() + input.reviewDay * 24 * 60 * 60 * 1000) : null);
   const f = await prisma.$transaction(async (tx) => {
@@ -771,15 +771,15 @@ export async function addFollowUp(access: PortalAccess, projectId: string, input
 /** Club updates progress any time; the plan itself (activity, date) only while the report is editable. */
 export async function updateFollowUp(access: PortalAccess, followUpId: string, input: Partial<FollowUpInput>, now = new Date()) {
   const f = await prisma.followUpCommitment.findUnique({ where: { id: followUpId } });
-  if (!f) throw new NotFoundError('Follow-up not found');
+  if (!f) throw new NotFoundError('Follow-up not found.');
   const viewer = await viewerFor(access, f.projectId);
-  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can update follow-ups');
+  if (!viewer.leader) throw new ForbiddenError('Only the project’s leaders can update follow-ups.');
   const report = await prisma.excellenceReport.findUnique({ where: { projectId: f.projectId } });
   const planEditable = !report || (EDITABLE as readonly string[]).includes(report.status);
   const planFields = ['activity', 'responsible', 'dueDate', 'reviewDay', 'expectedResult', 'indicator'] as const;
-  if (!planEditable && planFields.some((k) => input[k] !== undefined)) throw new ConflictError('The follow-up plan is fixed once the report is submitted; update its progress instead');
+  if (!planEditable && planFields.some((k) => input[k] !== undefined)) throw new ConflictError('The follow-up plan is fixed once the report is submitted; update its progress instead.');
   const evidence = new Set((await prisma.evidenceFile.findMany({ where: { projectId: f.projectId, removedAt: null }, select: { id: true } })).map((e) => e.id));
-  if ((input.evidenceIds ?? []).some((id) => !evidence.has(id))) throw new BadRequestError('Evidence must be on this project');
+  if ((input.evidenceIds ?? []).some((id) => !evidence.has(id))) throw new BadRequestError('Evidence must be on this project.');
   await prisma.$transaction(async (tx) => {
     await tx.followUpCommitment.update({
       where: { id: followUpId },
@@ -806,7 +806,7 @@ export async function updateFollowUp(access: PortalAccess, followUpId: string, i
 
 export async function removeFollowUp(access: PortalAccess, followUpId: string, now = new Date()) {
   const f = await prisma.followUpCommitment.findUnique({ where: { id: followUpId } });
-  if (!f) throw new NotFoundError('Follow-up not found');
+  if (!f) throw new NotFoundError('Follow-up not found.');
   const viewer = await viewerFor(access, f.projectId);
   const report = await prisma.excellenceReport.findUnique({ where: { projectId: f.projectId } });
   requireEditable(viewer, report, now);
@@ -818,7 +818,7 @@ export async function removeFollowUp(access: PortalAccess, followUpId: string, n
 export async function verifyFollowUp(access: PortalAccess, followUpId: string, input: { verification: 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'NOT_VERIFIED'; note?: string | null }) {
   await requireAdmin(access);
   const f = await prisma.followUpCommitment.findUnique({ where: { id: followUpId } });
-  if (!f) throw new NotFoundError('Follow-up not found');
+  if (!f) throw new NotFoundError('Follow-up not found.');
   await prisma.$transaction(async (tx) => {
     await tx.followUpCommitment.update({ where: { id: followUpId }, data: { verification: input.verification, verificationNote: input.note ?? null, verifiedById: access.portalUserId, verifiedAt: new Date() } });
     await recordEvent(tx, f.projectId, access.portalUserId, 'FOLLOW_UP_VERIFIED', { followUpId, verification: input.verification });
@@ -865,13 +865,13 @@ const DECLARATION_MISSING = 'O. The declaration';
 export async function submitReport(access: PortalAccess, projectId: string, input: { declaration: Record<string, boolean>; clarificationResponse?: string | null; lockVersion?: number }, now = new Date()) {
   const viewer = await viewerFor(access, projectId);
   const report = await prisma.excellenceReport.findUnique({ where: { projectId } });
-  if (!report) throw new BadRequestError('Save the report before you submit it');
+  if (!report) throw new BadRequestError('Save the report before you submit it.');
   requireEditable(viewer, report, now);
   if (input.lockVersion !== undefined && input.lockVersion !== report.lockVersion) throw new ConflictError('Someone else saved this report since you opened it. Reload first.');
-  for (const k of DECLARATION_KEYS) if (input.declaration?.[k] !== true) throw new BadRequestError('Confirm every statement in the declaration');
+  for (const k of DECLARATION_KEYS) if (input.declaration?.[k] !== true) throw new BadRequestError('Confirm every statement in the declaration.');
   const openClarifications = await prisma.clarificationRequest.findMany({ where: { projectId, status: 'OPEN' } });
   if (report.status === 'CLARIFICATION_REQUESTED' && openClarifications.length && !input.clarificationResponse?.trim()) {
-    throw new BadRequestError('Explain what you changed in answer to the clarification request');
+    throw new BadRequestError('Explain what you changed in answer to the clarification request.');
   }
   // The declaration comes with this request, so it is the one item allowed to be missing here.
   const view = await getExcellence(access, projectId, now);
@@ -925,13 +925,13 @@ export async function submitReport(access: PortalAccess, projectId: string, inpu
 async function adminReport(access: PortalAccess, projectId: string) {
   await requireAdmin(access);
   const report = await prisma.excellenceReport.findUnique({ where: { projectId } });
-  if (!report) throw new NotFoundError('This project has no Excellence report yet');
+  if (!report) throw new NotFoundError('This project has no Excellence report yet.');
   return report;
 }
 
 export async function startReview(access: PortalAccess, projectId: string) {
   const report = await adminReport(access, projectId);
-  if (report.status !== 'SUBMITTED' && report.status !== 'RESUBMITTED') throw new ConflictError('Only a submitted report can be put under review');
+  if (report.status !== 'SUBMITTED' && report.status !== 'RESUBMITTED') throw new ConflictError('Only a submitted report can be put under review.');
   await prisma.$transaction(async (tx) => {
     await tx.excellenceReport.update({ where: { id: report.id }, data: { status: 'UNDER_REVIEW' } });
     await recordEvent(tx, projectId, access.portalUserId, 'UNDER_REVIEW');
@@ -941,9 +941,9 @@ export async function startReview(access: PortalAccess, projectId: string) {
 
 export async function requestClarification(access: PortalAccess, projectId: string, input: { fields: string[]; message: string; evidenceRequested?: boolean; dueAt?: Date | null }) {
   const report = await adminReport(access, projectId);
-  if (!['SUBMITTED', 'UNDER_REVIEW', 'RESUBMITTED', 'ACCEPTED'].includes(report.status)) throw new ConflictError('Clarification can be asked once the report is submitted');
+  if (!['SUBMITTED', 'UNDER_REVIEW', 'RESUBMITTED', 'ACCEPTED'].includes(report.status)) throw new ConflictError('Clarification can be asked once the report is submitted.');
   const evaluation = await prisma.projectEvaluation.findUnique({ where: { projectId } });
-  if (evaluation && ['APPROVED', 'PUBLISHED', 'ARCHIVED'].includes(evaluation.stage)) throw new ConflictError('Reopen the evaluation before asking for changes');
+  if (evaluation && ['APPROVED', 'PUBLISHED', 'ARCHIVED'].includes(evaluation.stage)) throw new ConflictError('Reopen the evaluation before asking for changes.');
   const framework = configOf(await currentFramework());
   const dueAt = input.dueAt ?? new Date(Date.now() + framework.deadlines.clarificationDays * 24 * 60 * 60 * 1000);
   const project = await loadProject(projectId);
@@ -963,7 +963,7 @@ export async function requestClarification(access: PortalAccess, projectId: stri
 export async function closeClarification(access: PortalAccess, clarificationId: string) {
   await requireAdmin(access);
   const c = await prisma.clarificationRequest.findUnique({ where: { id: clarificationId } });
-  if (!c) throw new NotFoundError('Request not found');
+  if (!c) throw new NotFoundError('Request not found.');
   await prisma.clarificationRequest.update({ where: { id: clarificationId }, data: { status: 'CLOSED', closedAt: new Date() } });
   return { id: clarificationId, status: 'CLOSED' };
 }
@@ -971,7 +971,7 @@ export async function closeClarification(access: PortalAccess, clarificationId: 
 /** Accepts the report for evaluation and opens the evaluation with the framework in force. */
 export async function acceptReport(access: PortalAccess, projectId: string, now = new Date()) {
   const report = await adminReport(access, projectId);
-  if (!['SUBMITTED', 'UNDER_REVIEW', 'RESUBMITTED'].includes(report.status)) throw new ConflictError('Only a submitted report can be accepted');
+  if (!['SUBMITTED', 'UNDER_REVIEW', 'RESUBMITTED'].includes(report.status)) throw new ConflictError('Only a submitted report can be accepted.');
   const framework = await currentFramework(now);
   const days = configOf(framework).deadlines.evaluationDays;
   await prisma.$transaction(async (tx) => {
@@ -989,10 +989,10 @@ export async function acceptReport(access: PortalAccess, projectId: string, now 
 
 export async function reportVersion(access: PortalAccess, projectId: string, version: number) {
   const viewer = await viewerFor(access, projectId);
-  if (!viewer.privileged) throw new ForbiddenError('Only the club and the national team can see earlier versions');
+  if (!viewer.privileged) throw new ForbiddenError('Only the club and the national team can see earlier versions.');
   const report = await prisma.excellenceReport.findUnique({ where: { projectId } });
-  if (!report) throw new NotFoundError('No report');
+  if (!report) throw new NotFoundError('This project has no report yet.');
   const v = await prisma.excellenceReportVersion.findUnique({ where: { reportId_version: { reportId: report.id, version } } });
-  if (!v) throw new NotFoundError('Version not found');
+  if (!v) throw new NotFoundError('Version not found.');
   return { version: v.version, createdAt: v.createdAt, snapshot: v.snapshot };
 }

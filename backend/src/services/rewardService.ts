@@ -74,7 +74,7 @@ export async function listForVolunteer(userId: string, now = new Date()) {
       const left = r.stock === null ? null : Math.max(0, r.stock - (out.get(r.id) ?? 0));
       const got = mine.get(r.id) ?? 0;
       const why =
-        left === 0 ? 'All gone' : got >= r.perVolunteer ? 'You already have this reward' : balance.spendableGems < r.gemCost ? `You need ${r.gemCost - balance.spendableGems} more gems` : null;
+        left === 0 ? 'All gone' : got >= r.perVolunteer ? 'You already have this reward' : balance.spendableGems < r.gemCost ? `You need ${moreGems(r.gemCost - balance.spendableGems)}` : null;
       return { ...rewardView(r), left, mine: got, canGet: why === null, whyNot: why };
     }),
   };
@@ -85,7 +85,7 @@ export async function redeem(userId: string, rewardId: string, now = new Date())
     // One spend at a time per Volunteer, so two taps can't spend the same gems twice.
     await tx.$queryRaw`SELECT id FROM "users" WHERE id = ${userId}::uuid FOR UPDATE`;
     const r = await tx.reward.findUnique({ where: { id: rewardId } });
-    if (!r || r.status !== 'ACTIVE' || (r.validUntil && r.validUntil <= now)) throw new NotFoundError('This reward isn’t available');
+    if (!r || r.status !== 'ACTIVE' || (r.validUntil && r.validUntil <= now)) throw new NotFoundError('This reward isn’t available.');
     // Lock the reward too, so the last one in stock goes to one Volunteer only.
     await tx.$queryRaw`SELECT id FROM "rewards" WHERE id = ${rewardId}::uuid FOR UPDATE`;
     const [out, mine, balance] = await Promise.all([
@@ -93,9 +93,9 @@ export async function redeem(userId: string, rewardId: string, now = new Date())
       tx.rewardRedemption.count({ where: { rewardId, userId, status: { in: LIVE } } }),
       gemBalance(userId, tx),
     ]);
-    if (r.stock !== null && out >= r.stock) throw new ConflictError('All gone');
-    if (mine >= r.perVolunteer) throw new ConflictError('You already have this reward');
-    if (balance.spendableGems < r.gemCost) throw new ConflictError(`You need ${r.gemCost - balance.spendableGems} more gems`);
+    if (r.stock !== null && out >= r.stock) throw new ConflictError('This reward is sold out.');
+    if (mine >= r.perVolunteer) throw new ConflictError('You already have this reward.');
+    if (balance.spendableGems < r.gemCost) throw new ConflictError(`You need ${moreGems(r.gemCost - balance.spendableGems)}.`);
     for (let i = 0; ; i++) {
       try {
         return await tx.rewardRedemption.create({ data: { rewardId, userId, gems: r.gemCost, code: newCode(), createdAt: now } });
@@ -148,7 +148,7 @@ export async function myRedemptions(userId: string) {
 // ---------- super admin ----------
 
 function requireAdmin(access: PortalAccess) {
-  if (!access.superAdmin) throw new ForbiddenError('Only the super admin manages rewards');
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin manages rewards.');
 }
 
 export interface RewardInput {
@@ -167,7 +167,7 @@ export interface RewardInput {
 async function checkPartner(partnerId: string | null | undefined) {
   if (!partnerId) return;
   const p = await prisma.partner.findUnique({ where: { id: partnerId } });
-  if (!p || p.status !== 'APPROVED') throw new BadRequestError('Pick an approved partner');
+  if (!p || p.status !== 'APPROVED') throw new BadRequestError('Pick an approved partner.');
 }
 
 export async function adminList(access: PortalAccess) {
@@ -206,7 +206,7 @@ export async function createReward(access: PortalAccess, input: RewardInput) {
 
 export async function updateReward(access: PortalAccess, id: string, input: RewardInput) {
   requireAdmin(access);
-  if (!(await prisma.reward.findUnique({ where: { id } }))) throw new NotFoundError('Reward not found');
+  if (!(await prisma.reward.findUnique({ where: { id } }))) throw new NotFoundError('Reward not found.');
   await checkPartner(input.partnerId);
   const data: Prisma.RewardUncheckedUpdateInput = {};
   if (input.title !== undefined) data.title = input.title.trim();
@@ -243,7 +243,7 @@ export async function adminRedemptions(access: PortalAccess, q: { code?: string;
 export async function markUsed(access: PortalAccess, id: string, now = new Date()) {
   requireAdmin(access);
   const x = await prisma.rewardRedemption.findUnique({ where: { id } });
-  if (!x) throw new NotFoundError('Not found');
+  if (!x) throw new NotFoundError('We couldn’t find that.');
   if (x.status !== 'ISSUED') throw new ConflictError(x.status === 'USED' ? 'Already used' : 'This reward was cancelled');
   await prisma.rewardRedemption.update({ where: { id }, data: { status: 'USED', usedAt: now, handledById: access.portalUserId } });
   return redemptionView(id);
@@ -253,7 +253,7 @@ export async function markUsed(access: PortalAccess, id: string, now = new Date(
 export async function cancelRedemption(access: PortalAccess, id: string, reason: string, now = new Date()) {
   requireAdmin(access);
   const x = await prisma.rewardRedemption.findUnique({ where: { id }, include: { reward: true } });
-  if (!x) throw new NotFoundError('Not found');
+  if (!x) throw new NotFoundError('We couldn’t find that.');
   if (x.status !== 'ISSUED') throw new ConflictError(x.status === 'USED' ? 'Already used, can’t cancel' : 'Already cancelled');
   await prisma.rewardRedemption.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason.trim(), handledById: access.portalUserId } });
   await notifyVolunteers([x.userId], 'REWARD_UPDATE', {
@@ -262,4 +262,8 @@ export async function cancelRedemption(access: PortalAccess, id: string, reason:
     link: 'rewards',
   });
   return redemptionView(id);
+}
+
+function moreGems(n: number): string {
+  return n === 1 ? '1 more gem' : `${n} more gems`;
 }

@@ -506,7 +506,7 @@ export async function exportCsv(access: PortalAccess, kind: ExportKind, f: Filte
       break;
     }
     default:
-      throw new ForbiddenError('Unknown export');
+      throw new ForbiddenError('Unknown export.');
   }
   return { filename: `excellence-${kind}-${date}.csv`, csv: out };
 }

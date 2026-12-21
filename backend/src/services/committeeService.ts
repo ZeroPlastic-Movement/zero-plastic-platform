@@ -35,9 +35,9 @@ async function requireProject(access: PortalAccess, projectId: string) {
     where: { id: projectId, deletedAt: null },
     include: scopeInclude,
   });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   // Chapter leaders and their District Director; for a national project, its heads and assigned Directors.
-  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only manage your own chapter’s projects');
+  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only manage your own chapter’s projects.');
   return project;
 }
 
@@ -72,7 +72,7 @@ export async function addRole(access: PortalAccess, projectId: string, input: { 
 
 async function requireRole(access: PortalAccess, roleId: string) {
   const role = await prisma.projectRole.findUnique({ where: { id: roleId } });
-  if (!role) throw new NotFoundError('Committee role not found');
+  if (!role) throw new NotFoundError('Committee role not found.');
   await requireProject(access, role.projectId);
   return role;
 }

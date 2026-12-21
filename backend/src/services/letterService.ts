@@ -109,11 +109,11 @@ export async function myLetters(userId: string) {
 
 export async function requestLetter(userId: string, input: { purpose: string; addressedTo?: string; note?: string }) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, include: { club: true } });
-  if (!membership) throw new ForbiddenError('Join a chapter first');
+  if (!membership) throw new ForbiddenError('Join a chapter first.');
   await requireVerifiedStudent(userId, 'ask for a recommendation letter');
   const rules = await letterRules(userId);
-  if (!rules.canAsk) throw new ForbiddenError(`Not yet: you still need ${rules.missing.join(', ')}`);
-  if (await prisma.recommendationLetter.findFirst({ where: { userId, status: 'WAITING' } })) throw new ConflictError('You already have a letter waiting');
+  if (!rules.canAsk) throw new ForbiddenError(`Not yet: you still need ${rules.missing.join(', ')}.`);
+  if (await prisma.recommendationLetter.findFirst({ where: { userId, status: 'WAITING' } })) throw new ConflictError('You already have a letter waiting.');
   const letter = await prisma.recommendationLetter.create({
     data: { userId, clubId: membership.clubId, purpose: input.purpose.trim(), addressedTo: input.addressedTo?.trim() || null, note: input.note?.trim() || null },
     include: { club: { select: { name: true } } },
@@ -129,7 +129,7 @@ export async function requestLetter(userId: string, input: { purpose: string; ad
 
 export async function myLetterPdf(userId: string, letterId: string) {
   const l = await prisma.recommendationLetter.findFirst({ where: { id: letterId, userId } });
-  if (!l) throw new NotFoundError('Letter not found');
+  if (!l) throw new NotFoundError('Letter not found.');
   await requireVerifiedStudent(userId, 'download your letter');
   return letterPdf(l);
 }
@@ -163,7 +163,7 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
 
 async function loadForReview(access: PortalAccess, letterId: string) {
   const l = await prisma.recommendationLetter.findUnique({ where: { id: letterId } });
-  if (!l) throw new NotFoundError('Letter not found');
+  if (!l) throw new NotFoundError('Letter not found.');
   await requireManagedClub(access, l.clubId);
   return l;
 }
@@ -191,8 +191,8 @@ async function signer(access: PortalAccess, clubId: string) {
 
 export async function approveLetter(access: PortalAccess, letterId: string, leaderNote: string | undefined, now = new Date()) {
   const l = await loadForReview(access, letterId);
-  if (!canSign(access, l.clubId)) throw new ForbiddenError('Only the chapter’s leaders can sign its letters');
-  if (l.status !== 'WAITING') throw new ConflictError('This request was already answered');
+  if (!canSign(access, l.clubId)) throw new ForbiddenError('Only the chapter’s leaders can sign its letters.');
+  if (l.status !== 'WAITING') throw new ConflictError('This request was already answered.');
   const facts = await verifiedContributions(l.userId);
   const s = await signer(access, l.clubId);
   await prisma.recommendationLetter.update({
@@ -217,9 +217,9 @@ export async function approveLetter(access: PortalAccess, letterId: string, lead
 
 export async function rejectLetter(access: PortalAccess, letterId: string, reason: string, now = new Date()) {
   const l = await loadForReview(access, letterId);
-  if (!canSign(access, l.clubId)) throw new ForbiddenError('Only the chapter’s leaders can answer its letter requests');
-  if (l.status !== 'WAITING') throw new ConflictError('This request was already answered');
-  if (!reason.trim()) throw new BadRequestError('Give a reason');
+  if (!canSign(access, l.clubId)) throw new ForbiddenError('Only the chapter’s leaders can answer its letter requests.');
+  if (l.status !== 'WAITING') throw new ConflictError('This request was already answered.');
+  if (!reason.trim()) throw new BadRequestError('Give a reason.');
   await prisma.recommendationLetter.update({
     where: { id: l.id },
     data: { status: 'REJECTED', rejectReason: reason.trim(), reviewedById: access.portalUserId, reviewedAt: now },
@@ -239,7 +239,7 @@ export async function portalLetterPdf(access: PortalAccess, letterId: string) {
 // ---------- PDF ----------
 
 async function letterPdf(l: RecommendationLetter): Promise<{ filename: string; pdf: Buffer }> {
-  if (l.status !== 'APPROVED' || !l.facts) throw new ConflictError('The letter is ready once a chapter leader approves it');
+  if (l.status !== 'APPROVED' || !l.facts) throw new ConflictError('The letter is ready once a chapter leader approves it.');
   const f = l.facts as unknown as LetterFacts;
   const doc = new PDFDocument({ size: 'A4', margin: 64, info: { Title: `Recommendation letter ${l.number}`, Author: 'Zero Plastic Movement' } });
   const chunks: Buffer[] = [];

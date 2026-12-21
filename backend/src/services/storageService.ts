@@ -106,12 +106,12 @@ export interface UploadTicket {
 export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket> {
   const allowed = ALLOWED_TYPES[req.folder];
   if (!allowed) {
-    throw new BadRequestError(`Unknown upload folder: ${req.folder}`);
+    throw new BadRequestError(`Unknown upload folder: ${req.folder}.`);
   }
   const ext = allowed[req.contentType];
   if (!ext) {
     throw new BadRequestError(
-      `File type ${req.contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}`,
+      `File type ${req.contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}.`,
     );
   }
   if (!Number.isInteger(req.sizeBytes) || req.sizeBytes <= 0) {
@@ -119,7 +119,7 @@ export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket>
   }
   if (req.sizeBytes > env.storage.maxUploadBytes) {
     throw new BadRequestError(
-      `File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`,
+      `File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB.`,
     );
   }
 
@@ -163,14 +163,14 @@ export async function deleteObject(key: string): Promise<void> {
  */
 export async function uploadDirect(folder: MediaFolder, contentType: string, body: Buffer): Promise<{ key: string; publicUrl: string }> {
   const allowed = ALLOWED_TYPES[folder];
-  if (!allowed) throw new BadRequestError(`Unknown upload folder: ${folder}`);
+  if (!allowed) throw new BadRequestError(`Unknown upload folder: ${folder}.`);
   const ext = allowed[contentType];
   if (!ext) {
-    throw new BadRequestError(`File type ${contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}`);
+    throw new BadRequestError(`File type ${contentType} is not allowed here. Allowed: ${Object.keys(allowed).join(', ')}.`);
   }
-  if (!body.length) throw new BadRequestError('The file is empty');
+  if (!body.length) throw new BadRequestError('The file is empty.');
   if (body.length > env.storage.maxUploadBytes) {
-    throw new BadRequestError(`File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB`);
+    throw new BadRequestError(`File is too large. Maximum is ${Math.round(env.storage.maxUploadBytes / 1024 / 1024)} MB.`);
   }
   const key = `${folder}/${randomUUID()}.${ext}`;
   await getClient().send(

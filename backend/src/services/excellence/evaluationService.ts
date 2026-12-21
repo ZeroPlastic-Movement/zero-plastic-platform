@@ -81,9 +81,9 @@ export async function listPanel(access: PortalAccess) {
 }
 
 export async function setPanelMember(access: PortalAccess, portalUserId: string, input: { isEvaluator: boolean; isModerator: boolean }) {
-  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can change the evaluation panel');
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can change the evaluation panel.');
   const user = await prisma.portalUser.findUnique({ where: { id: portalUserId } });
-  if (!user) throw new NotFoundError('Portal account not found');
+  if (!user) throw new NotFoundError('Portal account not found.');
   if (!input.isEvaluator && !input.isModerator) {
     await prisma.evaluationPanelMember.deleteMany({ where: { portalUserId } });
     return { portalUserId, removed: true };
@@ -110,21 +110,21 @@ async function ownConflict(portalUserId: string, project: Awaited<ReturnType<typ
 export async function assignEvaluator(access: PortalAccess, projectId: string, input: { portalUserId: string; dueAt?: Date | null; replacesAssignmentId?: string | null; reason?: string | null }, now = new Date()) {
   await requireAdmin(access);
   const e = await loadEvaluation(projectId);
-  if (!(SCORING_STAGES as readonly string[]).includes(e.stage)) throw new ConflictError('Evaluators can be assigned until the evaluation is approved');
+  if (!(SCORING_STAGES as readonly string[]).includes(e.stage)) throw new ConflictError('Evaluators can be assigned until the evaluation is approved.');
   const member = await prisma.evaluationPanelMember.findUnique({ where: { portalUserId: input.portalUserId } });
-  if (!member?.isEvaluator) throw new BadRequestError('Add this person to the evaluation panel as an evaluator first');
+  if (!member?.isEvaluator) throw new BadRequestError('Add this person to the evaluation panel as an evaluator first.');
   const project = await loadProject(projectId);
   const conflict = await ownConflict(input.portalUserId, project);
   if (conflict) throw new ConflictError(`Conflict of interest: ${conflict}. Choose another evaluator.`);
   if (e.assignments.some((a) => a.round === e.round && a.portalUserId === input.portalUserId)) {
-    throw new ConflictError('This person is already assigned to this evaluation in this round');
+    throw new ConflictError('This person is already assigned to this evaluation in this round.');
   }
   let replaced: EvaluatorAssignment | undefined;
   if (input.replacesAssignmentId) {
     replaced = e.assignments.find((a) => a.id === input.replacesAssignmentId);
-    if (!replaced || replaced.status === 'REMOVED') throw new NotFoundError('The assignment to replace was not found');
-    if (!input.reason?.trim()) throw new BadRequestError('Give a reason for the reassignment');
-    if (replaced.status === 'SUBMITTED') throw new ConflictError('A submitted evaluation can’t be replaced; reopen the evaluation instead');
+    if (!replaced || replaced.status === 'REMOVED') throw new NotFoundError('The assignment to replace was not found.');
+    if (!input.reason?.trim()) throw new BadRequestError('Give a reason for the reassignment.');
+    if (replaced.status === 'SUBMITTED') throw new ConflictError('A submitted evaluation can’t be replaced; reopen the evaluation instead.');
   }
   const dueAt = input.dueAt ?? e.dueAt ?? new Date(now.getTime() + configOf(e.framework).deadlines.evaluationDays * DAY);
   const created = await prisma.$transaction(async (tx) => {
@@ -147,8 +147,8 @@ export async function assignEvaluator(access: PortalAccess, projectId: string, i
 export async function removeAssignment(access: PortalAccess, assignmentId: string, reason: string) {
   await requireAdmin(access);
   const a = await prisma.evaluatorAssignment.findUnique({ where: { id: assignmentId }, include: { evaluation: true } });
-  if (!a || a.status === 'REMOVED') throw new NotFoundError('Assignment not found');
-  if (a.status === 'SUBMITTED') throw new ConflictError('A submitted evaluation can’t be removed; reopen the evaluation instead');
+  if (!a || a.status === 'REMOVED') throw new NotFoundError('Assignment not found.');
+  if (a.status === 'SUBMITTED') throw new ConflictError('A submitted evaluation can’t be removed; reopen the evaluation instead.');
   await prisma.$transaction(async (tx) => {
     await tx.evaluatorAssignment.update({ where: { id: assignmentId }, data: { status: 'REMOVED', removedAt: new Date(), removedReason: reason } });
     await recordEvent(tx, a.evaluation.projectId, access.portalUserId, 'EVALUATOR_REMOVED', { portalUserId: a.portalUserId, reason });
@@ -159,16 +159,16 @@ export async function removeAssignment(access: PortalAccess, assignmentId: strin
 
 async function myAssignment(access: PortalAccess, assignmentId: string) {
   const a = await prisma.evaluatorAssignment.findUnique({ where: { id: assignmentId }, include: { evaluation: { include: { framework: true } }, ratings: true } });
-  if (!a || a.portalUserId !== access.portalUserId) throw new NotFoundError('Assignment not found');
-  if (a.status === 'REMOVED') throw new ConflictError('You were removed from this evaluation');
-  if (a.round !== a.evaluation.round) throw new ConflictError('This round of the evaluation is closed');
+  if (!a || a.portalUserId !== access.portalUserId) throw new NotFoundError('Assignment not found.');
+  if (a.status === 'REMOVED') throw new ConflictError('You were removed from this evaluation.');
+  if (a.round !== a.evaluation.round) throw new ConflictError('This round of the evaluation is closed.');
   return a;
 }
 
 export async function declareConflict(access: PortalAccess, assignmentId: string, input: { conflict: boolean; note?: string | null }) {
   const a = await myAssignment(access, assignmentId);
-  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation');
-  if (input.conflict && !input.note?.trim()) throw new BadRequestError('Describe the conflict of interest');
+  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation.');
+  if (input.conflict && !input.note?.trim()) throw new BadRequestError('Describe the conflict of interest.');
   await prisma.$transaction(async (tx) => {
     await tx.evaluatorAssignment.update({ where: { id: assignmentId }, data: { conflict: input.conflict ? 'CONFLICT' : 'NO_CONFLICT', conflictNote: input.note ?? null, conflictAt: new Date() } });
     await recordEvent(tx, a.evaluation.projectId, access.portalUserId, input.conflict ? 'CONFLICT_DECLARED' : 'NO_CONFLICT_DECLARED');
@@ -196,16 +196,16 @@ export interface RatingInput {
 /** Draft save. Pending verification is separate from a rating and never becomes a low score. */
 export async function saveRatings(access: PortalAccess, assignmentId: string, input: { ratings: RatingInput[]; internalNotes?: string | null; lockVersion?: number }) {
   const a = await myAssignment(access, assignmentId);
-  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation');
-  if (a.conflict === 'CONFLICT') throw new ConflictError('You declared a conflict of interest for this project');
-  if (a.conflict === 'NONE_DECLARED') throw new ConflictError('Declare whether you have a conflict of interest first');
-  if (!(SCORING_STAGES as readonly string[]).includes(a.evaluation.stage)) throw new ConflictError('This evaluation is not open for scoring');
+  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation.');
+  if (a.conflict === 'CONFLICT') throw new ConflictError('You declared a conflict of interest for this project.');
+  if (a.conflict === 'NONE_DECLARED') throw new ConflictError('Declare whether you have a conflict of interest first.');
+  if (!(SCORING_STAGES as readonly string[]).includes(a.evaluation.stage)) throw new ConflictError('This evaluation is not open for scoring.');
   if (input.lockVersion !== undefined && input.lockVersion !== a.lockVersion) throw new ConflictError('This evaluation was saved from another window. Reload to continue.');
   const keys = new Set(criteriaOf(configOf(a.evaluation.framework)).map((c) => c.key));
   for (const r of input.ratings) {
-    if (!keys.has(r.criterionKey)) throw new BadRequestError(`Unknown criterion: ${r.criterionKey}`);
-    if (r.rating !== null && r.rating !== undefined && !isValidRating(r.rating)) throw new BadRequestError('Ratings are whole numbers from 1 to 10');
-    if (r.pending && r.rating !== null && r.rating !== undefined) throw new BadRequestError('A criterion pending verification has no rating yet');
+    if (!keys.has(r.criterionKey)) throw new BadRequestError(`Unknown criterion: ${r.criterionKey}.`);
+    if (r.rating !== null && r.rating !== undefined && !isValidRating(r.rating)) throw new BadRequestError('Ratings are whole numbers from 1 to 10.');
+    if (r.pending && r.rating !== null && r.rating !== undefined) throw new BadRequestError('A criterion pending verification has no rating yet.');
   }
   await prisma.$transaction(async (tx) => {
     const res = await tx.evaluatorAssignment.updateMany({
@@ -240,14 +240,14 @@ export function submissionProblems(config: FrameworkConfig, ratings: Array<{ cri
 
 export async function submitEvaluation(access: PortalAccess, assignmentId: string, now = new Date()) {
   const a = await myAssignment(access, assignmentId);
-  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation');
-  if (a.conflict !== 'NO_CONFLICT') throw new ConflictError('Confirm you have no conflict of interest before submitting');
+  if (a.status === 'SUBMITTED') throw new ConflictError('You already submitted this evaluation.');
+  if (a.conflict !== 'NO_CONFLICT') throw new ConflictError('Confirm you have no conflict of interest before submitting.');
   const problems = submissionProblems(configOf(a.evaluation.framework), a.ratings);
   if (problems.length) throw new BadRequestError(problems.join('; '));
   await prisma.$transaction(async (tx) => {
     // Only one submission: the status check is part of the update.
     const res = await tx.evaluatorAssignment.updateMany({ where: { id: assignmentId, status: { not: 'SUBMITTED' } }, data: { status: 'SUBMITTED', submittedAt: now, lockVersion: { increment: 1 } } });
-    if (!res.count) throw new ConflictError('You already submitted this evaluation');
+    if (!res.count) throw new ConflictError('You already submitted this evaluation.');
     const score = computeScore(configOf(a.evaluation.framework), ratingsOf(a));
     await recordEvent(tx, a.evaluation.projectId, access.portalUserId, 'EVALUATION_SUBMITTED', { provisionalScore: score.finalScore });
   });
@@ -307,19 +307,19 @@ export async function advance(projectId: string) {
 
 export async function resolveModeration(access: PortalAccess, flagId: string, input: { rating: number; resolution: string }) {
   const roles = await zpersRoles(access);
-  if (!roles.moderator) throw new ForbiddenError('Only moderators can resolve scoring disagreements');
+  if (!roles.moderator) throw new ForbiddenError('Only moderators can resolve scoring disagreements.');
   const flag = await prisma.moderationFlag.findUnique({ where: { id: flagId }, include: { evaluation: true } });
-  if (!flag) throw new NotFoundError('Moderation flag not found');
-  if (flag.resolvedAt) throw new ConflictError('This disagreement is already resolved');
-  if (flag.round !== flag.evaluation.round) throw new ConflictError('This flag belongs to an earlier round');
-  if (!isValidRating(input.rating)) throw new BadRequestError('The moderated rating is a whole number from 1 to 10');
-  if (!input.resolution?.trim()) throw new BadRequestError('Write the resolution');
+  if (!flag) throw new NotFoundError('Moderation flag not found.');
+  if (flag.resolvedAt) throw new ConflictError('This disagreement is already resolved.');
+  if (flag.round !== flag.evaluation.round) throw new ConflictError('This flag belongs to an earlier round.');
+  if (!isValidRating(input.rating)) throw new BadRequestError('The moderated rating is a whole number from 1 to 10.');
+  if (!input.resolution?.trim()) throw new BadRequestError('Write the resolution.');
   const ratedBy = (flag.ratings as Array<{ portalUserId: string }>).map((r) => r.portalUserId);
-  if (ratedBy.includes(access.portalUserId) && !access.superAdmin) throw new ForbiddenError('You rated this criterion: another moderator must resolve it');
+  if (ratedBy.includes(access.portalUserId) && !access.superAdmin) throw new ForbiddenError('You rated this criterion: another moderator must resolve it.');
   await prisma.$transaction(async (tx) => {
     // Original independent ratings stay untouched; only the flag records the moderated rating.
     const res = await tx.moderationFlag.updateMany({ where: { id: flagId, resolvedAt: null }, data: { resolvedRating: input.rating, resolution: input.resolution, resolvedById: access.portalUserId, resolvedAt: new Date() } });
-    if (!res.count) throw new ConflictError('This disagreement is already resolved');
+    if (!res.count) throw new ConflictError('This disagreement is already resolved.');
     await recordEvent(tx, flag.evaluation.projectId, access.portalUserId, 'MODERATED', { criterionKey: flag.criterionKey, rating: input.rating });
   });
   await advance(flag.evaluation.projectId);
@@ -340,7 +340,7 @@ export interface MeetingInput {
 export async function scheduleMeeting(access: PortalAccess, projectId: string, input: MeetingInput) {
   await requireAdmin(access);
   const e = await loadEvaluation(projectId);
-  if (!(SCORING_STAGES as readonly string[]).includes(e.stage)) throw new ConflictError('The evaluation is closed');
+  if (!(SCORING_STAGES as readonly string[]).includes(e.stage)) throw new ConflictError('The evaluation is closed.');
   const config = configOf(e.framework);
   const project = await loadProject(projectId);
   const m = await prisma.$transaction(async (tx) => {
@@ -387,11 +387,11 @@ export interface MeetingUpdate {
 /** Evaluators on the meeting, and the national team, record what was said. */
 export async function updateMeeting(access: PortalAccess, meetingId: string, input: MeetingUpdate) {
   const m = await prisma.evaluationMeeting.findUnique({ where: { id: meetingId }, include: { evaluation: true } });
-  if (!m) throw new NotFoundError('Meeting not found');
+  if (!m) throw new NotFoundError('Meeting not found.');
   const roles = await zpersRoles(access);
   const assigned = await prisma.evaluatorAssignment.findFirst({ where: { evaluationId: m.evaluationId, portalUserId: access.portalUserId, status: { not: 'REMOVED' } } });
-  if (!roles.admin && !assigned) throw new ForbiddenError('Only the national team and the project’s evaluators can record the discussion');
-  if (!roles.admin && (input.status || input.scheduledAt)) throw new ForbiddenError('Only the national team can reschedule or close the discussion');
+  if (!roles.admin && !assigned) throw new ForbiddenError('Only the national team and the project’s evaluators can record the discussion.');
+  if (!roles.admin && (input.status || input.scheduledAt)) throw new ForbiddenError('Only the national team can reschedule or close the discussion.');
   const { status, ...rest } = input;
   const completing = status === 'COMPLETED' && m.status !== 'COMPLETED';
   await prisma.$transaction(async (tx) => {
@@ -418,8 +418,8 @@ export async function addVerification(access: PortalAccess, projectId: string, i
   const roles = await zpersRoles(access);
   const e = await loadEvaluation(projectId);
   const assigned = e.assignments.some((a) => a.portalUserId === access.portalUserId && a.status !== 'REMOVED');
-  if (!roles.admin && !assigned) throw new ForbiddenError('Only the national team and the project’s evaluators can verify claims');
-  if (!/^(impact|media|social|followup|objective|evidence|claim|attendance|finance|volunteers):[\w-]{1,64}$/.test(input.subject)) throw new BadRequestError('Unknown verification subject');
+  if (!roles.admin && !assigned) throw new ForbiddenError('Only the national team and the project’s evaluators can verify claims.');
+  if (!/^(impact|media|social|followup|objective|evidence|claim|attendance|finance|volunteers):[\w-]{1,64}$/.test(input.subject)) throw new BadRequestError('Unknown verification subject.');
   const v = await prisma.$transaction(async (tx) => {
     const row = await tx.evidenceVerification.create({ data: { evaluationId: e.id, subject: input.subject, label: input.label ?? null, status: input.status, note: input.note ?? null, verifiedById: access.portalUserId } });
     await recordEvent(tx, projectId, access.portalUserId, 'VERIFICATION_RECORDED', { subject: input.subject, status: input.status });
@@ -441,7 +441,7 @@ export async function acknowledgeMaterialChange(access: PortalAccess, projectId:
 export async function setStage(access: PortalAccess, projectId: string, stage: 'EVIDENCE_VERIFICATION' | 'ARCHIVED', reason?: string) {
   await requireAdmin(access);
   const e = await loadEvaluation(projectId);
-  if (stage === 'ARCHIVED' && !reason?.trim()) throw new BadRequestError('Give a reason for archiving');
+  if (stage === 'ARCHIVED' && !reason?.trim()) throw new BadRequestError('Give a reason for archiving.');
   await prisma.$transaction(async (tx) => {
     await bump(tx, e, { stage, ...(stage === 'ARCHIVED' ? { archivedAt: new Date() } : {}) });
     await recordEvent(tx, projectId, access.portalUserId, stage, { reason });
@@ -468,13 +468,13 @@ export async function approveEvaluation(access: PortalAccess, projectId: string,
   if (!e.materialChangeAck) throw new ConflictError('The club changed report figures after scoring began. Review the change first.');
   const strengths = input.strengths.map((s) => s.trim()).filter(Boolean);
   const improvements = input.improvements.map((s) => s.trim()).filter(Boolean);
-  if (strengths.length !== 3 || improvements.length !== 3) throw new BadRequestError('Give exactly three strengths and three areas for improvement');
-  if (!input.overallComments.trim() || !input.recommendations.trim()) throw new BadRequestError('Add overall comments and recommendations');
+  if (strengths.length !== 3 || improvements.length !== 3) throw new BadRequestError('Give exactly three strengths and three areas to improve.');
+  if (!input.overallComments.trim() || !input.recommendations.trim()) throw new BadRequestError('Add overall comments and recommendations.');
   const unresolved = e.moderation.filter((m) => m.round === e.round && !m.resolvedAt);
-  if (unresolved.length) throw new ConflictError('Resolve every moderation flag first');
+  if (unresolved.length) throw new ConflictError('Resolve every moderation flag first.');
   const { aggregates, score, submitted } = combinedScore(e);
-  if (!score.complete || score.finalScore === null || !score.classification) throw new ConflictError('All criteria must be rated before approval');
-  if (submitted < configOf(e.framework).minEvaluators) throw new ConflictError('Not enough independent evaluations');
+  if (!score.complete || score.finalScore === null || !score.classification) throw new ConflictError('All criteria must be rated before approval.');
+  if (submitted < configOf(e.framework).minEvaluators) throw new ConflictError('Not enough independent evaluations.');
   const project = await loadProject(projectId);
   const result = await prisma.$transaction(async (tx) => {
     await bump(tx, e, { stage: 'APPROVED' });
@@ -498,8 +498,8 @@ export async function approveEvaluation(access: PortalAccess, projectId: string,
 export async function publishEvaluation(access: PortalAccess, projectId: string, now = new Date()) {
   await requireAdmin(access);
   const e = await loadEvaluation(projectId);
-  if (e.stage !== 'APPROVED') throw new ConflictError('Only an approved evaluation can be published');
-  if (await isWithheld(projectId)) throw new ConflictError('This project is under investigation: its result is withheld until the investigation is closed');
+  if (e.stage !== 'APPROVED') throw new ConflictError('Only an approved evaluation can be published.');
+  if (await isWithheld(projectId)) throw new ConflictError('This project is under investigation: its result is withheld until the investigation is closed.');
   const project = await loadProject(projectId);
   const republish = e.results.length > 1;
   await prisma.$transaction(async (tx) => {
@@ -517,9 +517,9 @@ export async function publishEvaluation(access: PortalAccess, projectId: string,
 /** Reopening keeps every earlier score: the result is marked superseded and a new round starts. */
 export async function reopenEvaluation(access: PortalAccess, projectId: string, reason: string) {
   await requireAdmin(access);
-  if (!reason?.trim()) throw new BadRequestError('A reason is required to reopen an evaluation');
+  if (!reason?.trim()) throw new BadRequestError('A reason is required to reopen an evaluation.');
   const e = await loadEvaluation(projectId);
-  if (!['APPROVED', 'PUBLISHED', 'ARCHIVED', 'PENDING_APPROVAL'].includes(e.stage)) throw new ConflictError('Only a closed evaluation can be reopened');
+  if (!['APPROVED', 'PUBLISHED', 'ARCHIVED', 'PENDING_APPROVAL'].includes(e.stage)) throw new ConflictError('Only a closed evaluation can be reopened.');
   const now = new Date();
   const previous = currentAssignments(e).filter((a) => a.status === 'SUBMITTED' && eligible(a));
   await prisma.$transaction(async (tx) => {
@@ -570,7 +570,7 @@ export async function evaluatorView(access: PortalAccess, projectId: string) {
   const e = await loadEvaluation(projectId);
   const roles = await zpersRoles(access);
   const mine = e.assignments.filter((a) => a.portalUserId === access.portalUserId && a.status !== 'REMOVED').sort((a, b) => b.round - a.round)[0] ?? null;
-  if (!mine && !roles.admin && !roles.moderator) throw new ForbiddenError('You are not assigned to evaluate this project');
+  if (!mine && !roles.admin && !roles.moderator) throw new ForbiddenError('You are not assigned to evaluate this project.');
   const report = await getExcellence(access, projectId);
   const config = configOf(e.framework);
   const seeOthers = roles.admin || roles.moderator || mine?.status === 'SUBMITTED';
@@ -643,7 +643,7 @@ export function pipelineStage(report: { status: string } | null, evaluation: { s
 /** The national team's case page: everything, including every evaluator's ratings and history. */
 export async function caseView(access: PortalAccess, projectId: string) {
   const roles = await zpersRoles(access);
-  if (!roles.admin && !roles.moderator) throw new ForbiddenError('Only the national team and moderators can open the evaluation case');
+  if (!roles.admin && !roles.moderator) throw new ForbiddenError('Only the national team and moderators can open the evaluation case.');
   const report = await getExcellence(access, projectId);
   const e = await prisma.projectEvaluation.findUnique({ where: { projectId } });
   const history = await prisma.projectEvent.findMany({ where: { projectId, type: { startsWith: 'ZPERS_' } }, orderBy: { createdAt: 'asc' } });

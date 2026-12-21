@@ -271,7 +271,7 @@ router.post(
   (req, res, next) => {
     const folder = String(req.query.folder ?? '');
     if (!(PORTAL_UPLOAD_FOLDERS as readonly string[]).includes(folder)) {
-      next(new BadRequestError(`folder must be one of: ${PORTAL_UPLOAD_FOLDERS.join(', ')}`));
+      next(new BadRequestError(`folder must be one of: ${PORTAL_UPLOAD_FOLDERS.join(', ')}.`));
       return;
     }
     if (!Buffer.isBuffer(req.body)) {

@@ -29,7 +29,7 @@ export function previousMonth(d = new Date()) {
 
 export function monthRange(month: string) {
   const m = /^(\d{4})-(\d{2})$/.exec(month);
-  if (!m) throw new BadRequestError('Month must look like 2027-01');
+  if (!m) throw new BadRequestError('Month must look like 2027-01.');
   const y = Number(m[1]);
   const mo = Number(m[2]) - 1;
   return { gte: new Date(Date.UTC(y, mo, 1) - SL_OFFSET), lt: new Date(Date.UTC(y, mo + 1, 1) - SL_OFFSET) };
@@ -39,7 +39,7 @@ export function monthRange(month: string) {
 
 async function myMembership(userId: string) {
   const m = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, include: { club: { select: { name: true, districtId: true } } } });
-  if (!m) throw new ForbiddenError('Join a chapter first');
+  if (!m) throw new ForbiddenError('Join a chapter first.');
   return m;
 }
 
@@ -74,9 +74,9 @@ export async function chapterVolunteers(userId: string, q?: string) {
 /** Nominate someone in my chapter for this month. One nomination a month; it can be changed. */
 export async function nominate(userId: string, nomineeId: string, reason: string, now = new Date()) {
   const m = await myMembership(userId);
-  if (nomineeId === userId) throw new BadRequestError('You can’t nominate yourself');
+  if (nomineeId === userId) throw new BadRequestError('You can’t nominate yourself.');
   const nominee = await prisma.clubMembership.findFirst({ where: { userId: nomineeId, clubId: m.clubId, status: 'ACTIVE' } });
-  if (!nominee) throw new NotFoundError('Pick a Volunteer from your chapter');
+  if (!nominee) throw new NotFoundError('Pick a Volunteer from your chapter.');
   const month = monthKey(now);
   await prisma.monthNomination.upsert({
     where: { month_nominatorId: { month, nominatorId: userId } },
@@ -99,7 +99,7 @@ export interface CandidateParts {
 }
 
 export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20) {
-  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can see candidates');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can see candidates.');
   const list = await rank({ districtId, deletedAt: null }, month);
   // Mark each chapter's own Volunteer of the month (chosen automatically once the month is over).
   const chapterWins = await prisma.chapterMonthAward.findMany({ where: { month, club: { districtId } }, select: { userId: true } });
@@ -302,13 +302,13 @@ const awardInclude = { user: { select: { profile: { select: { name: true, imageU
 
 /** The District Director picks the Volunteer of the month from the candidates. */
 export async function chooseWinner(access: PortalAccess, input: { month: string; districtId: string; userId: string; note?: string }, now = new Date()) {
-  if (!isDistrictLevel(access, input.districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can choose');
+  if (!isDistrictLevel(access, input.districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can choose.');
   monthRange(input.month);
-  if (input.month > monthKey(now)) throw new BadRequestError('That month hasn’t started yet');
+  if (input.month > monthKey(now)) throw new BadRequestError('That month hasn’t started yet.');
   const list = await candidates(access, input.districtId, input.month, 100000);
   const c = list.candidates.find((x) => x.userId === input.userId);
-  if (!c) throw new BadRequestError('Pick one of the candidates');
-  if (!c.eligible) throw new ConflictError(`Not eligible yet: still to do ${c.missing.join(', ')}`);
+  if (!c) throw new BadRequestError('Pick one of the candidates.');
+  if (!c.eligible) throw new ConflictError(`Not eligible yet: still to do ${c.missing.join(', ')}.`);
   let award;
   try {
     award = await prisma.monthAward.create({
@@ -316,7 +316,7 @@ export async function chooseWinner(access: PortalAccess, input: { month: string;
       include: awardInclude,
     });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('This district already has a Volunteer of the month for that month');
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('This district already has a Volunteer of the month for that month.');
     throw err;
   }
   const label = new Date(`${input.month}-15T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -331,8 +331,8 @@ export async function chooseWinner(access: PortalAccess, input: { month: string;
 /** Undo a choice (for example, picked by mistake). */
 export async function removeWinner(access: PortalAccess, awardId: string) {
   const a = await prisma.monthAward.findUnique({ where: { id: awardId } });
-  if (!a) throw new NotFoundError('Not found');
-  if (!isDistrictLevel(access, a.districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can change it');
+  if (!a) throw new NotFoundError('We couldn’t find that.');
+  if (!isDistrictLevel(access, a.districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can change it.');
   await prisma.monthAward.delete({ where: { id: awardId } });
   return { removed: true };
 }
