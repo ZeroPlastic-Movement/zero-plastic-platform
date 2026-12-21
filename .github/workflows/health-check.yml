@@ -4,18 +4,20 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    env:
-      API: ${{ vars.API_URL || 'https://api.zeroplasticmovement.org' }}
     steps:
-      - name: Auth probes
+      - name: Container logs from Kudu
+        env:
+          PP: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
         run: |
           set +e
-          p() { echo "== $1 $2 $3"; curl -s -m 30 -X "$1" "$API$2" -H 'content-type: application/json' ${3:+-d "$3"} -w '\n-> HTTP %{http_code} in %{time_total}s\n'; }
-          p GET /health
-          p GET /db-health
-          p POST /auth/email/request-code '{"email":"not-an-email"}'
-          p POST /auth/email/request-code '{"email":"diag.probe@example.org"}'
-          p POST /auth/email/verify '{"email":"diag.probe@example.org","code":"000000"}'
-          p POST /auth/google '{"idToken":"bad"}'
-          p POST /auth/apple '{"identityToken":"bad"}'
-          curl -sI -m 20 "$API/health" | head -20
+          U=$(printf '%s' "$PP" | grep -o 'publishMethod="MSDeploy"[^>]*' | grep -o 'userName="[^"]*"' | head -1 | cut -d'"' -f2)
+          P=$(printf '%s' "$PP" | grep -o 'publishMethod="MSDeploy"[^>]*' | grep -o 'userPWD="[^"]*"' | head -1 | cut -d'"' -f2)
+          H=$(printf '%s' "$PP" | grep -o 'publishMethod="MSDeploy"[^>]*' | grep -o 'publishUrl="[^"]*"' | head -1 | cut -d'"' -f2 | sed 's/:443//')
+          echo "::add-mask::$P"
+          echo "host=$H"
+          curl -s -u "$U:$P" "https://$H/api/logs/docker" -o list.json -w 'list HTTP %{http_code}\n'
+          jq -r '.[]|"\(.lastUpdated) \(.size) \(.href)"' list.json | sort | tail -6
+          for href in $(jq -r 'sort_by(.lastUpdated)|.[-3:][]|.href' list.json); do
+            echo "===== $href"
+            curl -s -u "$U:$P" "$href" | tail -60 | grep -viE 'password|secret|token=|key=' 
+          done
