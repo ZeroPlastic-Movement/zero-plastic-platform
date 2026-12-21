@@ -63,7 +63,7 @@ export async function listLinks() {
 
 export async function revokeLink(id: string) {
   const link = await prisma.portalSignupLink.findUnique({ where: { id } });
-  if (!link) throw new NotFoundError('Sign-up link not found');
+  if (!link) throw new NotFoundError('Sign-up link not found.');
   const updated = link.revokedAt ? link : await prisma.portalSignupLink.update({ where: { id }, data: { revokedAt: new Date() } });
   return linkDto(updated);
 }
@@ -164,15 +164,15 @@ export async function listRegistrations(status?: RegistrationStatus) {
 
 async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[]): Promise<PortalRoleInput[]> {
   if (as === 'DISTRICT_DIRECTOR') {
-    if (!districtIds.length) throw new BadRequestError('Pick at least one district');
+    if (!districtIds.length) throw new BadRequestError('Pick at least one district.');
     const found = await prisma.district.count({ where: { id: { in: districtIds } } });
-    if (found !== new Set(districtIds).size) throw new BadRequestError('A district was not found');
+    if (found !== new Set(districtIds).size) throw new BadRequestError('We couldn’t find that district.');
     return [...new Set(districtIds)].map((id) => ({ scope: 'DISTRICT', scopeId: id, title: 'District Director' }));
   }
-  if (!clubIds.length) throw new BadRequestError('Pick at least one chapter');
-  if (as === 'PRESIDENT' && new Set(clubIds).size > 1) throw new BadRequestError('A President leads one chapter');
+  if (!clubIds.length) throw new BadRequestError('Pick at least one chapter.');
+  if (as === 'PRESIDENT' && new Set(clubIds).size > 1) throw new BadRequestError('A President can lead only one chapter.');
   const found = await prisma.club.count({ where: { id: { in: clubIds }, deletedAt: null } });
-  if (found !== new Set(clubIds).size) throw new BadRequestError('A chapter was not found');
+  if (found !== new Set(clubIds).size) throw new BadRequestError('We couldn’t find that chapter.');
   return [...new Set(clubIds)].map((id) =>
     as === 'COORDINATOR'
       ? { scope: 'CLUB', scopeId: id, title: 'Coordinator', isCoordinator: true }
@@ -182,8 +182,8 @@ async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[])
 
 async function pendingOrThrow(id: string) {
   const reg = await prisma.portalRegistration.findUnique({ where: { id } });
-  if (!reg || reg.status === 'UNVERIFIED') throw new NotFoundError('Registration not found');
-  if (reg.status !== 'PENDING') throw new ConflictError('This registration was already decided');
+  if (!reg || reg.status === 'UNVERIFIED') throw new NotFoundError('Registration not found.');
+  if (reg.status !== 'PENDING') throw new ConflictError('This registration was already decided.');
   return reg;
 }
 

@@ -75,7 +75,7 @@ export function projectPartnerView(l: ProjectPartner) {
 /** Approved partners for everyone; pending and rejected ones for their district and registering chapter. */
 export async function listPartners(access: PortalAccess, query: { status?: PartnerStatus; q?: string }) {
   if (!access.superAdmin && !access.national && !access.districtIds.length && !access.clubIds.length) {
-    throw new ForbiddenError('No access');
+    throw new ForbiddenError('You don’t have access to this.');
   }
   const own: Prisma.PartnerWhereInput[] = [{ status: 'APPROVED' }];
   if (access.national) own.push({});
@@ -103,14 +103,14 @@ export async function createPartner(
   const clubId = input.clubId ?? null;
   if (clubId) {
     const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-    if (!club) throw new NotFoundError('Chapter not found');
+    if (!club) throw new NotFoundError('Chapter not found.');
     districtId = club.districtId;
   }
   if (!districtId || !(await canEditInDistrict(access, districtId, clubId))) {
-    throw new ForbiddenError('Only a chapter President or above can register partners');
+    throw new ForbiddenError('Only a chapter President or above can register partners.');
   }
   const same = await prisma.partner.findFirst({ where: { name: { equals: input.name.trim(), mode: 'insensitive' }, status: { not: 'REJECTED' } } });
-  if (same) throw new ConflictError(`${same.name} is already registered`);
+  if (same) throw new ConflictError(`${same.name} is already registered.`);
   const partner = await prisma.partner.create({
     data: {
       name: input.name.trim(),
@@ -135,7 +135,7 @@ export async function createPartner(
 
 async function requirePartner(id: string) {
   const partner = await prisma.partner.findUnique({ where: { id }, include: { district: { select: { name: true } } } });
-  if (!partner) throw new NotFoundError('Partner not found');
+  if (!partner) throw new NotFoundError('Partner not found.');
   return partner;
 }
 
@@ -146,14 +146,14 @@ export async function updatePartner(access: PortalAccess, id: string, input: Par
     // A President+ of any chapter in the district may also edit it.
     const clubs = await prisma.club.findMany({ where: { districtId: partner.districtId, id: { in: access.clubIds } } });
     const ok = (await Promise.all(clubs.map((c) => isPresidentOrAbove(access, c)))).some(Boolean);
-    if (!ok) throw new ForbiddenError('Only a chapter President or above can edit partners');
+    if (!ok) throw new ForbiddenError('Only a chapter President or above can edit partners.');
   }
   const changes: PartnerFields = {};
   for (const k of EDITABLE) {
     const v = input[k];
     if (v !== undefined && v !== partner[k]) (changes as Record<string, unknown>)[k] = typeof v === 'string' ? v.trim() : v;
   }
-  if (!Object.keys(changes).length) throw new BadRequestError('Nothing changed');
+  if (!Object.keys(changes).length) throw new BadRequestError('Nothing changed.');
   let updated: Partner;
   if (partner.status === 'APPROVED') {
     updated = await prisma.partner.update({
@@ -177,7 +177,7 @@ export async function updatePartner(access: PortalAccess, id: string, input: Par
 }
 
 function requireReviewer(access: PortalAccess, districtId: string) {
-  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the District Director can approve partners');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only the District Director can approve partners.');
 }
 
 export async function approvePartner(access: PortalAccess, id: string) {
@@ -200,7 +200,7 @@ export async function approvePartner(access: PortalAccess, id: string) {
       }),
     ]);
   } else {
-    throw new ConflictError('Nothing waiting for approval');
+    throw new ConflictError('Nothing waiting for approval.');
   }
   const who = partner.pendingById ?? partner.createdById;
   await notifyPortalUsers([who], 'PARTNER_REVIEWED', {
@@ -221,7 +221,7 @@ export async function rejectPartner(access: PortalAccess, id: string, reason: st
   } else if (partner.status === 'APPROVED' && partner.pendingChanges) {
     await prisma.partner.update({ where: { id }, data: { pendingChanges: Prisma.DbNull, pendingById: null, pendingAt: null, rejectReason: reason } });
   } else {
-    throw new ConflictError('Nothing waiting for approval');
+    throw new ConflictError('Nothing waiting for approval.');
   }
   const who = partner.pendingById ?? partner.createdById;
   await notifyPortalUsers([who], 'PARTNER_REVIEWED', {
@@ -235,12 +235,12 @@ export async function rejectPartner(access: PortalAccess, id: string, reason: st
 
 async function requireProject(access: PortalAccess, projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: scopeInclude });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   // National project: its heads, the national team or its assigned District Directors.
   const allowed = project.club
     ? await isPresidentOrAbove(access, project.club)
     : isProjectLeader(access, project) || isProjectReviewer(access, project);
-  if (!allowed) throw new ForbiddenError('Only the chapter’s President or above can change project partners');
+  if (!allowed) throw new ForbiddenError('Only the chapter’s President or above can change project partners.');
   return project;
 }
 
@@ -250,11 +250,11 @@ export async function addProjectPartner(
   input: { partnerId: string; contributionType: ContributionType; contribution: string; contributionValue?: number | null },
 ) {
   const project = await requireProject(access, projectId);
-  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled');
+  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled.');
   const partner = await prisma.partner.findUnique({ where: { id: input.partnerId } });
   if (!partner || partner.status !== 'APPROVED') throw new BadRequestError('Pick an approved partner. Register new partners first.');
   const existing = await prisma.projectPartner.findFirst({ where: { projectId, partnerId: partner.id, status: { not: 'REJECTED' } } });
-  if (existing) throw new ConflictError(`${partner.name} is already on this project`);
+  if (existing) throw new ConflictError(`${partner.name} is already on this project.`);
   const count = await prisma.projectPartner.count({ where: { projectId } });
   const link = await prisma.projectPartner.create({
     data: {
@@ -279,16 +279,16 @@ export async function addProjectPartner(
 
 export async function removeProjectPartner(access: PortalAccess, linkId: string) {
   const link = await prisma.projectPartner.findUnique({ where: { id: linkId } });
-  if (!link) throw new NotFoundError('Project partner not found');
+  if (!link) throw new NotFoundError('Project partner not found.');
   await requireProject(access, link.projectId);
   await prisma.projectPartner.delete({ where: { id: linkId } });
 }
 
 async function requireLinkReviewer(access: PortalAccess, linkId: string) {
   const link = await prisma.projectPartner.findUnique({ where: { id: linkId }, include: { project: { include: scopeInclude } } });
-  if (!link) throw new NotFoundError('Project partner not found');
-  if (!isProjectReviewer(access, link.project)) throw new ForbiddenError('Only the District Director can approve project partners');
-  if (link.status !== 'PENDING') throw new ConflictError('This was already reviewed');
+  if (!link) throw new NotFoundError('Project partner not found.');
+  if (!isProjectReviewer(access, link.project)) throw new ForbiddenError('Only the District Director can approve project partners.');
+  if (link.status !== 'PENDING') throw new ConflictError('This was already reviewed.');
   return link;
 }
 
@@ -312,7 +312,7 @@ export async function reviewProjectPartner(access: PortalAccess, linkId: string,
 
 /** District Director's approvals: new partners, partner edits and project partners waiting. */
 export async function partnerApprovals(access: PortalAccess) {
-  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors approve partners');
+  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors approve partners.');
   const inDistrict: Prisma.PartnerWhereInput = access.national ? {} : { districtId: { in: access.districtIds } };
   const [partners, edits, links] = await Promise.all([
     prisma.partner.findMany({ where: { ...inDistrict, status: 'PENDING' }, include: { district: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }),

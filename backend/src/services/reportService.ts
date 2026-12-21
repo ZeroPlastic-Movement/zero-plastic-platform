@@ -66,12 +66,12 @@ function sentReport(report: ProjectReport | null): report is ProjectReport {
 
 async function loadCompleted(access: PortalAccess, projectId: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
-  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('Reports are for projects that have ended');
+  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('Reports are for projects that have ended.');
   return project;
 }
 
 function requireReviewer(access: PortalAccess, project: ProjectScope) {
-  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director can review reports');
+  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director can review reports.');
 }
 
 function isLeader(access: PortalAccess, project: ProjectScope) {
@@ -174,7 +174,7 @@ function fieldData(fields: ReportFields): Prisma.ProjectReportUncheckedUpdateInp
     data.links = { social: fields.links.social ?? [], blog: fields.links.blog ?? [], press: fields.links.press ?? [] };
   }
   if (fields.photoUrls !== undefined) {
-    if (fields.photoUrls.length > MAX_REPORT_PHOTOS) throw new BadRequestError(`Add up to ${MAX_REPORT_PHOTOS} photos`);
+    if (fields.photoUrls.length > MAX_REPORT_PHOTOS) throw new BadRequestError(`Add up to ${MAX_REPORT_PHOTOS} photos.`);
     data.photoUrls = fields.photoUrls;
   }
   if (fields.highlights !== undefined) data.highlights = fields.highlights;
@@ -220,10 +220,10 @@ export async function submitReport(access: PortalAccess, projectId: string, now 
   const project = await loadCompleted(access, projectId, now);
   requireLeader(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
-  if (!report) throw new BadRequestError('Save the report before you submit it');
-  if (report.status !== 'DRAFT' && report.status !== 'NEEDS_CHANGES') throw new ConflictError('This report has already been sent');
+  if (!report) throw new BadRequestError('Save the report before you submit it.');
+  if (report.status !== 'DRAFT' && report.status !== 'NEEDS_CHANGES') throw new ConflictError('This report has already been sent.');
   const missing = missingForSubmit(report);
-  if (missing.length) throw new BadRequestError(`Fill in: ${missing.join(', ')}`);
+  if (missing.length) throw new BadRequestError(`Fill in: ${missing.join(', ')}.`);
   const resubmit = report.status === 'NEEDS_CHANGES';
   await prisma.$transaction(async (tx) => {
     await tx.projectReport.update({
@@ -252,15 +252,15 @@ export async function fixAttendance(
   requireLeader(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
   if (report && (report.status === 'WAITING_FOR_REVIEW' || report.status === 'APPROVED')) {
-    throw new ConflictError('Attendance can only be fixed while the report is a draft or sent back');
+    throw new ConflictError('Attendance can only be fixed while the report is a draft or sent back.');
   }
   const rsvp = await prisma.rsvp.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (!rsvp) throw new NotFoundError('This volunteer didn’t RSVP to the project');
+  if (!rsvp) throw new NotFoundError('This Volunteer didn’t RSVP to the project.');
   const length = project.durationMinutes ?? 0;
   let minutes = input.status === 'NO_SHOW' ? 0 : (input.minutes ?? length);
-  if (minutes < 0 || minutes > length) throw new BadRequestError(`Minutes must be between 0 and ${length}`);
+  if (minutes < 0 || minutes > length) throw new BadRequestError(`Minutes must be between 0 and ${length}.`);
   minutes = Math.floor(minutes / 15) * 15;
-  if (input.status !== 'NO_SHOW' && minutes === 0) throw new BadRequestError('A volunteer who attended needs at least 15 minutes');
+  if (input.status !== 'NO_SHOW' && minutes === 0) throw new BadRequestError('A Volunteer who attended needs at least 15 minutes.');
   await prisma.$transaction(async (tx) => {
     await tx.attendanceFix.upsert({
       where: { projectId_userId: { projectId, userId } },
@@ -276,7 +276,7 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   const fb = await prisma.feedback.findFirst({ where: { id: feedbackId, projectId } });
-  if (!fb) throw new NotFoundError('Feedback not found');
+  if (!fb) throw new NotFoundError('Feedback not found.');
   await prisma.feedback.update({ where: { id: feedbackId }, data: { highlighted } });
   return { id: feedbackId, highlighted };
 }
@@ -321,7 +321,7 @@ export async function sendBack(
   const project = await loadCompleted(access, projectId, now);
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
-  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be sent back');
+  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be sent back.');
   await prisma.$transaction(async (tx) => {
     await tx.reportComment.createMany({
       data: input.comments.map((c) => ({ reportId: report.id, section: c.section, body: c.body, round: report.round, reviewerId: access.portalUserId })),
@@ -364,7 +364,7 @@ export async function approveReport(access: PortalAccess, projectId: string, now
   const project = await loadCompleted(access, projectId, now);
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
-  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved');
+  if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved.');
   const rows = await attendanceRows(project, now);
   const earners = await pointEarners(project, rows);
   const before = await addedTotals(earners.map((r) => r.userId));
@@ -518,16 +518,16 @@ export interface SurveyInput {
 export async function giveFeedback(userId: string, projectId: string, input: SurveyInput, now = new Date()) {
   const { rating, comment } = input;
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: 'APPROVED' } });
-  if (!project) throw new NotFoundError('Project not found');
-  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('You can rate a project once it has ended');
+  if (!project) throw new NotFoundError('Project not found.');
+  if (displayStatus(project, now) !== 'COMPLETED') throw new ConflictError('You can rate a project once it has ended.');
   const [att, fix] = await Promise.all([
     prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } }),
     prisma.attendanceFix.findUnique({ where: { projectId_userId: { projectId, userId } } }),
   ]);
   const attended = fix ? fix.status !== 'NO_SHOW' : !!att;
-  if (!attended) throw new ForbiddenError('Only Volunteers who attended can rate this project');
+  if (!attended) throw new ForbiddenError('Only Volunteers who attended can rate this project.');
   const existing = await prisma.feedback.findUnique({ where: { projectId_userId: { projectId, userId } } });
-  if (existing) throw new ConflictError('You have already rated this project');
+  if (existing) throw new ConflictError('You have already rated this project.');
   const fb = await prisma.feedback.create({
     data: {
       projectId,

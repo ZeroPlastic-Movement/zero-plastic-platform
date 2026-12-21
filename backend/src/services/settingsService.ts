@@ -28,8 +28,8 @@ export async function listSettings() {
 export async function setSettings(values: Record<string, number>, portalUserId: string) {
   for (const [key, value] of Object.entries(values)) {
     const def = SETTINGS[key as SettingKey];
-    if (!def) throw new BadRequestError(`Unknown setting ${key}`);
-    if (!Number.isInteger(value) || value < def.min || value > def.max) throw new BadRequestError(`${def.label}: ${def.min} to ${def.max}`);
+    if (!def) throw new BadRequestError(`Unknown setting ${key}.`);
+    if (!Number.isInteger(value) || value < def.min || value > def.max) throw new BadRequestError(`${def.label}: ${def.min} to ${def.max}.`);
     await prisma.appSetting.upsert({
       where: { key },
       create: { key, value: value as Prisma.InputJsonValue, updatedById: portalUserId },

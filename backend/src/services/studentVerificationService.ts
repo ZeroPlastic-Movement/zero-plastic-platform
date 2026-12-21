@@ -34,8 +34,8 @@ export function cleanDomains(input: string[]): string[] {
   for (const raw of input) {
     const d = raw.trim().toLowerCase().replace(/^.*@/, '').replace(/^\.+|\.+$/g, '');
     if (!d) continue;
-    if (!DOMAIN_RE.test(d)) throw new BadRequestError(`"${raw.trim()}" is not an email domain (example: pdn.ac.lk)`);
-    if (PUBLIC_MAIL.has(d)) throw new BadRequestError(`${d} is a public email service, not a university domain`);
+    if (!DOMAIN_RE.test(d)) throw new BadRequestError(`"${raw.trim()}" is not an email domain (example: pdn.ac.lk).`);
+    if (PUBLIC_MAIL.has(d)) throw new BadRequestError(`${d} is a public email service, not a university domain.`);
     out.add(d);
   }
   return [...out];
@@ -105,9 +105,9 @@ export async function getMyVerification(userId: string) {
 
 async function requireUniversityMembership(userId: string) {
   const m = await currentMembership(userId);
-  if (!m) throw new NotFoundError('Join a chapter first');
-  if (m.club.type !== 'UNIVERSITY') throw new BadRequestError('Only Volunteers in a university chapter verify a student profile');
-  if (m.verifyStatus === 'VERIFIED') throw new ConflictError('Your student profile is already verified');
+  if (!m) throw new NotFoundError('Join a chapter first.');
+  if (m.club.type !== 'UNIVERSITY') throw new BadRequestError('Only Volunteers in a university chapter verify a student profile.');
+  if (m.verifyStatus === 'VERIFIED') throw new ConflictError('Your student profile is already verified.');
   return m;
 }
 
@@ -120,13 +120,13 @@ export async function requestStudentEmailCode(userId: string, rawEmail: string) 
     throw new BadRequestError(`${m.club.name} has no university email set up yet. Please verify with your student ID number.`);
   }
   if (!emailOnDomains(email, domains)) {
-    throw new BadRequestError(`Use your ${m.club.university ?? 'university'} email, ending in ${domains.map((d) => `@${d}`).join(' or ')}`);
+    throw new BadRequestError(`Use your ${m.club.university ?? 'university'} email, ending in ${domains.map((d) => `@${d}`).join(' or ')}.`);
   }
   // One university email verifies one Volunteer.
   const taken = await prisma.clubMembership.findFirst({
     where: { universityEmail: email, verifyMethod: 'UNIVERSITY_EMAIL', verifyStatus: 'VERIFIED', userId: { not: userId } },
   });
-  if (taken) throw new ConflictError('This university email already verified another Volunteer');
+  if (taken) throw new ConflictError('This university email already verified another Volunteer.');
 
   const recent = await prisma.studentEmailCode.findMany({
     where: { membershipId: m.id, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
@@ -136,10 +136,10 @@ export async function requestStudentEmailCode(userId: string, rawEmail: string) 
   if (recent.length) {
     const since = (Date.now() - recent[0].createdAt.getTime()) / 1000;
     if (since < CODE_RESEND_SECONDS) {
-      throw new TooManyRequestsError(`Please wait ${Math.ceil(CODE_RESEND_SECONDS - since)} seconds before asking for a new code`);
+      throw new TooManyRequestsError(`Please wait ${Math.ceil(CODE_RESEND_SECONDS - since) === 1 ? '1 second' : `${Math.ceil(CODE_RESEND_SECONDS - since)} seconds`} before asking for a new code.`);
     }
   }
-  if (recent.length >= CODE_MAX_PER_HOUR) throw new TooManyRequestsError('Too many codes requested. Please try again in an hour');
+  if (recent.length >= CODE_MAX_PER_HOUR) throw new TooManyRequestsError('Too many codes requested. Please try again in an hour.');
 
   const code = generateCode();
   await prisma.studentEmailCode.updateMany({ where: { membershipId: m.id, consumedAt: null }, data: { consumedAt: new Date() } });
@@ -162,11 +162,11 @@ export async function confirmStudentEmailCode(userId: string, code: string) {
     where: { membershipId: m.id, consumedAt: null },
     orderBy: { createdAt: 'desc' },
   });
-  if (!pending || pending.expiresAt < new Date()) throw new BadRequestError('This code has expired. Please ask for a new one');
-  if (pending.attempts >= CODE_MAX_ATTEMPTS) throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code');
+  if (!pending || pending.expiresAt < new Date()) throw new BadRequestError('This code has expired. Please ask for a new one.');
+  if (pending.attempts >= CODE_MAX_ATTEMPTS) throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
   if (!codesMatch(code, pending.codeHash)) {
     await prisma.studentEmailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
-    throw new BadRequestError('Wrong code. Please check the email and try again');
+    throw new BadRequestError('That code is wrong. Check your latest email and try again.');
   }
   const now = new Date();
   await prisma.$transaction([
@@ -208,9 +208,9 @@ export async function submitStudentId(userId: string, rawStudentId: string) {
 
 async function requireUniversityVolunteer(access: PortalAccess, clubId: string, membershipId: string) {
   const club = await requireManagedClub(access, clubId);
-  if (club.type !== 'UNIVERSITY') throw new BadRequestError('Only university chapters verify student profiles');
+  if (club.type !== 'UNIVERSITY') throw new BadRequestError('Only university chapters verify student profiles.');
   const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
-  if (!m) throw new NotFoundError('Volunteer not found in this chapter');
+  if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
   return { club, m };
 }
 
@@ -221,7 +221,7 @@ async function requireUniversityVolunteer(access: PortalAccess, clubId: string, 
  */
 export async function verifyStudent(access: PortalAccess, clubId: string, membershipId: string, note: string, studentId?: string) {
   const { club, m } = await requireUniversityVolunteer(access, clubId, membershipId);
-  if (m.verifyStatus === 'VERIFIED') throw new ConflictError('This student profile is already verified');
+  if (m.verifyStatus === 'VERIFIED') throw new ConflictError('This student profile is already verified.');
   const data: Prisma.ClubMembershipUpdateInput = {
     verifyStatus: 'VERIFIED',
     verifyMethod: 'STUDENT_ID',
@@ -242,7 +242,7 @@ export async function verifyStudent(access: PortalAccess, clubId: string, member
 /** Leaders could not confirm the student ID; the Volunteer sees the reason and can try again. */
 export async function rejectStudentId(access: PortalAccess, clubId: string, membershipId: string, reason: string) {
   const { club, m } = await requireUniversityVolunteer(access, clubId, membershipId);
-  if (m.verifyStatus !== 'WAITING') throw new ConflictError('There is no student ID waiting to check');
+  if (m.verifyStatus !== 'WAITING') throw new ConflictError('There is no student ID waiting to check.');
   await prisma.clubMembership.update({
     where: { id: m.id },
     data: { verifyStatus: 'REJECTED', verifiedById: access.portalUserId, verifyReason: reason.trim() },
@@ -257,8 +257,8 @@ export async function rejectStudentId(access: PortalAccess, clubId: string, memb
 /** Undo a verification (for example a mistake). The Volunteer verifies again. */
 export async function unverifyStudent(access: PortalAccess, clubId: string, membershipId: string, reason: string) {
   const { m } = await requireUniversityVolunteer(access, clubId, membershipId);
-  if (m.verifyStatus !== 'VERIFIED') throw new ConflictError('This student profile is not verified');
-  if (!reason.trim()) throw new ForbiddenError('Give a reason');
+  if (m.verifyStatus !== 'VERIFIED') throw new ConflictError('This student profile is not verified.');
+  if (!reason.trim()) throw new ForbiddenError('Give a reason.');
   await prisma.clubMembership.update({
     where: { id: m.id },
     data: { verifyStatus: 'REJECTED', verifiedById: access.portalUserId, verifyReason: reason.trim(), verifiedAt: null },

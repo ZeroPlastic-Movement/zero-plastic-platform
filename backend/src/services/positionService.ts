@@ -75,7 +75,7 @@ export interface PositionInput {
 function checkTerm(term: number) {
   const now = currentTerm();
   if (term < now - 1 || term > now + 1) {
-    throw new BadRequestError(`Pick a term between ${now - 1} and ${now + 1}`);
+    throw new BadRequestError(`Pick a term between ${now - 1} and ${now + 1}.`);
   }
 }
 
@@ -83,12 +83,12 @@ export async function appointPosition(access: PortalAccess, clubId: string, inpu
   const club = await requireCoordinatorClub(access, clubId);
   checkTerm(input.term);
   const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: 'ACTIVE' } });
-  if (!member) throw new BadRequestError('Officials must be active Volunteers of this chapter');
+  if (!member) throw new BadRequestError('Officials must be active Volunteers of this chapter.');
   const title = input.title.trim();
   const same = await prisma.clubPosition.findFirst({
     where: { clubId, userId: input.userId, term: input.term, title: { equals: title, mode: 'insensitive' }, status: { not: 'REMOVED' } },
   });
-  if (same) throw new ConflictError('This Volunteer already holds that position for the term');
+  if (same) throw new ConflictError('This Volunteer already holds that position for the term.');
   const created = await prisma.clubPosition.create({
     data: {
       clubId,
@@ -111,7 +111,7 @@ export async function appointPosition(access: PortalAccess, clubId: string, inpu
 
 async function requirePosition(access: PortalAccess, positionId: string) {
   const position = await prisma.clubPosition.findUnique({ where: { id: positionId } });
-  if (!position) throw new NotFoundError('Position not found');
+  if (!position) throw new NotFoundError('Position not found.');
   const club = await requireCoordinatorClub(access, position.clubId);
   return { position, club };
 }
@@ -122,7 +122,7 @@ export async function updatePosition(
   input: { title?: string; kind?: PositionKind; sortOrder?: number },
 ) {
   const { position } = await requirePosition(access, positionId);
-  if (position.status === 'REMOVED') throw new ConflictError('This position was removed');
+  if (position.status === 'REMOVED') throw new ConflictError('This position was removed.');
   const updated = await prisma.clubPosition.update({
     where: { id: positionId },
     data: { ...input, title: input.title?.trim(), updatedById: access.portalUserId },
@@ -134,8 +134,8 @@ export async function updatePosition(
 /** Suspend, reinstate or remove an official. A removed position can't come back. */
 export async function setPositionStatus(access: PortalAccess, positionId: string, status: PositionStatus, reason?: string) {
   const { position, club } = await requirePosition(access, positionId);
-  if (position.status === 'REMOVED') throw new ConflictError('This position was already removed');
-  if (position.status === status) throw new ConflictError('Nothing to change');
+  if (position.status === 'REMOVED') throw new ConflictError('This position was already removed.');
+  if (position.status === status) throw new ConflictError('Nothing to change.');
   const updated = await prisma.clubPosition.update({
     where: { id: positionId },
     data: {

@@ -187,6 +187,20 @@ export function ProjectDetails() {
     );
   }
 
+  async function shareLink() {
+    const url = `${window.location.origin}/explore/?project=${p!.id}`;
+    try {
+      if (navigator.share)
+        await navigator.share({ title: p!.title ?? "Project", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copied. Anyone can open it, no login needed.");
+      }
+    } catch {
+      // The person closed the share sheet.
+    }
+  }
+
   const leader = isProjectLeader(user, p);
   const reviewer = isProjectReviewer(user, p);
   const pending = p.status === "PENDING_REVIEW";
@@ -270,6 +284,21 @@ export function ProjectDetails() {
           disabled={busy}
         >
           {p.rsvpClosed ? "Open RSVP" : "Close RSVP"}
+        </Button>,
+      );
+    // Design: Project Details 3 (Approved) has Share link; a cancelled project has Duplicate project.
+    if (p.status === "APPROVED" || p.status === "LIVE")
+      actions.push(
+        <Button key="share" variant="outline" onClick={() => void shareLink()}>
+          Share link
+        </Button>,
+      );
+    if (p.status === "CANCELLED" && !p.isNational)
+      actions.push(
+        <Button key="duplicate" variant="outline" asChild>
+          <Link href={`/projects/new/?duplicate=${p.id}`}>
+            Duplicate project
+          </Link>
         </Button>,
       );
     if (p.status === "APPROVED" || p.status === "LIVE")

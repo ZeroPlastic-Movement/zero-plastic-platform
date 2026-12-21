@@ -113,7 +113,7 @@ export async function inbox(filters: { status?: FounderMessageStatus; kind?: Fou
 /** Opening a new message marks it read. */
 export async function open(id: string) {
   const m = await prisma.founderMessage.findUnique({ where: { id }, include: { user: sender } });
-  if (!m) throw new NotFoundError('Message not found');
+  if (!m) throw new NotFoundError('Message not found.');
   if (m.status === 'NEW') {
     return forFounder(await prisma.founderMessage.update({ where: { id }, data: { status: 'READ', readAt: new Date() }, include: { user: sender } }));
   }
@@ -122,7 +122,7 @@ export async function open(id: string) {
 
 export async function update(id: string, input: { status?: 'READ' | 'CLOSED'; founderNote?: string }) {
   const m = await prisma.founderMessage.findUnique({ where: { id } });
-  if (!m) throw new NotFoundError('Message not found');
+  if (!m) throw new NotFoundError('Message not found.');
   const updated = await prisma.founderMessage.update({
     where: { id },
     data: {
@@ -139,6 +139,6 @@ export async function update(id: string, input: { status?: 'READ' | 'CLOSED'; fo
 export async function attachmentUrl(id: string, index: number) {
   const m = await prisma.founderMessage.findUnique({ where: { id } });
   const a = m ? ((m.attachments as unknown as Attachment[]) ?? [])[index] : undefined;
-  if (!a) throw new NotFoundError('Attachment not found');
+  if (!a) throw new NotFoundError('Attachment not found.');
   return { url: await privateDownloadUrl(a.key, a.name) };
 }

@@ -40,7 +40,7 @@ export default function SignIn() {
 
   async function withEmail() {
     const value = email.trim().toLowerCase();
-    if (!EMAIL.test(value)) return setError('Enter a valid email address');
+    if (!EMAIL.test(value)) return setError('Enter a valid email address.');
     setError(null);
     setBusy('email');
     try {

@@ -91,7 +91,7 @@ function toSummaryDto(user: UserWithBasicProfile): UserSummaryDto {
 export async function getProfile(userId: string): Promise<UserProfileDto> {
   const user = await userRepository.findUserWithProfile(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   return toProfileDto(user);
 }
@@ -112,7 +112,7 @@ export async function updateProfile(
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserWithProfile(userId);
   if (!existing) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
 
   // Email changes need a verification step (not built yet): an unverified email could
@@ -127,14 +127,14 @@ export async function updateProfile(
     ...(rest.volunteerType && rest.volunteerType !== 'CORPORATE' ? { companyName: null } : {}),
   };
   if (rest.volunteerType === 'CORPORATE' && !rest.companyName && !existing.profile?.companyName) {
-    throw new BadRequestError('Enter your company name');
+    throw new BadRequestError('Enter your company name.');
   }
   if (profileFields.name !== undefined && existing.profile?.nameLockedAt && profileFields.name !== existing.profile.name) {
-    throw new BadRequestError('Your name can\'t be changed because it prints on your certificate');
+    throw new BadRequestError('Your name can\'t be changed because it prints on your certificate.');
   }
   if (phone && phone !== existing.phone) {
     const taken = await userRepository.findUserByPhone(phone);
-    if (taken && taken.id !== userId) throw new ConflictError('This mobile number is already used by another account');
+    if (taken && taken.id !== userId) throw new ConflictError('This mobile number is already used by another account.');
     await userRepository.updatePhone(userId, phone);
   }
   if (Object.keys(profileFields).length > 0) {
@@ -163,16 +163,16 @@ export async function completeDetails(
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
   if (!existing) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   if (existing.detailsCompletedAt) {
-    throw new ConflictError('Details were already completed. Use profile edit instead');
+    throw new ConflictError('Your details are already saved. You can change them in your profile.');
   }
   // Any country; numbers without a country code are read as Sri Lankan by default.
   const phone = normalizePhone(input.phone, input.phoneCountry);
   const taken = await userRepository.findUserByPhone(phone);
   if (taken && taken.id !== userId) {
-    throw new ConflictError('This mobile number is already used by another account');
+    throw new ConflictError('This mobile number is already used by another account.');
   }
   const { inviteCode, phoneCountry: _country, skills, interests, ...rest } = input;
   const details = {
@@ -218,7 +218,7 @@ export async function searchUsers(
 export async function suspendUser(userId: string): Promise<void> {
   const user = await userRepository.findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   await userRepository.updateStatus(userId, 'SUSPENDED');
   logger.info(`User suspended: ${userId}`);
@@ -227,7 +227,7 @@ export async function suspendUser(userId: string): Promise<void> {
 export async function activateUser(userId: string): Promise<void> {
   const user = await userRepository.findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   await userRepository.updateStatus(userId, 'ACTIVE');
   logger.info(`User activated: ${userId}`);
@@ -240,7 +240,7 @@ export async function activateUser(userId: string): Promise<void> {
 export async function setTier(userId: string, tier: UserTier): Promise<void> {
   const user = await userRepository.findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   await userRepository.updateTier(userId, tier);
   logger.info(`Tier for user ${userId} set to ${tier}`);
@@ -249,7 +249,7 @@ export async function setTier(userId: string, tier: UserTier): Promise<void> {
 export async function deleteUser(userId: string): Promise<void> {
   const user = await userRepository.findUserById(userId);
   if (!user) {
-    throw new NotFoundError('User not found');
+    throw new NotFoundError('We couldn’t find this account.');
   }
   await userRepository.softDeleteUser(userId);
   logger.info(`User soft-deleted: ${userId}`);
@@ -263,7 +263,7 @@ export async function deleteUser(userId: string): Promise<void> {
  */
 export async function deleteOwnAccount(userId: string, now = new Date()): Promise<void> {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
-  if (!user) throw new NotFoundError('User not found');
+  if (!user) throw new NotFoundError('We couldn’t find this account.');
   await prisma.$transaction([
     prisma.rsvp.deleteMany({ where: { userId, project: { startAt: { gt: now } } } }),
     prisma.clubMembership.updateMany({

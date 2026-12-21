@@ -10,12 +10,14 @@ export const NEXT_DAYS = 14;
  * the next 14. Only what a visitor needs: what, when, where, who runs it and who to call.
  * Volunteer lists, RSVPs, plastic amounts, emails and meeting links are never included.
  */
-export async function publicProjects(now = new Date()) {
+export async function publicProjects(now = new Date(), sharedId?: string) {
+  const window = { gte: new Date(now.getTime() - PAST_DAYS * DAY_MS), lte: new Date(now.getTime() + NEXT_DAYS * DAY_MS) };
   const rows = await prisma.project.findMany({
     where: {
       deletedAt: null,
       status: { in: ['APPROVED', 'CANCELLED'] },
-      startAt: { gte: new Date(now.getTime() - PAST_DAYS * DAY_MS), lte: new Date(now.getTime() + NEXT_DAYS * DAY_MS) },
+      // A shared project link (portal "Share link") also shows that project when it is further away.
+      ...(sharedId ? { OR: [{ startAt: window }, { id: sharedId }] } : { startAt: window }),
     },
     include: detailInclude,
     orderBy: { startAt: 'asc' },

@@ -36,12 +36,12 @@ export async function zpersRoles(access: PortalAccess): Promise<ZpersRoles> {
 }
 
 export async function requireAdmin(access: PortalAccess) {
-  if (!access.national) throw new ForbiddenError('Only the national team can do this');
+  if (!access.national) throw new ForbiddenError('Only the national team can do this.');
   return zpersRoles(access);
 }
 
 export function requireSuperAdmin(access: PortalAccess) {
-  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can change evaluation settings');
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can change evaluation settings.');
 }
 
 /** Portal users who run the evaluation process (national team and super admins). */
@@ -97,7 +97,7 @@ export function configOf(f: Pick<EvaluationFramework, 'config'>): FrameworkConfi
 
 export async function frameworkById(id: string): Promise<EvaluationFramework> {
   const f = await prisma.evaluationFramework.findUnique({ where: { id } });
-  if (!f) throw new NotFoundError('Framework not found');
+  if (!f) throw new NotFoundError('Framework not found.');
   return f;
 }
 

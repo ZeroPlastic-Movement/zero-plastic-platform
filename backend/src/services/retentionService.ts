@@ -28,9 +28,9 @@ async function scopeClubs(access: PortalAccess, q: { clubId?: string; districtId
     return { label: club.name, type: 'CLUB' as const, clubs: [{ id: club.id, name: club.name }] };
   }
   if (q.districtId) {
-    if (!isDistrictLevel(access, q.districtId)) throw new ForbiddenError('You can only see your own district');
+    if (!isDistrictLevel(access, q.districtId)) throw new ForbiddenError('You can only see your own district.');
     const d = await prisma.district.findUnique({ where: { id: q.districtId } });
-    if (!d) throw new NotFoundError('District not found');
+    if (!d) throw new NotFoundError('District not found.');
     const clubs = await prisma.club.findMany({ where: { districtId: d.id, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
     return { label: `${d.name} district`, type: 'DISTRICT' as const, clubs };
   }
@@ -40,7 +40,7 @@ async function scopeClubs(access: PortalAccess, q: { clubId?: string; districtId
   }
   if (access.districtIds.length) return scopeClubs(access, { districtId: access.districtIds[0] });
   if (access.clubIds.length) return scopeClubs(access, { clubId: access.clubIds[0] });
-  throw new ForbiddenError('Only chapter leaders, District Directors and the national team see this');
+  throw new ForbiddenError('Only chapter leaders, District Directors and the national team see this.');
 }
 
 export async function retention(access: PortalAccess, q: { clubId?: string; districtId?: string; segment?: Segment }, now = new Date()) {

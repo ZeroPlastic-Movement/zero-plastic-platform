@@ -190,7 +190,7 @@ function DeactivateForm({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (choice === "MOVE" && !target) {
-      setError("Pick the chapter to move volunteers to");
+      setError("Pick the chapter to move the Volunteers to.");
       return;
     }
     setSaving(true);

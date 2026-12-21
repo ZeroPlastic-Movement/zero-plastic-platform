@@ -37,11 +37,11 @@ export function latestMeetingDate(type: MeetingType, now = new Date()) {
 }
 
 function parseDate(value: string, type: MeetingType) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestError('Use a date like 2026-12-19');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BadRequestError('Use a date like 2026-12-19.');
   const d = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new BadRequestError('Not a real date');
-  if (d.getUTCDay() !== weekday(type)) throw new BadRequestError(`${type === 'EXCO' ? 'Exco' : 'Coordinators'} meetings are on a ${dayName(type)}`);
-  if (value > slToday()) throw new BadRequestError('You can’t record a meeting that hasn’t happened yet');
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) throw new BadRequestError('That date doesn’t exist.');
+  if (d.getUTCDay() !== weekday(type)) throw new BadRequestError(`${type === 'EXCO' ? 'Exco' : 'Coordinators'} meetings are on a ${dayName(type)}.`);
+  if (value > slToday()) throw new BadRequestError('You can’t record a meeting that hasn’t happened yet.');
   return d;
 }
 
@@ -107,9 +107,9 @@ async function districtCoordinators(districtId: string) {
 
 async function requireDistrict(access: PortalAccess, districtId: string | undefined) {
   const districts = await myDistricts(access);
-  if (!districts.length) throw new ForbiddenError('You don’t lead a chapter or district');
+  if (!districts.length) throw new ForbiddenError('You don’t lead a chapter or district.');
   const district = districtId ? districts.find((d) => d.id === districtId) : districts[0];
-  if (!district) throw new ForbiddenError('You can only see meetings of your own district');
+  if (!district) throw new ForbiddenError('You can only see meetings of your own district.');
   return { district, districts };
 }
 
@@ -310,7 +310,7 @@ export async function saveExcoClub(access: PortalAccess, dateText: string, clubI
     if (isDistrictLevel(access, club.districtId) || (await coordinatesClub(access, club))) {
       throw new ForbiddenError(`Records can be changed by the Coordinator for ${EDIT_DAYS} days. After that, ask the District Director.`);
     }
-    throw new ForbiddenError('Only the chapter’s Coordinator or the District Director records attendance');
+    throw new ForbiddenError('Only the chapter’s Coordinator or the District Director records attendance.');
   }
   const people = await officials(clubId, date);
   const present = new Set(input.presentUserIds);
@@ -324,7 +324,7 @@ export async function saveExcoClub(access: PortalAccess, dateText: string, clubI
   const rep = presidentCame ? null : (input.representativeUserId ?? null);
   if (rep) {
     const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: rep, status: 'ACTIVE' } });
-    if (!member && !people.some((p) => p.userId === rep)) throw new BadRequestError('The representative must be a Volunteer of this chapter');
+    if (!member && !people.some((p) => p.userId === rep)) throw new BadRequestError('The representative must be a Volunteer of this chapter.');
     present.add(rep);
   }
   if (!presidentCame && !rep && present.size > 0) {
@@ -335,7 +335,7 @@ export async function saveExcoClub(access: PortalAccess, dateText: string, clubI
   if (presidentCame) status = 'PRESENT';
   else if (rep) status = 'REPRESENTED';
   else if (input.excused) {
-    if (!note) throw new BadRequestError('Add a note saying why the chapter was excused');
+    if (!note) throw new BadRequestError('Add a note saying why the chapter was excused.');
     status = 'EXCUSED';
   } else status = 'ABSENT';
 
@@ -410,12 +410,12 @@ export async function saveCoordinators(
 ) {
   const date = parseDate(dateText, 'COORDINATORS');
   const district = await prisma.district.findUnique({ where: { id: districtId } });
-  if (!district) throw new NotFoundError('District not found');
-  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only a District Director records the Coordinators meeting');
+  if (!district) throw new NotFoundError('District not found.');
+  if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only a District Director records the Coordinators meeting.');
   const coords = await districtCoordinators(districtId);
   for (const e of entries) {
-    if (!coords.some((c) => c.portalUserId === e.portalUserId)) throw new BadRequestError('Only Coordinators of this district can be marked');
-    if (e.status === 'REPRESENTED') throw new BadRequestError('Coordinators are Present, Excused or Absent');
+    if (!coords.some((c) => c.portalUserId === e.portalUserId)) throw new BadRequestError('Only Coordinators of this district can be marked.');
+    if (e.status === 'REPRESENTED') throw new BadRequestError('Mark each Coordinator as Present, Excused or Absent.');
   }
   await prisma.$transaction(async (tx) => {
     const meeting = await tx.meeting.upsert({

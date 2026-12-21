@@ -34,7 +34,7 @@ export interface Viewer {
 
 export async function loadProject(projectId: string): Promise<ExcellenceProject> {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: excellenceInclude });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   return project;
 }
 
@@ -55,7 +55,7 @@ export async function viewerFor(access: PortalAccess, projectId: string): Promis
   else if (leader) level = 'LEADER';
   else if ((roles.evaluator && (await isAssignedEvaluator(access.portalUserId, projectId))) || roles.moderator) level = 'PANEL';
   else if (isProjectReviewer(access, project)) level = 'DISTRICT';
-  if (!level) throw new ForbiddenError('You can’t see this project’s Excellence report');
-  if (project.status === 'DRAFT' && !leader) throw new NotFoundError('Project not found');
+  if (!level) throw new ForbiddenError('You can’t see this project’s Excellence report.');
+  if (project.status === 'DRAFT' && !leader) throw new NotFoundError('Project not found.');
   return { project, level, roles, leader, privileged: level !== 'DISTRICT' };
 }

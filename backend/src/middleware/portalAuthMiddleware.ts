@@ -33,14 +33,14 @@ export function authenticatePortal(req: Request, _res: Response, next: NextFunct
  */
 export function requireSuperAdmin(req: Request, _res: Response, next: NextFunction): void {
   if (!req.portalUser) {
-    next(new UnauthorizedError('Authentication required'));
+    next(new UnauthorizedError('Please sign in again.'));
     return;
   }
   prisma.portalUser
     .findUnique({ where: { id: req.portalUser.sub }, select: { isSuperAdmin: true, status: true } })
     .then((u) => {
       if (!u || u.status !== 'ACTIVE' || !u.isSuperAdmin) {
-        next(new ForbiddenError('Only the super admin can do this'));
+        next(new ForbiddenError('Only the super admin can do this.'));
         return;
       }
       req.portalUser!.superAdmin = true;

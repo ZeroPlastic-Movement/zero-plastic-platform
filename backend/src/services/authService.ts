@@ -118,10 +118,10 @@ async function signInWithIdentity(input: {
   }
 
   if (user.deletedAt) {
-    throw new ForbiddenError('This account has been deleted');
+    throw new ForbiddenError('This account has been deleted.');
   }
   if (user.status === 'BANNED') {
-    throw new ForbiddenError('This account has been blocked');
+    throw new ForbiddenError('This account has been blocked.');
   }
   // SUSPENDED volunteers can still sign in: the app is view-only for them (design: My Profile 6).
 
@@ -142,12 +142,12 @@ export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterS
     const secondsSinceLast = (Date.now() - recent[0].createdAt.getTime()) / 1000;
     if (secondsSinceLast < CODE_RESEND_SECONDS) {
       throw new TooManyRequestsError(
-        `Please wait ${Math.ceil(CODE_RESEND_SECONDS - secondsSinceLast)} seconds before asking for a new code`,
+        `Please wait ${secondsText(Math.ceil(CODE_RESEND_SECONDS - secondsSinceLast))} before asking for a new code.`,
       );
     }
   }
   if (recent.length >= CODE_MAX_PER_HOUR) {
-    throw new TooManyRequestsError('Too many codes requested. Please try again in an hour');
+    throw new TooManyRequestsError('Too many codes requested. Please try again in an hour.');
   }
 
   const code = generateCode();
@@ -181,7 +181,7 @@ export async function verifyEmailCode(rawEmail: string, code: string): Promise<S
     throw new BadRequestError(WRONG_CODE);
   }
   if (pending.attempts >= CODE_MAX_ATTEMPTS) {
-    throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code');
+    throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
   }
   if (!codesMatch(code, pending.codeHash)) {
     await prisma.emailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
@@ -225,4 +225,8 @@ export async function logout(rawRefreshToken: string): Promise<void> {
     where: { tokenHash: hashToken(rawRefreshToken), revokedAt: null },
     data: { revokedAt: new Date() },
   });
+}
+
+function secondsText(n: number): string {
+  return n === 1 ? '1 second' : `${n} seconds`;
 }

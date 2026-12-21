@@ -193,10 +193,10 @@ async function record(tx: Prisma.TransactionClient, projectId: string, actorId: 
 
 export async function loadForPortal(access: PortalAccess, projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null }, include: detailInclude });
-  if (!project) throw new NotFoundError('Project not found');
-  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only see projects of your own chapter');
+  if (!project) throw new NotFoundError('Project not found.');
+  if (!canSeeProject(access, project)) throw new ForbiddenError('You can only see projects of your own chapter.');
   // District Directors never see drafts (DD journey, status tags).
-  if (project.status === 'DRAFT' && !isProjectLeader(access, project)) throw new NotFoundError('Project not found');
+  if (project.status === 'DRAFT' && !isProjectLeader(access, project)) throw new NotFoundError('Project not found.');
   return project;
 }
 
@@ -208,7 +208,7 @@ export function requireLeader(access: PortalAccess, project: ProjectScope) {
 
 export function requireReviewer(access: PortalAccess, project: ProjectScope) {
   if (!isProjectReviewer(access, project)) {
-    throw new ForbiddenError('Only the District Director can review projects');
+    throw new ForbiddenError('Only the District Director can review projects.');
   }
 }
 
@@ -238,7 +238,7 @@ async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, 
 function checkRadius(fields: ProjectFields) {
   const radii = [fields.checkInRadiusM, fields.checkOutRadiusM ?? undefined, ...(fields.sites ?? []).map((s) => s.checkInRadiusM)];
   if (radii.some((r) => r !== undefined && (r < MIN_RADIUS_M || r > MAX_RADIUS_M))) {
-    throw new BadRequestError(`Check-in radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} m`);
+    throw new BadRequestError(`Check-in radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} m.`);
   }
 }
 
@@ -246,7 +246,7 @@ function checkRadius(fields: ProjectFields) {
 
 export async function createDraft(access: PortalAccess, clubId: string, fields: ProjectFields) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-  if (!club) throw new NotFoundError('Chapter not found');
+  if (!club) throw new NotFoundError('Chapter not found.');
   requireLeader(access, { id: '', clubId, isNational: false, club, districts: [] });
   if (club.status !== 'ACTIVE') throw new ConflictError("A deactivated chapter can't create projects");
   checkRadius(fields);
@@ -264,7 +264,7 @@ export async function createDraft(access: PortalAccess, clubId: string, fields: 
 
 /** National team creates a national project: no chapter; the assigned districts' Directors approve it. */
 export async function createNationalDraft(access: PortalAccess, districtIds: string[], fields: ProjectFields) {
-  if (!access.national) throw new ForbiddenError('Only the national team can create national projects');
+  if (!access.national) throw new ForbiddenError('Only the national team can create national projects.');
   await requireDistricts(districtIds);
   checkRadius(fields);
   const id = await prisma.$transaction(async (tx) => {
@@ -285,14 +285,14 @@ export async function createNationalDraft(access: PortalAccess, districtIds: str
 
 async function requireDistricts(districtIds: string[]) {
   const found = await prisma.district.count({ where: { id: { in: districtIds } } });
-  if (found !== new Set(districtIds).size) throw new BadRequestError('Pick districts that exist');
+  if (found !== new Set(districtIds).size) throw new BadRequestError('Pick districts that exist.');
 }
 
 /** National team changes which District Directors look after a national project. */
 export async function setProjectDistricts(access: PortalAccess, projectId: string, districtIds: string[]) {
   const project = await loadForPortal(access, projectId);
-  if (!project.isNational) throw new BadRequestError('Only national projects have assigned districts');
-  if (!access.national) throw new ForbiddenError('Only the national team can assign districts');
+  if (!project.isNational) throw new BadRequestError('Only national projects have assigned districts.');
+  if (!access.national) throw new ForbiddenError('Only the national team can assign districts.');
   await requireDistricts(districtIds);
   await prisma.$transaction(async (tx) => {
     await tx.projectDistrict.deleteMany({ where: { projectId } });
@@ -319,7 +319,7 @@ export async function updateDraft(access: PortalAccess, projectId: string, field
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   if (!(EDITABLE as readonly string[]).includes(project.status)) {
-    throw new ConflictError('Approved, pending and completed projects can’t be edited');
+    throw new ConflictError('Approved, pending and completed projects can’t be edited.');
   }
   checkRadius(fields);
   await prisma.$transaction(async (tx) => {
@@ -363,12 +363,12 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   if (!(EDITABLE as readonly string[]).includes(project.status)) {
-    throw new ConflictError('This project has already been sent');
+    throw new ConflictError('This project has already been sent.');
   }
   const missing = missingForSubmit(project);
-  if (missing.length) throw new BadRequestError(`Please fill in: ${missing.join(', ')}`);
+  if (missing.length) throw new BadRequestError(`Please fill in: ${missing.join(', ')}.`);
   if (project.startAt!.getTime() < now.getTime() + MIN_DAYS_BEFORE_EVENT * DAY_MS) {
-    throw new BadRequestError(`Projects must be sent at least ${MIN_DAYS_BEFORE_EVENT} days before the event`);
+    throw new BadRequestError(`Projects must be sent at least ${MIN_DAYS_BEFORE_EVENT} days before the event.`);
   }
   const resubmit = project.status !== 'DRAFT';
   await prisma.$transaction(async (tx) => {
@@ -387,7 +387,7 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
 export async function withdraw(access: PortalAccess, projectId: string) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
-  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('Only projects waiting for review can be withdrawn');
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('Only projects waiting for review can be withdrawn.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { status: 'WITHDRAWN' } });
     await record(tx, projectId, access.portalUserId, 'WITHDRAWN');
@@ -399,7 +399,7 @@ export async function deleteProject(access: PortalAccess, projectId: string) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   if (!(EDITABLE as readonly string[]).includes(project.status)) {
-    throw new ConflictError('Only drafts, rejected and withdrawn projects can be deleted');
+    throw new ConflictError('Only drafts, rejected and withdrawn projects can be deleted.');
   }
   await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
 }
@@ -409,9 +409,9 @@ export async function deleteProject(access: PortalAccess, projectId: string) {
 export async function approve(access: PortalAccess, projectId: string, input: { fixedPoints?: number | null } = {}, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
-  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review');
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review.');
   if (project.startAt && project.startAt <= now) {
-    throw new ConflictError('The event date has passed. You can only reject it so the leader can pick a new date');
+    throw new ConflictError('The event date has passed. You can only reject it, so the leader can pick a new date.');
   }
   await prisma.$transaction(async (tx) => {
     // The District Director sets the points; without a choice the creator's suggestion stands.
@@ -441,7 +441,7 @@ export async function setPoints(access: PortalAccess, projectId: string, fixedPo
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId }, select: { status: true } });
-  if (report?.status === 'APPROVED') throw new ConflictError('Points are already added for this project');
+  if (report?.status === 'APPROVED') throw new ConflictError('Points have already been added for this project.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { fixedPoints } });
     await record(tx, projectId, access.portalUserId, 'POINTS_SET', { fixedPoints });
@@ -452,7 +452,7 @@ export async function setPoints(access: PortalAccess, projectId: string, fixedPo
 export async function reject(access: PortalAccess, projectId: string, reason: ProjectRejectReason, note: string) {
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
-  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review');
+  if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { status: 'REJECTED' } });
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: false, reason, note } });
@@ -473,7 +473,7 @@ export async function cancel(access: PortalAccess, projectId: string, reason: Pr
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   const status = displayStatus(project, now);
-  if (status !== 'APPROVED' && status !== 'LIVE') throw new ConflictError('Only approved projects that haven’t ended can be cancelled');
+  if (status !== 'APPROVED' && status !== 'LIVE') throw new ConflictError('Only approved projects that haven’t ended can be cancelled.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({
       where: { id: projectId },
@@ -508,12 +508,12 @@ export interface ScheduleChange {
 export async function changeSchedule(access: PortalAccess, projectId: string, change: ScheduleChange, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
-  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('Only approved projects that haven’t started can be changed');
-  if (change.startAt && change.startAt.getTime() <= now.getTime()) throw new BadRequestError('Pick a time in the future');
+  if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('Only approved projects that haven’t started can be changed.');
+  if (change.startAt && change.startAt.getTime() <= now.getTime()) throw new BadRequestError('Pick a time in the future.');
   if (project.format === 'ONLINE' && (change.latitude !== undefined || change.longitude !== undefined || change.locationName !== undefined)) {
-    throw new BadRequestError('Online projects have a meeting link, not a place');
+    throw new BadRequestError('Online projects have a meeting link, not a place.');
   }
-  if (project.format !== 'ONLINE' && change.meetingUrl !== undefined) throw new BadRequestError('Only online projects have a meeting link');
+  if (project.format !== 'ONLINE' && change.meetingUrl !== undefined) throw new BadRequestError('Only online projects have a meeting link.');
   const data = {
     ...(change.startAt ? { startAt: change.startAt } : {}),
     ...(change.durationMinutes ? { durationMinutes: change.durationMinutes } : {}),
@@ -529,7 +529,7 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
     if (old !== null && typeof old === 'object') return Number(old) !== v; // Decimal
     return old !== v;
   });
-  if (!changed.length) throw new BadRequestError('Nothing changed');
+  if (!changed.length) throw new BadRequestError('Nothing changed.');
   const updated = await prisma.$transaction(async (tx) => {
     const p = await tx.project.update({ where: { id: projectId }, data });
     // Reminders go out again for the new time.
@@ -565,7 +565,7 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
 export async function setRsvpClosed(access: PortalAccess, projectId: string, closed: boolean) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
-  if (displayStatus(project) !== 'APPROVED') throw new ConflictError('RSVP can only be changed before the project starts');
+  if (displayStatus(project) !== 'APPROVED') throw new ConflictError('RSVP can only be changed before the project starts.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { rsvpClosed: closed } });
     await record(tx, projectId, access.portalUserId, closed ? 'RSVP_CLOSED' : 'RSVP_OPENED');
@@ -802,7 +802,7 @@ export async function getForVolunteer(userId: string, projectId: string) {
     where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED', 'SUSPENDED'] } },
     include: detailInclude,
   });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   const mine = await myClubId(userId);
   const event = calendarEvent(project);
   return {
@@ -816,8 +816,8 @@ export async function getForVolunteer(userId: string, projectId: string) {
 /** .ics file for "Add to calendar" (approved projects only). */
 export async function projectIcs(projectId: string) {
   const project = await prisma.project.findFirst({ where: { id: projectId, deletedAt: null, status: 'APPROVED' } });
-  if (!project) throw new NotFoundError('Project not found');
+  if (!project) throw new NotFoundError('Project not found.');
   const event = calendarEvent(project);
-  if (!event) throw new NotFoundError('This project has no date yet');
+  if (!event) throw new NotFoundError('This project has no date yet.');
   return { filename: `${(project.title ?? 'project').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.ics`, ics: icsFor(event) };
 }

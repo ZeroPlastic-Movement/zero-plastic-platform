@@ -22,7 +22,7 @@ export interface MessageInput {
 
 function requireSender(access: PortalAccess, clubId: string) {
   if (!access.clubIds.includes(clubId) && !access.superAdmin) {
-    throw new ForbiddenError('Only the chapter’s leaders can message its Volunteers');
+    throw new ForbiddenError('Only the chapter’s leaders can message its Volunteers.');
   }
 }
 
@@ -58,10 +58,10 @@ async function audienceUserIds(clubId: string, audience: MessageAudience, projec
 
 async function checkAudience(clubId: string, input: Pick<MessageInput, 'audience' | 'projectId'>) {
   if (input.audience === 'ALL') return null;
-  if (!input.projectId) throw new BadRequestError('Pick the project');
+  if (!input.projectId) throw new BadRequestError('Pick the project.');
   const project = await prisma.project.findFirst({ where: { id: input.projectId, deletedAt: null } });
-  if (!project || project.clubId !== clubId) throw new ForbiddenError('You can only message Volunteers going to your own chapter’s projects');
-  if (project.status !== 'APPROVED') throw new BadRequestError('Only approved projects have Volunteers going');
+  if (!project || project.clubId !== clubId) throw new ForbiddenError('You can only message Volunteers going to your own chapter’s projects.');
+  if (project.status !== 'APPROVED') throw new BadRequestError('Only approved projects have Volunteers going.');
   return project;
 }
 
@@ -82,7 +82,7 @@ async function deliver(message: ClubMessage, now: Date) {
 export async function sendMessage(access: PortalAccess, clubId: string, input: MessageInput, now = new Date()) {
   const club = await requireManagedClub(access, clubId);
   requireSender(access, clubId);
-  if (club.status !== 'ACTIVE') throw new ConflictError('A deactivated chapter can’t send messages');
+  if (club.status !== 'ACTIVE') throw new ConflictError('A deactivated chapter can’t send messages.');
   const project = await checkAudience(clubId, input);
   // Coordinators (and the super admin) approve their own push messages.
   const selfApproved = !input.push || (await canApprove(access, clubId));
@@ -117,7 +117,7 @@ const include = {
 
 async function loadMessage(id: string) {
   const m = await prisma.clubMessage.findUnique({ where: { id }, include });
-  if (!m) throw new NotFoundError('Message not found');
+  if (!m) throw new NotFoundError('Message not found.');
   return m;
 }
 
@@ -185,8 +185,8 @@ export async function approvalsFor(access: PortalAccess) {
 
 async function waiting(access: PortalAccess, id: string) {
   const m = await loadMessage(id);
-  if (!(await canApprove(access, m.clubId))) throw new ForbiddenError('Only the chapter’s coordinator can review its push messages');
-  if (m.status !== 'WAITING_APPROVAL') throw new ConflictError('This message was already reviewed');
+  if (!(await canApprove(access, m.clubId))) throw new ForbiddenError('Only the chapter’s coordinator can review its push messages.');
+  if (m.status !== 'WAITING_APPROVAL') throw new ConflictError('This message was already reviewed.');
   return m;
 }
 
@@ -196,7 +196,7 @@ export async function approveMessage(access: PortalAccess, id: string, now = new
     where: { id, status: 'WAITING_APPROVAL' },
     data: { status: 'SENT', reviewedById: access.portalUserId, reviewedAt: now },
   });
-  if (!res.count) throw new ConflictError('This message was already reviewed');
+  if (!res.count) throw new ConflictError('This message was already reviewed.');
   await deliver(m, now);
   const sent = await loadMessage(id);
   await notifyClubLeaders(m.clubId, 'MESSAGE_REVIEWED', {
@@ -213,7 +213,7 @@ export async function rejectMessage(access: PortalAccess, id: string, reason: st
     where: { id, status: 'WAITING_APPROVAL' },
     data: { status: 'REJECTED', reviewedById: access.portalUserId, reviewedAt: now, rejectReason: reason.trim() },
   });
-  if (!res.count) throw new ConflictError('This message was already reviewed');
+  if (!res.count) throw new ConflictError('This message was already reviewed.');
   await notifyClubLeaders(m.clubId, 'MESSAGE_REVIEWED', {
     title: 'Push message not approved',
     body: `“${m.title}”: ${reason.trim()}`,
@@ -226,7 +226,7 @@ export async function rejectMessage(access: PortalAccess, id: string, reason: st
 /** Volunteer app: one message in full (from a notification). Only the chapter's Volunteers who got it. */
 export async function myMessage(userId: string, id: string) {
   const got = await prisma.notification.count({ where: { userId, type: 'CLUB_MESSAGE', link: `message:${id}` } });
-  if (!got) throw new NotFoundError('Message not found');
+  if (!got) throw new NotFoundError('Message not found.');
   const m = await loadMessage(id);
   return { id: m.id, club: m.club, title: m.title, body: m.body, project: m.project, sentAt: m.sentAt };
 }

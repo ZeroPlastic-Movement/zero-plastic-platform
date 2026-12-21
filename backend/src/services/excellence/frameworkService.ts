@@ -36,7 +36,7 @@ export async function listFrameworks(access: PortalAccess) {
 export async function createDraft(access: PortalAccess, input: { fromId?: string | null; name?: string; notes?: string | null }) {
   requireSuperAdmin(access);
   const from = input.fromId ? await prisma.evaluationFramework.findUnique({ where: { id: input.fromId } }) : await currentFramework();
-  if (!from) throw new NotFoundError('Framework not found');
+  if (!from) throw new NotFoundError('Framework not found.');
   const last = await prisma.evaluationFramework.findFirst({ orderBy: { version: 'desc' } });
   const f = await prisma.evaluationFramework.create({
     data: { version: (last?.version ?? 0) + 1, name: input.name ?? from.name, status: 'DRAFT', config: from.config as Prisma.InputJsonValue, notes: input.notes ?? null, createdById: access.portalUserId },
@@ -46,14 +46,14 @@ export async function createDraft(access: PortalAccess, input: { fromId?: string
 
 function shapeCheck(config: FrameworkConfig) {
   if (!config || typeof config !== 'object' || !Array.isArray(config.pillars) || !Array.isArray(config.classifications)) {
-    throw new BadRequestError('The framework must have pillars and classifications');
+    throw new BadRequestError('The framework must have pillars and classifications.');
   }
 }
 
 export async function updateDraft(access: PortalAccess, id: string, input: { name?: string; notes?: string | null; config?: FrameworkConfig }) {
   requireSuperAdmin(access);
   const f = await prisma.evaluationFramework.findUnique({ where: { id } });
-  if (!f) throw new NotFoundError('Framework not found');
+  if (!f) throw new NotFoundError('Framework not found.');
   if (f.status !== 'DRAFT') throw new ConflictError('Active framework versions can’t be changed. Create a new version instead.');
   if (input.config) shapeCheck(input.config);
   const updated = await prisma.evaluationFramework.update({
@@ -66,12 +66,12 @@ export async function updateDraft(access: PortalAccess, id: string, input: { nam
 export async function activate(access: PortalAccess, id: string, effectiveFrom: Date, now = new Date()) {
   requireSuperAdmin(access);
   const f = await prisma.evaluationFramework.findUnique({ where: { id } });
-  if (!f) throw new NotFoundError('Framework not found');
-  if (f.status !== 'DRAFT') throw new ConflictError('Only a draft can be activated');
+  if (!f) throw new NotFoundError('Framework not found.');
+  if (f.status !== 'DRAFT') throw new ConflictError('Only a draft can be activated.');
   const problems = validateFramework(configOf(f));
   if (problems.length) throw new BadRequestError(problems.join('; '));
   // Criterion keys used by in-progress evaluations stay valid because those keep their own version.
-  if (!criteriaOf(configOf(f)).length) throw new BadRequestError('The framework has no criteria');
+  if (!criteriaOf(configOf(f)).length) throw new BadRequestError('The framework has no criteria.');
   const updated = await prisma.evaluationFramework.update({ where: { id }, data: { status: 'ACTIVE', effectiveFrom, activatedAt: now, activatedById: access.portalUserId } });
   return view(updated, (await currentFramework(now)).id);
 }
@@ -79,8 +79,8 @@ export async function activate(access: PortalAccess, id: string, effectiveFrom: 
 export async function deleteDraft(access: PortalAccess, id: string) {
   requireSuperAdmin(access);
   const f = await prisma.evaluationFramework.findUnique({ where: { id } });
-  if (!f) throw new NotFoundError('Framework not found');
-  if (f.status !== 'DRAFT') throw new ConflictError('Only drafts can be deleted');
+  if (!f) throw new NotFoundError('Framework not found.');
+  if (f.status !== 'DRAFT') throw new ConflictError('Only drafts can be deleted.');
   await prisma.evaluationFramework.delete({ where: { id } });
   return { id, deleted: true };
 }
@@ -88,9 +88,9 @@ export async function deleteDraft(access: PortalAccess, id: string) {
 export async function retire(access: PortalAccess, id: string) {
   requireSuperAdmin(access);
   const f = await prisma.evaluationFramework.findUnique({ where: { id } });
-  if (!f || f.status !== 'ACTIVE') throw new NotFoundError('Active framework not found');
+  if (!f || f.status !== 'ACTIVE') throw new NotFoundError('Active framework not found.');
   const others = await prisma.evaluationFramework.count({ where: { status: 'ACTIVE', id: { not: id } } });
-  if (!others) throw new ConflictError('Activate another version before retiring this one');
+  if (!others) throw new ConflictError('Activate another version before retiring this one.');
   await prisma.evaluationFramework.update({ where: { id }, data: { status: 'RETIRED', retiredAt: new Date() } });
   return { id, status: 'RETIRED' };
 }

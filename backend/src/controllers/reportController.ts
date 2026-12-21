@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as reports from '../services/reportService';
+import { reportPdf } from '../services/reportPdfService';
 import { loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -49,4 +50,13 @@ export const highlight = asyncHandler(async (req, res) => {
 // Volunteer app
 export const feedback = asyncHandler(async (req, res) => {
   res.status(201).json(await reports.giveFeedback(req.user!.sub, req.params.projectId, req.body));
+});
+
+export const pdf = asyncHandler(async (req, res) => {
+  const file = await reportPdf(await access(req), req.params.projectId);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.send(file.pdf);
 });

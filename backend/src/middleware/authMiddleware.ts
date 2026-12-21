@@ -32,13 +32,13 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
 export function requireRole(...allowedRoles: string[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
-      next(new UnauthorizedError('Authentication required'));
+      next(new UnauthorizedError('Please sign in again.'));
       return;
     }
 
     const hasRole = req.user.roles.some((role) => allowedRoles.includes(role));
     if (!hasRole) {
-      next(new ForbiddenError('You do not have permission to perform this action'));
+      next(new ForbiddenError('You don’t have permission to do this.'));
       return;
     }
 

@@ -254,6 +254,7 @@ router.post(`${project}/volunteers/:userId/mark-here`, authenticatePortal, proje
 router.get('/reports/export', authenticatePortal, validateQuery(exportReportsQuerySchema), dashboards.reportsCsv);
 router.get('/reports', authenticatePortal, validateQuery(listReportsQuerySchema), reports.list);
 router.get(`${project}/report`, authenticatePortal, reports.get);
+router.get(`${project}/report/pdf`, authenticatePortal, reports.pdf);
 router.put(`${project}/report`, authenticatePortal, validateBody(reportFieldsSchema), reports.save);
 router.post(`${project}/report/submit`, authenticatePortal, reports.submit);
 router.post(`${project}/report/send-back`, authenticatePortal, validateBody(sendBackSchema), reports.sendBack);
@@ -270,7 +271,7 @@ router.post(
   (req, res, next) => {
     const folder = String(req.query.folder ?? '');
     if (!(PORTAL_UPLOAD_FOLDERS as readonly string[]).includes(folder)) {
-      next(new BadRequestError(`folder must be one of: ${PORTAL_UPLOAD_FOLDERS.join(', ')}`));
+      next(new BadRequestError(`folder must be one of: ${PORTAL_UPLOAD_FOLDERS.join(', ')}.`));
       return;
     }
     if (!Buffer.isBuffer(req.body)) {

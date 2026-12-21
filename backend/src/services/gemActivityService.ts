@@ -49,7 +49,7 @@ export interface ActivityInput {
 }
 
 export async function createActivity(input: ActivityInput) {
-  if (!input.name || input.gems == null) throw new BadRequestError('Name and gems are required');
+  if (!input.name || input.gems == null) throw new BadRequestError('Add a name and the number of gems.');
   const last = await prisma.gemActivity.aggregate({ _max: { sortOrder: true } });
   try {
     const a = await prisma.gemActivity.create({
@@ -65,14 +65,14 @@ export async function createActivity(input: ActivityInput) {
     });
     return activityView(a);
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('That activity already exists');
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('That activity already exists.');
     throw err;
   }
 }
 
 export async function updateActivity(id: string, input: ActivityInput) {
   const a = await prisma.gemActivity.findUnique({ where: { id } });
-  if (!a) throw new NotFoundError('Gem activity not found');
+  if (!a) throw new NotFoundError('Gem activity not found.');
   const updated = await prisma.gemActivity.update({
     where: { id },
     data: {
@@ -89,7 +89,7 @@ export async function updateActivity(id: string, input: ActivityInput) {
 /** Remove (archive) an activity: it can't be claimed any more; past gems stay. */
 export async function archiveActivity(id: string, archived: boolean, now = new Date()) {
   const a = await prisma.gemActivity.findUnique({ where: { id } });
-  if (!a) throw new NotFoundError('Gem activity not found');
+  if (!a) throw new NotFoundError('Gem activity not found.');
   if (a.key && archived) throw new BadRequestError('Built-in activities can’t be removed. Set them to fewer gems instead.');
   return activityView(await prisma.gemActivity.update({ where: { id }, data: { archivedAt: archived ? now : null } }));
 }

@@ -34,11 +34,11 @@ export async function awardBonus(
 ) {
   const club = await requireCoordinatorClub(access, clubId);
   const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
-  if (!member) throw new BadRequestError('Points can only be given to this chapter’s Volunteers');
+  if (!member) throw new BadRequestError('Points can only be given to this chapter’s Volunteers.');
   if (input.projectId) {
     const project = await prisma.project.findFirst({ where: { id: input.projectId, clubId, deletedAt: null } });
-    if (!project) throw new BadRequestError('Pick one of this chapter’s projects');
-    if (project.status === 'SUSPENDED') throw new ConflictError('This project is suspended: no points can be given for it');
+    if (!project) throw new BadRequestError('Pick one of this chapter’s projects.');
+    if (project.status === 'SUSPENDED') throw new ConflictError('This project is suspended, so no points can be given for it.');
   }
   const needsApproval = input.points > BONUS_APPROVAL_OVER && !isDistrictLevel(access, club.districtId);
   const before = (await addedTotals([input.userId])).get(input.userId)?.points ?? 0;
@@ -99,7 +99,7 @@ async function view(rows: Awaited<ReturnType<typeof prisma.bonusPoints.findMany<
 
 /** District Director's list: manual points over 100 waiting for approval, plus recent decisions. */
 export async function bonusApprovals(access: PortalAccess) {
-  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors approve manual points');
+  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors approve manual points.');
   const scope = access.national ? {} : { club: { districtId: { in: access.districtIds } } };
   const [waiting, recent] = await Promise.all([
     prisma.bonusPoints.findMany({ where: { ...scope, status: 'WAITING_APPROVAL' }, include: listInclude, orderBy: { createdAt: 'asc' } }),
@@ -121,9 +121,9 @@ export async function bonusesForUser(userId: string) {
 
 async function requireWaiting(access: PortalAccess, bonusId: string) {
   const bonus = await prisma.bonusPoints.findUnique({ where: { id: bonusId }, include: { club: true } });
-  if (!bonus) throw new NotFoundError('Manual points not found');
-  if (!isDistrictLevel(access, bonus.club.districtId)) throw new ForbiddenError('Only the District Director can review these points');
-  if (bonus.status !== 'WAITING_APPROVAL') throw new ConflictError('These points were already reviewed');
+  if (!bonus) throw new NotFoundError('Manual points not found.');
+  if (!isDistrictLevel(access, bonus.club.districtId)) throw new ForbiddenError('Only the District Director can review these points.');
+  if (bonus.status !== 'WAITING_APPROVAL') throw new ConflictError('These points were already reviewed.');
   return bonus;
 }
 
@@ -134,7 +134,7 @@ export async function approveBonus(access: PortalAccess, bonusId: string) {
     where: { id: bonusId, status: 'WAITING_APPROVAL' },
     data: { status: 'ADDED', reviewedById: access.portalUserId, reviewedAt: new Date() },
   });
-  if (!done.count) throw new ConflictError('These points were already reviewed');
+  if (!done.count) throw new ConflictError('These points were already reviewed.');
   await addedNotice(bonus.userId, bonus.points, bonus.reason, before);
   await notifyPortalUsers([bonus.createdById], 'BONUS_REVIEWED', {
     title: `${bonus.points} manual points approved`,
@@ -149,7 +149,7 @@ export async function rejectBonus(access: PortalAccess, bonusId: string, reason:
     where: { id: bonusId, status: 'WAITING_APPROVAL' },
     data: { status: 'REJECTED', reviewedById: access.portalUserId, reviewedAt: new Date(), rejectReason: reason },
   });
-  if (!done.count) throw new ConflictError('These points were already reviewed');
+  if (!done.count) throw new ConflictError('These points were already reviewed.');
   await notifyPortalUsers([bonus.createdById], 'BONUS_REVIEWED', {
     title: `${bonus.points} manual points not approved`,
     body: `Reason: ${reason}`,

@@ -46,8 +46,19 @@ export default function ExplorePage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
-    api<PublicProjects>("/public/projects", { auth: false })
-      .then(setData)
+    // A shared project link (portal "Share link") opens that project: /explore/?project=<id>.
+    const shared = new URLSearchParams(window.location.search).get("project");
+    api<PublicProjects>(
+      shared
+        ? `/public/projects?project=${encodeURIComponent(shared)}`
+        : "/public/projects",
+      { auth: false },
+    )
+      .then((d) => {
+        setData(d);
+        if (shared && d.projects.some((p) => p.id === shared))
+          setSelectedId(shared);
+      })
       .catch((e) => setError(errorMessage(e)));
   }, []);
 

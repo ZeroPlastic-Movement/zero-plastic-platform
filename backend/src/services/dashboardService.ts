@@ -32,7 +32,7 @@ export function monthOf(date: Date): string {
 export function parseMonth(key: string | undefined, now = new Date()): Month {
   const k = key ?? monthOf(now);
   const m = /^(\d{4})-(\d{2})$/.exec(k);
-  if (!m || +m[2] < 1 || +m[2] > 12) throw new BadRequestError('Month must look like 2026-12');
+  if (!m || +m[2] < 1 || +m[2] > 12) throw new BadRequestError('Month must look like 2026-12.');
   const y = +m[1];
   const mo = +m[2] - 1;
   return {
@@ -266,14 +266,14 @@ async function clubActivity(clubId: string, month: Month) {
 
 async function districtScope(access: PortalAccess, districtId: string | undefined) {
   if (districtId) {
-    if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('You can only see your own district');
+    if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('You can only see your own district.');
     const d = await prisma.district.findUnique({ where: { id: districtId } });
-    if (!d) throw new NotFoundError('District not found');
+    if (!d) throw new NotFoundError('District not found.');
     return d;
   }
   if (access.districtIds.length) return prisma.district.findUniqueOrThrow({ where: { id: access.districtIds[0] } });
   if (access.national) return null; // every district
-  throw new ForbiddenError('Only District Directors and the national team see this dashboard');
+  throw new ForbiddenError('Only District Directors and the national team see this dashboard.');
 }
 
 export async function districtDashboard(access: PortalAccess, districtId: string | undefined, monthKey?: string, now = new Date()) {

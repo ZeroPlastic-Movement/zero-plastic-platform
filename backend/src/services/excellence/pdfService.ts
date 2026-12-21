@@ -26,7 +26,7 @@ const num = (v: unknown, dp = 2) => (v === null || v === undefined || v === '' ?
 
 export async function resultPdf(access: PortalAccess, projectId: string): Promise<{ filename: string; pdf: Buffer }> {
   const data = await clubResult(access, projectId);
-  if (!('result' in data) || !data.result) throw new ConflictError('The evaluation report is available once the result is approved and published');
+  if (!('result' in data) || !data.result) throw new ConflictError('The evaluation report is available once the result is approved and published.');
   const r = data.result;
   const p = data.project!;
   const fw = data.framework!;

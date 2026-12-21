@@ -58,9 +58,9 @@ export async function raiseFlag(
 export async function updateFlag(access: PortalAccess, flagId: string, input: { status: ComplianceStatus; resolution?: string | null }) {
   await requireAdmin(access);
   const f = await prisma.complianceFlag.findUnique({ where: { id: flagId } });
-  if (!f) throw new NotFoundError('Flag not found');
+  if (!f) throw new NotFoundError('Flag not found.');
   const closing = input.status === 'SUBSTANTIATED' || input.status === 'DISMISSED';
-  if (closing && !input.resolution?.trim()) throw new BadRequestError('Record the resolution');
+  if (closing && !input.resolution?.trim()) throw new BadRequestError('Record the resolution.');
   await prisma.$transaction(async (tx) => {
     await tx.complianceFlag.update({
       where: { id: flagId },

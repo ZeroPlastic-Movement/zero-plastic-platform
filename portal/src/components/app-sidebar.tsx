@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDownIcon, LogOutIcon, SettingsIcon } from "lucide-react";
-import { canSeeVolunteers, clubIds } from "@/lib/access";
+import { canManageChapters, canSeeVolunteers, clubIds } from "@/lib/access";
 import { api } from "@/lib/api";
 import { VOLUNTEERS_CHANGED } from "@/lib/events";
 import { nav as t } from "@/lib/i18n/en";
@@ -205,6 +205,25 @@ export function AppSidebar({ user }: { user: PortalUser }) {
           );
         })}
       </nav>
+      {canManageChapters(user) ? (
+        <div className="shrink-0 px-4 pt-2">
+          <Link
+            href="/district-settings/"
+            aria-current={
+              pathname.startsWith("/district-settings/") ? "page" : undefined
+            }
+            className={cn(
+              "flex items-center gap-3 rounded-sm px-4 py-2 text-body-md transition-colors hover:bg-sidebar-accent",
+              pathname.startsWith("/district-settings/")
+                ? "font-semibold text-sidebar-primary"
+                : "text-sidebar-foreground",
+            )}
+          >
+            <SettingsIcon className="size-5" />
+            District Settings
+          </Link>
+        </div>
+      ) : null}
       {canSeeVolunteers(user) ? (
         <div className="shrink-0 px-4 py-2">
           <Link

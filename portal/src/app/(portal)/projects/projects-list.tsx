@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BriefcaseIcon,
   ChevronDownIcon,
@@ -125,6 +125,7 @@ function lastMonths(n: number): Array<{ value: string; label: string }> {
 export function ProjectsList() {
   const { user } = useAuth();
   const router = useRouter();
+  const params = useSearchParams();
   const allowed = user
     ? canSeeVolunteers(user) || projectIds(user).length > 0
     : false;
@@ -133,7 +134,8 @@ export function ProjectsList() {
   const [tab, setTab] = useState<Tab>("ALL");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [clubId, setClubId] = useState(ALL);
+  // The chapter page's Projects tab opens this list for one chapter: /projects/?clubId=<id>.
+  const [clubId, setClubId] = useState(params.get("clubId") ?? ALL);
   const [format, setFormat] = useState(ALL);
   const [month, setMonth] = useState(ALL);
   const [page, setPage] = useState(1);

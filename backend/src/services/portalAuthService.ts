@@ -120,10 +120,10 @@ export async function login(rawEmail: string, password: string): Promise<{ user:
   const email = rawEmail.trim().toLowerCase();
   const user = await prisma.portalUser.findUnique({ where: { email }, include: { roles: true } });
   if (!user || !user.passwordHash) {
-    throw new UnauthorizedError('Wrong email or password');
+    throw new UnauthorizedError('Wrong email or password.');
   }
   if (user.lockedUntil && user.lockedUntil > new Date()) {
-    throw new TooManyRequestsError('Too many wrong passwords. Try again in 15 minutes or reset your password');
+    throw new TooManyRequestsError('Too many wrong passwords. Try again in 15 minutes or reset your password.');
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
@@ -136,10 +136,10 @@ export async function login(rawEmail: string, password: string): Promise<{ user:
         lockedUntil: attempts >= MAX_FAILED_LOGINS ? addMinutes(LOCKOUT_MINUTES) : undefined,
       },
     });
-    throw new UnauthorizedError('Wrong email or password');
+    throw new UnauthorizedError('Wrong email or password.');
   }
   if (user.status !== 'ACTIVE') {
-    throw new ForbiddenError('This portal account is disabled');
+    throw new ForbiddenError('This portal account is disabled.');
   }
 
   const updated = await prisma.portalUser.update({
@@ -167,7 +167,7 @@ export async function refreshTokens(rawRefreshToken: string): Promise<PortalToke
   }
   await prisma.portalRefreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
   if (stored.portalUser.status !== 'ACTIVE') {
-    throw new ForbiddenError('This portal account is disabled');
+    throw new ForbiddenError('This portal account is disabled.');
   }
   return issueTokens(stored.portalUser);
 }
@@ -182,7 +182,7 @@ export async function logout(rawRefreshToken: string): Promise<void> {
 export async function getMe(portalUserId: string): Promise<PortalUserDto> {
   const user = await prisma.portalUser.findUnique({ where: { id: portalUserId }, include: { roles: true } });
   if (!user || user.status !== 'ACTIVE') {
-    throw new UnauthorizedError('Portal account not found or disabled');
+    throw new UnauthorizedError('We couldn’t find an active portal account.');
   }
   return { ...toPortalUserDto(user), managedClubIds: await districtClubReach(user.roles) };
 }
@@ -205,10 +205,10 @@ export async function setPasswordWithToken(rawToken: string, newPassword: string
     include: { portalUser: true },
   });
   if (!stored || stored.usedAt || stored.expiresAt < new Date()) {
-    throw new BadRequestError('This link has expired or was already used. Ask for a new one');
+    throw new BadRequestError('This link has expired or was already used. Ask for a new one.');
   }
   if (stored.portalUser.status !== 'ACTIVE') {
-    throw new ForbiddenError('This portal account is disabled');
+    throw new ForbiddenError('This portal account is disabled.');
   }
 
   const passwordHash = await hashPassword(newPassword);

@@ -20,12 +20,12 @@ import { getProject, loadForPortal } from './projectService';
 const MIN_REASON = 10;
 
 function requireSuspender(access: PortalAccess, project: Parameters<typeof isProjectReviewer>[1]) {
-  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director or above can suspend a project');
+  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director or above can suspend a project.');
 }
 
 function cleanReason(reason: string) {
   const r = (reason ?? '').trim();
-  if (r.length < MIN_REASON) throw new BadRequestError(`Give a reason of at least ${MIN_REASON} characters`);
+  if (r.length < MIN_REASON) throw new BadRequestError(`Give a reason of at least ${MIN_REASON} characters.`);
   return r;
 }
 
@@ -64,7 +64,7 @@ async function auditPoints(access: PortalAccess, project: { id: string; title: s
 export async function suspendProject(access: PortalAccess, projectId: string, reason: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireSuspender(access, project);
-  if (project.status === 'SUSPENDED') throw new ConflictError('This project is already suspended');
+  if (project.status === 'SUSPENDED') throw new ConflictError('This project is already suspended.');
   if (project.status !== 'APPROVED') throw new ConflictError('Only approved projects can be suspended. Reject or cancel it instead.');
   const why = cleanReason(reason);
 
@@ -134,7 +134,7 @@ export async function suspendProject(access: PortalAccess, projectId: string, re
 export async function liftSuspension(access: PortalAccess, projectId: string, reason: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireSuspender(access, project);
-  if (project.status !== 'SUSPENDED') throw new ConflictError('This project is not suspended');
+  if (project.status !== 'SUSPENDED') throw new ConflictError('This project is not suspended.');
   const why = cleanReason(reason);
 
   const [entries, bonuses] = await Promise.all([

@@ -15,7 +15,7 @@ export interface PortalAccess {
 export async function loadPortalAccess(portalUserId: string): Promise<PortalAccess> {
   const user = await prisma.portalUser.findUnique({ where: { id: portalUserId }, include: { roles: true } });
   if (!user || user.status !== 'ACTIVE') {
-    throw new UnauthorizedError('Portal account not found or disabled');
+    throw new UnauthorizedError('We couldn’t find an active portal account.');
   }
   const own = user.roles.filter((r) => r.scope === 'CLUB' && r.scopeId).map((r) => r.scopeId!);
   return {
@@ -59,16 +59,16 @@ export function canManageClub(access: PortalAccess, club: { id: string; district
 /** Loads a (not deleted) club the portal user may manage, or throws 404/403. */
 export async function requireManagedClub(access: PortalAccess, clubId: string) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-  if (!club) throw new NotFoundError('Chapter not found');
-  if (!canManageClub(access, club)) throw new ForbiddenError('You can only manage your own chapter');
+  if (!club) throw new NotFoundError('Chapter not found.');
+  if (!canManageClub(access, club)) throw new ForbiddenError('You can only manage your own chapter.');
   return club;
 }
 
 export async function requireDistrictClub(access: PortalAccess, clubId: string) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-  if (!club) throw new NotFoundError('Chapter not found');
+  if (!club) throw new NotFoundError('Chapter not found.');
   if (!isDistrictLevel(access, club.districtId)) {
-    throw new ForbiddenError('Only the District Director can do this');
+    throw new ForbiddenError('Only the District Director can do this.');
   }
   return club;
 }
@@ -86,7 +86,7 @@ export async function isCoordinatorOrAbove(access: PortalAccess, club: { id: str
 export async function requireCoordinatorClub(access: PortalAccess, clubId: string) {
   const club = await requireManagedClub(access, clubId);
   if (!(await isCoordinatorOrAbove(access, club))) {
-    throw new ForbiddenError('Only the chapter’s coordinator or the District Director can do this');
+    throw new ForbiddenError('Only the chapter’s coordinator or the District Director can do this.');
   }
   return club;
 }

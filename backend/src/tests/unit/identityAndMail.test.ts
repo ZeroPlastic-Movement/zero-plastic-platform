@@ -5,8 +5,8 @@ describe('identityProviders', () => {
     process.env.GOOGLE_CLIENT_IDS = '';
     process.env.APPLE_CLIENT_IDS = '';
     const providers = await import('../../services/identityProviders');
-    await expect(providers.verifyGoogleIdToken('x')).rejects.toThrow(/not configured/);
-    await expect(providers.verifyAppleIdentityToken('x')).rejects.toThrow(/not configured/);
+    await expect(providers.verifyGoogleIdToken('x')).rejects.toThrow(/isn’t available right now/);
+    await expect(providers.verifyAppleIdentityToken('x')).rejects.toThrow(/isn’t available right now/);
   });
 
   it('rejects tokens that are not valid JWTs', async () => {

@@ -54,12 +54,12 @@ export function standardAwards(year: number): AwardInput[] {
 async function validate(input: Partial<AwardInput>) {
   const keys = new Set(criteriaOf(configOf(await currentFramework())).map((c) => c.key));
   for (const [k, w] of Object.entries(input.criteriaWeights ?? {})) {
-    if (!keys.has(k)) throw new BadRequestError(`Unknown criterion ${k}`);
-    if (!(typeof w === 'number' && w > 0)) throw new BadRequestError('Criterion weights must be above 0');
+    if (!keys.has(k)) throw new BadRequestError(`Unknown criterion ${k}.`);
+    if (!(typeof w === 'number' && w > 0)) throw new BadRequestError('Criterion weights must be above 0.');
   }
-  if (input.periodStart && input.periodEnd && input.periodEnd <= input.periodStart) throw new BadRequestError('The period must end after it starts');
-  if (input.level === 'PROJECT' && input.method && input.method !== 'WEIGHTED') throw new BadRequestError('Project awards use weighted criteria');
-  if (input.level === 'CLUB' && input.method === 'WEIGHTED') throw new BadRequestError('Club awards use club average or improvement');
+  if (input.periodStart && input.periodEnd && input.periodEnd <= input.periodStart) throw new BadRequestError('The period must end after it starts.');
+  if (input.level === 'PROJECT' && input.method && input.method !== 'WEIGHTED') throw new BadRequestError('Project awards use weighted criteria.');
+  if (input.level === 'CLUB' && input.method === 'WEIGHTED') throw new BadRequestError('Club awards use club average or improvement.');
 }
 
 function view(a: AwardConfig) {
@@ -94,7 +94,7 @@ export async function addStandardAwards(access: PortalAccess, year: number) {
 export async function updateAward(access: PortalAccess, id: string, input: Partial<AwardInput> & { archived?: boolean }) {
   await requireAdmin(access);
   const a = await prisma.awardConfig.findUnique({ where: { id } });
-  if (!a) throw new NotFoundError('Award not found');
+  if (!a) throw new NotFoundError('Award not found.');
   const { archived, ...rest } = input;
   await validate({ level: a.level, ...rest });
   const updated = await prisma.awardConfig.update({
@@ -147,7 +147,7 @@ const avg = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 export async function generateShortlist(access: PortalAccess, awardId: string) {
   await requireAdmin(access);
   const a = await prisma.awardConfig.findUnique({ where: { id: awardId }, include: { candidates: true } });
-  if (!a) throw new NotFoundError('Award not found');
+  if (!a) throw new NotFoundError('Award not found.');
   if (a.candidates.some((c) => c.status === 'WINNER')) throw new ConflictError('A winner has been decided. Remove the decision before regenerating the shortlist.');
   const rows = await eligibleRows(a, a.periodStart, a.periodEnd);
   const framework = configOf(await currentFramework());
@@ -212,8 +212,8 @@ function cmp(a: number[], b: number[]) {
 
 export async function getAward(access: PortalAccess, awardId: string) {
   const a = await prisma.awardConfig.findUnique({ where: { id: awardId }, include: { candidates: { orderBy: { rank: 'asc' } } } });
-  if (!a) throw new NotFoundError('Award not found');
-  if (!access.national && (!a.leaderboardVisible || a.archivedAt)) throw new ForbiddenError('This leaderboard isn’t shared');
+  if (!a) throw new NotFoundError('Award not found.');
+  if (!access.national && (!a.leaderboardVisible || a.archivedAt)) throw new ForbiddenError('This leaderboard isn’t shared.');
   const framework = configOf(await currentFramework());
   const list = access.national ? a.candidates : a.candidates.filter((c) => c.status !== 'NOT_SELECTED');
   return {
@@ -228,7 +228,7 @@ export async function getAward(access: PortalAccess, awardId: string) {
 export async function decideCandidate(access: PortalAccess, candidateId: string, input: { status: 'WINNER' | 'NOT_SELECTED' | 'SHORTLISTED'; note?: string | null }) {
   await requireAdmin(access);
   const c = await prisma.awardCandidate.findUnique({ where: { id: candidateId }, include: { award: true } });
-  if (!c) throw new NotFoundError('Candidate not found');
+  if (!c) throw new NotFoundError('Candidate not found.');
   await prisma.$transaction(async (tx) => {
     await tx.awardCandidate.update({ where: { id: candidateId }, data: { status: input.status, note: input.note ?? null, decidedById: access.portalUserId, decidedAt: new Date() } });
     if (c.award.level === 'PROJECT') await recordEvent(tx, c.subjectId, access.portalUserId, input.status === 'WINNER' ? 'AWARD_WON' : 'AWARD_DECISION', { award: c.award.name, status: input.status });

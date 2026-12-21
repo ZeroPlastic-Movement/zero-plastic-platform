@@ -183,6 +183,34 @@ export function ChapterPage() {
         </div>
       </header>
 
+      {/* Chapters 6: Overview, Projects, Volunteers and Gems tabs (Gems is view only for District Directors). */}
+      <nav className="flex gap-1 border-b" aria-label="Chapter sections">
+        {[
+          { label: "Overview", href: null },
+          { label: "Projects", href: `/projects/?clubId=${club.id}` },
+          { label: "Volunteers", href: `/volunteers/?clubId=${club.id}` },
+          { label: "Gems", href: `/gems/?clubId=${club.id}` },
+        ].map((t) =>
+          t.href ? (
+            <Link
+              key={t.label}
+              href={t.href}
+              className="-mb-px border-b-2 border-transparent px-4 py-2 text-body-md text-muted-foreground hover:text-contrast"
+            >
+              {t.label}
+            </Link>
+          ) : (
+            <span
+              key={t.label}
+              aria-current="page"
+              className="-mb-px border-b-2 border-primary px-4 py-2 text-body-md-strong text-contrast"
+            >
+              {t.label}
+            </span>
+          ),
+        )}
+      </nav>
+
       {deactivated ? (
         <div
           className="flex gap-3 rounded-md bg-warning-light p-4 text-warning"
