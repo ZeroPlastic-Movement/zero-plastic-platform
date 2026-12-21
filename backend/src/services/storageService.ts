@@ -13,7 +13,7 @@ import { BadRequestError } from '../utils/errors';
  * presigned URL, so photos never pass through (or load) the API server.
  */
 
-export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos' | 'founder-inbox';
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos' | 'founder-inbox' | 'excellence-evidence' | 'excellence-private';
 
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -21,7 +21,7 @@ const IMAGE_TYPES: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
+const ALLOWED_TYPES: Record<string, Record<string, string>> = {
   'profile-photos': IMAGE_TYPES,
   'project-photos': IMAGE_TYPES,
   'project-flyers': { ...IMAGE_TYPES, 'application/pdf': 'pdf' },
@@ -44,6 +44,22 @@ const ALLOWED_TYPES: Record<MediaFolder, Record<string, string>> = {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   },
 };
+
+// Excellence report evidence (ZPERS): photos, documents, spreadsheets and short videos. Restricted
+// evidence (finance, attendance, personal records) goes to the private folder.
+const EVIDENCE_TYPES: Record<string, string> = {
+  ...IMAGE_TYPES,
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/csv': 'csv',
+  'video/mp4': 'mp4',
+};
+ALLOWED_TYPES['excellence-evidence'] = EVIDENCE_TYPES;
+ALLOWED_TYPES['excellence-private'] = EVIDENCE_TYPES;
 
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 
@@ -121,7 +137,11 @@ export async function createUploadUrl(req: UploadRequest): Promise<UploadTicket>
   return { key, uploadUrl, publicUrl, expiresInSeconds: UPLOAD_URL_TTL_SECONDS };
 }
 
-const PRIVATE_FOLDERS = new Set<MediaFolder>(['founder-inbox']);
+const PRIVATE_FOLDERS = new Set<MediaFolder>(['founder-inbox', 'excellence-private']);
+
+export function isPrivateFolder(folder: MediaFolder): boolean {
+  return PRIVATE_FOLDERS.has(folder);
+}
 
 /** Short-lived download link for a private file, for the one person allowed to see it. */
 export async function privateDownloadUrl(key: string, filename: string): Promise<string> {

@@ -169,6 +169,9 @@ export function startReminderJob(everyMs = 5 * 60 * 1000) {
   const fail = (err: unknown) => logger.error(`Reminder job failed: ${err instanceof Error ? err.message : String(err)}`);
   const tick = () => {
     runReminders().catch(fail);
+    import('./excellence/reminderService')
+      .then((m) => m.runExcellenceReminders())
+      .catch(fail);
     // Early each month: District Directors pick last month's Volunteer of the month.
     import('./monthService')
       .then(async (m) => {

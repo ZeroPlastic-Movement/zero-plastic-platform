@@ -3,6 +3,7 @@ import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { lockProposal } from './excellence/reportService';
 import { PortalAccess } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -418,6 +419,8 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
     await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', approvedAt: now, fixedPoints } });
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: true } });
     await record(tx, projectId, access.portalUserId, 'APPROVED', fixedPoints !== null ? { fixedPoints } : undefined);
+    // ZPERS: the proposal and its objectives become the approved originals.
+    await lockProposal(tx, projectId, now);
   });
   logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
   await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {

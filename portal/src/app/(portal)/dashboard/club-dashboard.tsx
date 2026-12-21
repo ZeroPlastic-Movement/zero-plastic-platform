@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { api, errorMessage } from "@/lib/api";
 import type { ClubDashboard as Data } from "@/lib/types";
+import { ClubPerformanceSection } from "@/components/excellence/project-cards";
 import {
   AttentionStrip,
   EngagementCard,
@@ -258,6 +259,7 @@ export function ClubDashboard({
           </p>
         )}
       </section>
+      <ClubPerformanceSection clubId={clubId} />
     </div>
   );
 }

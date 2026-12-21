@@ -7,6 +7,7 @@ import {
   Building2Icon,
   ClipboardCheckIcon,
   FileSignatureIcon,
+  GaugeIcon,
   GemIcon,
   GiftIcon,
   HandshakeIcon,
@@ -81,6 +82,14 @@ export const NAV: NavSection[] = [
         href: "/reports/",
         icon: ClipboardCheckIcon,
         show: projectPeople,
+      },
+      // Evaluators on the panel may have no other portal role, so everyone sees it;
+      // the page shows each person only what their role allows.
+      {
+        key: "excellence",
+        href: "/excellence/",
+        icon: GaugeIcon,
+        show: () => true,
       },
       { key: "partners", href: "/partners/", icon: HandshakeIcon, show: leads },
       {

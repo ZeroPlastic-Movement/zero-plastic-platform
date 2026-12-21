@@ -20,6 +20,7 @@ import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
 import * as founderInbox from '../controllers/founderInboxController';
 import * as auditLog from '../controllers/auditController';
+import excellenceRoutes from './excellenceRoutes';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
@@ -261,11 +262,11 @@ router.put(`${project}/attendance/:userId`, authenticatePortal, validateBody(fix
 router.put(`${project}/feedback/:feedbackId`, authenticatePortal, validateBody(highlightSchema), reports.highlight);
 
 // Portal uploads (project cover, partner logos, documents): the file is the raw request body.
-const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files', 'partner-logos'] as const;
+const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files', 'partner-logos', 'excellence-evidence', 'excellence-private'] as const;
 router.post(
   '/media/upload',
   authenticatePortal,
-  express.raw({ type: ['image/*', 'application/pdf', 'application/msword', 'application/vnd.*'], limit: env.storage.maxUploadBytes }),
+  express.raw({ type: ['image/*', 'application/pdf', 'application/msword', 'application/vnd.*', 'text/csv', 'video/mp4'], limit: env.storage.maxUploadBytes }),
   (req, res, next) => {
     const folder = String(req.query.folder ?? '');
     if (!(PORTAL_UPLOAD_FOLDERS as readonly string[]).includes(folder)) {
@@ -278,7 +279,8 @@ router.post(
     }
     storage
       .uploadDirect(folder as storage.MediaFolder, String(req.headers['content-type'] ?? '').split(';')[0], req.body)
-      .then((file) => res.status(201).json(file))
+      // Restricted evidence: no public URL, only "private:<key>" that the API signs on request.
+      .then((file) => res.status(201).json(storage.isPrivateFolder(folder as storage.MediaFolder) ? { key: file.key, publicUrl: `private:${file.key}` } : file))
       .catch(next);
   },
 );
@@ -368,5 +370,8 @@ router.put('/meetings/exco/:date/clubs/:clubId', authenticatePortal, validateBod
 router.get('/meetings/coordinators/:date', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.coordinators);
 router.put('/meetings/coordinators/:date', authenticatePortal, validateBody(coordinatorsAttendanceSchema), meetings.saveCoordinators);
 router.get('/clubs/:clubId/meetings', authenticatePortal, validateQuery(meetingsQuerySchema), meetings.clubRecord);
+
+// Project Excellence Rating System (ZPERS).
+router.use('/excellence', excellenceRoutes);
 
 export default router;

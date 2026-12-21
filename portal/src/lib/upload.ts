@@ -5,7 +5,9 @@ export type UploadFolder =
   | "project-flyers"
   | "report-photos"
   | "report-files"
-  | "partner-logos";
+  | "partner-logos"
+  | "excellence-evidence"
+  | "excellence-private";
 
 export const MAX_UPLOAD_MB = 5;
 
