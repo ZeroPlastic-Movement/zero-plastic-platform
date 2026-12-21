@@ -17,10 +17,10 @@ import { sendApns } from '../config/apns';
 
 export const CLUB_ALERTS = {
   VOLUNTEER_JOINED: { group: 'Volunteers', label: 'New volunteer joins', hint: 'Someone asks to join or joins your club.' },
-  VOLUNTEER_WAITING: {
+  STUDENT_ID_WAITING: {
     group: 'Volunteers',
-    label: 'Volunteer waiting for approval',
-    hint: 'A new member needs your approval before they can RSVP.',
+    label: 'Student ID to check',
+    hint: 'A student sends their student ID number to verify their student profile.',
     universityOnly: true,
   },
   PROJECT_REVIEWED: { group: 'Projects', label: 'Project reviewed', hint: 'The District Director approves or rejects a project.' },
@@ -59,7 +59,7 @@ export const VOLUNTEER_ALERTS = {
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
   INVITE_GEMS: { group: 'Gems', label: 'Friends you invited', hint: 'When a friend joins with your invite code' },
-  MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club approves you' },
+  MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club verifies your student profile, or moves you' },
   CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
   LETTER_UPDATE: { group: 'Awards', label: 'Recommendation letters', hint: 'When your letter is ready or needs changes' },
   MONTH_AWARD: { group: 'Awards', label: 'Volunteer of the month', hint: 'When you are chosen as Volunteer of the month' },
@@ -68,7 +68,7 @@ export const VOLUNTEER_ALERTS = {
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'MONTH_CANDIDATES']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'STUDENT_ID_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'MONTH_CANDIDATES']);
 
 export interface Message {
   title: string;

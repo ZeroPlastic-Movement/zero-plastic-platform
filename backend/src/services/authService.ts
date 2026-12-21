@@ -53,11 +53,11 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function generateCode(): string {
+export function generateCode(): string {
   return crypto.randomInt(0, 10 ** CODE_LENGTH).toString().padStart(CODE_LENGTH, '0');
 }
 
-function codesMatch(code: string, codeHash: string): boolean {
+export function codesMatch(code: string, codeHash: string): boolean {
   const a = Buffer.from(hashToken(code));
   const b = Buffer.from(codeHash);
   return a.length === b.length && crypto.timingSafeEqual(a, b);

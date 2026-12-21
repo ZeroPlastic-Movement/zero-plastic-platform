@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Banner, BottomBar, Button, Card, Empty, ErrorState, Field, ListSkeleton, Row, Screen, Sheet, Tag, TopBar, Txt, useToast } from '@/components/ui';
@@ -44,7 +45,7 @@ export default function LettersScreen() {
       footer={
         d?.canAsk ? (
           <BottomBar>
-            <Button label="Ask for a letter" onPress={() => setAsking(true)} />
+            <Button label="Ask for a letter" onPress={() => (d.needsStudentVerification ? router.push('/verify-student') : setAsking(true))} />
           </BottomBar>
         ) : undefined
       }
@@ -61,6 +62,12 @@ export default function LettersScreen() {
               Your club’s leaders can sign a letter about your volunteering, for a job, a university or a scholarship. You can ask once you have {d.minPoints} points and {d.minProjects} projects attended.
             </Txt>
           </Card>
+          {d.needsStudentVerification ? (
+            <View style={{ marginBottom: space(3) }}>
+              <Banner tone="warning" title="Verify your student profile first" body="To ask for or download a letter, verify that you study at your university: with your university email or student ID number." />
+              <Button kind="outline" small label="Verify student profile" onPress={() => router.push('/verify-student')} />
+            </View>
+          ) : null}
           {d.waiting ? <Banner tone="info" title="Your request is with your club’s leaders" body="You can ask for another letter once they answer." /> : null}
           {!d.canAsk && !d.waiting && d.missing.length ? <Banner tone="warning" title="Not yet" body={`You still need: ${d.missing.join(', ')}.`} /> : null}
           {d.letters.length === 0 ? (
@@ -87,7 +94,10 @@ export default function LettersScreen() {
                       small
                       label="Download letter (PDF)"
                       style={{ marginTop: space(3) }}
-                      onPress={() => openPdf(`/users/me/letters/${l.id}/pdf`, `ZeroPlastic-letter-${l.number ?? l.id.slice(0, 6)}.pdf`).catch((e: Error) => toast(e.message, 'error'))}
+                      onPress={() =>
+                        d.needsStudentVerification
+                          ? router.push('/verify-student')
+                          : openPdf(`/users/me/letters/${l.id}/pdf`, `ZeroPlastic-letter-${l.number ?? l.id.slice(0, 6)}.pdf`).catch((e: Error) => toast(e.message, 'error'))}
                     />
                   ) : null}
                 </Card>

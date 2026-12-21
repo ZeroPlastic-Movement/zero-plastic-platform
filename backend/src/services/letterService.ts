@@ -8,6 +8,7 @@ import { gemTotals } from './gemService';
 import { awardEligibility } from './gemActivityService';
 import { getSetting } from './settingsService';
 import { notifyClubLeaders, notifyVolunteers } from './notificationService';
+import { requireVerifiedStudent, studentVerificationNeeded } from './studentVerificationService';
 
 // Recommendation letters. A Volunteer who meets the rules (compulsory gem activities done, enough
 // volunteer points and projects) asks; a leader of their chapter checks it and approves; the system
@@ -96,12 +97,20 @@ export async function myLetters(userId: string) {
     prisma.recommendationLetter.findMany({ where: { userId }, include: { club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
   ]);
   const waiting = letters.some((l) => l.status === 'WAITING');
-  return { ...rules, canAsk: rules.canAsk && !waiting, waiting, letters: letters.map(letterView) };
+  return {
+    ...rules,
+    canAsk: rules.canAsk && !waiting,
+    waiting,
+    // University chapter Volunteers verify their student profile before asking or downloading.
+    needsStudentVerification: await studentVerificationNeeded(userId),
+    letters: letters.map(letterView),
+  };
 }
 
 export async function requestLetter(userId: string, input: { purpose: string; addressedTo?: string; note?: string }) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, include: { club: true } });
   if (!membership) throw new ForbiddenError('Join a chapter first');
+  await requireVerifiedStudent(userId, 'ask for a recommendation letter');
   const rules = await letterRules(userId);
   if (!rules.canAsk) throw new ForbiddenError(`Not yet: you still need ${rules.missing.join(', ')}`);
   if (await prisma.recommendationLetter.findFirst({ where: { userId, status: 'WAITING' } })) throw new ConflictError('You already have a letter waiting');
@@ -121,6 +130,7 @@ export async function requestLetter(userId: string, input: { purpose: string; ad
 export async function myLetterPdf(userId: string, letterId: string) {
   const l = await prisma.recommendationLetter.findFirst({ where: { id: letterId, userId } });
   if (!l) throw new NotFoundError('Letter not found');
+  await requireVerifiedStudent(userId, 'download your letter');
   return letterPdf(l);
 }
 

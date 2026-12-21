@@ -36,7 +36,10 @@ export type VolunteerAction =
   | "suspend"
   | "activate"
   | "remove"
-  | "move";
+  | "move"
+  | "verify-student"
+  | "reject-student-id"
+  | "unverify-student";
 
 const DONE: Record<VolunteerAction, string> = {
   approve: "approved",
@@ -45,6 +48,9 @@ const DONE: Record<VolunteerAction, string> = {
   activate: "active again",
   remove: "removed from the chapter",
   move: "moved",
+  "verify-student": "verified as a student",
+  "reject-student-id": "not verified: they see your reason in the app",
+  "unverify-student": "no longer verified",
 };
 
 /** Runs one Volunteer action against the API and shows a toast. Throws on failure. */
@@ -141,6 +147,34 @@ export function QuickViewDialog({
   );
 }
 
+/**
+ * Mark a Volunteer as a verified student (President, Coordinator, District Director), with a
+ * comment on what was checked: photo, profile details, student ID.
+ */
+export function VerifyStudentDialog(props: DialogProps) {
+  const v = props.volunteer;
+  return (
+    <Dialog open={v !== null} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        {v ? (
+          <ReasonForm {...props} volunteer={v} kind="verify-student">
+            <dl className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-3 text-body-md">
+              <Row label="Student ID">{v.studentId ?? "Not sent"}</Row>
+              <Row label="Faculty and year">
+                {[v.faculty, v.studyYear ? `Year ${v.studyYear}` : null]
+                  .filter(Boolean)
+                  .join(" · ") || "—"}
+              </Row>
+              <Row label="Email">{v.email ?? "—"}</Row>
+              <Row label="Phone">{v.phone ?? "—"}</Row>
+            </dl>
+          </ReasonForm>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Row({
   label,
   children,
@@ -163,6 +197,40 @@ export function RejectDialog(props: DialogProps) {
       <DialogContent className="sm:max-w-[520px]">
         {props.volunteer ? (
           <ReasonForm {...props} volunteer={props.volunteer} kind="reject" />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Student ID could not be confirmed: the Volunteer sees the reason and can send it again. */
+export function RejectStudentIdDialog(props: DialogProps) {
+  return (
+    <Dialog open={props.volunteer !== null} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        {props.volunteer ? (
+          <ReasonForm
+            {...props}
+            volunteer={props.volunteer}
+            kind="reject-student-id"
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Take back a verification made by mistake. */
+export function UnverifyStudentDialog(props: DialogProps) {
+  return (
+    <Dialog open={props.volunteer !== null} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        {props.volunteer ? (
+          <ReasonForm
+            {...props}
+            volunteer={props.volunteer}
+            kind="unverify-student"
+          />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -194,6 +262,27 @@ export function RemoveDialog(props: DialogProps) {
 }
 
 const REASON_COPY = {
+  "verify-student": {
+    title: (n: string) => `Verify ${n} as a student?`,
+    text: "Check their photo, profile details and student ID. Once verified, they can download their certificate and ask for recommendation letters.",
+    label: "Comment: what did you check?",
+    required: true,
+    button: "Verify student",
+  },
+  "reject-student-id": {
+    title: (n: string) => `Don't verify ${n}?`,
+    text: "They stay in the chapter. They see your reason in the app and can send their student ID again, or use their university email.",
+    label: "Reason",
+    required: true,
+    button: "Don't verify",
+  },
+  "unverify-student": {
+    title: (n: string) => `Take back ${n}'s verification?`,
+    text: "They need to verify again before downloading their certificate or letters. They see your reason in the app.",
+    label: "Reason",
+    required: true,
+    button: "Take back",
+  },
   reject: {
     title: (n: string) => `Reject ${n}?`,
     text: "They can't join this chapter. They see your reason in the app and can pick another chapter.",
@@ -223,14 +312,23 @@ function ReasonForm({
   onOpenChange,
   onDone,
   kind,
-}: DialogProps & { volunteer: ClubVolunteer; kind: keyof typeof REASON_COPY }) {
+  children,
+}: DialogProps & {
+  volunteer: ClubVolunteer;
+  kind: keyof typeof REASON_COPY;
+  children?: React.ReactNode;
+}) {
   const copy = REASON_COPY[kind];
   const [reason, setReason] = useState("");
   const [showError, setShowError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const fieldError =
-    copy.required && reason.trim().length < 2 ? "Enter a reason" : null;
+    copy.required && reason.trim().length < 2
+      ? kind === "verify-student"
+        ? "Enter a comment"
+        : "Enter a reason"
+      : null;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -243,7 +341,9 @@ function ReasonForm({
         clubId,
         volunteer,
         kind,
-        reason.trim() ? { reason: reason.trim() } : {},
+        reason.trim()
+          ? { [kind === "verify-student" ? "note" : "reason"]: reason.trim() }
+          : {},
       );
       onOpenChange(false);
       onDone();
@@ -263,6 +363,7 @@ function ReasonForm({
         <DialogDescription>{copy.text}</DialogDescription>
       </DialogHeader>
       <FormError message={error} />
+      {children}
       <div className="space-y-2">
         <Label htmlFor="volunteer-reason">{copy.label}</Label>
         <Textarea
@@ -287,7 +388,13 @@ function ReasonForm({
         </Button>
         <Button
           type="submit"
-          variant={kind === "reject" ? "default" : "destructive"}
+          variant={
+            kind === "reject" ||
+            kind === "reject-student-id" ||
+            kind === "verify-student"
+              ? "default"
+              : "destructive"
+          }
           disabled={saving}
         >
           {saving ? "Saving…" : copy.button}

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as points from '../services/pointsService';
 import { loadPortalAccess } from '../services/portalAccess';
+import { requireVerifiedStudent } from '../services/studentVerificationService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -31,6 +32,8 @@ export const myCertificateSeen = asyncHandler(async (req, res) => {
 });
 
 export const myCertificate = asyncHandler(async (req, res) => {
+  // University chapter Volunteers verify their student profile first (Nish, 21 Dec 2026).
+  await requireVerifiedStudent(req.user!.sub, 'download your certificate');
   sendPdf(res, await points.certificatePdf(req.user!.sub));
 });
 

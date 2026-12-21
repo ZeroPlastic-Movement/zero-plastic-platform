@@ -39,8 +39,8 @@ describeDb('Demo data (database)', () => {
     const clubs = (await request(app).get('/portal/clubs').set(ddAuth)).body as Array<{ id: string; name: string; type: string }>;
     expect(clubs.map((c) => c.name)).toEqual(['Colombo District Club', 'Demo University Chapter']);
     const uni = clubs.find((c) => c.type === 'UNIVERSITY')!;
-    const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(ddAuth);
-    expect(waiting.body.approvalsWaiting).toBe(3);
+    const waiting = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ verify: 'WAITING' }).set(ddAuth);
+    expect(waiting.body).toMatchObject({ approvalsWaiting: 0, studentIdsWaiting: 2 });
     expect(await prisma.project.count()).toBe(11);
     expect(await prisma.attendance.count()).toBe(14);
     expect(await prisma.rsvp.count()).toBe(22);

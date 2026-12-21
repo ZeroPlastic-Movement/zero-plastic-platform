@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  BadgeCheckIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -35,9 +36,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  StudentVerifyBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
+  studentVerifyLabel,
   volunteerName,
   volunteerStatusLabel,
 } from "@/components/volunteer-badges";
@@ -52,10 +55,21 @@ import type {
 import {
   QuickViewDialog,
   RejectDialog,
+  RejectStudentIdDialog,
+  VerifyStudentDialog,
   runVolunteerAction,
 } from "./volunteer-dialogs";
 
 const IN_CHAPTER = "IN_CHAPTER";
+const ALL_STUDENTS = "ALL";
+
+const VERIFY_OPTIONS = [
+  { value: ALL_STUDENTS, label: "All students" },
+  { value: "VERIFIED", label: "Verified students" },
+  { value: "WAITING", label: "Student ID to check" },
+  { value: "NOT_VERIFIED", label: "Not verified" },
+  { value: "REJECTED", label: "Sent back" },
+];
 const PAGE_SIZE = 25;
 
 const STATUS_OPTIONS = [
@@ -88,6 +102,11 @@ export function VolunteersList() {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(IN_CHAPTER);
+  // University chapters: filter by student profile verification.
+  const [verify, setVerify] = useState(params.get("verify") ?? ALL_STUDENTS);
+  const [idsWaiting, setIdsWaiting] = useState<ClubVolunteer[]>([]);
+  const [verifying, setVerifying] = useState<ClubVolunteer | null>(null);
+  const [notVerifying, setNotVerifying] = useState<ClubVolunteer | null>(null);
   const [page, setPage] = useState(1);
   const [list, setList] = useState<ClubVolunteerPage | null>(null);
   const [pending, setPending] = useState<ClubVolunteer[]>([]);
@@ -140,6 +159,7 @@ export function VolunteersList() {
       volunteersPath(clubId, {
         q: debounced,
         status: status === IN_CHAPTER ? undefined : status,
+        verify: university && verify !== ALL_STUDENTS ? verify : undefined,
         page,
         pageSize: PAGE_SIZE,
       }),
@@ -155,7 +175,7 @@ export function VolunteersList() {
     return () => {
       stale = true;
     };
-  }, [clubId, debounced, status, page, reloadKey]);
+  }, [clubId, university, debounced, status, verify, page, reloadKey]);
 
   useEffect(() => {
     if (!clubId) return;
@@ -173,11 +193,17 @@ export function VolunteersList() {
             volunteersPath(clubId, { status: "PENDING", pageSize: 100 }),
           ).then((r) => r.items)
         : Promise.resolve([] as ClubVolunteer[]),
+      university
+        ? api<ClubVolunteerPage>(
+            volunteersPath(clubId, { verify: "WAITING", pageSize: 100 }),
+          ).then((r) => r.items)
+        : Promise.resolve([] as ClubVolunteer[]),
     ])
-      .then(([total, active, closeToNextLevel, waiting]) => {
+      .then(([total, active, closeToNextLevel, waiting, ids]) => {
         if (stale) return;
         setCounts({ total, active, closeToNextLevel });
         setPending(waiting);
+        setIdsWaiting(ids);
       })
       .catch(() => undefined);
     return () => {
@@ -191,9 +217,11 @@ export function VolunteersList() {
     setList(null);
     setCounts(null);
     setPending([]);
+    setIdsWaiting([]);
     setPage(1);
     setQuery("");
     setStatus(IN_CHAPTER);
+    setVerify(ALL_STUDENTS);
     setStripOpen(false);
     router.replace(`/volunteers/?clubId=${id}`);
   }
@@ -222,6 +250,7 @@ export function VolunteersList() {
           volunteersPath(clubId, {
             q: debounced,
             status: status === IN_CHAPTER ? undefined : status,
+            verify: university && verify !== ALL_STUDENTS ? verify : undefined,
             page: p,
             pageSize: 100,
           }),
@@ -240,6 +269,8 @@ export function VolunteersList() {
         "Faculty",
         "Year",
         "University email",
+        "Student profile",
+        "Student ID",
       ];
       const lines = rows.map((v) =>
         [
@@ -253,6 +284,8 @@ export function VolunteersList() {
           v.faculty ?? "",
           v.studyYear?.toString() ?? "",
           v.universityEmail ?? "",
+          university && v.verifyStatus ? studentVerifyLabel(v.verifyStatus) : "",
+          v.studentId ?? "",
         ]
           .map(csvCell)
           .join(","),
@@ -291,7 +324,10 @@ export function VolunteersList() {
     );
   }
 
-  const filtersOn = Boolean(debounced) || status !== IN_CHAPTER;
+  const filtersOn =
+    Boolean(debounced) ||
+    status !== IN_CHAPTER ||
+    (university && verify !== ALL_STUDENTS);
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   const emptyChapter = list?.total === 0 && !filtersOn;
 
@@ -340,11 +376,71 @@ export function VolunteersList() {
         <Metric label="Close to next level" value={counts?.closeToNextLevel} />
         {university ? (
           <Metric
-            label="Waiting for approval"
-            value={counts ? pending.length : undefined}
+            label="Student IDs to check"
+            value={counts ? idsWaiting.length : undefined}
           />
         ) : null}
       </div>
+
+      {university && idsWaiting.length > 0 ? (
+        <section className="rounded-md border bg-card">
+          <div className="px-6 py-4">
+            <p className="text-body-md-strong text-contrast">
+              {idsWaiting.length}{" "}
+              {idsWaiting.length === 1 ? "student ID" : "student IDs"} to check
+            </p>
+            <p className="text-body-sm text-muted-foreground">
+              Volunteers take part straight away. Verify a student before they
+              download their certificate or recommendation letters. Students
+              with a university email verify themselves.
+            </p>
+          </div>
+          <ul className="divide-y border-t">
+            {idsWaiting.map((v) => (
+              <li
+                key={v.membershipId}
+                className="flex flex-wrap items-center gap-3 px-6 py-3"
+              >
+                <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} size={36} />
+                <span className="min-w-[180px] flex-1">
+                  <Link
+                    href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
+                    className="block text-body-md-strong text-contrast hover:underline"
+                  >
+                    {volunteerName(v)}
+                  </Link>
+                  <span className="block text-body-sm text-muted-foreground">
+                    {[
+                      `Student ID ${v.studentId ?? "—"}`,
+                      v.faculty,
+                      v.studyYear ? `Year ${v.studyYear}` : null,
+                      v.verifyAskedAt ? `Sent ${formatDate(v.verifyAskedAt)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setNotVerifying(v)}
+                  disabled={busy}
+                >
+                  Don&apos;t verify
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => setVerifying(v)}
+                  disabled={busy}
+                >
+                  <BadgeCheckIcon />
+                  Verify
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {university && pending.length > 0 ? (
         <section className="rounded-md border bg-card">
@@ -426,7 +522,7 @@ export function VolunteersList() {
           <p className="text-heading-sm text-contrast">No volunteers yet</p>
           <p className="mx-auto mt-1 max-w-[460px] text-body-md text-muted-foreground">
             {university
-              ? "Volunteers join from the app. You approve each new volunteer here before they join."
+              ? "Volunteers join from the app and take part straight away. Students verify their student profile with a university email, or send you their student ID to check here."
               : "Volunteers join this chapter from the app, and show here straight away."}
           </p>
         </div>
@@ -463,6 +559,28 @@ export function VolunteersList() {
                 </SelectContent>
               </Select>
             </div>
+            {university ? (
+              <div className="w-[210px]">
+                <Select
+                  value={verify}
+                  onValueChange={(v) => {
+                    setVerify(v);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger aria-label="Student profile">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VERIFY_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
           </div>
 
           <div className="overflow-hidden rounded-md border bg-card">
@@ -474,6 +592,7 @@ export function VolunteersList() {
                   <TableHead>Joined</TableHead>
                   <TableHead>Points</TableHead>
                   <TableHead>Status</TableHead>
+                  {university ? <TableHead>Student</TableHead> : null}
                   <TableHead className="pr-6 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -481,7 +600,7 @@ export function VolunteersList() {
                 {list === null && !loadError
                   ? Array.from({ length: 4 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={6} className="px-6 py-4">
+                        <TableCell colSpan={university ? 7 : 6} className="px-6 py-4">
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -489,7 +608,7 @@ export function VolunteersList() {
                   : null}
                 {list?.items.length === 0 && filtersOn ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="py-16 text-center">
+                    <TableCell colSpan={university ? 7 : 6} className="py-16 text-center">
                       <p className="text-heading-sm text-contrast">
                         No matches
                       </p>
@@ -502,6 +621,7 @@ export function VolunteersList() {
                         onClick={() => {
                           setQuery("");
                           setStatus(IN_CHAPTER);
+                          setVerify(ALL_STUDENTS);
                           setPage(1);
                         }}
                       >
@@ -549,6 +669,13 @@ export function VolunteersList() {
                     <TableCell>
                       <VolunteerStatusBadge status={v.status} />
                     </TableCell>
+                    {university ? (
+                      <TableCell>
+                        {v.verifyStatus ? (
+                          <StudentVerifyBadge status={v.verifyStatus} />
+                        ) : null}
+                      </TableCell>
+                    ) : null}
                     <TableCell className="pr-6 text-right">
                       <Link
                         href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
@@ -605,6 +732,22 @@ export function VolunteersList() {
         }}
         busy={busy}
       />
+      {clubId ? (
+        <VerifyStudentDialog
+          clubId={clubId}
+          volunteer={verifying}
+          onOpenChange={(o) => !o && setVerifying(null)}
+          onDone={reload}
+        />
+      ) : null}
+      {clubId ? (
+        <RejectStudentIdDialog
+          clubId={clubId}
+          volunteer={notVerifying}
+          onOpenChange={(o) => !o && setNotVerifying(null)}
+          onDone={reload}
+        />
+      ) : null}
       {clubId ? (
         <RejectDialog
           clubId={clubId}

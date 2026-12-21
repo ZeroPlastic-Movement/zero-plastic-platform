@@ -1,5 +1,5 @@
 import { districtClubName } from '../utils/sriLanka';
-import { ClubType, MembershipStatus, Prisma } from '@prisma/client';
+import { ClubType, MembershipStatus, Prisma, StudentVerifyStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor } from './pointsService';
 import {
@@ -15,6 +15,7 @@ import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
 import { notifyVolunteers } from './notificationService';
 import { positionsForUser } from './positionService';
+import { cleanDomains } from './studentVerificationService';
 
 // Portal side of districts, chapters and volunteers (design: chapter leader journeys 6, 7, 9;
 // District Director journeys 4, 5, 7). Every call is scoped by the caller's portal roles.
@@ -142,11 +143,19 @@ export async function updateClub(
     type?: ClubType;
     university?: string;
     districtId?: string;
+    emailDomains?: string[];
   },
 ) {
   const club = await requireManagedClub(access, clubId);
-  const { type, districtId, university, ...profile } = input;
+  const { type, districtId, university, emailDomains, ...profile } = input;
   const locked: Prisma.ClubUpdateInput = {};
+  if (emailDomains !== undefined) {
+    // A domain verifies students without a leader, so only the District Director and above set it.
+    if (!isDistrictLevel(access, club.districtId)) {
+      throw new ForbiddenError('University email domains are set by the District Director');
+    }
+    locked.emailDomains = cleanDomains(emailDomains);
+  }
   if (type !== undefined || districtId !== undefined || university !== undefined) {
     if (!isDistrictLevel(access, club.districtId)) {
       throw new ForbiddenError('Chapter type, university and district are set by the District Director');
@@ -278,12 +287,13 @@ export async function deleteClub(access: PortalAccess, clubId: string, confirmNa
 export async function listClubVolunteers(
   access: PortalAccess,
   clubId: string,
-  query: { status?: MembershipStatus; q?: string; page: number; pageSize: number },
+  query: { status?: MembershipStatus; verify?: StudentVerifyStatus; q?: string; page: number; pageSize: number },
 ) {
   await requireManagedClub(access, clubId);
   const where: Prisma.ClubMembershipWhereInput = {
     clubId,
     status: query.status ?? { in: ['ACTIVE', 'SUSPENDED'] },
+    ...(query.verify ? { verifyStatus: query.verify } : {}),
     ...(query.q
       ? {
           user: {
@@ -307,6 +317,10 @@ export async function listClubVolunteers(
     prisma.clubMembership.count({ where }),
     prisma.clubMembership.count({ where: { clubId, status: 'PENDING' } }),
   ]);
+  // Student IDs sent by Volunteers, waiting for leaders to check.
+  const studentIdsWaiting = await prisma.clubMembership.count({
+    where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] }, verifyStatus: 'WAITING' },
+  });
   const previousNames = await clubNames(items.map((m) => m.previousClubId));
   const totals = await addedTotals(items.map((m) => m.userId));
   const closeToNextLevel = await countCloseToNextLevel(clubId);
@@ -322,6 +336,7 @@ export async function listClubVolunteers(
     pageSize: query.pageSize,
     // Sidebar badge / approvals strip.
     approvalsWaiting: pendingCount,
+    studentIdsWaiting,
   };
 }
 
@@ -362,6 +377,13 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     faculty: m.faculty,
     studyYear: m.studyYear,
     universityEmail: m.universityEmail,
+    // Verified student profile (university chapters).
+    verifyStatus: m.verifyStatus,
+    verifyMethod: m.verifyMethod,
+    studentId: m.studentId,
+    verifyAskedAt: m.verifyAskedAt,
+    verifiedAt: m.verifiedAt,
+    verifyReason: m.verifyReason,
     previousClubId: m.previousClubId,
     previousClubName: m.previousClubId ? (previousNames.get(m.previousClubId) ?? null) : null,
     reason: m.reason,

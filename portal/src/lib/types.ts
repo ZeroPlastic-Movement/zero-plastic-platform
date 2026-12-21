@@ -74,6 +74,8 @@ export interface ClubDetails {
   logoUrl: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  /** University chapters: email domains that verify a student by email code. */
+  emailDomains?: string[];
   district: { id: string; name: string };
   stats: { volunteers: number; projects: number };
   leaders: Array<{
@@ -91,6 +93,12 @@ export type VolunteerStatus =
   | "REJECTED"
   | "REMOVED"
   | "LEFT";
+
+export type StudentVerifyStatus =
+  | "NOT_VERIFIED"
+  | "WAITING"
+  | "VERIFIED"
+  | "REJECTED";
 
 export type VolunteerType =
   | "UNIVERSITY_STUDENT"
@@ -114,6 +122,13 @@ export interface ClubVolunteer {
   faculty: string | null;
   studyYear: number | null;
   universityEmail: string | null;
+  /** Verified student profile (university chapters). */
+  verifyStatus?: StudentVerifyStatus;
+  verifyMethod?: "UNIVERSITY_EMAIL" | "STUDENT_ID" | null;
+  studentId?: string | null;
+  verifyAskedAt?: string | null;
+  verifiedAt?: string | null;
+  verifyReason?: string | null;
   previousClubId: string | null;
   previousClubName: string | null;
   reason: string | null;
@@ -129,6 +144,8 @@ export interface ClubVolunteerPage {
   page: number;
   pageSize: number;
   approvalsWaiting: number;
+  /** University chapters: student IDs sent by Volunteers, waiting to be checked. */
+  studentIdsWaiting?: number;
   closeToNextLevel: number;
 }
 
