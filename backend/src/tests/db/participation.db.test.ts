@@ -197,6 +197,16 @@ describeDb('RSVP and event day (database)', () => {
     expect(res.body.canMarkHere).toBe(false);
     expect((await request(app).post(`/projects/${p.id}/check-in`).set(noShow.auth).send(PIN)).status).toBe(409);
     expect((await request(app).post(`/projects/${p.id}/check-out`).set(stayed.auth).send({})).status).toBe(409);
+
+    // App "You forgot to check out" popup (After project 5) reads checkOutType AUTO from my projects.
+    const mine = await request(app).get('/users/me/projects?when=PAST').set(stayed.auth).expect(200);
+    const item = mine.body.items.find((i: { id: string }) => i.id === p.id);
+    expect(item.attendance).toMatchObject({ checkedOutAt: null, checkOutType: 'AUTO' });
+    const theirs = await request(app).get('/users/me/projects?when=PAST').set(left.auth).expect(200);
+    expect(theirs.body.items.find((i: { id: string }) => i.id === p.id).attendance.checkOutType).toBe('EARLY');
+
+    // Monitor map: zones and check-in pins.
+    expect(res.body.zones[0]).toMatchObject({ latitude: PIN.latitude, longitude: PIN.longitude });
   });
 
   it('moving a volunteer to another chapter cancels their upcoming RSVPs', async () => {
