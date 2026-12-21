@@ -83,6 +83,12 @@ interface Draft {
   transportNote: string;
   rsvpQuestion: string;
   sites: SiteDraft[];
+  /** Trail projects: Volunteers check out at a different finish point. */
+  separateCheckOut: boolean;
+  checkOutLocationName: string;
+  checkOutLatitude: string;
+  checkOutLongitude: string;
+  checkOutRadiusM: number;
   /** New national project: districts whose Directors approve it. */
   districtIds: string[];
   documents: Array<{ fileName: string; url: string }>;
@@ -122,6 +128,11 @@ const EMPTY: Draft = {
   transportNote: "",
   rsvpQuestion: "",
   sites: [],
+  separateCheckOut: false,
+  checkOutLocationName: "",
+  checkOutLatitude: "",
+  checkOutLongitude: "",
+  checkOutRadiusM: 200,
   districtIds: [],
   documents: [],
 };
@@ -170,6 +181,11 @@ function fromProject(p: PortalProject): Draft {
       longitude: String(x.longitude),
       checkInRadiusM: x.checkInRadiusM,
     })),
+    separateCheckOut: p.separateCheckOut ?? false,
+    checkOutLocationName: p.checkOutPoint?.name ?? "",
+    checkOutLatitude: p.checkOutPoint?.latitude?.toString() ?? "",
+    checkOutLongitude: p.checkOutPoint?.longitude?.toString() ?? "",
+    checkOutRadiusM: p.checkOutPoint?.radiusM ?? 200,
     districtIds: (p.districts ?? []).map((d) => d.id),
     documents: p.documents,
   };
@@ -204,6 +220,17 @@ function toBody(d: Draft, step: number): Record<string, unknown> {
         longitude: Number(x.longitude),
         checkInRadiusM: x.checkInRadiusM,
       }));
+    body.separateCheckOut = d.separateCheckOut;
+    if (d.separateCheckOut) {
+      body.checkOutLocationName = d.checkOutLocationName.trim();
+      body.checkOutLatitude = coordOk(d.checkOutLatitude)
+        ? Number(d.checkOutLatitude)
+        : null;
+      body.checkOutLongitude = coordOk(d.checkOutLongitude)
+        ? Number(d.checkOutLongitude)
+        : null;
+      body.checkOutRadiusM = d.checkOutRadiusM;
+    }
   }
   if (d.format === "ONLINE" && d.meetingUrl.trim())
     body.meetingUrl = d.meetingUrl.trim();
@@ -254,6 +281,16 @@ function stepErrors(d: Draft, step: number): Errors {
         e.latitude = "Enter a latitude between -90 and 90";
       if (d.longitude === "" || Number.isNaN(lng) || lng < -180 || lng > 180)
         e.longitude = "Enter a longitude between -180 and 180";
+      if (d.separateCheckOut) {
+        if (!d.checkOutLocationName.trim())
+          e.checkOutLocationName = "Enter the finish point";
+        const flat = Number(d.checkOutLatitude);
+        const flng = Number(d.checkOutLongitude);
+        if (!coordOk(d.checkOutLatitude) || flat < -90 || flat > 90)
+          e.checkOutLatitude = "Enter a latitude between -90 and 90";
+        if (!coordOk(d.checkOutLongitude) || flng < -180 || flng > 180)
+          e.checkOutLongitude = "Enter a longitude between -180 and 180";
+      }
     }
     if (d.format === "ONLINE" && !/^https?:\/\/\S+$/.test(d.meetingUrl.trim()))
       e.meetingUrl = "Enter the meeting link (starting with https://)";
@@ -953,6 +990,7 @@ function StepDate({
             </p>
           </div>
           <ExtraSites draft={draft} set={set} />
+          <FinishPoint draft={draft} set={set} errors={errors} />
         </>
       )}
 
@@ -1001,6 +1039,129 @@ function StepDate({
 
       <DiscoverFields draft={draft} set={set} />
     </>
+  );
+}
+
+/** Trail projects (e.g. Zero Plastic Trail): check in at the start, check out at the finish. */
+function FinishPoint({
+  draft,
+  set,
+  errors,
+}: {
+  draft: Draft;
+  set: (patch: Partial<Draft>) => void;
+  errors: Errors;
+}) {
+  return (
+    <div className="space-y-4 rounded-md border p-4">
+      <div className="space-y-2">
+        <p className="text-body-md-strong text-contrast">
+          Do Volunteers check out at a different place from where they check
+          in?
+        </p>
+        <div className="flex gap-6">
+          {[
+            [false, "No, same place"],
+            [true, "Yes, a trail with a finish point"],
+          ].map(([value, label]) => (
+            <label
+              key={String(value)}
+              className="flex items-center gap-2 text-body-md"
+            >
+              <input
+                type="radio"
+                name="separate-check-out"
+                checked={draft.separateCheckOut === value}
+                onChange={() =>
+                  set({ separateCheckOut: value as boolean })
+                }
+                className="accent-[var(--brand)]"
+              />
+              {label as string}
+            </label>
+          ))}
+        </div>
+        <p className="text-body-sm text-muted-foreground">
+          For trails like the Zero Plastic Trail: Volunteers check in at the
+          start (the location above) and check out at the finish. Points count
+          from check-in to check-out.
+        </p>
+      </div>
+      {draft.separateCheckOut ? (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="finish-name">Finish point</Label>
+            <Input
+              id="finish-name"
+              value={draft.checkOutLocationName}
+              maxLength={300}
+              onChange={(e) => set({ checkOutLocationName: e.target.value })}
+              placeholder="e.g. Mount Lavinia Beach, lifeguard tower"
+              aria-invalid={Boolean(errors.checkOutLocationName)}
+            />
+            <FieldError message={errors.checkOutLocationName} />
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="finish-lat">Finish latitude</Label>
+              <Input
+                id="finish-lat"
+                inputMode="decimal"
+                value={draft.checkOutLatitude}
+                onChange={(e) =>
+                  set({ checkOutLatitude: e.target.value.trim() })
+                }
+                aria-invalid={Boolean(errors.checkOutLatitude)}
+              />
+              <FieldError message={errors.checkOutLatitude} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="finish-lng">Finish longitude</Label>
+              <Input
+                id="finish-lng"
+                inputMode="decimal"
+                value={draft.checkOutLongitude}
+                onChange={(e) =>
+                  set({ checkOutLongitude: e.target.value.trim() })
+                }
+                aria-invalid={Boolean(errors.checkOutLongitude)}
+              />
+              <FieldError message={errors.checkOutLongitude} />
+            </div>
+          </div>
+          {draft.checkOutLatitude && draft.checkOutLongitude ? (
+            <a
+              className="text-body-sm text-link underline"
+              href={`https://www.google.com/maps?q=${encodeURIComponent(`${draft.checkOutLatitude},${draft.checkOutLongitude}`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check the finish pin on a map
+            </a>
+          ) : null}
+          <div className="space-y-2">
+            <Label htmlFor="finish-radius">
+              Check-out radius: {draft.checkOutRadiusM} m
+            </Label>
+            <input
+              id="finish-radius"
+              type="range"
+              min={25}
+              max={400}
+              step={25}
+              value={draft.checkOutRadiusM}
+              onChange={(e) => set({ checkOutRadiusM: Number(e.target.value) })}
+              className="w-full accent-[var(--brand)]"
+            />
+            <p className="text-body-sm text-muted-foreground">
+              Volunteers can only check out this close to the finish pin. If
+              someone can&apos;t (for example their phone died), mark them as
+              finished with Fix attendance in the report.
+            </p>
+          </div>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -1266,6 +1427,11 @@ function StepReview({
                 : "—"}
             </Row>
             <Row label="Check-in radius">{draft.checkInRadiusM} m</Row>
+            <Row label="Check-out">
+              {draft.separateCheckOut
+                ? `At the finish: ${draft.checkOutLocationName || "—"} (${draft.checkOutLatitude || "?"}, ${draft.checkOutLongitude || "?"}, ${draft.checkOutRadiusM} m)`
+                : "Same place as check-in"}
+            </Row>
           </>
         )}
         <Row label="Expected">

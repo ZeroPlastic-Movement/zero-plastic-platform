@@ -61,7 +61,7 @@ export type ClubDetails = {
 
 // SUSPENDED: a District Director found it fake or unethical; shown in red, its points taken back.
 export type ProjectStatus = 'APPROVED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'SUSPENDED';
-export type MyStatus = 'CANT_GO' | 'GOING' | 'CHECKED_IN' | 'CHECKED_OUT' | 'ATTENDED' | 'LEFT_EARLY' | 'NO_SHOW' | null;
+export type MyStatus = 'CANT_GO' | 'GOING' | 'CHECKED_IN' | 'CHECKED_OUT' | 'ATTENDED' | 'LEFT_EARLY' | 'NO_SHOW' | 'NO_CHECK_OUT' | null;
 
 export type Project = {
   id: string;
@@ -78,6 +78,9 @@ export type Project = {
   longitude: number | null;
   checkInRadiusM: number | null;
   sites: { id: string; name: string; latitude: number; longitude: number; checkInRadiusM: number }[];
+  /** Trail projects: check in at the start, check out at this finish point. */
+  separateCheckOut?: boolean;
+  checkOutPoint?: { name: string | null; latitude: number | null; longitude: number | null; radiusM: number | null } | null;
   fixedPoints: number | null;
   causes: string[];
   skillsNeeded: string[];

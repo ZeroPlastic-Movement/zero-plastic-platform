@@ -70,6 +70,11 @@ export interface ProjectFields {
   latitude?: number;
   longitude?: number;
   checkInRadiusM?: number;
+  separateCheckOut?: boolean;
+  checkOutLocationName?: string | null;
+  checkOutLatitude?: number | null;
+  checkOutLongitude?: number | null;
+  checkOutRadiusM?: number | null;
   meetingUrl?: string;
   expectedParticipants?: number;
   causes?: string[];
@@ -132,6 +137,7 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     latitude: p.latitude === null ? null : Number(p.latitude),
     longitude: p.longitude === null ? null : Number(p.longitude),
     checkInRadiusM: p.checkInRadiusM,
+    ...trailFields(p),
     meetingUrl: p.meetingUrl,
     expectedParticipants: p.expectedParticipants,
     ...discoverFields(p),
@@ -158,6 +164,21 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     resubmitted: p.status === 'PENDING_REVIEW' && p.reviews.some((r) => !r.approved),
     history: p.history.map(({ type, actorId, data, createdAt }) => ({ type, actorId, data, createdAt })),
     committee: p.committee.map(committeeView),
+  };
+}
+
+/** Trail projects: the finish point where Volunteers check out (null when check-out is where they checked in). */
+export function trailFields(p: Pick<Project, 'separateCheckOut' | 'checkOutLocationName' | 'checkOutLatitude' | 'checkOutLongitude' | 'checkOutRadiusM'>) {
+  return {
+    separateCheckOut: p.separateCheckOut,
+    checkOutPoint: p.separateCheckOut
+      ? {
+          name: p.checkOutLocationName,
+          latitude: p.checkOutLatitude === null ? null : Number(p.checkOutLatitude),
+          longitude: p.checkOutLongitude === null ? null : Number(p.checkOutLongitude),
+          radiusM: p.checkOutRadiusM,
+        }
+      : null,
   };
 }
 
@@ -198,6 +219,7 @@ function fieldData(fields: ProjectFields): Prisma.ProjectUncheckedUpdateInput {
     ...(skillsNeeded ? { skillsNeeded: cleanTags(skillsNeeded, SKILLS) } : {}),
     ...(transportNote !== undefined ? { transportNote: transportNote?.trim() || null } : {}),
     ...(rsvpQuestion !== undefined ? { rsvpQuestion: rsvpQuestion?.trim() || null } : {}),
+    ...(fields.checkOutLocationName !== undefined ? { checkOutLocationName: fields.checkOutLocationName?.trim() || null } : {}),
   };
 }
 
@@ -213,7 +235,7 @@ async function replaceChildren(tx: Prisma.TransactionClient, projectId: string, 
 }
 
 function checkRadius(fields: ProjectFields) {
-  const radii = [fields.checkInRadiusM, ...(fields.sites ?? []).map((s) => s.checkInRadiusM)];
+  const radii = [fields.checkInRadiusM, fields.checkOutRadiusM ?? undefined, ...(fields.sites ?? []).map((s) => s.checkInRadiusM)];
   if (radii.some((r) => r !== undefined && (r < MIN_RADIUS_M || r > MAX_RADIUS_M))) {
     throw new BadRequestError(`Check-in radius must be between ${MIN_RADIUS_M} and ${MAX_RADIUS_M} m`);
   }
@@ -325,6 +347,12 @@ export function missingForSubmit(p: Project): string[] {
     need(p.latitude, 'latitude');
     need(p.longitude, 'longitude');
     need(p.checkInRadiusM, 'checkInRadiusM');
+  }
+  if (p.format === 'IN_PERSON' && p.separateCheckOut) {
+    need(p.checkOutLocationName, 'checkOutLocationName');
+    need(p.checkOutLatitude, 'checkOutLatitude');
+    need(p.checkOutLongitude, 'checkOutLongitude');
+    need(p.checkOutRadiusM, 'checkOutRadiusM');
   }
   if (p.format === 'ONLINE') need(p.meetingUrl, 'meetingUrl');
   return missing;
@@ -676,6 +704,9 @@ export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = 
     longitude: full.longitude,
     checkInRadiusM: full.checkInRadiusM,
     sites: full.sites,
+    // Trail: check out at the finish point.
+    separateCheckOut: full.separateCheckOut,
+    checkOutPoint: full.checkOutPoint,
     // Points for attending: a set number, or null for 10 points an hour.
     fixedPoints: full.fixedPoints,
     expectedParticipants: full.expectedParticipants,

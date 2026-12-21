@@ -103,6 +103,29 @@ export function PointsAndSites({
           </ul>
         </Row>
       ) : null}
+      {p.separateCheckOut && p.checkOutPoint ? (
+        <Row icon={MapPinnedIcon} label="Check-out at the finish (trail)">
+          {p.checkOutPoint.latitude !== null &&
+          p.checkOutPoint.longitude !== null ? (
+            <a
+              className="text-link hover:underline"
+              href={`https://www.google.com/maps?q=${p.checkOutPoint.latitude},${p.checkOutPoint.longitude}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {p.checkOutPoint.name ?? "Finish point"}
+            </a>
+          ) : (
+            (p.checkOutPoint.name ?? "Not set yet")
+          )}
+          {p.checkOutPoint.radiusM ? (
+            <span className="text-body-sm text-muted-foreground">
+              {" "}
+              · {p.checkOutPoint.radiusM} m
+            </span>
+          ) : null}
+        </Row>
+      ) : null}
       <Row icon={AwardIcon} label="Points">
         {pointsText(p)}
         {canChange && approved ? (

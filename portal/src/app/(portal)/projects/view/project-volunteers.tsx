@@ -32,6 +32,8 @@ const STATUS: Record<AttendanceStatus, { label: string; tone: string }> = {
   ATTENDED: { label: "Attended", tone: "brand" },
   LEFT_EARLY: { label: "Left early", tone: "amber" },
   NO_SHOW: { label: "No-show", tone: "accent" },
+  // Trail: never checked out at the finish (fix it in the report).
+  NO_CHECK_OUT: { label: "Didn't check out at finish", tone: "amber" },
 };
 
 /** Live projects refresh on their own so leaders can watch check-ins come in. */

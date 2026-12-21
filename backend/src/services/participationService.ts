@@ -19,6 +19,8 @@ export const JOIN_OPENS_MIN = 15;
 export const POINTS_PER_HOUR = 10;
 const STEP_MIN = 15;
 const MIN = 60 * 1000;
+/** Trail projects: check-out at the finish stays open this long after the end time (late walkers). */
+export const TRAIL_CHECK_OUT_GRACE_MIN = 120;
 
 export class EarlyCheckOutError extends AppError {
   constructor() {
@@ -33,7 +35,9 @@ export type AttendanceStatus =
   | 'CHECKED_OUT'
   | 'ATTENDED'
   | 'LEFT_EARLY'
-  | 'NO_SHOW';
+  | 'NO_SHOW'
+  // Trail project ended and the Volunteer never checked out at the finish: no points until a leader fixes it.
+  | 'NO_CHECK_OUT';
 
 /** Distance in metres between two points (haversine). */
 export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -45,11 +49,16 @@ export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-type Clock = Pick<Project, 'startAt' | 'durationMinutes'> & { fixedPoints?: number | null };
+type Clock = Pick<Project, 'startAt' | 'durationMinutes'> & { fixedPoints?: number | null; separateCheckOut?: boolean };
 
-/** When the volunteer counts as checked out: their own check-out, or the end time if they forgot. */
+/**
+ * When the volunteer counts as checked out: their own check-out, or the end time if they forgot.
+ * Trail projects have no automatic check-out: the walk counts only once they check out at the finish
+ * (or a leader marks them as finished with "Fix attendance").
+ */
 function effectiveCheckOut(project: Clock, att: Pick<Attendance, 'checkedOutAt'>, now: Date): Date | null {
   if (att.checkedOutAt) return att.checkedOutAt;
+  if (project.separateCheckOut) return null;
   const end = endOf(project);
   return end && now >= end ? end : null;
 }
@@ -60,6 +69,8 @@ export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedIn
   const end = endOf(project);
   if (!start || !end) return 0;
   const from = Math.max(att.checkedInAt.getTime(), start.getTime());
+  // A trail walker who never checked out at the finish earns nothing until a leader fixes it.
+  if (project.separateCheckOut && !att.checkedOutAt && end && now >= end) return 0;
   const out = effectiveCheckOut(project, att, now) ?? now;
   const to = Math.min(out.getTime(), end.getTime());
   if (to <= from) return 0;
@@ -88,6 +99,7 @@ export function attendanceStatus(
   const ended = !!end && now >= end;
   if (att) {
     if (att.checkOutType === 'EARLY') return ended ? 'LEFT_EARLY' : 'CHECKED_OUT';
+    if (project.separateCheckOut && ended && !att.checkedOutAt) return 'NO_CHECK_OUT';
     if (ended) return 'ATTENDED';
     return att.checkedOutAt ? 'CHECKED_OUT' : 'CHECKED_IN';
   }
@@ -103,6 +115,7 @@ function attendanceView(project: Clock, att: Attendance | null, now: Date) {
     checkedInAt: att.checkedInAt,
     checkedOutAt: effectiveCheckOut(project, att, now),
     checkOutType: att.checkedOutAt ? att.checkOutType : effectiveCheckOut(project, att, now) ? 'AUTO' : null,
+    checkOutDistanceM: att.checkOutDistanceM,
     markedByLeader: !!att.markedById,
     distanceM: att.distanceM,
     siteId: att.siteId,
@@ -163,7 +176,7 @@ export async function myParticipation(userId: string, project: Project, now = ne
     rsvpQuestions: rsvpQuestions(project),
     canCheckIn:
       inPerson && !att && !!start && status !== 'CANCELLED' && status !== 'SUSPENDED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
-    canCheckOut: inPerson && !!att && !att.checkedOutAt && status === 'LIVE',
+    canCheckOut: inPerson && !!att && !att.checkedOutAt && (status === 'LIVE' || (project.separateCheckOut && trailCheckOutOpen(project, now))),
     // The meeting link stays hidden until the volunteer says they're going.
     meetingUrl: !inPerson && going ? project.meetingUrl : null,
     joinOpensAt: !inPerson && start ? new Date(start.getTime() - JOIN_OPENS_MIN * MIN) : null,
@@ -298,11 +311,49 @@ export async function checkIn(userId: string, projectId: string, lat: number, ln
   return myParticipation(userId, project, now);
 }
 
-export async function checkOut(userId: string, projectId: string, confirmEarly: boolean, now = new Date()) {
+function trailCheckOutOpen(project: Clock, now: Date) {
+  const end = endOf(project);
+  return !!end && now.getTime() < end.getTime() + TRAIL_CHECK_OUT_GRACE_MIN * MIN;
+}
+
+/**
+ * Trail projects: check out only inside the finish point's radius (not at the start). Reaching the
+ * finish before the end time is a normal finish, not "left early". Open until 2 hours after the end;
+ * time after the end doesn't count. Anyone who can't (phone died) is marked finished by a leader.
+ */
+async function trailCheckOut(project: Project, att: Attendance, lat: number | undefined, lng: number | undefined, now: Date) {
+  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled');
+  if (!trailCheckOutOpen(project, now)) {
+    throw new ConflictError('Check-out at the finish has closed. Ask your leader to mark you as finished.');
+  }
+  if (lat === undefined || lng === undefined) throw new BadRequestError('Your location is needed to check out at the finish point');
+  if (project.checkOutLatitude === null || project.checkOutLongitude === null || !project.checkOutRadiusM) {
+    throw new ConflictError('This project has no finish point. Ask your leader to mark you as finished.');
+  }
+  const name = project.checkOutLocationName ?? 'the finish point';
+  const distance = Math.round(distanceMeters(Number(project.checkOutLatitude), Number(project.checkOutLongitude), lat, lng));
+  if (distance > project.checkOutRadiusM) {
+    throw new AppError(
+      `You're ${distance} m from the finish (${name}). Check out when you reach it (within ${project.checkOutRadiusM} m), or ask your leader to mark you as finished.`,
+      422,
+      'OUTSIDE_CHECK_OUT_AREA',
+    );
+  }
+  await prisma.attendance.update({
+    where: { id: att.id },
+    data: { checkedOutAt: now, checkOutType: 'NORMAL', checkOutLat: lat, checkOutLng: lng, checkOutDistanceM: distance },
+  });
+}
+
+export async function checkOut(userId: string, projectId: string, confirmEarly: boolean, now = new Date(), where: { latitude?: number; longitude?: number } = {}) {
   const project = await loadForVolunteer(projectId);
   const att = await prisma.attendance.findUnique({ where: { projectId_userId: { projectId, userId } } });
   if (!att) throw new ConflictError('You haven’t checked in');
   if (att.checkedOutAt) throw new ConflictError('You have already checked out');
+  if (project.separateCheckOut) {
+    await trailCheckOut(project, att, where.latitude, where.longitude, now);
+    return myParticipation(userId, project, now);
+  }
   const end = endOf(project);
   if (!end || now >= end) throw new ConflictError('This project has ended. You were checked out at the end time.');
   const early = now < new Date(end.getTime() - STEP_MIN * MIN);
