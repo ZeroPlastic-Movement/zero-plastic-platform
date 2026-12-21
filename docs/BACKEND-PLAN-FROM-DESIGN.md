@@ -199,10 +199,10 @@ District Director review step (step 3, without RSVP and notifications) in its ow
 
 ## 8. Pending requirements (recorded, not built)
 
-### 8.1 District Director suspends a project — PENDING NISH'S APPROVAL TO BUILD
+### 8.1 District Director suspends a project — APPROVED AND BUILT (21 Dec 2026)
 
-Requested by Nish on 20 Dec 2026. Recorded in the specification only; **do not build until Nish
-confirms.**
+Requested by Nish on 20 Dec 2026; details confirmed by Nish on 21 Dec 2026 (see "Confirmed by Nish"
+below) and built.
 
 **Why.** A project, finished or not, may later turn out to be unethical or fake, for example set up to
 mislead the movement and earn volunteer marks (volunteer points = volunteer hours).
@@ -218,7 +218,12 @@ mislead the movement and earn volunteer marks (volunteer points = volunteer hour
   earned **from that project only**. Points from other projects are not touched. Their total goes down
   by that amount.
 
-**Proposed details (Claude's suggestions, for Nish to confirm or change).**
+**Confirmed by Nish (21 Dec 2026).** Who: District Directors and above (detail 1). Bonus points for
+the project are taken back too (detail 4). The certificate is withdrawn while the Volunteer is under
+500 and comes back by itself at 500 (detail 5). A suspension can be lifted by a District Director or
+above, with a reason, and the points come back (detail 8). The other details were built as proposed.
+
+**Details as built.**
 1. Who: the project's District Director; for national projects, its assigned District Directors; the
    national team and super admin can too. Chapter leaders cannot.
 2. A reason is required and is kept with the project (who suspended it and when). The permanent audit
@@ -228,12 +233,12 @@ mislead the movement and earn volunteer marks (volunteer points = volunteer hour
    Pending points that were not yet added are simply dropped.
 4. Also reversed: manual (bonus) points given for that project and committee points for online
    projects. Gems are not affected (gems are separate from volunteer marks).
-5. Certificates and levels follow the new total. A certificate already issued stays in the history but
-   is marked superseded if the Volunteer drops below 500 points.
+5. Certificates and levels follow the new total. A certificate already issued is withdrawn (not
+   downloadable) while the Volunteer is under 500 points, and comes back at 500 with the same number.
 6. The Volunteers who took part and the chapter's leaders get a notification with the reason.
 7. Upcoming suspended projects disappear from Discover; RSVPs are cancelled.
 8. A suspension can be lifted by a District Director or above (with a reason), which gives the marks
-   back. (Or: suspension is final. Nish to choose.)
+   back. Manual points that were waiting for approval go back to waiting.
 9. The project counts as suspended, not completed, in chapter and district numbers (hours, projects,
    plastic), and Volunteer of the month and letters ignore it.
 

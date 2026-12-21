@@ -54,6 +54,7 @@ export const VOLUNTEER_ALERTS = {
   PROJECT_REMINDER: { group: 'Projects', label: 'Reminders', hint: 'When you say you’re going, 3 days, 1 day and 2 hours before, and a feedback request after' },
   PROJECT_CANCELLED: { group: 'Projects', label: 'Cancellations', hint: 'Always on, so you never go to a cancelled project', locked: true },
   PROJECT_CHANGED: { group: 'Projects', label: 'Time or place changes', hint: 'Always on, so you go at the right time and place', locked: true },
+  PROJECT_SUSPENDED: { group: 'Projects', label: 'Suspended projects', hint: 'Always on: a project you took part in is suspended (or the suspension is lifted) and your points change', locked: true },
   POINTS_ADDED: { group: 'Points and levels', label: 'Points added', hint: 'When your points are approved' },
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },

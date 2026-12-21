@@ -67,7 +67,8 @@ export function ProjectCard({
     project.status === "LIVE" ||
     (new Date(project.startAt) <= new Date() &&
       new Date(project.endAt) > new Date() &&
-      project.status !== "CANCELLED");
+      project.status !== "CANCELLED" &&
+      project.status !== "SUSPENDED");
   return (
     <View style={[s.card, width ? { width } : null]}>
       <Pressable
@@ -80,7 +81,9 @@ export function ProjectCard({
         <ProjectCover uri={project.coverUrl} height={width ? 150 : 160} />
         <View style={{ padding: space(4), gap: space(2) }}>
           <Row gap={2} style={{ flexWrap: "wrap" }}>
-            {past ? (
+            {project.status === "SUSPENDED" ? (
+              <Tag label="Suspended" tone="error" />
+            ) : past ? (
               <Tag
                 label={past}
                 tone={

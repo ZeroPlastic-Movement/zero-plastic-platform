@@ -120,7 +120,7 @@ async function rank(clubWhere: Prisma.ClubWhereInput, month: string) {
   const [entries, rsvps, attendances, roles, positions, claims, awards, noms] = await Promise.all([
     prisma.pointsEntry.findMany({ where: { userId: { in: ids }, status: 'ADDED', project: inMonth }, select: { userId: true, minutes: true } }),
     prisma.rsvp.findMany({ where: { userId: { in: ids }, status: 'GOING', project: { ...inMonth, status: 'APPROVED', format: 'IN_PERSON' } }, select: { userId: true, projectId: true, project: { select: { startAt: true, durationMinutes: true } } } }),
-    prisma.attendance.findMany({ where: { userId: { in: ids }, project: inMonth }, select: { userId: true, projectId: true } }),
+    prisma.attendance.findMany({ where: { userId: { in: ids }, project: { ...inMonth, status: { not: 'SUSPENDED' } } }, select: { userId: true, projectId: true } }),
     prisma.projectRole.findMany({ where: { userId: { in: ids }, project: { ...inMonth, status: 'APPROVED' } }, select: { userId: true } }),
     prisma.clubPosition.findMany({ where: { userId: { in: ids }, status: 'ACTIVE', term: Number(month.slice(0, 4)) }, select: { userId: true } }),
     prisma.gemClaim.findMany({ where: { userId: { in: ids }, status: 'APPROVED', reviewedAt: range }, select: { userId: true, gems: true } }),

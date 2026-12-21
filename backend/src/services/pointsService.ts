@@ -85,15 +85,19 @@ type HistoryItem = {
   clubName: string;
   minutes: number;
   points: number;
-  status: 'PENDING' | 'ADDED';
+  /** SUSPENDED: the project was suspended and these points were taken back (shown in red, not counted). */
+  status: 'PENDING' | 'ADDED' | 'SUSPENDED';
   addedAt: Date | null;
+  /** Why the project was suspended (SUSPENDED items only). */
+  suspendReason?: string | null;
 };
 
 /** Every project with its points: Added (report approved) and Pending (report not approved yet). */
 export async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
-  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, fixedPoints: true, status: true, deletedAt: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
+  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, fixedPoints: true, status: true, deletedAt: true, suspendReason: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
   const [entries, atts, fixes] = await Promise.all([
-    prisma.pointsEntry.findMany({ where: { userId, status: 'ADDED' }, include: { project: { select: projectSelect } } }),
+    // REVERSED entries belong to suspended projects: still listed, in red.
+    prisma.pointsEntry.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
     prisma.attendance.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
     prisma.attendanceFix.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
   ]);
@@ -107,8 +111,9 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
     clubName: e.project.club?.name ?? 'National project',
     minutes: e.minutes,
     points: Number(e.points),
-    status: 'ADDED',
+    status: e.status === 'REVERSED' ? 'SUSPENDED' : 'ADDED',
     addedAt: e.addedAt,
+    ...(e.status === 'REVERSED' ? { suspendReason: e.project.suspendReason } : {}),
   }));
   const done = new Set(entries.map((e) => e.projectId));
   const fixBy = new Map(fixes.map((f) => [f.projectId, f]));
@@ -122,7 +127,9 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
   for (const [projectId, { project, minutes }] of pendingProjects) {
     const fix = fixBy.get(projectId);
     if (done.has(projectId) || minutes <= 0 || fix?.status === 'NO_SHOW') continue;
-    if (project.deletedAt || project.status === 'CANCELLED' || project.report?.status === 'APPROVED') continue;
+    if (project.deletedAt || project.status === 'CANCELLED') continue;
+    const suspended = project.status === 'SUSPENDED';
+    if (!suspended && project.report?.status === 'APPROVED') continue;
     items.push({
       id: projectId,
       kind: 'PROJECT',
@@ -133,16 +140,19 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       clubName: project.club?.name ?? 'National project',
       minutes,
       points: pointsFor(minutes, project),
-      status: 'PENDING',
+      status: suspended ? 'SUSPENDED' : 'PENDING',
       addedAt: null,
+      ...(suspended ? { suspendReason: project.suspendReason } : {}),
     });
   }
   // Manual points: added, or waiting for the District Director (shown as Pending).
   const bonuses = await prisma.bonusPoints.findMany({
-    where: { userId, status: { in: ['ADDED', 'WAITING_APPROVAL'] } },
-    include: { club: { select: { name: true } }, project: { select: { title: true } } },
+    where: { userId, status: { in: ['ADDED', 'WAITING_APPROVAL', 'REVERSED'] } },
+    include: { club: { select: { name: true } }, project: { select: { title: true, suspendReason: true } } },
   });
   for (const b of bonuses) {
+    // Manual points that were still waiting when the project was suspended were never received.
+    if (b.status === 'REVERSED' && b.reversedFrom !== 'ADDED') continue;
     items.push({
       id: b.id,
       kind: 'BONUS',
@@ -153,8 +163,9 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       clubName: b.club.name,
       minutes: 0,
       points: b.points,
-      status: b.status === 'ADDED' ? 'ADDED' : 'PENDING',
-      addedAt: b.status === 'ADDED' ? (b.reviewedAt ?? b.createdAt) : null,
+      status: b.status === 'ADDED' ? 'ADDED' : b.status === 'REVERSED' ? 'SUSPENDED' : 'PENDING',
+      addedAt: b.status === 'ADDED' || b.status === 'REVERSED' ? (b.reviewedAt ?? b.createdAt) : null,
+      ...(b.status === 'REVERSED' ? { suspendReason: b.project?.suspendReason ?? null } : {}),
     });
   }
   return items;
@@ -174,9 +185,14 @@ export async function pointsOverview(userId: string, now = new Date()) {
   const points = round2(added.reduce((s, i) => s + i.points, 0));
   const minutes = added.reduce((s, i) => s + i.minutes, 0);
   const pendingPoints = round2(items.filter((i) => i.status === 'PENDING').reduce((s, i) => s + i.points, 0));
+  // Only points that had been added count as "taken back" (not pending ones that never arrived).
+  const suspendedPoints = round2(items.filter((i) => i.status === 'SUSPENDED' && i.addedAt).reduce((s, i) => s + i.points, 0));
 
   if (points >= CERTIFICATE_POINTS) await issueDueCertificates([userId], now);
-  const cert = await prisma.certificate.findUnique({ where: { userId } });
+  const issued = await prisma.certificate.findUnique({ where: { userId } });
+  // A certificate is withdrawn while a suspension keeps the Volunteer under 500, and comes back at 500.
+  const withdrawn = !!issued && points < CERTIFICATE_POINTS;
+  const cert = withdrawn ? null : issued;
 
   const byMonth = new Map<string, HistoryItem[]>();
   for (const i of items) {
@@ -196,6 +212,8 @@ export async function pointsOverview(userId: string, now = new Date()) {
   return {
     points,
     pendingPoints,
+    // Points taken back because a project was suspended (history shows them in red).
+    suspendedPoints,
     hours: round2(minutes / 60),
     projects: added.filter((i) => i.kind === 'PROJECT').length,
     ...levelFor(points),
@@ -207,6 +225,7 @@ export async function pointsOverview(userId: string, now = new Date()) {
       issuedAt: cert?.issuedAt ?? null,
       // The app shows the popup once, on the next open after reaching 500.
       showPopup: !!cert && !cert.seenAt,
+      withdrawn,
     },
     history,
   };
@@ -239,9 +258,12 @@ export function hoursText(minutes: number) {
 
 /** Draws the certificate. Uses the volunteer's locked name; hours are their added hours today. */
 export async function certificatePdf(userId: string): Promise<{ filename: string; pdf: Buffer }> {
-  await pointsOverview(userId); // issues it if the volunteer just crossed 500
+  const overview = await pointsOverview(userId); // issues it if the volunteer just crossed 500
   const cert = await prisma.certificate.findUnique({ where: { userId }, include: { user: { include: { profile: true } } } });
   if (!cert) throw new NotFoundError('No certificate yet: it unlocks at 500 points');
+  if (overview.certificate.withdrawn) {
+    throw new ConflictError('The certificate is withdrawn: a project was suspended and the points dropped under 500. It comes back at 500 points.');
+  }
   const name = cert.user.profile?.name?.trim();
   if (!name) throw new ConflictError('Add your name to your profile first: it prints on the certificate');
   const [totals, membership] = await Promise.all([

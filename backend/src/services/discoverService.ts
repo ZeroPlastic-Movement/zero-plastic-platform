@@ -50,7 +50,7 @@ export async function discover(userId: string, query: DiscoverQuery, now = new D
     : [];
 
   const out = items
-    .filter((p) => p.status !== 'CANCELLED')
+    .filter((p) => p.status !== 'CANCELLED' && p.status !== 'SUSPENDED')
     .map((p) => {
       const distanceKm =
         query.lat !== undefined && query.lng !== undefined && p.latitude !== null && p.longitude !== null

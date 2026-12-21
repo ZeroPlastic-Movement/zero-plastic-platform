@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as projects from '../services/projectService';
 import * as participation from '../services/participationService';
+import * as suspension from '../services/suspensionService';
 import { loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -70,6 +71,14 @@ export const reject = asyncHandler(async (req, res) => {
 
 export const cancel = asyncHandler(async (req, res) => {
   res.json(await projects.cancel(await access(req), req.params.projectId, req.body.reason, req.body.note));
+});
+
+export const suspend = asyncHandler(async (req, res) => {
+  res.json(await suspension.suspendProject(await access(req), req.params.projectId, req.body.reason));
+});
+
+export const liftSuspension = asyncHandler(async (req, res) => {
+  res.json(await suspension.liftSuspension(await access(req), req.params.projectId, req.body.reason));
 });
 
 export const setRsvp = asyncHandler(async (req, res) => {

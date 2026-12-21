@@ -174,6 +174,8 @@ function Card({ b, children }: { b: BonusAward; children?: React.ReactNode }) {
             <Badge data-tone="brand">Approved</Badge>
           ) : b.status === "REJECTED" ? (
             <Badge data-tone="muted">Not approved</Badge>
+          ) : b.status === "REVERSED" ? (
+            <Badge data-tone="danger">Project suspended</Badge>
           ) : (
             <Badge data-tone="amber">Waiting</Badge>
           )}

@@ -146,11 +146,13 @@ export async function myParticipation(userId: string, project: Project, now = ne
     myAttendance: attendanceView(project, att, now),
     myStatus: fix ? fix.status : attendanceStatus(project, rsvp, att, now),
     // Points stay Pending ("possible points") until the report is approved.
+    // A suspended project's points were taken back: shown in red as SUSPENDED, not counted.
     myPoints: points
-      ? { status: 'ADDED' as const, points: Number(points.points), minutes: points.minutes }
+      ? { status: points.status === 'REVERSED' ? ('SUSPENDED' as const) : ('ADDED' as const), points: Number(points.points), minutes: points.minutes }
       : (() => {
           const minutes = fix ? fix.minutes : att ? attendedMinutes(project, att, now) : 0;
-          return minutes ? { status: 'PENDING' as const, points: pointsFor(minutes, project), minutes } : null;
+          if (!minutes) return null;
+          return { status: project.status === 'SUSPENDED' ? ('SUSPENDED' as const) : ('PENDING' as const), points: pointsFor(minutes, project), minutes };
         })(),
     myFeedback: feedback ? { rating: feedback.rating, comment: feedback.comment } : null,
     canGiveFeedback: status === 'COMPLETED' && !feedback && (fix ? fix.status !== 'NO_SHOW' : !!att),
@@ -160,7 +162,7 @@ export async function myParticipation(userId: string, project: Project, now = ne
     // What the app asks before "going".
     rsvpQuestions: rsvpQuestions(project),
     canCheckIn:
-      inPerson && !att && !!start && status !== 'CANCELLED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
+      inPerson && !att && !!start && status !== 'CANCELLED' && status !== 'SUSPENDED' && now.getTime() >= start.getTime() - CHECK_IN_OPENS_MIN * MIN && status !== 'COMPLETED',
     canCheckOut: inPerson && !!att && !att.checkedOutAt && status === 'LIVE',
     // The meeting link stays hidden until the volunteer says they're going.
     meetingUrl: !inPerson && going ? project.meetingUrl : null,

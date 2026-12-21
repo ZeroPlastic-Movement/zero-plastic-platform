@@ -7,7 +7,7 @@ import type {
 } from "@/lib/types";
 
 // Design status tags: Draft (Dotted), Pending review (Amber), Approved (Navy), Rejected (Accent),
-// Live (Brand), Completed (Outlined), Cancelled (Muted), Withdrawn (Muted).
+// Live (Brand), Completed (Outlined), Cancelled (Muted), Withdrawn (Muted), Suspended (Red).
 const STATUS: Record<ProjectStatus, { label: string; tone: string }> = {
   DRAFT: { label: "Draft", tone: "dotted" },
   PENDING_REVIEW: { label: "Pending review", tone: "amber" },
@@ -17,6 +17,8 @@ const STATUS: Record<ProjectStatus, { label: string; tone: string }> = {
   COMPLETED: { label: "Completed", tone: "outlined" },
   CANCELLED: { label: "Cancelled", tone: "muted" },
   WITHDRAWN: { label: "Withdrawn", tone: "muted" },
+  // Fake or unethical, found by the District Director: always red.
+  SUSPENDED: { label: "Suspended", tone: "danger" },
 };
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {

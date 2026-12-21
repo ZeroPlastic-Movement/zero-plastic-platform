@@ -347,6 +347,7 @@
 [data-slot="badge"][data-tone="outlined"] { background: transparent; border-color: var(--control); color: var(--contrast); }
 [data-slot="badge"][data-tone="dotted"]   { background: transparent; border: 1px dashed var(--control); color: var(--contrast); }
 [data-slot="badge"][data-tone="muted"]    { background: var(--disabled-surface); border-color: var(--border); color: var(--foreground); }
+[data-slot="badge"][data-tone="danger"]   { background: #CB251C; color: #ffffff; }
 
 /* Input and Textarea (Figma: Input, Textarea) */
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background: var(--surface); border: 1px solid var(--input); border-radius: var(--radius-md); padding: 13px 16px; font-size: 14px; line-height: 22px; color: var(--foreground); box-shadow: none; }

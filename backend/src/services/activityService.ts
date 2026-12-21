@@ -56,7 +56,7 @@ export async function myProjects(userId: string, when: 'UPCOMING' | 'PAST' | 'AL
         locationName: p.locationName,
         chapter: p.club ? { id: p.club.id, name: p.club.name } : null,
         isNational: p.isNational,
-        upcoming: p.status !== 'CANCELLED' && (end === null || end > now.getTime()),
+        upcoming: p.status !== 'CANCELLED' && p.status !== 'SUSPENDED' && (end === null || end > now.getTime()),
         rsvp: rsvpBy.get(p.id) ?? null,
         roles: rolesBy.get(p.id) ?? [],
         attendance: att || fix

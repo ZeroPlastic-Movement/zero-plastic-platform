@@ -159,7 +159,8 @@ export type ProjectStatus =
   | "COMPLETED"
   | "REJECTED"
   | "WITHDRAWN"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "SUSPENDED";
 
 export type ProjectFormat = "IN_PERSON" | "ONLINE";
 export type ProjectRejectReason =
@@ -231,6 +232,9 @@ export interface PortalProject {
   cancelledAt: string | null;
   cancelReason: ProjectCancelReason | null;
   cancelNote: string | null;
+  /** Suspended by the District Director (fake or unethical); shown in red. */
+  suspendedAt?: string | null;
+  suspendReason?: string | null;
   partners: ProjectPartnerLink[];
   documents: Array<{ fileName: string; url: string }>;
   /** Extra check-in points; the project's own location is the main one. */
@@ -483,13 +487,17 @@ export interface PointsHistoryItem {
   clubName: string;
   minutes: number;
   points: number;
-  status: "PENDING" | "ADDED";
+  /** SUSPENDED: the project was suspended and these points were taken back (red, not counted). */
+  status: "PENDING" | "ADDED" | "SUSPENDED";
   addedAt: string | null;
+  suspendReason?: string | null;
 }
 
 export interface PointsOverview {
   points: number;
   pendingPoints: number;
+  /** Points taken back because a project was suspended. */
+  suspendedPoints?: number;
   hours: number;
   projects: number;
   level: PointsLevel;
@@ -501,6 +509,8 @@ export interface PointsOverview {
     unlocked: boolean;
     number: string | null;
     issuedAt: string | null;
+    /** Withdrawn while a suspension keeps the Volunteer under 500; back at 500. */
+    withdrawn?: boolean;
   };
   history: { month: string; points: number; items: PointsHistoryItem[] }[];
 }
@@ -870,7 +880,8 @@ export interface BonusAward {
   project: { id: string; title: string | null } | null;
   points: number;
   reason: string;
-  status: "ADDED" | "WAITING_APPROVAL" | "REJECTED";
+  /** REVERSED: its project was suspended. */
+  status: "ADDED" | "WAITING_APPROVAL" | "REJECTED" | "REVERSED";
   createdAt: string;
   createdBy: string | null;
   reviewedAt: string | null;
