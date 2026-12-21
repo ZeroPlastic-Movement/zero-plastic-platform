@@ -129,7 +129,12 @@ export default function PointsScreen() {
           ))}
         </>
       ) : p.history.length === 0 ? (
-        <Empty icon="star" title="No points yet" body={`Join a project to earn 10 points per hour. Your first goal: the certificate at ${num(p.certificate.points)} points.`} />
+        <Empty
+          icon="star"
+          title="No points yet"
+          body="Join a project to earn points. Points are added after your leader’s report is reviewed."
+          action={<Button kind="outline" label="Find a project" onPress={() => router.push('/(tabs)/projects')} />}
+        />
       ) : (
         p.history.map((m) => (
           <View key={m.month}>

@@ -128,7 +128,12 @@ export default function Projects() {
           renderItem={({ item }) => <ProjectCard project={item} past={tab === 'PAST' ? pastLabel(item) : null} />}
           ListEmptyComponent={
             q.trim() ? (
-              <Empty icon="search" title="No projects match your search" body="Try a different word, or clear the search." />
+              <Empty
+                icon="search"
+                title="No projects found"
+                body={`Nothing matches "${q.trim()}". Try a place, a club or change filters.`}
+                action={<Button kind="outline" label="Clear search" onPress={() => setQ('')} />}
+              />
             ) : tab === 'PAST' ? (
               <Empty icon="archive" title="No past projects yet" body="Projects your club has run will show here." />
             ) : active ? (
@@ -137,8 +142,8 @@ export default function Projects() {
               <Empty
                 icon="calendar"
                 title="No upcoming projects"
-                body="Your club hasn't posted any upcoming projects yet. Look at what's on across your district."
-                action={<Button kind="outline" label="See district projects" onPress={() => setFilters({ ...DEFAULT, where: 'ALL' })} />}
+                body="Your club has no projects planned yet. Look at projects by other clubs."
+                action={<Button kind="outline" label="Show all Sri Lanka" onPress={() => setFilters({ ...DEFAULT, where: 'ALL' })} />}
               />
             )
           }

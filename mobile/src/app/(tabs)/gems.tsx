@@ -75,7 +75,7 @@ export default function GemsHome() {
             </Row>
           )}
           {gems.data!.claims.length === 0 ? (
-            <Empty icon="heart" title="No claims yet" body="Did something kind for the planet? Claim gems for it, with a photo. Your club’s leaders review every claim." />
+            <Empty icon="heart" title="No claims yet" body="Did something kind for the planet? Submit a claim and your leader can give you gems for it." />
           ) : claims.length === 0 ? (
             <Empty icon="filter" title="No claims here" />
           ) : (

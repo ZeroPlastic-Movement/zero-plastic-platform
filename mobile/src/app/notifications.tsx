@@ -52,7 +52,7 @@ export default function Notifications() {
           keyExtractor={(n) => n.id}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
           contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8), gap: space(2), flexGrow: 1 }}
-          ListEmptyComponent={<Empty icon="bell" title="No notifications yet" body="Updates about your projects, points and gems show here." />}
+          ListEmptyComponent={<Empty icon="bell" title="No notifications yet" body="We’ll let you know about new projects, points and gem claims here." />}
           renderItem={({ item: n }) => (
             <Pressable
               accessibilityRole="button"

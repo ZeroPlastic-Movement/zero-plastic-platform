@@ -29,6 +29,7 @@ export async function myProjects(userId: string, when: 'UPCOMING' | 'PAST' | 'AL
       durationMinutes: true,
       locationName: true,
       isNational: true,
+      separateCheckOut: true,
       club: { select: { id: true, name: true } },
     },
   });
@@ -63,7 +64,12 @@ export async function myProjects(userId: string, when: 'UPCOMING' | 'PAST' | 'AL
           ? {
               checkedInAt: att?.checkedInAt ?? null,
               checkedOutAt: att?.checkedOutAt ?? null,
-              checkOutType: att?.checkOutType ?? null,
+              // Forgot to check out: the system checks them out at the end time (not on trail projects).
+              checkOutType: att?.checkedOutAt
+                ? att.checkOutType
+                : att?.checkedInAt && !p.separateCheckOut && end !== null && now.getTime() >= end
+                  ? 'AUTO'
+                  : null,
               markedByLeader: !!att?.markedById,
               // A leader's fix wins over the clock (e.g. forgot to check out, or no-show).
               fixedByLeader: fix ? fix.status : null,

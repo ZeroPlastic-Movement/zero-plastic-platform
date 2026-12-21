@@ -97,7 +97,7 @@ export default function Details() {
         autoComplete="name"
         textContentType="name"
         error={errors.name}
-        hint="This prints on your certificate and can't be changed later."
+        hint="Shown on your certificate. You can't change it later."
       />
       <Field label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="+94 77 123 4567" autoComplete="tel" error={errors.phone} />
       <DateField label="Birthday" value={birthday} onChange={setBirthday} error={errors.birthday} />

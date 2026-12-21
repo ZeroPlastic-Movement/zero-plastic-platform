@@ -27,10 +27,10 @@ export default function LocationStep() {
           <Icon name="map-pin" size={40} color={colors.brandAccent} />
         </View>
         <Txt v="headingLg" color={colors.contrast} center>
-          Turn on location
+          Check in when you arrive
         </Txt>
         <Txt v="bodyLg" center style={{ marginTop: space(3) }}>
-          We use your location only to check you in when you arrive at a project. We never share it.
+          We use your location to check you in at projects and show projects near you. We only use it while you use the app.
         </Txt>
       </View>
       <Button label="Allow location" onPress={() => next(true)} />

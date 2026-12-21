@@ -167,6 +167,9 @@ export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterS
   return { resendAfterSeconds: CODE_RESEND_SECONDS };
 }
 
+// Onboarding 4 (design copy): one message for a wrong or an expired code.
+const WRONG_CODE = 'That code is wrong or expired. Check your latest email or send a new code.';
+
 export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
   const email = normalizeEmail(rawEmail);
 
@@ -175,14 +178,14 @@ export async function verifyEmailCode(rawEmail: string, code: string): Promise<S
     orderBy: { createdAt: 'desc' },
   });
   if (!pending || pending.expiresAt < new Date()) {
-    throw new BadRequestError('This code has expired. Please ask for a new one');
+    throw new BadRequestError(WRONG_CODE);
   }
   if (pending.attempts >= CODE_MAX_ATTEMPTS) {
     throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code');
   }
   if (!codesMatch(code, pending.codeHash)) {
     await prisma.emailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
-    throw new BadRequestError('Wrong code. Please check the email and try again');
+    throw new BadRequestError(WRONG_CODE);
   }
 
   await prisma.emailCode.update({ where: { id: pending.id }, data: { consumedAt: new Date() } });

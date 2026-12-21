@@ -55,12 +55,14 @@ export default function Code() {
   return (
     <Screen>
       <TopBar title="Check your email" />
-      <Txt v="bodyLg" style={{ marginTop: space(2) }}>
-        We sent a 6-digit code to{' '}
+      <Txt v="headingMd" color={colors.contrast} style={{ marginTop: space(2) }}>
+        Enter the 6-digit code
+      </Txt>
+      <Txt v="bodyLg" style={{ marginTop: space(1) }}>
+        We sent it to{' '}
         <Txt v="bodyLgStrong" color={colors.contrast}>
           {email}
         </Txt>
-        . It expires in 10 minutes.
       </Txt>
       <Pressable onPress={() => input.current?.focus()} style={s.boxes} accessibilityLabel="Code">
         {Array.from({ length: 6 }).map((_, i) => {
@@ -103,7 +105,7 @@ export default function Code() {
       <View style={{ alignItems: 'center', marginTop: space(5) }}>
         {wait > 0 ? (
           <Txt v="bodyMd" color={colors.mutedForeground}>
-            Send a new code in {wait}s
+            Didn’t get it? Resend in {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}
           </Txt>
         ) : (
           <Button kind="ghost" label="Send a new code" onPress={resend} />
