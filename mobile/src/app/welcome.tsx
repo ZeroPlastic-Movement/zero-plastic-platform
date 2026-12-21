@@ -16,7 +16,7 @@ export default function Welcome() {
         <View style={{ alignItems: 'center', paddingTop: space(10), paddingHorizontal: space(6) }}>
           <Image source={require('../../assets/images/logo-dark.png')} style={{ width: 168, height: 88 }} contentFit="contain" accessibilityLabel="Zero Plastic Movement" />
           <Txt v="displayMd" color={colors.contrast} center style={{ marginTop: space(10) }}>
-            Volunteer for a plastic-free Sri Lanka
+            Together for a world without plastic pollution
           </Txt>
           <Txt v="bodyLg" color={colors.contrast} center style={{ marginTop: space(4) }}>
             Join us.

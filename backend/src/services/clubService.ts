@@ -165,8 +165,9 @@ export interface JoinInput {
 }
 
 /**
- * Join or switch club. District clubs: immediate. University clubs: a request that
- * leaders approve; when switching, the volunteer stays in their current club until then.
+ * Join a club. District clubs: immediate. University clubs: a request that leaders approve.
+ * Volunteers who already have a club can't switch from the app (Nish, 21 Dec 2026): club
+ * changes are made in the portal (District Director "move"). Removed Volunteers pick again here.
  */
 export async function joinClub(userId: string, clubId: string, input: JoinInput) {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
@@ -182,6 +183,9 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     throw new ForbiddenError("Your account is suspended, so you can't switch clubs");
   }
   if (current?.clubId === clubId) throw new ConflictError("You're already in this club");
+  if (current) {
+    throw new ForbiddenError('Club changes are made by your club leaders. Please contact them to move to another club.');
+  }
 
   const pending = await prisma.clubMembership.findFirst({ where: { userId, status: 'PENDING' } });
   if (pending) {
@@ -205,7 +209,6 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
         faculty: input.faculty,
         studyYear: input.studyYear,
         universityEmail: input.universityEmail,
-        previousClubId: current?.clubId,
       },
     });
     logger.info(`Join request ${request.id} for club ${clubId}`);
@@ -218,14 +221,8 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     return { status: 'PENDING' as const, membershipId: request.id };
   }
 
-  const now = new Date();
-  const created = await prisma.$transaction(async (tx) => {
-    if (current) {
-      await tx.clubMembership.update({ where: { id: current.id }, data: { status: 'LEFT', endedAt: now } });
-    }
-    return tx.clubMembership.create({
-      data: { clubId, userId, status: 'ACTIVE', joinedAt: now, previousClubId: current?.clubId },
-    });
+  const created = await prisma.clubMembership.create({
+    data: { clubId, userId, status: 'ACTIVE', joinedAt: new Date() },
   });
   const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
   await notifyClubLeaders(clubId, 'VOLUNTEER_JOINED', {

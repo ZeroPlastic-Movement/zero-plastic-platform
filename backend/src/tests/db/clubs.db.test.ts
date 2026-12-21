@@ -170,26 +170,19 @@ describeDb('Districts, chapters and membership (database)', () => {
     await request(app).post(`/clubs/${club.id}/join`).set(v.auth).send({}).expect(201);
   });
 
-  it('switching: instant to a district club, needs approval to a university club (stays in current club meanwhile)', async () => {
+  it('Volunteers with a club cannot switch from the app (club changes are made in the portal)', async () => {
     const a = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'A' });
     const b = await createClub(admin.auth, { districtId: gampaha.id, type: 'DISTRICT', name: 'B' });
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'U', university: 'U' });
     const v = await volunteer('v@example.org');
 
     await request(app).post(`/clubs/${a.id}/join`).set(v.auth).send({}).expect(201);
-    await request(app).post(`/clubs/${b.id}/join`).set(v.auth).send({}).expect(201);
-    expect((await request(app).get('/clubs/me').set(v.auth)).body.name).toBe('B');
-    expect(await prisma.clubMembership.count({ where: { userId: v.id, status: 'LEFT' } })).toBe(1);
-
-    const req = await request(app).post(`/clubs/${uni.id}/join`).set(v.auth).send({ faculty: 'Law', studyYear: 3 });
+    expect((await request(app).post(`/clubs/${b.id}/join`).set(v.auth).send({})).status).toBe(403);
+    expect((await request(app).post(`/clubs/${uni.id}/join`).set(v.auth).send({ faculty: 'Law', studyYear: 3 })).status).toBe(403);
     const state = (await request(app).get('/clubs/me/state').set(v.auth)).body;
     expect(state.state).toBe('ACTIVE');
-    expect(state.pendingRequest.clubName).toBe('U');
-
-    const quick = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).query({ status: 'PENDING' }).set(admin.auth);
-    expect(quick.body.items[0].previousClubName).toBe('B');
-    await request(app).post(`/portal/clubs/${uni.id}/volunteers/${req.body.membershipId}/approve`).set(admin.auth).expect(204);
-    expect((await request(app).get('/clubs/me').set(v.auth)).body.name).toBe('U');
+    expect(state.current.clubName).toBe('A');
+    expect(state.pendingRequest).toBeFalsy();
   });
 
   it('leaders only manage their own chapter: suspend, activate, remove', async () => {

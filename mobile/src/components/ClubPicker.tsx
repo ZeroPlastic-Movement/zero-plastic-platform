@@ -22,7 +22,7 @@ import {
 } from "./ui";
 
 /**
- * The club list used in onboarding (Pick district / university club), Switch club and
+ * The club list used in onboarding (Pick district / university club) and
  * "Removed, pick a club". Search plus chips; tapping a club asks to confirm.
  */
 export function ClubPicker({
@@ -35,7 +35,7 @@ export function ClubPicker({
 }: {
   type?: ClubType;
   currentClubId?: string | null;
-  mode: "join" | "switch";
+  mode: "join";
   header?: React.ReactNode;
   onJoined: (result: {
     status: "ACTIVE" | "PENDING";
@@ -256,22 +256,18 @@ export function ClubPicker({
         title={
           isUni
             ? `Ask to join ${picked?.name}?`
-            : mode === "switch"
-              ? `Switch to ${picked?.name}?`
-              : `Join ${picked?.name}?`
+            : `Join ${picked?.name}?`
         }
         body={
           isUni
             ? "The club’s leaders review your request. We’ll let you know when they reply."
-            : mode === "switch"
-              ? "You move straight away. Your points and gems stay the same, and RSVPs to your old club’s upcoming projects are cancelled."
-              : "You can start joining projects straight away."
+            : "You can start joining projects straight away."
         }
       >
         {error ? <Banner tone="error" title={error} /> : null}
         <Button
           label={
-            isUni ? "Continue" : mode === "switch" ? "Switch" : "Join club"
+            isUni ? "Continue" : "Join club"
           }
           loading={busy}
           onPress={() => (isUni ? setUniForm(true) : picked && join(picked))}

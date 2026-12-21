@@ -22,7 +22,7 @@ const TYPE_LABEL: Record<string, string> = {
   OTHER: 'Volunteer',
 };
 
-// Profile tab (Journey 9): profile, club switch, certificate, invite, log out and delete.
+// Profile tab (Journey 9): profile, club, certificate, invite, log out and delete.
 export default function Profile() {
   const { me, club, reload, signOut, forget } = useSession();
   const toast = useToast();
@@ -81,8 +81,10 @@ export default function Profile() {
             <Txt v="bodySm" color={colors.mutedForeground}>
               {club?.current?.clubType === 'UNIVERSITY' ? 'University club' : 'District club'}
             </Txt>
+            <Txt v="bodySm" color={colors.mutedForeground}>
+              To move to another club, ask your club leaders.
+            </Txt>
           </View>
-          <Button kind="outline" small label={suspended ? 'Locked' : 'Switch'} disabled={suspended || !!club?.pendingRequest} onPress={() => router.push('/switch-club')} />
         </Row>
       </Card>
       {club?.pendingRequest && (

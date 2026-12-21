@@ -28,7 +28,7 @@ export default function ClubTypeStep() {
     >
       <TopBar title="Pick your club" onBack={removed ? undefined : () => void signOut()} />
       <Txt v="bodyLg" style={{ marginBottom: space(6) }}>
-        Every Volunteer belongs to one club. You can switch later in your profile.
+        Every Volunteer belongs to one club. To change club later, ask your club leaders.
       </Txt>
       <SelectCard
         icon="map"
