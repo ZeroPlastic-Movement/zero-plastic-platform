@@ -694,7 +694,7 @@ function StatusBanner({
       break;
     case "COMPLETED":
       text =
-        "This project has ended. The report is due 7 days after the project.";
+        "This project has ended. Its report is due 7 days after the project. The Report tab shows where it is.";
       break;
     case "WITHDRAWN":
       text = "The chapter withdrew this project. It's not waiting for review.";

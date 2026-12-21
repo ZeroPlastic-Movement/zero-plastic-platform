@@ -125,6 +125,11 @@ export async function getClubDetails(clubId: string) {
   });
   if (!club) throw new NotFoundError('Club not found');
 
+  // Projects the club has run or has coming up (approved; live and finished follow the clock).
+  const projectCount = await prisma.project.count({
+    where: { clubId, status: 'APPROVED' },
+  });
+
   const leaderRoles = await prisma.portalRole.findMany({
     where: { scope: 'CLUB', scopeId: clubId, portalUser: { status: 'ACTIVE' } },
     include: { portalUser: { select: { name: true, email: true, phone: true } } },
@@ -143,7 +148,7 @@ export async function getClubDetails(clubId: string) {
     contactEmail: club.contactEmail,
     contactPhone: club.contactPhone,
     district: club.district,
-    stats: { volunteers: club._count.memberships, projects: 0 },
+    stats: { volunteers: club._count.memberships, projects: projectCount },
     leaders: leaderRoles.map((r) => ({
       name: r.portalUser.name,
       title: r.title,
