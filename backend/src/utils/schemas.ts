@@ -283,6 +283,11 @@ export const rejectProjectSchema: ObjectSchema = Joi.object({
   note: Joi.string().trim().min(2).max(1000).required(),
 });
 
+// Suspend a fake or unethical project, or lift a suspension: a reason is always required.
+export const suspensionSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(10).max(1000).required(),
+});
+
 export const cancelProjectSchema: ObjectSchema = Joi.object({
   reason: Joi.string().valid('WEATHER', 'LOCATION_NOT_AVAILABLE', 'NOT_ENOUGH_VOLUNTEERS', 'OTHER').required(),
   note: Joi.string().trim().min(2).max(1000).required(),

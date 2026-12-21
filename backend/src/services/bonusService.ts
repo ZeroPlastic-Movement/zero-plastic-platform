@@ -38,6 +38,7 @@ export async function awardBonus(
   if (input.projectId) {
     const project = await prisma.project.findFirst({ where: { id: input.projectId, clubId, deletedAt: null } });
     if (!project) throw new BadRequestError('Pick one of this chapter’s projects');
+    if (project.status === 'SUSPENDED') throw new ConflictError('This project is suspended: no points can be given for it');
   }
   const needsApproval = input.points > BONUS_APPROVAL_OVER && !isDistrictLevel(access, club.districtId);
   const before = (await addedTotals([input.userId])).get(input.userId)?.points ?? 0;

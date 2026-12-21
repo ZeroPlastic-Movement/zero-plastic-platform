@@ -66,6 +66,12 @@ export function PointsSide({
           reports are approved.
         </p>
       ) : null}
+      {points.suspendedPoints ? (
+        <p className="text-body-sm text-error">
+          {fmt(points.suspendedPoints)} points were taken back because a
+          project was suspended.
+        </p>
+      ) : null}
 
       <section className="space-y-3 rounded-md border bg-card p-4">
         <div className="flex items-center justify-between gap-2">
@@ -133,6 +139,14 @@ export function PointsSide({
               {downloading ? "Downloading…" : "Download certificate"}
             </Button>
           </>
+        ) : points.certificate.withdrawn ? (
+          <p className="text-body-sm text-error">
+            Certificate withdrawn: a project was suspended and the points
+            dropped under {fmt(points.certificate.points)}. It comes back at{" "}
+            {fmt(points.certificate.points)} points (
+            {fmt(Math.max(0, points.certificate.points - points.points))} to
+            go).
+          </p>
         ) : (
           <p className="text-body-sm">
             Unlocks at {fmt(points.certificate.points)} points (
@@ -219,16 +233,33 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <Badge data-tone={i.status === "ADDED" ? "brand" : "amber"}>
+                  <Badge
+                    data-tone={
+                      i.status === "ADDED"
+                        ? "brand"
+                        : i.status === "SUSPENDED"
+                          ? "danger"
+                          : "amber"
+                    }
+                    title={i.suspendReason ?? undefined}
+                  >
                     {i.status === "ADDED"
                       ? "Added"
-                      : i.kind === "BONUS"
-                        ? "Waiting for DD"
-                        : "Pending"}
+                      : i.status === "SUSPENDED"
+                        ? "Suspended"
+                        : i.kind === "BONUS"
+                          ? "Waiting for DD"
+                          : "Pending"}
                   </Badge>
-                  <span className="w-16 text-right text-body-md-strong text-contrast">
-                    +{fmt(i.points)}
-                  </span>
+                  {i.status === "SUSPENDED" ? (
+                    <span className="w-16 text-right text-body-md-strong text-error">
+                      −{fmt(i.points)}
+                    </span>
+                  ) : (
+                    <span className="w-16 text-right text-body-md-strong text-contrast">
+                      +{fmt(i.points)}
+                    </span>
+                  )}
                 </div>
               </li>
             ))}

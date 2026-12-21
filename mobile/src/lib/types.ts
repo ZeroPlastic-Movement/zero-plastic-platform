@@ -59,7 +59,8 @@ export type ClubDetails = {
   leaders: { name: string; title: string | null; email: string | null; phone: string | null }[];
 };
 
-export type ProjectStatus = 'APPROVED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
+// SUSPENDED: a District Director found it fake or unethical; shown in red, its points taken back.
+export type ProjectStatus = 'APPROVED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'SUSPENDED';
 export type MyStatus = 'CANT_GO' | 'GOING' | 'CHECKED_IN' | 'CHECKED_OUT' | 'ATTENDED' | 'LEFT_EARLY' | 'NO_SHOW' | null;
 
 export type Project = {
@@ -92,6 +93,7 @@ export type Project = {
   isNational: boolean;
   cancelReason: string | null;
   cancelNote: string | null;
+  suspendReason?: string | null;
   meetingUrl: string | null;
   goingCount: number;
   // List rows give a plain status; the details page gives an object.
@@ -118,7 +120,7 @@ export type ProjectDetails = Project & {
     possiblePoints: number;
   } | null;
   myStatus: MyStatus;
-  myPoints: { status: 'PENDING' | 'ADDED' | string; points: number; minutes: number } | null;
+  myPoints: { status: 'PENDING' | 'ADDED' | 'SUSPENDED' | string; points: number; minutes: number } | null;
   myFeedback: { rating: number } | null;
   canGiveFeedback: boolean;
   canRsvp: boolean;
@@ -157,7 +159,8 @@ export type Points = {
   nextLevel: (Level & { pointsToGo: number }) | null;
   progressPercent: number;
   levels: Level[];
-  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean };
+  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean };
+  suspendedPoints?: number;
   history: {
     month: string;
     points: number;
@@ -171,7 +174,8 @@ export type Points = {
       clubName: string;
       minutes: number;
       points: number;
-      status: 'PENDING' | 'ADDED' | string;
+      status: 'PENDING' | 'ADDED' | 'SUSPENDED' | string;
+      suspendReason?: string | null;
     }[];
   }[];
 };

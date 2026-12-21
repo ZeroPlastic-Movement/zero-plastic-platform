@@ -56,7 +56,7 @@ export default function Home() {
 
   // "Happening today": a project I'm going to today, or one I'm checked in to right now.
   const today = (mine.data?.items ?? []).find(
-    (p) => p.rsvp === 'GOING' && p.status !== 'CANCELLED' && (isToday(p.startAt) || (p.attendance?.checkedInAt && !p.attendance.checkedOutAt)),
+    (p) => p.rsvp === 'GOING' && p.status !== 'CANCELLED' && p.status !== 'SUSPENDED' && (isToday(p.startAt) || (p.attendance?.checkedInAt && !p.attendance.checkedOutAt)),
   );
   const checkedIn = today?.attendance?.checkedInAt && !today.attendance.checkedOutAt ? today.attendance.checkedInAt : null;
   const pointsNote = (notes.data?.items ?? []).find((n) => n.type === 'POINTS_ADDED' && !n.read);

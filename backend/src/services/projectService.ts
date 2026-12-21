@@ -39,7 +39,8 @@ export type DisplayStatus =
   | 'COMPLETED'
   | 'REJECTED'
   | 'WITHDRAWN'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'SUSPENDED';
 
 const EDITABLE = ['DRAFT', 'REJECTED', 'WITHDRAWN'] as const;
 
@@ -141,6 +142,9 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     cancelledAt: p.cancelledAt,
     cancelReason: p.cancelReason,
     cancelNote: p.cancelNote,
+    // Suspended (fake or unethical): shown in red everywhere, with the reason.
+    suspendedAt: p.suspendedAt,
+    suspendReason: p.suspendReason,
     // Portal sees every link with its status; the app only gets approved ones.
     partners: p.partners.map(projectPartnerView),
     documents: p.documents.map(({ fileName, url }) => ({ fileName, url })),
@@ -608,7 +612,7 @@ export async function listForPortal(
     UPCOMING: { status: { in: ['APPROVED', 'PENDING_REVIEW'] }, startAt: { gt: now } },
     // Narrowed to "now inside start..end" below.
     LIVE: { status: 'APPROVED', startAt: { lte: now } },
-    PAST: { OR: [{ status: 'APPROVED', startAt: { lte: now } }, { status: 'CANCELLED' }] },
+    PAST: { OR: [{ status: 'APPROVED', startAt: { lte: now } }, { status: { in: ['CANCELLED', 'SUSPENDED'] } }] },
   };
 
   let monthWhere: Prisma.ProjectWhereInput = {};
@@ -639,7 +643,7 @@ export async function listForPortal(
   const reports = await reportStatuses(rows.filter((p) => displayStatus(p, now) === 'COMPLETED'), now);
   let items = rows.map((p) => ({ ...toPortalDto(p, now), rsvpCount: going.get(p.id) ?? 0, reportStatus: reports.get(p.id) ?? null }));
   if (tab === 'LIVE') items = items.filter((p) => p.status === 'LIVE');
-  if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED');
+  if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED' || p.status === 'SUSPENDED');
 
   const waitingForReview = await prisma.project.count({ where: { deletedAt: null, status: 'PENDING_REVIEW', AND: [scope] } });
   const start = (query.page - 1) * query.pageSize;
@@ -693,6 +697,8 @@ export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = 
     districts: full.districts,
     cancelReason: full.cancelReason,
     cancelNote: full.cancelNote,
+    suspendedAt: full.suspendedAt,
+    suspendReason: full.suspendReason,
     // Lists never carry the meeting link; the detail shows it once the volunteer is going.
     meetingUrl: null as string | null,
   };
@@ -728,7 +734,8 @@ export async function listForVolunteer(
   const rows = await prisma.project.findMany({
     where: {
       deletedAt: null,
-      status: { in: ['APPROVED', 'CANCELLED'] },
+      // Suspended projects stay in Past (in red) but never show as upcoming.
+      status: { in: ['APPROVED', 'CANCELLED', 'SUSPENDED'] },
       ...place,
       ...(query.format ? { format: query.format } : {}),
       ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
@@ -753,12 +760,12 @@ export async function listForVolunteer(
   }));
   return (query.when ?? 'UPCOMING') === 'UPCOMING'
     ? items.filter((p) => (p.status === 'APPROVED' || p.status === 'LIVE' || p.status === 'CANCELLED') && p.endAt && p.endAt > now)
-    : items.filter((p) => p.status === 'COMPLETED' || (p.status === 'CANCELLED' && p.endAt && p.endAt <= now));
+    : items.filter((p) => p.status === 'COMPLETED' || ((p.status === 'CANCELLED' || p.status === 'SUSPENDED') && p.endAt && p.endAt <= now));
 }
 
 export async function getForVolunteer(userId: string, projectId: string) {
   const project = await prisma.project.findFirst({
-    where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED'] } },
+    where: { id: projectId, deletedAt: null, status: { in: ['APPROVED', 'CANCELLED', 'SUSPENDED'] } },
     include: detailInclude,
   });
   if (!project) throw new NotFoundError('Project not found');

@@ -173,7 +173,15 @@ export default function ProjectScreen() {
 
   // ---- bottom bar ----
   let bar: React.ReactNode;
-  if (cancelled) {
+  if (p.status === 'SUSPENDED') {
+    bar = (
+      <Banner
+        tone="error"
+        title="This project was suspended"
+        body={`The District Director suspended it, and the points it gave were taken back.${p.suspendReason ? ` Reason: ${p.suspendReason}` : ''}`}
+      />
+    );
+  } else if (cancelled) {
     bar = <Banner tone="error" title="This project was cancelled" body="RSVP is closed." />;
   } else if (suspended) {
     bar = <Banner tone="error" title="Your account is suspended" body="You can't RSVP or check in. Contact your club's leaders." />;

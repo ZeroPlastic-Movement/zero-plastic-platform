@@ -82,7 +82,11 @@ export default function PointsScreen() {
               <Icon name={p.certificate.unlocked ? 'award' : 'lock'} size={24} color={p.certificate.unlocked ? colors.success : colors.mutedForeground} />
               <View style={{ flex: 1 }}>
                 <Txt v="bodyLgStrong" color={colors.contrast}>
-                  {p.certificate.unlocked ? 'Your certificate is ready' : `Unlocks at ${num(p.certificate.points)} points`}
+                  {p.certificate.unlocked
+                    ? 'Your certificate is ready'
+                    : p.certificate.withdrawn
+                      ? `Withdrawn: back at ${num(p.certificate.points)} points`
+                      : `Unlocks at ${num(p.certificate.points)} points`}
                 </Txt>
                 {p.certificate.number ? (
                   <Txt v="bodySm" color={colors.mutedForeground}>
@@ -134,12 +138,21 @@ export default function PointsScreen() {
                     {it.minutes ? ` · ${duration(it.minutes)}` : ''}
                   </Txt>
                   {it.reason ? <Txt v="bodySm">{it.reason}</Txt> : null}
+                  {it.status === 'SUSPENDED' ? (
+                    <Txt v="bodySm" color={colors.error}>
+                      Project suspended, points taken back{it.suspendReason ? `: ${it.suspendReason}` : ''}
+                    </Txt>
+                  ) : null}
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <Txt v="bodyLgStrong" color={colors.contrast}>
-                    +{num(it.points)}
+                  <Txt v="bodyLgStrong" color={it.status === 'SUSPENDED' ? colors.error : colors.contrast}>
+                    {it.status === 'SUSPENDED' ? '−' : '+'}
+                    {num(it.points)}
                   </Txt>
-                  <Tag label={it.status === 'PENDING' ? 'Pending' : 'Added'} tone={it.status === 'PENDING' ? 'amber' : 'success'} />
+                  <Tag
+                    label={it.status === 'SUSPENDED' ? 'Suspended' : it.status === 'PENDING' ? 'Pending' : 'Added'}
+                    tone={it.status === 'SUSPENDED' ? 'error' : it.status === 'PENDING' ? 'amber' : 'success'}
+                  />
                 </View>
               </Row>
             ))}

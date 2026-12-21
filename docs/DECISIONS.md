@@ -356,14 +356,30 @@ who did what, kept forever.
 - Only the super admin sees it (portal Admin > Audit log): search, filter by person, action and
   date, per-record history, CSV download (the download is itself recorded).
 
-## Project suspension by the District Director (PENDING Nish's approval to build, 20 Dec 2026)
+## Project suspension by the District Director (approved and built 21 Dec 2026)
 
 - Nish asked (20 Dec 2026) that a District Director can suspend a project, finished or not, that turns
-  out to be unethical or fake. The project is never deleted; it shows in red as "Suspended" everywhere
-  (project, Volunteer profiles, chapter profile), and each Volunteer loses exactly the volunteer marks
-  earned from that project.
-- **Status: specification only.** Full rule and proposed details are in
-  `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1. Nish will confirm before it is built.
+  out to be unethical or fake. Details confirmed 21 Dec 2026; full rule in
+  `docs/BACKEND-PLAN-FROM-DESIGN.md` section 8.1.
+- Who: the District Director of the project's district (for a national project, of its assigned
+  districts), the national team, super admins. Not chapter leaders. A reason (10+ characters) is required.
+- Only approved projects (upcoming, live or completed, report approved or not) can be suspended.
+  Status becomes `SUSPENDED`; the project is never deleted and shows in red everywhere (portal badge,
+  project banner, Volunteer points history, app project card and page).
+- Points: the project's points entries become `REVERSED` and its manual points become `REVERSED`
+  (`reversedFrom` keeps ADDED or WAITING_APPROVAL). Totals only count ADDED, so each Volunteer loses
+  exactly what that project gave. Gems are not touched. Pending points from it are dropped.
+- Certificate: withdrawn (no download) while the Volunteer is under 500; back at 500, same number.
+- Upcoming: leaves Discover and Upcoming; GOING RSVPs become CANT_GO ("Project suspended").
+  Check-in, RSVP, report approval and new manual points for it are refused.
+- Counts: suspended projects are not APPROVED, so chapter and district numbers, Volunteer of the
+  month and letters leave them out.
+- Volunteers who took part and the project's leaders are told, with the reason (Volunteer alert
+  `PROJECT_SUSPENDED`, always on). The audit log gets the request plus one entry listing every
+  Volunteer's points change.
+- Lift (`POST /portal/projects/:id/lift-suspension`, reason required): back to APPROVED, points and
+  manual points restored, certificates re-issued at 500, Volunteers told.
+- Code: `suspensionService.ts`; test `suspension.db.test.ts`.
 
 ## Compulsory meeting attendance (approved and built 20 Dec 2026)
 

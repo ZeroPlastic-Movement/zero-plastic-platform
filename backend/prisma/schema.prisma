@@ -50,6 +50,9 @@ enum ProjectStatus {
   REJECTED
   WITHDRAWN
   CANCELLED
+  // A District Director (or above) found it fake or unethical: kept on record, shown in red,
+  // and the points it gave are reversed. Can be lifted, which puts it back to APPROVED.
+  SUSPENDED
 }
 
 enum ProjectFormat {
@@ -700,6 +703,10 @@ model Project {
   cancelledAt          DateTime?
   cancelReason         ProjectCancelReason?
   cancelNote           String?
+  // Suspension (only from APPROVED). Who and why; the lift is kept in the project history.
+  suspendedAt          DateTime?
+  suspendedById        String?              @db.Uuid
+  suspendReason        String?
   createdById          String               @db.Uuid
   createdAt            DateTime             @default(now())
   updatedAt            DateTime             @updatedAt
@@ -1273,6 +1280,7 @@ enum BonusStatus {
   ADDED
   WAITING_APPROVAL // over 100 points: waits for the District Director
   REJECTED
+  REVERSED // its project was suspended; reversedFrom says what to put back if lifted
 }
 
 // Points given by hand by the chapter's coordinator or above (not the President), e.g. to the
@@ -1290,6 +1298,7 @@ model BonusPoints {
   reviewedById String?     @db.Uuid
   reviewedAt   DateTime?
   rejectReason String?
+  reversedFrom BonusStatus?
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)

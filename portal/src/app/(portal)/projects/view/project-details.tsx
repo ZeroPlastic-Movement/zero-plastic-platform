@@ -61,6 +61,8 @@ type Open =
   | "approve"
   | "reject"
   | "cancel"
+  | "suspend"
+  | "lift"
   | "withdraw"
   | "delete"
   | "schedule";
@@ -77,6 +79,8 @@ const HISTORY: Record<string, string> = {
   RSVP_OPENED: "RSVP opened again",
   SCHEDULE_CHANGED: "Time or place changed by the chapter",
   CHAPTER_DEACTIVATED: "Chapter deactivated",
+  SUSPENDED: "Suspended by the District Director (points taken back)",
+  SUSPENSION_LIFTED: "Suspension lifted (points given back)",
 };
 
 export function ProjectDetails() {
@@ -186,7 +190,9 @@ export function ProjectDetails() {
   const reviewer = isProjectReviewer(user, p);
   const pending = p.status === "PENDING_REVIEW";
   // Volunteers tab from Approved (chapter leader journey 4).
-  const tabbed = ["APPROVED", "LIVE", "COMPLETED"].includes(p.status);
+  const tabbed = ["APPROVED", "LIVE", "COMPLETED", "SUSPENDED"].includes(
+    p.status,
+  );
 
   const actions: React.ReactNode[] = [];
   if (reviewer && pending) {
@@ -203,6 +209,23 @@ export function ProjectDetails() {
       </Button>,
     );
   }
+  // District Director or above: suspend a fake or unethical project at any stage after approval.
+  if (reviewer && ["APPROVED", "LIVE", "COMPLETED"].includes(p.status))
+    actions.push(
+      <Button
+        key="suspend"
+        variant="destructive"
+        onClick={() => setOpen("suspend")}
+      >
+        Suspend project
+      </Button>,
+    );
+  if (reviewer && p.status === "SUSPENDED")
+    actions.push(
+      <Button key="lift" variant="outline" onClick={() => setOpen("lift")}>
+        Lift suspension
+      </Button>,
+    );
   if (leader) {
     if (pending)
       actions.push(
@@ -618,6 +641,39 @@ export function ProjectDetails() {
           setP(res);
         }}
       />
+      <NoteDialog
+        open={open === "suspend"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Suspend this project?"
+        text="Use this when a project turns out to be fake or unethical. It stays on record, shown in red as Suspended. Every Volunteer loses the points this project gave them, including manual points; gems are not touched. The Volunteers and the chapter's leaders see your reason. You can lift it later."
+        label="Reason (at least 10 characters)"
+        confirm="Suspend project"
+        destructive
+        busy={busy}
+        onConfirm={(reason) =>
+          void act(
+            "/suspend",
+            { reason },
+            "Project suspended. Its points were taken back.",
+          )
+        }
+      />
+      <NoteDialog
+        open={open === "lift"}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Lift the suspension?"
+        text="The project goes back to normal and every Volunteer gets back the points it gave them."
+        label="Why is it being lifted? (at least 10 characters)"
+        confirm="Lift suspension"
+        busy={busy}
+        onConfirm={(reason) =>
+          void act(
+            "/lift-suspension",
+            { reason },
+            "Suspension lifted. Points given back.",
+          )
+        }
+      />
       <ReasonDialog
         open={open === "cancel"}
         onOpenChange={(o) => !o && setOpen(null)}
@@ -698,6 +754,11 @@ function StatusBanner({
       break;
     case "WITHDRAWN":
       text = "The chapter withdrew this project. It's not waiting for review.";
+      break;
+    case "SUSPENDED":
+      tone = "bg-error-light text-error";
+      Icon = InfoIcon;
+      text = `Suspended${p.suspendedAt ? ` on ${new Date(p.suspendedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}. The points it gave Volunteers were taken back.${p.suspendReason ? ` Reason: "${p.suspendReason}"` : ""}`;
       break;
     case "CANCELLED":
       tone = "bg-muted text-foreground";
@@ -876,6 +937,74 @@ function ReasonForm<R extends string>(props: {
           variant={props.destructive ? "destructive" : "default"}
           disabled={!ready || props.busy}
           onClick={() => reason && props.onConfirm(reason as R, note.trim())}
+        >
+          {props.busy ? "Saving…" : props.confirm}
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+function NoteDialog(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  text: string;
+  label: string;
+  confirm: string;
+  destructive?: boolean;
+  busy: boolean;
+  onConfirm: (note: string) => void;
+}) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        {props.open ? <NoteForm {...props} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NoteForm(props: {
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  text: string;
+  label: string;
+  confirm: string;
+  destructive?: boolean;
+  busy: boolean;
+  onConfirm: (note: string) => void;
+}) {
+  const [note, setNote] = useState("");
+  const ready = note.trim().length >= 10;
+  return (
+    <div className="space-y-6">
+      <DialogHeader>
+        <DialogTitle className="text-heading-md">{props.title}</DialogTitle>
+        <DialogDescription>{props.text}</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-2">
+        <Label htmlFor="note-dialog">{props.label}</Label>
+        <Textarea
+          id="note-dialog"
+          rows={4}
+          maxLength={1000}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
+      <DialogFooter>
+        <Button
+          variant="outline"
+          onClick={() => props.onOpenChange(false)}
+          disabled={props.busy}
+        >
+          Back
+        </Button>
+        <Button
+          variant={props.destructive ? "destructive" : "default"}
+          disabled={!ready || props.busy}
+          onClick={() => props.onConfirm(note.trim())}
         >
           {props.busy ? "Saving…" : props.confirm}
         </Button>

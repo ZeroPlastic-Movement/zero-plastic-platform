@@ -97,6 +97,7 @@ import {
   updateProjectSchema,
   rejectProjectSchema,
   cancelProjectSchema,
+  suspensionSchema,
   scheduleChangeSchema,
   rsvpClosedSchema,
   portalListProjectsQuerySchema,
@@ -234,6 +235,9 @@ router.post(`${project}/approve`, authenticatePortal, validateBody(approveProjec
 router.put(`${project}/points`, authenticatePortal, validateBody(projectPointsSchema), projects.setPoints);
 router.post(`${project}/reject`, authenticatePortal, validateBody(rejectProjectSchema), projects.reject);
 router.post(`${project}/cancel`, authenticatePortal, validateBody(cancelProjectSchema), projects.cancel);
+// District Director or above: suspend a fake or unethical project (points reversed), or lift it.
+router.post(`${project}/suspend`, authenticatePortal, validateBody(suspensionSchema), projects.suspend);
+router.post(`${project}/lift-suspension`, authenticatePortal, validateBody(suspensionSchema), projects.liftSuspension);
 // Move the time or place of an approved project (Volunteers going and the District Director are told).
 router.put(`${project}/schedule`, authenticatePortal, validateBody(scheduleChangeSchema), projects.changeSchedule);
 router.put(`${project}/rsvp-closed`, authenticatePortal, validateBody(rsvpClosedSchema), projects.setRsvp);
