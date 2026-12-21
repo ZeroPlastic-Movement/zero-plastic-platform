@@ -8,14 +8,26 @@ const STORE = {
   androidPackage: process.env.STORE_ANDROID_PACKAGE || 'lk.zeroplastic',
   // Must be higher than the version now live in the stores.
   version: process.env.STORE_APP_VERSION || '2.0.0',
+  // Google OAuth Android client for lk.zeroplastic (Play app-signing SHA-1). Not secret.
+  googleAndroidClientId: '198502557044-0u348df53v1ovkg6smljhs2uh2utocfi.apps.googleusercontent.com',
 };
 
+// Google sign-in returns to <package>:/oauthredirect, so Android must accept the package name
+// as a link scheme (iOS adds the bundle ID as a scheme on its own).
+function withPackageScheme(config) {
+  const android = config.android || {};
+  const scheme = [].concat(android.scheme || [], android.package ? [android.package] : []);
+  return { ...config, android: { ...android, scheme } };
+}
+
 module.exports = ({ config }) => {
-  if (process.env.APP_VARIANT !== 'store') return config;
-  return {
+  if (process.env.APP_VARIANT !== 'store') return withPackageScheme(config);
+  const extra = config.extra || {};
+  return withPackageScheme({
     ...config,
     version: STORE.version || config.version,
     ios: { ...config.ios, bundleIdentifier: STORE.iosBundleId },
     android: { ...config.android, package: STORE.androidPackage },
-  };
+    extra: { ...extra, googleClientIds: { ...extra.googleClientIds, android: STORE.googleAndroidClientId } },
+  });
 };

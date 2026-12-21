@@ -15,8 +15,8 @@ WebBrowser.maybeCompleteAuthSession();
 type SignInResult = { tokens: Tokens; isNewUser: boolean; needsDetails: boolean };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Google OAuth client ids (not secret) go in app.json "extra.googleClientIds" once Firebase /
-// Google Cloud is set up. Until then the Google button explains that email works.
+// Google OAuth client ids (not secret) live in app.json "extra.googleClientIds"; store builds
+// swap in the lk.zeroplastic Android client (app.config.js).
 const googleIds = (Constants.expoConfig?.extra?.googleClientIds ?? {}) as { android?: string; ios?: string; web?: string };
 const googleReady = !!(Platform.OS === 'android' ? googleIds.android : Platform.OS === 'ios' ? googleIds.ios : googleIds.web);
 

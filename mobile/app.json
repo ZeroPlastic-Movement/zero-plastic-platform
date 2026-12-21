@@ -80,6 +80,11 @@
       "apiUrl": "https://api.zeroplasticmovement.org",
       "eas": {
         "projectId": "c37f2720-0856-4fe6-9544-9181f4360a19"
+      },
+      "googleClientIds": {
+        "web": "198502557044-gbdpedum0knjud33cc30k78qc3vlat4u.apps.googleusercontent.com",
+        "android": "198502557044-9qt52kr0g8julqj15noncndcsk7t0kcn.apps.googleusercontent.com",
+        "ios": "198502557044-a9h4isolc16lkrj3gv4cuf4amhcbel1h.apps.googleusercontent.com"
       }
     }
   }
