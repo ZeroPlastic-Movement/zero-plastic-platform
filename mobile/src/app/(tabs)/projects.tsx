@@ -152,7 +152,7 @@ export default function Projects() {
         <Row gap={2} style={{ flexWrap: 'wrap' }}>
           <Chip label="My club" selected={draft.where === 'MY_CLUB'} onPress={() => setDraft({ ...draft, where: 'MY_CLUB' })} />
           <Chip label="District" selected={draft.where === 'DISTRICT'} onPress={() => setDraft({ ...draft, where: 'DISTRICT' })} />
-          <Chip label="All Sri Lanka" selected={draft.where === 'ALL'} onPress={() => setDraft({ ...draft, where: 'ALL' })} />
+          <Chip label="All districts" selected={draft.where === 'ALL'} onPress={() => setDraft({ ...draft, where: 'ALL' })} />
         </Row>
         {draft.where === 'DISTRICT' && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(2), paddingTop: space(3) }}>
