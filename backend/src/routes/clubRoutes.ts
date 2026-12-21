@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as clubs from '../controllers/clubController';
 import { authenticate } from '../middleware/authMiddleware';
 import { requireUuidParam, validateBody, validateQuery } from '../utils/validators';
-import { joinClubSchema, listClubsQuerySchema } from '../utils/schemas';
+import { joinClubSchema, listClubsQuerySchema, studentEmailCodeSchema, studentEmailSchema, studentIdSchema } from '../utils/schemas';
 
 // Volunteer app: picking, joining and viewing clubs.
 const router = Router();
@@ -13,6 +13,11 @@ router.get('/clubs', authenticate, validateQuery(listClubsQuerySchema), clubs.li
 router.get('/clubs/me', authenticate, clubs.myClub);
 router.get('/clubs/me/state', authenticate, clubs.myState);
 router.delete('/clubs/me/request', authenticate, clubs.cancelRequest);
+// Verified student profile (university chapters): university email code, or student ID for leaders to check.
+router.get('/clubs/me/student-verification', authenticate, clubs.myStudentVerification);
+router.post('/clubs/me/student-verification/email', authenticate, validateBody(studentEmailSchema), clubs.requestStudentEmailCode);
+router.post('/clubs/me/student-verification/email/confirm', authenticate, validateBody(studentEmailCodeSchema), clubs.confirmStudentEmailCode);
+router.post('/clubs/me/student-verification/student-id', authenticate, validateBody(studentIdSchema), clubs.submitStudentId);
 router.get('/clubs/:clubId', authenticate, clubs.getClub);
 router.post('/clubs/:clubId/join', authenticate, validateBody(joinClubSchema), clubs.join);
 

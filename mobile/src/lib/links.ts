@@ -20,6 +20,8 @@ export function openLink(link: string | null | undefined) {
       return router.push('/club');
     case 'awards':
       return router.push('/month');
+    case 'verify-student':
+      return router.push('/verify-student');
     case 'letter':
       return router.push('/letters');
     case 'profile':

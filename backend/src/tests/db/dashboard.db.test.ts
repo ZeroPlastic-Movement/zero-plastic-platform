@@ -42,9 +42,9 @@ describeDb('Dashboards (database)', () => {
     const res = await request(app).get(`/portal/dashboard/clubs/${clubId}`).set(leaderAuth).expect(200);
     expect(res.body.club.name).toBe('Colombo District Club');
     expect(res.body.month).toBe(monthOf(new Date()));
-    expect(res.body.metrics.totalVolunteers).toBe(7); // 6 active (one is switching to the university chapter) + 1 suspended
-    expect(res.body.engagement.total).toBe(6);
-    expect(res.body.engagement.active + res.body.engagement.slowing + res.body.engagement.inactive).toBe(6);
+    expect(res.body.metrics.totalVolunteers).toBe(6); // 5 active + 1 suspended (one moved to the university chapter)
+    expect(res.body.engagement.total).toBe(5);
+    expect(res.body.engagement.active + res.body.engagement.slowing + res.body.engagement.inactive).toBe(5);
     expect(res.body.activity.length).toBeGreaterThan(0);
     expect(res.body.activity.length).toBeLessThanOrEqual(5);
     expect(res.body.gems.claimsWaiting).toBeGreaterThan(0);

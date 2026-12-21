@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Empty, ErrorState, Icon, ListSkeleton, ProgressBar, Row, Screen, SectionLabel, Segmented, Tag, TopBar, Txt, useToast } from '@/components/ui';
+import { router } from 'expo-router';
+import { Banner, Button, Card, Empty, ErrorState, Icon, ListSkeleton, ProgressBar, Row, Screen, SectionLabel, Segmented, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { openPdf } from '@/lib/download';
 import { duration, monthLabel, num, shortDate } from '@/lib/format';
 import { colors, space } from '@/lib/theme';
@@ -96,7 +97,13 @@ export default function PointsScreen() {
                 ) : null}
               </View>
             </Row>
-            {p.certificate.unlocked && (
+            {p.certificate.unlocked && p.certificate.needsStudentVerification ? (
+              <View style={{ marginTop: space(3) }}>
+                <Banner tone="warning" title="Verify your student profile first" body="To download your certificate, verify that you study at your university: with your university email or student ID number." />
+                <Button small label="Verify student profile" onPress={() => router.push('/verify-student')} />
+              </View>
+            ) : null}
+            {p.certificate.unlocked && !p.certificate.needsStudentVerification && (
               <Button
                 small
                 label="Download certificate"

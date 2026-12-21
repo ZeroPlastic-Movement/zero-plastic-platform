@@ -5,11 +5,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowRightLeftIcon,
+  BadgeCheckIcon,
   BanIcon,
   CircleCheckIcon,
   CirclePauseIcon,
   InfoIcon,
   PlusCircleIcon,
+  ShieldXIcon,
   UserMinusIcon,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/breadcrumb";
@@ -17,6 +19,7 @@ import { FormError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  StudentVerifyBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
@@ -36,8 +39,11 @@ import { GivePointsDialog } from "./give-points-dialog";
 import {
   MoveDialog,
   RejectDialog,
+  RejectStudentIdDialog,
   RemoveDialog,
   SuspendDialog,
+  UnverifyStudentDialog,
+  VerifyStudentDialog,
   runVolunteerAction,
 } from "../volunteer-dialogs";
 
@@ -58,7 +64,10 @@ type Open =
   | "remove"
   | "move"
   | "blacklist"
-  | "points";
+  | "points"
+  | "verify"
+  | "not-verify"
+  | "unverify";
 
 export function VolunteerProfile() {
   const { user } = useAuth();
@@ -178,6 +187,9 @@ export function VolunteerProfile() {
           <h1 className="text-display-md text-contrast">{name}</h1>
           <div className="flex flex-wrap items-center gap-3">
             <VolunteerStatusBadge status={v.status} />
+            {v.club.type === "UNIVERSITY" && v.verifyStatus ? (
+              <StudentVerifyBadge status={v.verifyStatus} />
+            ) : null}
             <span className="text-body-md">{v.club.name}</span>
           </div>
         </div>
@@ -253,6 +265,20 @@ export function VolunteerProfile() {
                     </Row>
                     <Row label="University email">
                       {v.universityEmail ?? "—"}
+                      {v.verifyMethod === "UNIVERSITY_EMAIL" &&
+                      v.verifyStatus === "VERIFIED"
+                        ? " (verified by email code)"
+                        : ""}
+                    </Row>
+                    <Row label="Student ID">{v.studentId ?? "—"}</Row>
+                    <Row label="Student profile">
+                      {v.verifyStatus === "VERIFIED"
+                        ? `Verified${v.verifiedAt ? ` ${formatDate(v.verifiedAt)}` : ""}${v.verifyMethod === "STUDENT_ID" && v.verifyReason ? `. Comment: ${v.verifyReason}` : ""}`
+                        : v.verifyStatus === "WAITING"
+                          ? `Student ID sent${v.verifyAskedAt ? ` ${formatDate(v.verifyAskedAt)}` : ""}, waiting for you to check`
+                          : v.verifyStatus === "REJECTED"
+                            ? `Not verified${v.verifyReason ? `: ${v.verifyReason}` : ""}`
+                            : "Not verified yet"}
                     </Row>
                   </>
                 ) : null}
@@ -322,6 +348,44 @@ export function VolunteerProfile() {
               </ActionButton>
             </aside>
           ) : null}
+          {university && inChapter ? (
+            <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
+              <h2 className="px-2 pb-2 text-label-section text-contrast">
+                Student profile
+              </h2>
+              <p className="px-2 pb-2 text-body-sm text-muted-foreground">
+                {v.verifyStatus === "VERIFIED"
+                  ? "Verified. They can download their certificate and letters."
+                  : "Needed before they download their certificate or recommendation letters."}
+              </p>
+              {v.verifyStatus === "VERIFIED" ? (
+                <ActionButton
+                  icon={ShieldXIcon}
+                  onClick={() => setOpen("unverify")}
+                >
+                  Take back verification
+                </ActionButton>
+              ) : (
+                <>
+                  <ActionButton
+                    icon={BadgeCheckIcon}
+                    onClick={() => setOpen("verify")}
+                    disabled={busy}
+                  >
+                    Verify student
+                  </ActionButton>
+                  {v.verifyStatus === "WAITING" ? (
+                    <ActionButton
+                      icon={ShieldXIcon}
+                      onClick={() => setOpen("not-verify")}
+                    >
+                      Don&apos;t verify
+                    </ActionButton>
+                  ) : null}
+                </>
+              )}
+            </aside>
+          ) : null}
           {v.canAwardPoints && v.status === "ACTIVE" ? (
             <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
               <h2 className="px-2 pb-2 text-label-section text-contrast">
@@ -385,6 +449,24 @@ export function VolunteerProfile() {
       <RejectDialog
         clubId={clubId}
         volunteer={open === "reject" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <VerifyStudentDialog
+        clubId={clubId}
+        volunteer={open === "verify" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <RejectStudentIdDialog
+        clubId={clubId}
+        volunteer={open === "not-verify" ? v : null}
+        onOpenChange={(o) => !o && setOpen(null)}
+        onDone={load}
+      />
+      <UnverifyStudentDialog
+        clubId={clubId}
+        volunteer={open === "unverify" ? v : null}
         onOpenChange={(o) => !o && setOpen(null)}
         onDone={load}
       />

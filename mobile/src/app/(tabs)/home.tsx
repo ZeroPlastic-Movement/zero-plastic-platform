@@ -62,6 +62,12 @@ export default function Home() {
   const pointsNote = (notes.data?.items ?? []).find((n) => n.type === 'POINTS_ADDED' && !n.read);
 
   async function downloadCertificate() {
+    // University club Volunteers verify their student profile before downloading.
+    if (points.data?.certificate.needsStudentVerification) {
+      toast('Verify your student profile first to download your certificate');
+      router.push('/verify-student');
+      return;
+    }
     setDownloading(true);
     try {
       await openPdf('/users/me/certificate', 'Zero-Plastic-certificate.pdf');
