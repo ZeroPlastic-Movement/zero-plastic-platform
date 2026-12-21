@@ -51,6 +51,7 @@ import { useAuth } from "@/lib/auth";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
+import { ProjectExcellenceCard } from "@/components/excellence/project-cards";
 import { CommitteeCard, canManageClubOf } from "./committee-card";
 import { PartnersCard, canEditPartners } from "./partners-card";
 import { PointsAndSites, PointsDialog } from "./points-sites";
@@ -449,6 +450,7 @@ export function ProjectDetails() {
           {p.status === "COMPLETED" ? (
             <TabsContent value="report" className="pt-4">
               <ReportCard projectId={p.id} leader={leader} />
+              <ProjectExcellenceCard projectId={p.id} />
             </TabsContent>
           ) : null}
         </Tabs>

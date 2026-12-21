@@ -419,6 +419,24 @@ who did what, kept forever.
   `/meetings/` (overview), `/meetings/exco/`, `/meetings/coordinators/`, `/meetings/club/`.
   Test: `meetings.db.test.ts`.
 
+## Project Excellence Rating System (21 Dec 2026)
+
+- Requested by the founder as a full specification (sections 1-28). Full guide: `docs/PROJECT-EXCELLENCE.md`.
+- Kept separate from the existing short report (DD review -> points), which is unchanged. The
+  excellence report is its own record, prefilled from portal data.
+- Score: rating/10 x max marks per criterion, averaged across evaluators (or the moderated rating),
+  summed, rounded once to 2 decimals. One implementation (`services/excellence/scoring.ts`).
+  Reference project = 81.00 Gold.
+- Roles: national admin = NATIONAL scope or super admin; evaluators and moderators = new panel table
+  managed only by the super admin; District Directors read without restricted data.
+- Framework is versioned JSON; every evaluation keeps its version, so history is never recalculated.
+- Approved results are immutable in the database (trigger); reopening supersedes, never edits.
+- Objectives lock when the DD approves the project; later changes need a reason and approval.
+- Restricted evidence goes to the private storage folder and is served by short signed links.
+- Serious open compliance concerns withhold publication and award eligibility; never part of the score.
+- Award winners are always chosen by people; the system only builds shortlists from published results.
+- Sample data is a development-only script that refuses non-local databases.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

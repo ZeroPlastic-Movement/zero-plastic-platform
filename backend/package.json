@@ -12,7 +12,8 @@
     "start": "node dist/server.js",
     "postinstall": "prisma generate",
     "test": "jest --coverage",
-    "create-super-admin": "ts-node-dev --transpile-only src/scripts/createSuperAdmin.ts"
+    "create-super-admin": "ts-node-dev --transpile-only src/scripts/createSuperAdmin.ts",
+    "seed-excellence-samples": "ts-node-dev --transpile-only src/scripts/seedExcellenceSamples.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",

@@ -12,6 +12,7 @@ export const nav = {
   dashboard: "Dashboard",
   projects: "Projects",
   reports: "Reports",
+  excellence: "Project excellence",
   partners: "Partners",
   messages: "Messages",
   volunteers: "Volunteers",
