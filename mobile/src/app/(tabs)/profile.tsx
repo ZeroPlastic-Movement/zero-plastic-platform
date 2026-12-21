@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Share, View } from 'react-native';
-import { Avatar, Banner, Button, Card, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Tag, Txt, useToast } from '@/components/ui';
+import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
 import { num } from '@/lib/format';
@@ -30,6 +30,7 @@ export default function Profile() {
   const invite = useApi<Invite>('/users/me/invite');
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const suspended = club?.state === 'SUSPENDED';
   const profile = me?.profile;
@@ -108,6 +109,9 @@ export default function Profile() {
         right={points.data?.certificate.unlocked ? undefined : <Icon name="lock" size={18} color={colors.mutedForeground} />}
       />
       <ListRow icon="gift" title="Rewards" subtitle="Spend your gems" onPress={() => router.push('/rewards')} />
+      <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement" onPress={() => router.push('/leaderboards')} />
+      <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />
+      <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask your leaders for a signed letter" onPress={() => router.push('/letters')} />
       <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
 
       {invite.data && (
@@ -134,8 +138,13 @@ export default function Profile() {
               </Txt>
             )}
           </Card>
+          <ListRow icon="user-plus" title="Have a friend’s invite code?" subtitle="Add it in your first 14 days so they get their gems" onPress={() => setCodeOpen(true)} />
         </>
       )}
+      <InviteCodeSheet visible={codeOpen} onClose={() => setCodeOpen(false)} />
+
+      <SectionLabel>Talk to us</SectionLabel>
+      <ListRow icon="send" title="Tell the Founder" subtitle="A complaint or a suggestion, straight to the Founder" onPress={() => router.push('/founder')} />
 
       <SectionLabel>Account</SectionLabel>
       <ListRow icon="mail" title={me?.email ?? '—'} subtitle="Sign-in email" />
@@ -178,5 +187,35 @@ export default function Profile() {
         <Button kind="ghost" label="Keep my account" onPress={() => setDel(false)} />
       </Popup>
     </Screen>
+  );
+}
+
+function InviteCodeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const toast = useToast();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ invitedBy: string | null }>('/users/me/invite-code', { method: 'POST', body: { code: code.trim().toUpperCase() } });
+      toast(res.invitedBy ? `Thanks! ${res.invitedBy} invited you` : 'Invite code added');
+      setCode('');
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Friend’s invite code">
+      <Field label="Invite code" value={code} onChangeText={(t) => setCode(t.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={12} placeholder="e.g. 4KPFN9FD" />
+      {error ? <Banner tone="error" title={error} /> : null}
+      <Button label="Add code" disabled={code.trim().length < 6} loading={busy} onPress={save} />
+    </Sheet>
   );
 }

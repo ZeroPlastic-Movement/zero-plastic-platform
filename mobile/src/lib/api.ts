@@ -119,20 +119,25 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 }
 
 /** Uploads a local photo straight to storage and returns its public URL. */
-export async function uploadPhoto(
+export async function uploadPhoto(uri: string, folder: 'profile-photos' | 'gem-photos', mime = 'image/jpeg'): Promise<string> {
+  return (await uploadFile(uri, folder, mime)).publicUrl;
+}
+
+/** Uploads a photo and returns its storage key (private folders have no public URL). */
+export async function uploadFile(
   uri: string,
-  folder: 'profile-photos' | 'gem-photos',
+  folder: 'profile-photos' | 'gem-photos' | 'founder-inbox',
   mime = 'image/jpeg',
-): Promise<string> {
+): Promise<{ key: string; publicUrl: string }> {
   const blob = await (await fetch(uri)).blob();
   const contentType = blob.type && blob.type.startsWith('image/') ? blob.type : mime;
-  const ticket = await api<{ uploadUrl: string; publicUrl: string }>('/media/upload-url', {
+  const ticket = await api<{ key: string; uploadUrl: string; publicUrl: string }>('/media/upload-url', {
     method: 'POST',
     body: { folder, contentType, sizeBytes: blob.size },
   });
   const put = await fetch(ticket.uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType }, body: blob });
   if (!put.ok) throw new ApiError('The photo could not be uploaded. Please try again.', put.status);
-  return ticket.publicUrl;
+  return { key: ticket.key, publicUrl: ticket.publicUrl };
 }
 
 /** A fresh access token for downloads that can't go through api() (PDF files). */

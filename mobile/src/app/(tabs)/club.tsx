@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Avatar, Banner, Button, Card, ErrorState, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Tag, Txt } from '@/components/ui';
@@ -101,6 +102,7 @@ export default function Club() {
             ))}
           </>
         )}
+        <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement, gems and good deeds" onPress={() => router.push('/leaderboards')} />
         {c.contactEmail || c.contactPhone ? (
           <>
             <SectionLabel>Contact the club</SectionLabel>
