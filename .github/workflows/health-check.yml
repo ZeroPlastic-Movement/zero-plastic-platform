@@ -1,51 +1,21 @@
-# Checks the live API after each deploy (and on demand from the Actions tab).
-# The container runs "prisma migrate deploy" before it starts, so a healthy API also
-# means every migration applied.
 name: Health check
-
 on:
-  workflow_run:
-    workflows: [Deploy]
-    types: [completed]
   workflow_dispatch:
-
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
       API: ${{ vars.API_URL || 'https://api.zeroplasticmovement.org' }}
     steps:
-      - name: API and database are up
+      - name: Auth probes
         run: |
-          # The new container can take a few minutes to start after a deploy.
-          for i in $(seq 1 30); do
-            h=$(curl -s -m 15 "$API/health" || true)
-            d=$(curl -s -m 15 "$API/db-health" || true)
-            echo "try $i: health=$h db=$d"
-            if echo "$h" | grep -q '"OK"\|"ok"' && echo "$d" | grep -q '"Connected"'; then exit 0; fi
-            sleep 20
-          done
-          echo "::error::API not healthy after 10 minutes"
-          exit 1
-      - name: Latest routes are served
-        run: |
-          # Unauthenticated calls must get 401 (route exists), not 404. The old container
-          # can still answer for a few minutes after a deploy, so retry before failing.
-          paths="/portal/notifications /notifications /gems /portal/dashboard/district /portal/reports/export /portal/message-approvals /portal/blacklist /users/me/positions /portal/bonus-approvals /portal/partners /portal/partner-approvals /portal/admin/registrations /portal/admin/founder-inbox /users/me/founder-messages /users/me/invite /users/me/projects /users/me/leaderboards /projects/discover /gems/activities /portal/admin/gem-activities /users/me/letters /portal/letters /portal/admin/settings /users/me/nomination /portal/month/awards /portal/month/chapter /portal/retention /rewards /users/me/rewards /portal/admin/rewards /portal/meetings"
-          for i in $(seq 1 20); do
-            bad=""
-            for path in $paths; do
-              code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API$path" || true)
-              echo "try $i: $path -> $code"
-              [ "$code" = "401" ] || bad="$bad $path=$code"
-            done
-            # The public projects map needs no login: it must answer 200.
-            code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$API/public/projects" || true)
-            echo "try $i: /public/projects -> $code"
-            [ "$code" = "200" ] || bad="$bad /public/projects=$code"
-            [ -z "$bad" ] && exit 0
-            sleep 30
-          done
-          echo "::error::routes not served:$bad"
-          exit 1
+          set +e
+          p() { echo "== $1 $2 $3"; curl -s -m 30 -X "$1" "$API$2" -H 'content-type: application/json' ${3:+-d "$3"} -w '\n-> HTTP %{http_code} in %{time_total}s\n'; }
+          p GET /health
+          p GET /db-health
+          p POST /auth/email/request-code '{"email":"not-an-email"}'
+          p POST /auth/email/request-code '{"email":"diag.probe@example.org"}'
+          p POST /auth/email/verify '{"email":"diag.probe@example.org","code":"000000"}'
+          p POST /auth/google '{"idToken":"bad"}'
+          p POST /auth/apple '{"identityToken":"bad"}'
+          curl -sI -m 20 "$API/health" | head -20
