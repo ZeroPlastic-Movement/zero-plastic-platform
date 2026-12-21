@@ -16,6 +16,7 @@ import gemRoutes from './routes/gemRoutes';
 import rewardRoutes from './routes/rewardRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import publicRoutes from './routes/publicRoutes';
+import shareLinkRoutes from './routes/shareLinkRoutes';
 import projectRoutes from './routes/projectRoutes';
 
 const app: Application = express();
@@ -42,6 +43,7 @@ app.use('/gems', gemRoutes);
 app.use('/rewards', rewardRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/public', publicRoutes);
+app.use('/v', shareLinkRoutes);
 // Mounted at the root: /districts, /clubs. Keep last so it doesn't shadow other routes.
 app.use('/', clubRoutes);
 

@@ -164,6 +164,8 @@ model User {
   inviteCode          String?    @unique
   invitedById         String?    @db.Uuid
   invitedAt           DateTime?
+  // Public profile link (/v/<code>) a Volunteer can share. Made the first time it is asked for.
+  publicCode          String?    @unique
 
   userRoles           UserRole[]
   refreshTokens       RefreshToken[]

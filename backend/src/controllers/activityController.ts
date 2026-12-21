@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as invites from '../services/inviteService';
 import * as activity from '../services/activityService';
+import * as publicProfiles from '../services/publicProfileService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -9,6 +10,11 @@ function asyncHandler(fn: Handler) {
     fn(req, res, next).catch(next);
   };
 }
+
+/** "Share my profile": the Volunteer's public profile link and a ready-to-send message. */
+export const myPublicProfile = asyncHandler(async (req, res) => {
+  res.json(await publicProfiles.myPublicProfileLink(req.user!.sub));
+});
 
 export const myInvite = asyncHandler(async (req, res) => {
   res.json(await invites.myInvite(req.user!.sub));
