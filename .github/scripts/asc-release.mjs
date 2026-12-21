@@ -1,0 +1,129 @@
+// App Store Connect release helper (runs in GitHub Actions with the ASC API key secrets).
+//   MODE=check   (default) prints the App Store state: versions, latest builds, what's missing.
+//   MODE=prepare creates/updates version STORE_VERSION, sets "What's new", attaches the newest
+//                processed build and uploads screenshots from mobile/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
+//   MODE=submit  does "prepare", then sends the version to App Review.
+// Needs: ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const MODE = process.env.MODE || 'check';
+const VERSION = process.env.STORE_VERSION || '2.0.0';
+const WHATS_NEW = process.env.WHATS_NEW || '';
+const APP_ID = process.env.ASC_APP_ID;
+const BASE = 'https://api.appstoreconnect.apple.com';
+
+function key() {
+  let k = process.env.ASC_API_KEY_P8 || '';
+  if (!k.includes('BEGIN')) k = Buffer.from(k, 'base64').toString('utf8');
+  return k;
+}
+function token() {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: 'ES256', kid: process.env.ASC_KEY_ID, typ: 'JWT' });
+  const body = b64({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 15 * 60, aud: 'appstoreconnect-v1' });
+  const sig = crypto.sign('sha256', Buffer.from(`${head}.${body}`), { key: key(), dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
+async function asc(method, url, body) {
+  const res = await fetch(url.startsWith('http') ? url : BASE + url, {
+    method,
+    headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!res.ok) throw new Error(`${method} ${url} -> ${res.status}: ${JSON.stringify(data.errors ?? data).slice(0, 800)}`);
+  return data;
+}
+const log = (...a) => console.log(...a);
+
+const app = await asc('GET', `/v1/apps/${APP_ID}`);
+log(`App: ${app.data.attributes.name} (${app.data.attributes.bundleId})`);
+
+const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10`);
+for (const v of versions.data) log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
+
+const builds = await asc('GET', `/v1/builds?filter[app]=${APP_ID}&sort=-uploadedDate&limit=5&include=preReleaseVersion`);
+const pre = Object.fromEntries((builds.included ?? []).map((i) => [i.id, i.attributes.version]));
+for (const b of builds.data) log(`Build ${pre[b.relationships.preReleaseVersion.data?.id] ?? '?'} (${b.attributes.version}): ${b.attributes.processingState}, uploaded ${b.attributes.uploadedDate}, expired ${b.attributes.expired}`);
+const newest = builds.data.find((b) => pre[b.relationships.preReleaseVersion.data?.id] === VERSION && b.attributes.processingState === 'VALID' && !b.attributes.expired);
+
+let version = versions.data.find((v) => v.attributes.versionString === VERSION);
+if (!version && MODE !== 'check') {
+  version = (await asc('POST', '/v1/appStoreVersions', { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: VERSION }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } })).data;
+  log(`Created version ${VERSION}`);
+}
+if (!version) { log(`Version ${VERSION} does not exist yet (MODE=prepare creates it).`); process.exit(0); }
+
+const vid = version.id;
+const missing = [];
+const locs = await asc('GET', `/v1/appStoreVersions/${vid}/appStoreVersionLocalizations`);
+for (const l of locs.data) {
+  const a = l.attributes;
+  log(`Localization ${a.locale}: description ${a.description ? a.description.length + ' chars' : 'MISSING'}, keywords ${a.keywords ? 'set' : 'MISSING'}, whatsNew ${a.whatsNew ? 'set' : 'empty'}, support ${a.supportUrl ?? 'MISSING'}`);
+  if (!a.description) missing.push(`${a.locale} description`);
+  if (!a.supportUrl) missing.push(`${a.locale} support URL`);
+  if (MODE !== 'check' && WHATS_NEW && a.whatsNew !== WHATS_NEW && version.attributes.versionString !== '1.0') {
+    try { await asc('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, { data: { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: WHATS_NEW } } }); log(`  set What's new for ${a.locale}`); }
+    catch (e) { log(`  could not set What's new: ${e.message}`); }
+  }
+  const sets = await asc('GET', `/v1/appStoreVersionLocalizations/${l.id}/appScreenshotSets?include=appScreenshots`);
+  const have = {};
+  for (const s of sets.data) {
+    const n = s.relationships.appScreenshots?.data?.length ?? 0;
+    have[s.attributes.screenshotDisplayType] = { id: s.id, n };
+    log(`  screenshots ${s.attributes.screenshotDisplayType}: ${n}`);
+  }
+  // Upload screenshots from the repo when a display type has none.
+  const root = path.resolve(process.env.SCREENSHOTS_DIR || '../../mobile/store/ios');
+  if (MODE !== 'check' && fs.existsSync(root)) {
+    for (const type of fs.readdirSync(root)) {
+      if (have[type]?.n) continue;
+      const files = fs.readdirSync(path.join(root, type)).filter((f) => f.endsWith('.png')).sort();
+      if (!files.length) continue;
+      const setId = have[type]?.id ?? (await asc('POST', '/v1/appScreenshotSets', { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: type }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: l.id } } } } })).data.id;
+      for (const f of files) {
+        const buf = fs.readFileSync(path.join(root, type, f));
+        const shot = (await asc('POST', '/v1/appScreenshots', { data: { type: 'appScreenshots', attributes: { fileName: f, fileSize: buf.length }, relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: setId } } } } })).data;
+        for (const op of shot.attributes.uploadOperations) {
+          const part = buf.subarray(op.offset, op.offset + op.length);
+          const r = await fetch(op.url, { method: op.method, headers: Object.fromEntries(op.requestHeaders.map((h) => [h.name, h.value])), body: part });
+          if (!r.ok) throw new Error(`upload ${f} -> ${r.status}`);
+        }
+        const md5 = crypto.createHash('md5').update(buf).digest('hex');
+        await asc('PATCH', `/v1/appScreenshots/${shot.id}`, { data: { type: 'appScreenshots', id: shot.id, attributes: { uploaded: true, sourceFileChecksum: md5 } } });
+        log(`  uploaded ${type}/${f}`);
+      }
+    }
+  }
+}
+
+// Build attached to the version.
+let attached = null;
+try { attached = (await asc('GET', `/v1/appStoreVersions/${vid}/build`)).data; } catch { /* none */ }
+log(`Attached build: ${attached ? attached.attributes.version : 'NONE'}; newest processed ${VERSION} build: ${newest ? newest.attributes.version : 'NONE'}`);
+if (MODE !== 'check' && newest && attached?.id !== newest.id) {
+  await asc('PATCH', `/v1/appStoreVersions/${vid}/relationships/build`, { data: { type: 'builds', id: newest.id } });
+  log(`Attached build ${newest.attributes.version}`);
+  attached = newest;
+}
+if (!attached) missing.push('build');
+
+try {
+  const rd = await asc('GET', `/v1/appStoreVersions/${vid}/appStoreReviewDetail`);
+  const a = rd.data?.attributes ?? {};
+  log(`Review details: contact ${a.contactFirstName ?? '?'} ${a.contactLastName ?? ''}, demo account required ${a.demoAccountRequired}, notes ${a.notes ? 'set' : 'empty'}`);
+} catch (e) { log(`Review details: none yet (${e.message.slice(0, 120)})`); }
+
+log(missing.length ? `MISSING: ${missing.join(', ')}` : 'Nothing obviously missing.');
+
+if (MODE === 'submit') {
+  if (missing.length) { log('Not submitting: fix the missing items first.'); process.exit(1); }
+  const sub = (await asc('POST', '/v1/reviewSubmissions', { data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } })).data;
+  await asc('POST', '/v1/reviewSubmissionItems', { data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: { data: { type: 'reviewSubmissions', id: sub.id } }, appStoreVersion: { data: { type: 'appStoreVersions', id: vid } } } } });
+  const done = await asc('PATCH', `/v1/reviewSubmissions/${sub.id}`, { data: { type: 'reviewSubmissions', id: sub.id, attributes: { submitted: true } } });
+  log(`Submitted for review: ${done.data.attributes.state}`);
+}

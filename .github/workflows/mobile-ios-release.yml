@@ -1,0 +1,43 @@
+# App Store release for the iPhone app (manual). "check" only reads App Store Connect and prints
+# what is missing; "prepare" creates the version, sets What's new, attaches the newest build and
+# uploads screenshots; "submit" also sends it to App Review.
+name: Mobile iOS release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check, prepare or submit
+        required: true
+        default: check
+        type: choice
+        options: [check, prepare, submit]
+      version:
+        description: App Store version
+        required: true
+        default: '2.0.0'
+      whats_new:
+        description: What's new text (optional)
+        required: false
+        default: ''
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .github/scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: node asc-release.mjs
+        env:
+          MODE: ${{ inputs.mode }}
+          STORE_VERSION: ${{ inputs.version }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
