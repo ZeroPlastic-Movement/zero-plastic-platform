@@ -116,6 +116,9 @@ function attendanceView(project: Clock, att: Attendance | null, now: Date) {
     checkedOutAt: effectiveCheckOut(project, att, now),
     checkOutType: att.checkedOutAt ? att.checkOutType : effectiveCheckOut(project, att, now) ? 'AUTO' : null,
     checkOutDistanceM: att.checkOutDistanceM,
+    // Where they checked in (portal Monitor map pins).
+    checkInLat: att.checkInLat === null ? null : Number(att.checkInLat),
+    checkInLng: att.checkInLng === null ? null : Number(att.checkInLng),
     markedByLeader: !!att.markedById,
     distanceM: att.distanceM,
     siteId: att.siteId,
@@ -450,6 +453,13 @@ export async function projectVolunteers(access: PortalAccess, projectId: string,
     projectStatus: status,
     format: project.format,
     canMarkHere: canMarkHere(access, project, status),
+    // Monitor map: check-in zones (main pin and extra sites) with their radius.
+    zones: [
+      ...(project.latitude !== null && project.longitude !== null
+        ? [{ name: project.locationName ?? 'Project', latitude: Number(project.latitude), longitude: Number(project.longitude), radiusM: project.checkInRadiusM ?? 150 }]
+        : []),
+      ...project.sites.map((s) => ({ name: s.name, latitude: Number(s.latitude), longitude: Number(s.longitude), radiusM: s.checkInRadiusM })),
+    ],
     counts: attendanceCounts(rows),
     volunteers: rows,
   };

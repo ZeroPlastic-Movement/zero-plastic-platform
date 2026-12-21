@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api, errorMessage } from "@/lib/api";
+import { MonitorMap } from "./monitor-map";
 import type {
   AttendanceStatus,
   ProjectVolunteerRow,
@@ -171,6 +172,7 @@ export function ProjectVolunteers({
           </Button>
         </div>
       ) : null}
+      {(live || ended) && !online ? <MonitorMap data={data} /> : null}
       {ended ? (
         <p className="text-body-sm text-muted-foreground">
           Volunteers who forgot to check out are counted until the end time.

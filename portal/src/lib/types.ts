@@ -300,6 +300,8 @@ export interface ProjectAttendance {
   checkOutType: "NORMAL" | "EARLY" | "AUTO" | null;
   markedByLeader: boolean;
   distanceM: number | null;
+  checkInLat?: number | null;
+  checkInLng?: number | null;
   minutes: number;
   possiblePoints: number;
 }
@@ -335,6 +337,12 @@ export interface ProjectVolunteers {
   projectStatus: ProjectStatus;
   format: ProjectFormat | null;
   canMarkHere: boolean;
+  zones?: Array<{
+    name: string;
+    latitude: number;
+    longitude: number;
+    radiusM: number;
+  }>;
   counts: {
     going: number;
     cantGo: number;
