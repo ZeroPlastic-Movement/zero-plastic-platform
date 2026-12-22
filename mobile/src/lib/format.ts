@@ -50,3 +50,7 @@ export const num = (n: number) => n.toLocaleString('en-US');
 export function isoDay(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** Who organises a project: its club, or ZeroPlastic National Movement for a national project. */
+export const organiserName = (p: { organiser?: { name: string }; club: { name: string } | null }) =>
+  p.organiser?.name ?? p.club?.name ?? 'ZeroPlastic National Movement';

@@ -279,8 +279,9 @@ const projectFields = {
 };
 
 export const createProjectSchema: ObjectSchema = Joi.object({ clubId: uuid.required(), ...projectFields });
-const districtIds = Joi.array().items(uuid).unique().min(1).max(50);
-export const createNationalProjectSchema: ObjectSchema = Joi.object({ districtIds: districtIds.required(), ...projectFields });
+// Optional: District Directors who help with a national project on the ground.
+const districtIds = Joi.array().items(uuid).unique().max(50);
+export const createNationalProjectSchema: ObjectSchema = Joi.object({ districtIds: districtIds.default([]), ...projectFields });
 export const projectDistrictsSchema: ObjectSchema = Joi.object({ districtIds: districtIds.required() });
 export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
 

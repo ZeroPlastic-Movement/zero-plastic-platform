@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import { PortalAccess } from '../portalAccess';
 import { ConflictError } from '../../utils/errors';
 import { clubResult } from './evaluationService';
+import { NATIONAL_ORGANISER } from '../projectAccess';
 
 // Official evaluation report PDF (ZPERS section 24), in ZeroPlastic colours. Only for published
 // results (the national team can also download an approved, unpublished one to check it).
@@ -54,7 +55,7 @@ export async function resultPdf(access: PortalAccess, projectId: string): Promis
   doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(16).text(p.title ?? 'Project', left, y, { width: width - 150 });
   y = doc.y + 4;
   const facts: Array<[string, string]> = [
-    ['University and club', [p.club?.university, p.club?.name].filter(Boolean).join(' · ') || 'National project'],
+    ['University and club', [p.club?.university, p.club?.name].filter(Boolean).join(' · ') || NATIONAL_ORGANISER],
     ['District', [p.district?.name, p.province].filter(Boolean).join(', ') || '—'],
     ['Category', p.category ? (data.framework ? p.category : p.category) : '—'],
     ['Project completed', day(p.endAt)],

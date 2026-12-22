@@ -5,7 +5,7 @@ import { env } from '../../config/env';
 import { PortalAccess } from '../portalAccess';
 import { displayStatus, endOf } from '../projectService';
 import { attendanceCounts, attendanceRows } from '../participationService';
-import { notifyProjectLeaders, isProjectReviewer } from '../projectAccess';
+import { notifyProjectLeaders, isProjectReviewer, organiserName } from '../projectAccess';
 import { notifyPortalUsers } from '../notificationService';
 import * as storage from '../storageService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors';
@@ -311,7 +311,7 @@ async function buildView(viewer: Viewer, now = new Date()) {
       canSubmit: editable && comp.missing.every((m) => m === DECLARATION_MISSING),
       canEditProposal: viewer.leader && !proposalLocked(project, proposal) && (!report || (EDITABLE as readonly string[]).includes(report.status)),
       canEditObjectives: viewer.leader && (!report || (EDITABLE as readonly string[]).includes(report.status)),
-      canReviewObjectives: viewer.level === 'NATIONAL' || (viewer.level === 'DISTRICT' && !viewer.leader),
+      canReviewObjectives: viewer.level === 'NATIONAL' || (viewer.level === 'DISTRICT' && !viewer.leader && !viewer.project.isNational),
       canManage: viewer.roles.admin,
       canUpdateFollowUps: viewer.leader,
     },
@@ -503,8 +503,9 @@ async function objectiveContext(access: PortalAccess, projectId: string) {
 async function notifyRevision(viewer: Viewer, title: string) {
   const p = viewer.project;
   const link = `/excellence/report/?projectId=${p.id}&section=B`;
-  const body = `${p.title} · ${p.club?.name ?? 'National project'}. Approve or reject the change to its approved targets.`;
-  const districtIds = p.isNational ? p.districts.map((d) => d.districtId) : p.club ? [p.club.districtId] : [];
+  const body = `${p.title} · ${organiserName(p)}. Approve or reject the change to its approved targets.`;
+  // A national project's targets are approved by the national team only.
+  const districtIds = p.club ? [p.club.districtId] : [];
   const roles = await prisma.portalRole.findMany({ where: { scope: 'DISTRICT', scopeId: { in: districtIds } }, select: { portalUserId: true } });
   await notifyPortalUsers(roles.map((r) => r.portalUserId), 'EXCELLENCE_TARGET_CHANGE', { title, body, link });
   await notifyAdmins('EXCELLENCE_TARGET_CHANGE', { title, body, link });
@@ -909,7 +910,7 @@ export async function submitReport(access: PortalAccess, projectId: string, inpu
   const title = viewer.project.title;
   await notifyAdmins('EXCELLENCE_SUBMITTED', {
     title: resubmit ? 'Excellence report resubmitted' : 'Excellence report submitted',
-    body: `${title} · ${viewer.project.club?.name ?? 'National project'}. Review it for evaluation.`,
+    body: `${title} · ${organiserName(viewer.project)}. Review it for evaluation.`,
     link: `/excellence/review/?projectId=${projectId}`,
   });
   if (evaluation && material && scoringStarted) {

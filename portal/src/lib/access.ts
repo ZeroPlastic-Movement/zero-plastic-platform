@@ -66,7 +66,7 @@ type ProjectLike = Pick<
   "id" | "club" | "district" | "isNational" | "districts"
 >;
 
-/** Districts whose Directors review the project. */
+/** Districts whose Directors look after the project. */
 export function projectDistrictIds(p: ProjectLike): string[] {
   if (p.isNational) return (p.districts ?? []).map((d) => d.id);
   return p.district ? [p.district.id] : [];
@@ -79,15 +79,31 @@ export function isProjectLeader(user: PortalUser, p: ProjectLike): boolean {
   return !!p.club && clubIds(user).includes(p.club.id);
 }
 
-/** District Director (or national) who reviews this project. */
+/**
+ * Approves this project and its report: the District Director, or for a national
+ * project only the national team.
+ */
 export function isProjectReviewer(user: PortalUser, p: ProjectLike): boolean {
+  return isNational(user) || (!p.isNational && isProjectOverseer(user, p));
+}
+
+/** Looks after this project: also a national project's assigned District Directors. */
+export function isProjectOverseer(user: PortalUser, p: ProjectLike): boolean {
   return (
     isNational(user) ||
     projectDistrictIds(p).some((d) => districtIds(user).includes(d))
   );
 }
 
-/** "Colombo North" or "National project". */
-export function hostName(p: Pick<PortalProject, "club">): string {
-  return p.club?.name ?? "National project";
+/** Organiser of national projects. A name only: not a chapter. */
+export const NATIONAL_ORGANISER = "ZeroPlastic National Movement";
+
+/** Who organises the project: "Colombo North" or "ZeroPlastic National Movement". */
+export function hostName(p: { club?: { name: string } | null }): string {
+  return p.club?.name ?? NATIONAL_ORGANISER;
+}
+
+/** Who approves the project and its report. */
+export function approverName(p: { isNational?: boolean }): string {
+  return p.isNational ? "national team" : "District Director";
 }

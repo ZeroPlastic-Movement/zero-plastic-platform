@@ -4,6 +4,7 @@ import { PortalAccess } from '../portalAccess';
 import { BadRequestError, NotFoundError } from '../../utils/errors';
 import { recordEvent, requireAdmin } from './common';
 import { loadProject } from './projectLoader';
+import { organiserName } from '../projectAccess';
 
 // Eligibility, integrity and compliance (ZPERS section 12). Only the national team sees these
 // records. A flag is an allegation until it is substantiated: while a serious one is open, or
@@ -85,7 +86,7 @@ export async function listFlags(access: PortalAccess, status?: ComplianceStatus)
   const people = await prisma.portalUser.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.raisedById, r.resolvedById ?? '']).filter(Boolean))] } }, select: { id: true, name: true } });
   const name = new Map(people.map((p) => [p.id, p.name]));
   return rows.map((r) => ({
-    id: r.id, projectId: r.projectId, projectTitle: r.project.title, club: r.project.club?.name ?? 'National project', category: r.category,
+    id: r.id, projectId: r.projectId, projectTitle: r.project.title, club: organiserName(r.project), category: r.category,
     categoryLabel: COMPLIANCE_LABELS[r.category], description: r.description, evidence: r.evidence, serious: r.serious, status: r.status,
     raisedBy: name.get(r.raisedById) ?? null, raisedAt: r.createdAt, resolution: r.resolution, resolvedBy: r.resolvedById ? name.get(r.resolvedById) : null, resolvedAt: r.resolvedAt,
   }));

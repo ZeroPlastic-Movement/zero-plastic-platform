@@ -14,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hostName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { ProjectsMap } from "./projects-map";
 import type { PublicProject, PublicProjects } from "./types";
@@ -244,7 +245,7 @@ function ProjectDetail({
   links?: { ios: string | null; android: string | null };
 }) {
   const host = p.isNational
-    ? `National project${p.districts.length ? ` · ${p.districts.map((d) => d.name).join(", ")}` : ""}`
+    ? `Organised by ${hostName(p)}`
     : [p.club?.name, p.district?.name].filter(Boolean).join(" · ");
   const mapsUrl =
     p.latitude != null && p.longitude != null
@@ -268,7 +269,13 @@ function ProjectDetail({
           <h2 className="text-heading-sm text-contrast">{p.title}</h2>
           <StatusBadge p={p} />
         </div>
-        <p className="text-body-sm text-muted-foreground">{host}</p>
+        <div className="flex items-center gap-2">
+          {p.isNational ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/logo-share.png" alt="" className="size-8 rounded-full" />
+          ) : null}
+          <p className="text-body-sm text-muted-foreground">{host}</p>
+        </div>
       </div>
       {p.status === "CANCELLED" && p.cancelNote ? (
         <p className="text-body-sm text-destructive">{p.cancelNote}</p>

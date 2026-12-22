@@ -43,6 +43,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { hostName } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import {
   BADGE_COLOURS,
@@ -500,7 +501,7 @@ function ProjectTable({
                   {r.referenceNo ? <span className="block text-body-xs text-muted-foreground">{r.referenceNo}</span> : null}
                 </TableCell>
                 <TableCell className="whitespace-normal">
-                  {r.club?.name ?? "National project"}
+                  {hostName(r)}
                   {r.district ? <span className="block text-body-xs text-muted-foreground">{r.district.name}</span> : null}
                 </TableCell>
                 <TableCell className="max-w-40 whitespace-normal">{categoryName(r.category)}</TableCell>

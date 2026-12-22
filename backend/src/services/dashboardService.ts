@@ -5,6 +5,7 @@ import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors'
 import { attendedMinutes } from './participationService';
 import { displayStatus } from './projectService';
 import { listStatus } from './reportService';
+import { organiserName } from './projectAccess';
 
 // Dashboards (plan build step 7, design: chapter leader and District Director "Dashboard - 1 Overview").
 // Months are calendar months in Sri Lanka time. Per the design, the month filter drives
@@ -465,7 +466,7 @@ export async function reportsCsv(
     const rep = p?.report;
     return [
       r.title,
-      r.club?.name ?? 'National project',
+      organiserName(r),
       slDate(r.startAt),
       STATUS_LABEL[r.status] ?? r.status,
       slDate(r.dueAt),

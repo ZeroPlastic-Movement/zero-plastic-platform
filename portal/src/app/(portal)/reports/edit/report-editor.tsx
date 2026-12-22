@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { hostName, approverName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { uploadFile } from "@/lib/upload";
@@ -46,6 +47,7 @@ import {
   FeedbackList,
   FixAttendanceDialog,
   Section,
+  ApproverContext,
 } from "../report-parts";
 
 const MAX_PHOTOS = 10;
@@ -75,10 +77,7 @@ function fromPage(page: ReportPage): Draft {
         gave: s.gave ?? "",
       }))
     : // Club first, then the project's partners (design: Reports 6).
-      [
-        page.project.club?.name ?? "National project",
-        ...page.project.partners,
-      ].map((party) => ({
+      [hostName(page.project), ...page.project.partners].map((party) => ({
         party,
         amount: "",
         gave: "",
@@ -266,7 +265,7 @@ export function ReportEditor() {
       await api(`/portal/projects/${projectId}/report/submit`, {
         method: "POST",
       });
-      toast.success("Report sent to your District Director");
+      toast.success(`Report sent to the ${approverName(page!.project)}`);
       router.push(`/reports/view/?projectId=${projectId}`);
     } catch (e) {
       toast.error(errorMessage(e));
@@ -315,469 +314,474 @@ export function ReportEditor() {
   );
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-6">
-      <Breadcrumb
-        parent="Back to project"
-        href={`/projects/view/?id=${projectId}`}
-        current="Report"
-      />
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <h1 className="text-display-md text-contrast">
-            {sentBack ? "Fix report" : "Add report"}
-          </h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <ReportStatusBadge status={page.status} />
-            <span className="text-body-md">
-              {page.project.title} · {formatDateTime(page.project.startAt)}
-              {page.project.locationName
-                ? ` · ${page.project.locationName}`
+    <ApproverContext.Provider value={approverName(page.project)}>
+      <div className="mx-auto max-w-[900px] space-y-6">
+        <Breadcrumb
+          parent="Back to project"
+          href={`/projects/view/?id=${projectId}`}
+          current="Report"
+        />
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h1 className="text-display-md text-contrast">
+              {sentBack ? "Fix report" : "Add report"}
+            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <ReportStatusBadge status={page.status} />
+              <span className="text-body-md">
+                {page.project.title} · {formatDateTime(page.project.startAt)}
+                {page.project.locationName
+                  ? ` · ${page.project.locationName}`
+                  : ""}
+              </span>
+            </div>
+          </div>
+          {saveButton}
+        </header>
+
+        {sentBack ? (
+          <div
+            className="flex gap-3 rounded-md bg-error-light p-4 text-error"
+            role="status"
+          >
+            <TriangleAlertIcon className="size-5 shrink-0" />
+            <p className="text-body-md">
+              The {approverName(page.project)} asked for changes. Their comments
+              are under each section.
+              {page.report?.sendBackNote
+                ? ` Note: “${page.report.sendBackNote}”`
                 : ""}
-            </span>
+            </p>
           </div>
-        </div>
-        {saveButton}
-      </header>
-
-      {sentBack ? (
-        <div
-          className="flex gap-3 rounded-md bg-error-light p-4 text-error"
-          role="status"
-        >
-          <TriangleAlertIcon className="size-5 shrink-0" />
-          <p className="text-body-md">
-            Your District Director asked for changes. Their comments are under
-            each section.
-            {page.report?.sendBackNote
-              ? ` Note: “${page.report.sendBackNote}”`
-              : ""}
-          </p>
-        </div>
-      ) : (
-        <div
-          className={`flex gap-3 rounded-md p-4 ${page.overdue ? "bg-warning-light text-warning" : "bg-info-light text-info"}`}
-          role="status"
-        >
-          <p className="text-body-md">
-            {page.overdue
-              ? `This report was due on ${new Date(page.dueAt ?? "").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. You can still send it.`
-              : `Due by ${new Date(page.dueAt ?? "").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`}{" "}
-            Attendance and hours are already filled in from check-ins.
-          </p>
-        </div>
-      )}
-
-      {errorCount ? (
-        <FormError
-          message={`Fill in ${errorCount} ${errorCount === 1 ? "field" : "fields"} before you submit: ${Object.values(errors).join(", ").toLowerCase()}.`}
-        />
-      ) : null}
-
-      <Section section="ATTENDANCE" comments={commentsFor("ATTENDANCE")}>
-        <AttendanceMetrics counts={page.attendance.counts} />
-        <p className="text-body-sm text-muted-foreground">
-          Filled in from check-ins. Fix it if someone&apos;s GPS failed.
-        </p>
-        <AttendanceTable
-          rows={page.attendance.volunteers}
-          onFix={page.canFixAttendance ? setFixRow : undefined}
-        />
-      </Section>
-
-      <Section section="WASTE" comments={commentsFor("WASTE")}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="r-kg">Plastic collected (kg)</Label>
-            <Input
-              id="r-kg"
-              type="number"
-              min={0}
-              step={0.1}
-              value={draft.plasticKg}
-              onChange={(e) => set({ plasticKg: e.target.value })}
-              aria-invalid={Boolean(errors.plasticKg)}
-            />
-            <FieldError message={errors.plasticKg} />
+        ) : (
+          <div
+            className={`flex gap-3 rounded-md p-4 ${page.overdue ? "bg-warning-light text-warning" : "bg-info-light text-info"}`}
+            role="status"
+          >
+            <p className="text-body-md">
+              {page.overdue
+                ? `This report was due on ${new Date(page.dueAt ?? "").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. You can still send it.`
+                : `Due by ${new Date(page.dueAt ?? "").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`}{" "}
+              Attendance and hours are already filled in from check-ins.
+            </p>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="r-bags">Number of bags</Label>
-            <Input
-              id="r-bags"
-              type="number"
-              min={0}
-              value={draft.bags}
-              onChange={(e) => set({ bags: e.target.value })}
-              aria-invalid={Boolean(errors.bags)}
-            />
-            <FieldError message={errors.bags} />
-          </div>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="r-sent">Waste sent to</Label>
-          <Input
-            id="r-sent"
-            value={draft.wasteSentTo}
-            onChange={(e) => set({ wasteSentTo: e.target.value })}
-            placeholder="e.g. Eco Spindles recycler"
-            aria-invalid={Boolean(errors.wasteSentTo)}
+        )}
+
+        {errorCount ? (
+          <FormError
+            message={`Fill in ${errorCount} ${errorCount === 1 ? "field" : "fields"} before you submit: ${Object.values(errors).join(", ").toLowerCase()}.`}
           />
-          <FieldError message={errors.wasteSentTo} />
-        </div>
-      </Section>
+        ) : null}
 
-      <Section section="SPENDING" comments={commentsFor("SPENDING")}>
-        <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_160px_1fr_40px] gap-3 text-body-sm-strong text-contrast">
-            <span>Party</span>
-            <span>Spent (LKR)</span>
-            <span>What they gave (Optional)</span>
-            <span />
-          </div>
-          {draft.spending.map((row, i) => (
-            <div
-              key={i}
-              className="grid grid-cols-[1fr_160px_1fr_40px] items-center gap-3"
-            >
+        <Section section="ATTENDANCE" comments={commentsFor("ATTENDANCE")}>
+          <AttendanceMetrics counts={page.attendance.counts} />
+          <p className="text-body-sm text-muted-foreground">
+            Filled in from check-ins. Fix it if someone&apos;s GPS failed.
+          </p>
+          <AttendanceTable
+            rows={page.attendance.volunteers}
+            onFix={page.canFixAttendance ? setFixRow : undefined}
+          />
+        </Section>
+
+        <Section section="WASTE" comments={commentsFor("WASTE")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="r-kg">Plastic collected (kg)</Label>
               <Input
-                aria-label={`Party ${i + 1}`}
-                value={row.party}
-                onChange={(e) => {
-                  const next = [...draft.spending];
-                  next[i] = { ...row, party: e.target.value };
-                  set({ spending: next });
-                }}
-              />
-              <Input
-                aria-label={`Spent ${i + 1}`}
+                id="r-kg"
                 type="number"
                 min={0}
-                value={row.amount}
-                onChange={(e) => {
-                  const next = [...draft.spending];
-                  next[i] = { ...row, amount: e.target.value };
-                  set({ spending: next });
-                }}
+                step={0.1}
+                value={draft.plasticKg}
+                onChange={(e) => set({ plasticKg: e.target.value })}
+                aria-invalid={Boolean(errors.plasticKg)}
               />
-              <Input
-                aria-label={`What they gave ${i + 1}`}
-                value={row.gave}
-                onChange={(e) => {
-                  const next = [...draft.spending];
-                  next[i] = { ...row, gave: e.target.value };
-                  set({ spending: next });
-                }}
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Remove row ${i + 1}`}
-                onClick={() =>
-                  set({ spending: draft.spending.filter((_, j) => j !== i) })
-                }
-              >
-                <XIcon />
-              </Button>
+              <FieldError message={errors.plasticKg} />
             </div>
-          ))}
-          <div className="flex items-center justify-between">
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() =>
-                set({
-                  spending: [
-                    ...draft.spending,
-                    { party: "", amount: "", gave: "" },
-                  ],
-                })
-              }
-            >
-              <PlusIcon />
-              Add row
-            </Button>
-            <span className="text-body-md-strong text-contrast">
-              Total: {formatLkr(total)}
-            </span>
+            <div className="space-y-2">
+              <Label htmlFor="r-bags">Number of bags</Label>
+              <Input
+                id="r-bags"
+                type="number"
+                min={0}
+                value={draft.bags}
+                onChange={(e) => set({ bags: e.target.value })}
+                aria-invalid={Boolean(errors.bags)}
+              />
+              <FieldError message={errors.bags} />
+            </div>
           </div>
-          <p className="text-body-sm text-muted-foreground">
-            Partners come from the project.
-          </p>
-        </div>
-        <div className="space-y-2">
-          <Label>Budget report (Optional)</Label>
-          <div className="flex flex-wrap items-center gap-3">
-            {draft.budgetFileUrl ? (
-              <a
-                href={draft.budgetFileUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 text-body-md text-link hover:underline"
+          <div className="space-y-2">
+            <Label htmlFor="r-sent">Waste sent to</Label>
+            <Input
+              id="r-sent"
+              value={draft.wasteSentTo}
+              onChange={(e) => set({ wasteSentTo: e.target.value })}
+              placeholder="e.g. Eco Spindles recycler"
+              aria-invalid={Boolean(errors.wasteSentTo)}
+            />
+            <FieldError message={errors.wasteSentTo} />
+          </div>
+        </Section>
+
+        <Section section="SPENDING" comments={commentsFor("SPENDING")}>
+          <div className="space-y-2">
+            <div className="grid grid-cols-[1fr_160px_1fr_40px] gap-3 text-body-sm-strong text-contrast">
+              <span>Party</span>
+              <span>Spent (LKR)</span>
+              <span>What they gave (Optional)</span>
+              <span />
+            </div>
+            {draft.spending.map((row, i) => (
+              <div
+                key={i}
+                className="grid grid-cols-[1fr_160px_1fr_40px] items-center gap-3"
               >
-                <FileTextIcon className="size-4" />
-                {draft.budgetFileName ?? "Budget report"}
-              </a>
-            ) : null}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => budgetInput.current?.click()}
-              disabled={uploading !== null}
-            >
-              <UploadIcon />
-              {uploading === "budget"
-                ? "Uploading…"
-                : draft.budgetFileUrl
-                  ? "Replace file"
-                  : "Upload file"}
-            </Button>
-            {draft.budgetFileUrl ? (
+                <Input
+                  aria-label={`Party ${i + 1}`}
+                  value={row.party}
+                  onChange={(e) => {
+                    const next = [...draft.spending];
+                    next[i] = { ...row, party: e.target.value };
+                    set({ spending: next });
+                  }}
+                />
+                <Input
+                  aria-label={`Spent ${i + 1}`}
+                  type="number"
+                  min={0}
+                  value={row.amount}
+                  onChange={(e) => {
+                    const next = [...draft.spending];
+                    next[i] = { ...row, amount: e.target.value };
+                    set({ spending: next });
+                  }}
+                />
+                <Input
+                  aria-label={`What they gave ${i + 1}`}
+                  value={row.gave}
+                  onChange={(e) => {
+                    const next = [...draft.spending];
+                    next[i] = { ...row, gave: e.target.value };
+                    set({ spending: next });
+                  }}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove row ${i + 1}`}
+                  onClick={() =>
+                    set({ spending: draft.spending.filter((_, j) => j !== i) })
+                  }
+                >
+                  <XIcon />
+                </Button>
+              </div>
+            ))}
+            <div className="flex items-center justify-between">
               <Button
                 variant="link"
                 size="sm"
                 onClick={() =>
-                  set({ budgetFileUrl: null, budgetFileName: null })
+                  set({
+                    spending: [
+                      ...draft.spending,
+                      { party: "", amount: "", gave: "" },
+                    ],
+                  })
                 }
               >
-                Remove
+                <PlusIcon />
+                Add row
               </Button>
+              <span className="text-body-md-strong text-contrast">
+                Total: {formatLkr(total)}
+              </span>
+            </div>
+            <p className="text-body-sm text-muted-foreground">
+              Partners come from the project.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>Budget report (Optional)</Label>
+            <div className="flex flex-wrap items-center gap-3">
+              {draft.budgetFileUrl ? (
+                <a
+                  href={draft.budgetFileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-body-md text-link hover:underline"
+                >
+                  <FileTextIcon className="size-4" />
+                  {draft.budgetFileName ?? "Budget report"}
+                </a>
+              ) : null}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => budgetInput.current?.click()}
+                disabled={uploading !== null}
+              >
+                <UploadIcon />
+                {uploading === "budget"
+                  ? "Uploading…"
+                  : draft.budgetFileUrl
+                    ? "Replace file"
+                    : "Upload file"}
+              </Button>
+              {draft.budgetFileUrl ? (
+                <Button
+                  variant="link"
+                  size="sm"
+                  onClick={() =>
+                    set({ budgetFileUrl: null, budgetFileName: null })
+                  }
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-body-sm text-muted-foreground">
+              Word, PDF or Excel, up to 5 MB.
+            </p>
+            <input
+              ref={budgetInput}
+              type="file"
+              hidden
+              data-testid="budget-input"
+              accept=".pdf,.doc,.docx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => {
+                void addBudget(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        </Section>
+
+        <Section section="AWARENESS" comments={commentsFor("AWARENESS")}>
+          <div className="max-w-xs space-y-2">
+            <Label htmlFor="r-reached">People reached on the day</Label>
+            <Input
+              id="r-reached"
+              type="number"
+              min={0}
+              value={draft.peopleReached}
+              onChange={(e) => set({ peopleReached: e.target.value })}
+              aria-invalid={Boolean(errors.peopleReached)}
+            />
+            <FieldError message={errors.peopleReached} />
+          </div>
+        </Section>
+
+        <Section section="LINKS" comments={commentsFor("LINKS")}>
+          <p className="text-body-sm text-muted-foreground">
+            Share where people can read or watch about this project. All
+            optional.
+          </p>
+          {(
+            [
+              ["social", "Social media posts"],
+              ["blog", "Blog posts"],
+              ["press", "Press coverage"],
+            ] as const
+          ).map(([key, label]) => (
+            <div key={key} className="space-y-2">
+              <Label>{label}</Label>
+              {(draft.links[key].length ? draft.links[key] : [""]).map(
+                (value, i) => (
+                  <div key={i} className="flex gap-2">
+                    <Input
+                      aria-label={`${label} ${i + 1}`}
+                      value={value}
+                      placeholder="https://"
+                      onChange={(e) => {
+                        const list = draft.links[key].length
+                          ? [...draft.links[key]]
+                          : [""];
+                        list[i] = e.target.value;
+                        set({ links: { ...draft.links, [key]: list } });
+                      }}
+                    />
+                    {draft.links[key].length > 1 ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${label} ${i + 1}`}
+                        onClick={() =>
+                          set({
+                            links: {
+                              ...draft.links,
+                              [key]: draft.links[key].filter((_, j) => j !== i),
+                            },
+                          })
+                        }
+                      >
+                        <XIcon />
+                      </Button>
+                    ) : null}
+                  </div>
+                ),
+              )}
+              <Button
+                variant="link"
+                size="sm"
+                onClick={() =>
+                  set({
+                    links: {
+                      ...draft.links,
+                      [key]: [
+                        ...(draft.links[key].length ? draft.links[key] : [""]),
+                        "",
+                      ],
+                    },
+                  })
+                }
+              >
+                <PlusIcon />
+                Add link
+              </Button>
+            </div>
+          ))}
+        </Section>
+
+        <Section section="PHOTOS" comments={commentsFor("PHOTOS")}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {draft.photoUrls.map((url, i) => (
+              <div key={url + i} className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={url}
+                  alt={`Photo ${i + 1}`}
+                  className="aspect-square w-full rounded-md object-cover"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove photo ${i + 1}`}
+                  onClick={() =>
+                    set({
+                      photoUrls: draft.photoUrls.filter((_, j) => j !== i),
+                    })
+                  }
+                  className="absolute top-1 right-1 rounded-full bg-card p-1 shadow"
+                >
+                  <XIcon className="size-4" />
+                </button>
+              </div>
+            ))}
+            {draft.photoUrls.length < MAX_PHOTOS ? (
+              <button
+                type="button"
+                onClick={() => photoInput.current?.click()}
+                disabled={uploading !== null}
+                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-md border border-dashed text-body-sm hover:bg-accent"
+              >
+                <ImagePlusIcon className="size-6 text-icon-subtle" />
+                {uploading === "photo" ? "Uploading…" : "Add photos"}
+              </button>
             ) : null}
           </div>
           <p className="text-body-sm text-muted-foreground">
-            Word, PDF or Excel, up to 5 MB.
+            Up to {MAX_PHOTOS} photos. JPG, PNG or WebP, up to 5 MB each.
           </p>
+          <FieldError message={errors.photoUrls} />
           <input
-            ref={budgetInput}
+            ref={photoInput}
             type="file"
             hidden
-            data-testid="budget-input"
-            accept=".pdf,.doc,.docx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            multiple
+            data-testid="photo-input"
+            accept="image/jpeg,image/png,image/webp"
             onChange={(e) => {
-              void addBudget(e.target.files);
+              void addPhotos(e.target.files);
               e.target.value = "";
             }}
           />
-        </div>
-      </Section>
+        </Section>
 
-      <Section section="AWARENESS" comments={commentsFor("AWARENESS")}>
-        <div className="max-w-xs space-y-2">
-          <Label htmlFor="r-reached">People reached on the day</Label>
-          <Input
-            id="r-reached"
-            type="number"
-            min={0}
-            value={draft.peopleReached}
-            onChange={(e) => set({ peopleReached: e.target.value })}
-            aria-invalid={Boolean(errors.peopleReached)}
+        <Section section="SUMMARY" comments={commentsFor("SUMMARY")}>
+          <div className="space-y-2">
+            <Label htmlFor="r-high">Highlights</Label>
+            <Textarea
+              id="r-high"
+              value={draft.highlights}
+              onChange={(e) => set({ highlights: e.target.value })}
+              placeholder="What went well? What did the teams do?"
+              aria-invalid={Boolean(errors.highlights)}
+            />
+            <FieldError message={errors.highlights} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="r-prob">Problems faced (Optional)</Label>
+            <Textarea
+              id="r-prob"
+              value={draft.problems}
+              onChange={(e) => set({ problems: e.target.value })}
+            />
+          </div>
+        </Section>
+
+        <Section section="FEEDBACK" comments={commentsFor("FEEDBACK")}>
+          <FeedbackList
+            projectId={projectId}
+            feedback={page.feedback}
+            canHighlight
           />
-          <FieldError message={errors.peopleReached} />
-        </div>
-      </Section>
+        </Section>
 
-      <Section section="LINKS" comments={commentsFor("LINKS")}>
-        <p className="text-body-sm text-muted-foreground">
-          Share where people can read or watch about this project. All optional.
-        </p>
-        {(
-          [
-            ["social", "Social media posts"],
-            ["blog", "Blog posts"],
-            ["press", "Press coverage"],
-          ] as const
-        ).map(([key, label]) => (
-          <div key={key} className="space-y-2">
-            <Label>{label}</Label>
-            {(draft.links[key].length ? draft.links[key] : [""]).map(
-              (value, i) => (
-                <div key={i} className="flex gap-2">
-                  <Input
-                    aria-label={`${label} ${i + 1}`}
-                    value={value}
-                    placeholder="https://"
-                    onChange={(e) => {
-                      const list = draft.links[key].length
-                        ? [...draft.links[key]]
-                        : [""];
-                      list[i] = e.target.value;
-                      set({ links: { ...draft.links, [key]: list } });
-                    }}
-                  />
-                  {draft.links[key].length > 1 ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove ${label} ${i + 1}`}
-                      onClick={() =>
-                        set({
-                          links: {
-                            ...draft.links,
-                            [key]: draft.links[key].filter((_, j) => j !== i),
-                          },
-                        })
-                      }
-                    >
-                      <XIcon />
-                    </Button>
-                  ) : null}
-                </div>
-              ),
-            )}
-            <Button
-              variant="link"
-              size="sm"
-              onClick={() =>
-                set({
-                  links: {
-                    ...draft.links,
-                    [key]: [
-                      ...(draft.links[key].length ? draft.links[key] : [""]),
-                      "",
-                    ],
-                  },
-                })
-              }
-            >
-              <PlusIcon />
-              Add link
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-4">
+          <p className="text-body-sm text-muted-foreground">
+            The {approverName(page.project)} gets an alert when you submit.
+          </p>
+          <div className="flex gap-3">
+            {saveButton}
+            <Button onClick={trySubmit} disabled={saving || uploading !== null}>
+              {sentBack ? "Resubmit for review" : "Submit for review"}
             </Button>
           </div>
-        ))}
-      </Section>
-
-      <Section section="PHOTOS" comments={commentsFor("PHOTOS")}>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {draft.photoUrls.map((url, i) => (
-            <div key={url + i} className="relative">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={url}
-                alt={`Photo ${i + 1}`}
-                className="aspect-square w-full rounded-md object-cover"
-              />
-              <button
-                type="button"
-                aria-label={`Remove photo ${i + 1}`}
-                onClick={() =>
-                  set({ photoUrls: draft.photoUrls.filter((_, j) => j !== i) })
-                }
-                className="absolute top-1 right-1 rounded-full bg-card p-1 shadow"
-              >
-                <XIcon className="size-4" />
-              </button>
-            </div>
-          ))}
-          {draft.photoUrls.length < MAX_PHOTOS ? (
-            <button
-              type="button"
-              onClick={() => photoInput.current?.click()}
-              disabled={uploading !== null}
-              className="flex aspect-square flex-col items-center justify-center gap-2 rounded-md border border-dashed text-body-sm hover:bg-accent"
-            >
-              <ImagePlusIcon className="size-6 text-icon-subtle" />
-              {uploading === "photo" ? "Uploading…" : "Add photos"}
-            </button>
-          ) : null}
         </div>
-        <p className="text-body-sm text-muted-foreground">
-          Up to {MAX_PHOTOS} photos. JPG, PNG or WebP, up to 5 MB each.
+
+        <p className="text-center text-body-sm">
+          <Link
+            href={`/projects/view/?id=${projectId}`}
+            className="text-link hover:underline"
+          >
+            Back to project
+          </Link>
         </p>
-        <FieldError message={errors.photoUrls} />
-        <input
-          ref={photoInput}
-          type="file"
-          hidden
-          multiple
-          data-testid="photo-input"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => {
-            void addPhotos(e.target.files);
-            e.target.value = "";
+
+        <FixAttendanceDialog
+          projectId={projectId}
+          row={fixRow}
+          durationMinutes={page.project.durationMinutes ?? 0}
+          onClose={() => setFixRow(null)}
+          onSaved={(res) => {
+            setPage({ ...page, attendance: res.attendance });
+            setFixRow(null);
           }}
         />
-      </Section>
 
-      <Section section="SUMMARY" comments={commentsFor("SUMMARY")}>
-        <div className="space-y-2">
-          <Label htmlFor="r-high">Highlights</Label>
-          <Textarea
-            id="r-high"
-            value={draft.highlights}
-            onChange={(e) => set({ highlights: e.target.value })}
-            placeholder="What went well? What did the teams do?"
-            aria-invalid={Boolean(errors.highlights)}
-          />
-          <FieldError message={errors.highlights} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="r-prob">Problems faced (Optional)</Label>
-          <Textarea
-            id="r-prob"
-            value={draft.problems}
-            onChange={(e) => set({ problems: e.target.value })}
-          />
-        </div>
-      </Section>
-
-      <Section section="FEEDBACK" comments={commentsFor("FEEDBACK")}>
-        <FeedbackList
-          projectId={projectId}
-          feedback={page.feedback}
-          canHighlight
-        />
-      </Section>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card p-4">
-        <p className="text-body-sm text-muted-foreground">
-          Your District Director gets an alert when you submit.
-        </p>
-        <div className="flex gap-3">
-          {saveButton}
-          <Button onClick={trySubmit} disabled={saving || uploading !== null}>
-            {sentBack ? "Resubmit for review" : "Submit for review"}
-          </Button>
-        </div>
+        <AlertDialog open={confirm} onOpenChange={setConfirm}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {sentBack ? "Resubmit this report?" : "Submit this report?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                It goes to the {approverName(page.project)} for review, and you
+                can&apos;t change it while they review it. Volunteers get their
+                points once it&apos;s approved.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void submit()}>
+                {sentBack ? "Resubmit" : "Submit for review"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
-
-      <p className="text-center text-body-sm">
-        <Link
-          href={`/projects/view/?id=${projectId}`}
-          className="text-link hover:underline"
-        >
-          Back to project
-        </Link>
-      </p>
-
-      <FixAttendanceDialog
-        projectId={projectId}
-        row={fixRow}
-        durationMinutes={page.project.durationMinutes ?? 0}
-        onClose={() => setFixRow(null)}
-        onSaved={(res) => {
-          setPage({ ...page, attendance: res.attendance });
-          setFixRow(null);
-        }}
-      />
-
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {sentBack ? "Resubmit this report?" : "Submit this report?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              It goes to your District Director for review, and you can&apos;t
-              change it while they review it. Volunteers get their points once
-              it&apos;s approved.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void submit()}>
-              {sentBack ? "Resubmit" : "Submit for review"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    </ApproverContext.Provider>
   );
 }

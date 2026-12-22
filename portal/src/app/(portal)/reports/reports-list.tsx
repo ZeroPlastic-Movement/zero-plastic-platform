@@ -42,6 +42,8 @@ import {
   canSeeVolunteers,
   clubIds,
   projectIds,
+  hostName,
+  isNational,
 } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import { toast } from "sonner";
@@ -71,7 +73,8 @@ function isLeaderOf(
 ): boolean {
   return (
     user.isSuperAdmin ||
-    (!!clubId && clubIds(user).includes(clubId)) ||
+    // No chapter: a national project, run by the national team and its project head.
+    (clubId ? clubIds(user).includes(clubId) : isNational(user)) ||
     user.roles.some((r) => r.scope === "PROJECT" && r.scopeId === projectId)
   );
 }
@@ -90,7 +93,7 @@ export function reportHref(
 ): { label: string; href: string } {
   const a = reportAction(r.status, {
     leader: isLeaderOf(user, clubId, r.projectId),
-    reviewer: isReviewer(user),
+    reviewer: isReviewer(user) && (clubId !== null || isNational(user)),
     hasDraft: Boolean(r.hasDraft),
   });
   return {
@@ -279,8 +282,7 @@ export function ReportsList() {
                       {r.title ?? "Untitled project"}
                     </p>
                     <p className="text-body-sm text-muted-foreground">
-                      {r.club?.name ?? "National project"} · sent{" "}
-                      {shortDate(r.submittedAt)}
+                      {hostName(r)} · sent {shortDate(r.submittedAt)}
                     </p>
                   </div>
                   <Link
@@ -414,7 +416,7 @@ export function ReportsList() {
                     </TableCell>
                     {showChapter ? (
                       <TableCell className="text-body-md">
-                        {r.club?.name ?? "National project"}
+                        {hostName(r)}
                       </TableCell>
                     ) : null}
                     <TableCell className="text-body-md">

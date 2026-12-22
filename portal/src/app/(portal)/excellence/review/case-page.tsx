@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { hostName } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import {
   criteriaOf,
@@ -84,7 +85,7 @@ export function CasePage() {
         title={data.report.project.title}
         description={
           <>
-            {data.report.project.club?.name ?? "National project"} · {data.report.project.district?.name ?? "–"} · {fmtDate(data.report.project.startAt)} ·{" "}
+            {hostName(data.report.project)} · {data.report.project.district?.name ?? "–"} · {fmtDate(data.report.project.startAt)} ·{" "}
             <Link className="text-link hover:underline" href={`/excellence/report/?projectId=${projectId}`}>
               Report form
             </Link>

@@ -39,6 +39,8 @@ import {
   hostName,
   isNational,
   projectIds,
+  NATIONAL_ORGANISER,
+  approverName,
 } from "@/lib/access";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api, errorMessage } from "@/lib/api";
@@ -54,11 +56,14 @@ import { DiscoverFields } from "./discover-fields";
 import { cn } from "@/lib/utils";
 
 const MIN_DAYS_BEFORE = 7;
+/** Organiser choice for a project by ZeroPlastic National Movement (stored in draft.clubId until saved). */
+const NATIONAL = "NATIONAL";
 const STEPS = ["Details", "Date and location", "Partners", "Review and submit"];
 const PARTICIPANT_CHIPS = [10, 25, 50, 100];
 const DURATIONS = [30, 60, 90, 120, 150, 180, 240, 300, 360, 480];
 
 interface Draft {
+  /** Who organises it: a chapter's id, or NATIONAL. */
   clubId: string;
   title: string;
   coverUrl: string;
@@ -89,7 +94,7 @@ interface Draft {
   checkOutLatitude: string;
   checkOutLongitude: string;
   checkOutRadiusM: number;
-  /** New national project: districts whose Directors approve it. */
+  /** New national project: districts whose Directors help on the ground (optional). */
   districtIds: string[];
   documents: Array<{ fileName: string; url: string }>;
 }
@@ -150,7 +155,7 @@ function earliestDate(): string {
 function fromProject(p: PortalProject): Draft {
   const start = p.startAt ? new Date(p.startAt) : null;
   return {
-    clubId: p.club?.id ?? "",
+    clubId: p.isNational ? NATIONAL : (p.club?.id ?? ""),
     title: p.title ?? "",
     coverUrl: p.coverUrl ?? "",
     description: p.description ?? "",
@@ -309,7 +314,9 @@ export function ProjectEditor() {
   const [project, setProject] = useState<PortalProject | null>(null);
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
   const [allDistricts, setAllDistricts] = useState<District[]>([]);
-  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(() =>
+    wantsNational ? { ...EMPTY, clubId: NATIONAL } : EMPTY,
+  );
   const [step, setStep] = useState(1);
   const [showErrors, setShowErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -320,10 +327,14 @@ export function ProjectEditor() {
       isNational(user) ||
       (Boolean(id) && projectIds(user).length > 0)
     : false;
-  // National project: a new one started from "Create national project", or an existing one.
+  // Only the national team can pick ZeroPlastic National Movement as the organiser.
+  const nationalTeam = !!user && isNational(user);
   const national = project
     ? Boolean(project.isNational)
-    : wantsNational && !!user && isNational(user);
+    : draft.clubId === NATIONAL && nationalTeam;
+
+  // The national team publishes its own project straight away; a project head sends it for approval.
+  const publishes = national && nationalTeam;
 
   useEffect(() => {
     if (user && !allowed) router.replace("/projects/");
@@ -337,7 +348,7 @@ export function ProjectEditor() {
   }, [national, project]);
 
   useEffect(() => {
-    if (!allowed || wantsNational) return;
+    if (!allowed || !canCreateProjects(user!)) return;
     api<ClubListItem[]>("/portal/clubs")
       .then((list) => {
         const own = user!.isSuperAdmin
@@ -345,12 +356,14 @@ export function ProjectEditor() {
           : list.filter((c) => clubIds(user!).includes(c.id));
         const active = own.filter((c) => c.status === "ACTIVE");
         setClubs(active);
+        // The national team picks the organiser itself, so a project never goes out under the wrong name.
+        if (isNational(user!)) return;
         setDraft((d) =>
           d.clubId || active.length === 0 ? d : { ...d, clubId: active[0].id },
         );
       })
       .catch(() => setClubs([]));
-  }, [allowed, user, wantsNational]);
+  }, [allowed, user]);
 
   useEffect(() => {
     if (!id || !allowed) return;
@@ -389,7 +402,10 @@ export function ProjectEditor() {
       .catch((err) => setError(errorMessage(err)));
   }, [duplicateOf, allowed]);
 
-  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = (patch: Partial<Draft>) => {
+    if (patch.clubId) setError(null);
+    setDraft((d) => ({ ...d, ...patch }));
+  };
   const errors = showErrors ? stepErrors(draft, step) : {};
 
   async function save(nextStep: number): Promise<PortalProject | null> {
@@ -424,11 +440,10 @@ export function ProjectEditor() {
 
   function placeMissing(): string | null {
     if (project) return null;
-    if (national)
-      return draft.districtIds.length
-        ? null
-        : "Pick the districts whose Directors approve it.";
-    return draft.clubId ? null : "Pick the chapter first.";
+    if (national) return null;
+    return draft.clubId && draft.clubId !== NATIONAL
+      ? null
+      : "Choose who is organising this project first.";
   }
 
   async function saveDraft() {
@@ -471,7 +486,9 @@ export function ProjectEditor() {
     try {
       await api(`/portal/projects/${saved.id}/submit`, { method: "POST" });
       toast.success(
-        "Sent for approval. Your District Director will review it.",
+        publishes
+          ? "Project published. It's now live in the volunteer app."
+          : `Sent for approval. The ${approverName(saved)} will review it.`,
       );
       router.push(`/projects/view/?id=${saved.id}`);
     } catch (err) {
@@ -492,9 +509,10 @@ export function ProjectEditor() {
   }
 
   const revising = project && project.status !== "DRAFT";
-  const clubName =
-    clubs.find((c) => c.id === draft.clubId)?.name ??
-    (project ? hostName(project) : undefined);
+  const clubName = national
+    ? NATIONAL_ORGANISER
+    : (clubs.find((c) => c.id === draft.clubId)?.name ??
+      (project ? hostName(project) : undefined));
 
   return (
     <div className="mx-auto max-w-[900px] space-y-6">
@@ -510,9 +528,7 @@ export function ProjectEditor() {
               ? "Revise project"
               : project
                 ? "Continue project"
-                : national
-                  ? "Create national project"
-                  : "Create project"}
+                : "Create project"}
           </h1>
           <div className="flex items-center gap-3">
             {project ? <ProjectStatusBadge status={project.status} /> : null}
@@ -535,7 +551,7 @@ export function ProjectEditor() {
         >
           <TriangleAlertIcon className="size-5 shrink-0" />
           <p className="text-body-md">
-            Your District Director asked for changes:{" "}
+            The {approverName(project)} asked for changes:{" "}
             {project.latestReview.note}
           </p>
         </div>
@@ -584,16 +600,40 @@ export function ProjectEditor() {
             set={set}
             errors={errors}
             clubs={clubs}
-            canPickClub={!national && !project && clubs.length > 1}
+            canPickClub={!project && (nationalTeam || clubs.length > 1)}
+            canPickNational={nationalTeam}
             districts={!project && national ? allDistricts : null}
           />
         ) : null}
         {step === 2 ? (
-          <StepDate draft={draft} set={set} errors={errors} />
+          <StepDate
+            draft={draft}
+            set={set}
+            errors={errors}
+            approver={
+              publishes
+                ? null
+                : national
+                  ? "national team"
+                  : "District Director"
+            }
+          />
         ) : null}
-        {step === 3 ? <StepPartners draft={draft} set={set} /> : null}
+        {step === 3 ? (
+          <StepPartners
+            draft={draft}
+            set={set}
+            approver={national ? "national team" : "District Director"}
+          />
+        ) : null}
         {step === 4 ? (
-          <StepReview draft={draft} clubName={clubName} goTo={setStep} />
+          <StepReview
+            draft={draft}
+            clubName={clubName}
+            national={national}
+            publishes={publishes}
+            goTo={setStep}
+          />
         ) : null}
       </section>
 
@@ -612,10 +652,14 @@ export function ProjectEditor() {
         ) : (
           <Button onClick={() => void submit()} disabled={saving}>
             {saving
-              ? "Sending…"
-              : revising
-                ? "Send again for approval"
-                : "Submit for approval"}
+              ? publishes
+                ? "Publishing…"
+                : "Sending…"
+              : publishes
+                ? "Publish project"
+                : revising
+                  ? "Send again for approval"
+                  : "Submit for approval"}
           </Button>
         )}
       </div>
@@ -633,6 +677,7 @@ function StepDetails({
   errors,
   clubs,
   canPickClub,
+  canPickNational,
   districts,
 }: {
   draft: Draft;
@@ -640,7 +685,9 @@ function StepDetails({
   errors: Errors;
   clubs: ClubListItem[];
   canPickClub: boolean;
-  /** New national project: pick the districts whose Directors approve it. */
+  /** National team: can choose ZeroPlastic National Movement. */
+  canPickNational: boolean;
+  /** New national project: districts whose Directors help (optional). */
   districts: District[] | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -664,13 +711,42 @@ function StepDetails({
   return (
     <>
       <h2 className="text-heading-sm text-contrast">Project details</h2>
+      {canPickClub ? (
+        <div className="space-y-2">
+          <Label htmlFor="project-club">Who is organising this?</Label>
+          <Select
+            value={draft.clubId}
+            onValueChange={(v) => set({ clubId: v })}
+          >
+            <SelectTrigger id="project-club">
+              <SelectValue placeholder="Choose the organiser" />
+            </SelectTrigger>
+            <SelectContent>
+              {canPickNational ? (
+                <SelectItem value={NATIONAL}>{NATIONAL_ORGANISER}</SelectItem>
+              ) : null}
+              {clubs.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {draft.clubId === NATIONAL ? (
+            <p className="text-body-sm text-muted-foreground">
+              A project by head office, not a chapter. Volunteers in every
+              university and district see it and can join.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {districts ? (
         <div className="space-y-2">
-          <Label>Districts</Label>
+          <Label>District Directors who help (Optional)</Label>
           <p className="text-body-sm text-muted-foreground">
-            A national project isn&apos;t tied to a chapter. The District
-            Directors of the districts you pick approve it, its partners and its
-            report. Volunteers in these districts see it under their club.
+            Pick districts if their District Directors help on the ground. They
+            see the project and its Volunteers. The national team publishes the
+            project and approves its report.
           </p>
           <div className="grid gap-2 sm:grid-cols-3">
             {districts.map((d) => (
@@ -693,26 +769,6 @@ function StepDetails({
               </label>
             ))}
           </div>
-        </div>
-      ) : null}
-      {canPickClub ? (
-        <div className="space-y-2">
-          <Label htmlFor="project-club">Chapter</Label>
-          <Select
-            value={draft.clubId}
-            onValueChange={(v) => set({ clubId: v })}
-          >
-            <SelectTrigger id="project-club">
-              <SelectValue placeholder="Pick a chapter" />
-            </SelectTrigger>
-            <SelectContent>
-              {clubs.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
       ) : null}
       <div className="space-y-2">
@@ -858,10 +914,13 @@ function StepDate({
   draft,
   set,
   errors,
+  approver,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
   errors: Errors;
+  /** Who decides the points; null when the person publishes it themselves. */
+  approver: string | null;
 }) {
   return (
     <>
@@ -1040,7 +1099,9 @@ function StepDate({
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="project-points">Suggested points (Optional)</Label>
+        <Label htmlFor="project-points">
+          {approver ? "Suggested points (Optional)" : "Points (Optional)"}
+        </Label>
         <Input
           id="project-points"
           type="number"
@@ -1051,8 +1112,9 @@ function StepDate({
           onChange={(e) => set({ suggestedPoints: e.target.value })}
         />
         <p className="text-body-sm text-muted-foreground">
-          Points each Volunteer gets for taking part. The District Director
-          decides the final number. Leave empty for the usual 10 points an hour.
+          Points each Volunteer gets for taking part.
+          {approver ? ` The ${approver} decides the final number.` : ""} Leave
+          empty for the usual 10 points an hour.
         </p>
       </div>
 
@@ -1296,9 +1358,11 @@ function ExtraSites({
 function StepPartners({
   draft,
   set,
+  approver,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
+  approver: string;
 }) {
   const docRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -1335,8 +1399,8 @@ function StepPartners({
       </p>
       <p className="rounded-sm bg-muted px-4 py-3 text-body-sm text-contrast">
         Partners are added from the project page once it&apos;s saved. Pick an
-        approved partner from the Partners list and say what they bring. The
-        District Director approves each one before it shows in the app.
+        approved partner from the Partners list and say what they bring. The{" "}
+        {approver} approves each one before it shows in the app.
       </p>
       <div className="space-y-3">
         <Label>Documents (Optional)</Label>
@@ -1397,10 +1461,15 @@ function StepPartners({
 function StepReview({
   draft,
   clubName,
+  national,
+  publishes,
   goTo,
 }: {
   draft: Draft;
   clubName?: string;
+  national: boolean;
+  /** The national team publishes its own project: no approval step. */
+  publishes: boolean;
   goTo: (s: number) => void;
 }) {
   const startIso =
@@ -1416,11 +1485,11 @@ function StepReview({
           <img
             src={draft.coverUrl}
             alt=""
-            className="mb-3 h-36 w-full rounded-md object-cover"
+            className="col-span-2 mb-3 h-36 w-full rounded-md object-cover"
           />
         ) : null}
         <Row label="Title">{draft.title || "—"}</Row>
-        <Row label="Chapter">{clubName ?? "—"}</Row>
+        <Row label="Organised by">{clubName ?? "—"}</Row>
         <Row label="Format">{formatLabel(draft.format || null)}</Row>
         <Row label="SDG goals">
           {draft.sdgGoals.map((g) => `${g}. ${SDG_GOALS[g]}`).join(", ") || "—"}
@@ -1461,13 +1530,17 @@ function StepReview({
           {draft.documents.map((d) => d.fileName).join(", ") || "None"}
         </Row>
       </SummaryCard>
-      <VolunteerPreview draft={draft} startIso={startIso} />
+      <VolunteerPreview
+        draft={draft}
+        startIso={startIso}
+        organiser={national ? clubName : undefined}
+      />
       <div className="rounded-md bg-info-light p-4 text-body-md text-info">
         <p className="font-semibold">What happens next</p>
         <p className="mt-1">
-          Your District Director reviews the project. You&apos;ll get the result
-          in the portal and by email. Once approved, volunteers can see it in
-          the app.
+          {publishes
+            ? "The project goes live in the app as soon as you publish it. Volunteers in every chapter and district get a notification and can RSVP."
+            : `${national ? "The national team" : "Your District Director"} reviews the project. You'll get the result in the portal and by email. Once approved, Volunteers can see it in the app.`}
         </p>
       </div>
     </>
@@ -1478,9 +1551,12 @@ function StepReview({
 function VolunteerPreview({
   draft,
   startIso,
+  organiser,
 }: {
   draft: Draft;
   startIso: string | null;
+  /** Shown on the card for projects by ZeroPlastic National Movement. */
+  organiser?: string;
 }) {
   const when = startIso
     ? new Date(startIso).toLocaleString("en-GB", {
@@ -1496,7 +1572,7 @@ function VolunteerPreview({
     <div className="rounded-md border p-4">
       <h3 className="text-body-md-strong text-contrast">Volunteer preview</h3>
       <p className="mt-1 text-body-sm text-muted-foreground">
-        How this project will look in the volunteer app once approved.
+        How this project will look in the volunteer app once it&apos;s live.
       </p>
       <div className="mx-auto mt-4 w-full max-w-[320px] overflow-hidden rounded-xl border bg-card shadow-sm">
         {draft.coverUrl ? (
@@ -1513,6 +1589,11 @@ function VolunteerPreview({
           <p className="text-body-md-strong text-contrast">
             {draft.title || "Project title"}
           </p>
+          {organiser ? (
+            <p className="text-body-sm text-contrast">
+              Organised by {organiser}
+            </p>
+          ) : null}
           <p className="text-body-sm text-muted-foreground">
             {when.replace(",", " ·")}
           </p>

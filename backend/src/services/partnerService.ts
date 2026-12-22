@@ -1,4 +1,4 @@
-import { isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers, scopeInclude } from './projectAccess';
+import { isProjectLeader, isProjectOverseer, notifyProjectLeaders, notifyProjectOverseers, scopeInclude, organiserName } from './projectAccess';
 import { ContributionType, Partner, PartnerStatus, Prisma, ProjectPartner } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, isDistrictLevel } from './portalAccess';
@@ -239,7 +239,7 @@ async function requireProject(access: PortalAccess, projectId: string) {
   // National project: its heads, the national team or its assigned District Directors.
   const allowed = project.club
     ? await isPresidentOrAbove(access, project.club)
-    : isProjectLeader(access, project) || isProjectReviewer(access, project);
+    : isProjectLeader(access, project) || isProjectOverseer(access, project);
   if (!allowed) throw new ForbiddenError('Only the chapter’s President or above can change project partners.');
   return project;
 }
@@ -269,9 +269,9 @@ export async function addProjectPartner(
       createdById: access.portalUserId,
     },
   });
-  await notifyProjectReviewers(project, 'PARTNER_APPROVAL', {
+  await notifyProjectOverseers(project, 'PARTNER_APPROVAL', {
     title: 'Project partner to approve',
-    body: `${project.club?.name ?? 'National project'}: ${partner.name} added to ${project.title ?? 'a project'}.`,
+    body: `${organiserName(project)}: ${partner.name} added to ${project.title ?? 'a project'}.`,
     link: '/partners/?tab=approvals',
   });
   return projectPartnerView(link);
@@ -287,7 +287,7 @@ export async function removeProjectPartner(access: PortalAccess, linkId: string)
 async function requireLinkReviewer(access: PortalAccess, linkId: string) {
   const link = await prisma.projectPartner.findUnique({ where: { id: linkId }, include: { project: { include: scopeInclude } } });
   if (!link) throw new NotFoundError('Project partner not found.');
-  if (!isProjectReviewer(access, link.project)) throw new ForbiddenError('Only the District Director can approve project partners.');
+  if (!isProjectOverseer(access, link.project)) throw new ForbiddenError('Only the District Director can approve project partners.');
   if (link.status !== 'PENDING') throw new ConflictError('This was already reviewed.');
   return link;
 }
@@ -346,7 +346,7 @@ export async function partnerApprovals(access: PortalAccess) {
     edits: edits.map(partnerView),
     projectPartners: links.map((l) => ({
       ...projectPartnerView(l),
-      project: { id: l.project.id, title: l.project.title, startAt: l.project.startAt, clubName: l.project.club?.name ?? 'National project' },
+      project: { id: l.project.id, title: l.project.title, startAt: l.project.startAt, clubName: organiserName(l.project) },
     })),
   };
 }

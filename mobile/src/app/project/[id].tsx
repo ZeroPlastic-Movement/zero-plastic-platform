@@ -1,4 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
+import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -28,7 +29,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { dayDate, duration, num, time, timer } from '@/lib/format';
+import { dayDate, duration, num, organiserName, time, timer } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
 import type { ProjectDetails } from '@/lib/types';
@@ -407,9 +408,18 @@ export default function ProjectScreen() {
             {p.isNational ? <Tag label="National" tone="accent" /> : null}
           </Row>
           <H v="headingLg">{p.title}</H>
-          <Txt v="bodySm" color={colors.mutedForeground}>
-            Hosted by {p.club?.name ?? 'Zero Plastic Movement'}
-          </Txt>
+          {p.isNational ? (
+            <Row gap={3}>
+              <Image source={require('../../../assets/images/logo-dark.png')} style={{ width: 65, height: 34 }} contentFit="contain" />
+              <Txt v="bodySm" color={colors.mutedForeground} style={{ flex: 1 }}>
+                Organised by {organiserName(p)}
+              </Txt>
+            </Row>
+          ) : (
+            <Txt v="bodySm" color={colors.mutedForeground}>
+              Hosted by {organiserName(p)}
+            </Txt>
+          )}
 
           {cancelled && (
             <Banner
@@ -444,7 +454,7 @@ export default function ProjectScreen() {
                 </Txt>
               </Row>
               <Txt v="bodySm" style={{ marginTop: 4 }}>
-                {online ? 'Online projects give points to the organising team only' : p.fixedPoints ? 'Set by the District Director' : 'For the full duration (10 per hour)'}
+                {online ? 'Online projects give points to the organising team only' : p.fixedPoints ? `Set by the ${p.isNational ? 'national team' : 'District Director'}` : 'For the full duration (10 per hour)'}
               </Txt>
             </View>
           </Card>

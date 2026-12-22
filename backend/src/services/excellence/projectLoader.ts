@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { PortalAccess } from '../portalAccess';
-import { isProjectLeader, isProjectReviewer } from '../projectAccess';
+import { isProjectLeader, isProjectOverseer } from '../projectAccess';
 import { ForbiddenError, NotFoundError } from '../../utils/errors';
 import { zpersRoles, ZpersRoles } from './common';
 
@@ -54,7 +54,7 @@ export async function viewerFor(access: PortalAccess, projectId: string): Promis
   if (roles.admin) level = 'NATIONAL';
   else if (leader) level = 'LEADER';
   else if ((roles.evaluator && (await isAssignedEvaluator(access.portalUserId, projectId))) || roles.moderator) level = 'PANEL';
-  else if (isProjectReviewer(access, project)) level = 'DISTRICT';
+  else if (isProjectOverseer(access, project)) level = 'DISTRICT';
   if (!level) throw new ForbiddenError('You can’t see this project’s Excellence report.');
   if (project.status === 'DRAFT' && !leader) throw new NotFoundError('Project not found.');
   return { project, level, roles, leader, privileged: level !== 'DISTRICT' };

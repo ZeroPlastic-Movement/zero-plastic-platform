@@ -19,7 +19,9 @@ import {
   isProjectReviewer,
   notifyProjectLeaders,
   notifyProjectReviewers,
-  reviewDistrictIds,
+  notifyProjectOverseers,
+  NATIONAL_ORGANISER,
+  organiserName,
   scopeInclude,
   visibleProjectsWhere,
 } from './projectAccess';
@@ -121,7 +123,8 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
   return {
     id: p.id,
     status,
-    // A national project has no chapter; its assigned districts review it.
+    // A national project has no chapter: ZeroPlastic National Movement organises it.
+    organiser: { kind: p.isNational ? ('NATIONAL' as const) : ('CHAPTER' as const), name: organiserName(p) },
     isNational: p.isNational,
     club: p.club ? { id: p.club.id, name: p.club.name, type: p.club.type } : null,
     district: p.club ? p.club.district : null,
@@ -208,7 +211,7 @@ export function requireLeader(access: PortalAccess, project: ProjectScope) {
 
 export function requireReviewer(access: PortalAccess, project: ProjectScope) {
   if (!isProjectReviewer(access, project)) {
-    throw new ForbiddenError('Only the District Director can review projects.');
+    throw new ForbiddenError(project.isNational ? 'Only the national team can review this project.' : 'Only the District Director can review projects.');
   }
 }
 
@@ -262,7 +265,7 @@ export async function createDraft(access: PortalAccess, clubId: string, fields: 
   return getProject(access, id);
 }
 
-/** National team creates a national project: no chapter; the assigned districts' Directors approve it. */
+/** National team creates a national project: no chapter. Assigned districts are optional; their Directors help on the ground. */
 export async function createNationalDraft(access: PortalAccess, districtIds: string[], fields: ProjectFields) {
   if (!access.national) throw new ForbiddenError('Only the national team can create national projects.');
   await requireDistricts(districtIds);
@@ -288,7 +291,7 @@ async function requireDistricts(districtIds: string[]) {
   if (found !== new Set(districtIds).size) throw new BadRequestError('Pick districts that exist.');
 }
 
-/** National team changes which District Directors look after a national project. */
+/** National team changes which District Directors help with a national project. */
 export async function setProjectDistricts(access: PortalAccess, projectId: string, districtIds: string[]) {
   const project = await loadForPortal(access, projectId);
   if (!project.isNational) throw new BadRequestError('Only national projects have assigned districts.');
@@ -302,17 +305,13 @@ export async function setProjectDistricts(access: PortalAccess, projectId: strin
   return getProject(access, projectId);
 }
 
-/** Who to tell about a newly approved project: its chapter, or every Volunteer in a national project's districts. */
+/** Who to tell about a newly approved project: its chapter, or every Volunteer for a national project. */
 async function audienceFor(project: ProjectScope): Promise<string[]> {
   const where = project.isNational
-    ? { status: 'ACTIVE' as const, club: { districtId: { in: reviewDistrictIds(project) } } }
+    ? { status: 'ACTIVE' as const }
     : { status: 'ACTIVE' as const, clubId: project.clubId! };
   const rows = await prisma.clubMembership.findMany({ where, select: { userId: true } });
   return rows.map((m) => m.userId);
-}
-
-export function hostName(project: { isNational: boolean; club: { name: string } | null }) {
-  return project.club?.name ?? 'National project';
 }
 
 export async function updateDraft(access: PortalAccess, projectId: string, fields: ProjectFields) {
@@ -359,6 +358,10 @@ export function missingForSubmit(p: Project): string[] {
   return missing;
 }
 
+/**
+ * Sends the project for review. When the national team sends a national project there is nobody
+ * above them to ask, so it's published straight away.
+ */
 export async function submitForReview(access: PortalAccess, projectId: string, now = new Date()) {
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
@@ -370,6 +373,10 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
   if (project.startAt!.getTime() < now.getTime() + MIN_DAYS_BEFORE_EVENT * DAY_MS) {
     throw new BadRequestError(`Projects must be sent at least ${MIN_DAYS_BEFORE_EVENT} days before the event.`);
   }
+  if (project.isNational && access.national) {
+    await publish(access, project, project.suggestedPoints, 'PUBLISHED', now);
+    return getProject(access, projectId);
+  }
   const resubmit = project.status !== 'DRAFT';
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { status: 'PENDING_REVIEW', submittedAt: now } });
@@ -378,7 +385,7 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
   logger.info(`Project ${projectId} sent for review`);
   await notifyProjectReviewers(project, 'PROJECT_SUBMITTED', {
     title: resubmit ? 'Project sent again for review' : 'New project sent for review',
-    body: `${project.title} · ${hostName(project)}. Approve or reject it.`,
+    body: `${project.title} · ${organiserName(project)}. Approve or reject it.`,
     link: `/projects/view/?id=${projectId}`,
   });
   return getProject(access, projectId);
@@ -413,16 +420,27 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
   if (project.startAt && project.startAt <= now) {
     throw new ConflictError('The event date has passed. You can only reject it, so the leader can pick a new date.');
   }
+  // The reviewer sets the points; without a choice the creator's suggestion stands.
+  await publish(access, project, input.fixedPoints !== undefined ? input.fixedPoints : project.suggestedPoints, 'APPROVED', now);
+  return getProject(access, projectId);
+}
+
+/** Puts a project live in the app and tells whoever runs it and the Volunteers it's for. */
+async function publish(access: PortalAccess, project: ProjectDetail, fixedPoints: number | null, event: 'APPROVED' | 'PUBLISHED', now: Date) {
+  const projectId = project.id;
   await prisma.$transaction(async (tx) => {
-    // The District Director sets the points; without a choice the creator's suggestion stands.
-    const fixedPoints = input.fixedPoints !== undefined ? input.fixedPoints : project.suggestedPoints;
-    await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', approvedAt: now, fixedPoints } });
+    // Only from the status that was checked, so a double click can't publish (and alert everyone) twice.
+    const done = await tx.project.updateMany({
+      where: { id: projectId, status: project.status },
+      data: { status: 'APPROVED', approvedAt: now, fixedPoints, ...(event === 'PUBLISHED' ? { submittedAt: now } : {}) },
+    });
+    if (!done.count) throw new ConflictError('This project was just changed. Reload the page and try again.');
     await tx.projectReview.create({ data: { projectId, reviewerId: access.portalUserId, approved: true } });
-    await record(tx, projectId, access.portalUserId, 'APPROVED', fixedPoints !== null ? { fixedPoints } : undefined);
+    await record(tx, projectId, access.portalUserId, event, fixedPoints !== null ? { fixedPoints } : undefined);
     // ZPERS: the proposal and its objectives become the approved originals.
     await lockProposal(tx, projectId, now);
   });
-  logger.info(`Project ${projectId} approved by ${access.portalUserId}`);
+  logger.info(`Project ${projectId} ${event.toLowerCase()} by ${access.portalUserId}`);
   await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {
     title: 'Project approved',
     body: `${project.title} is approved and now open for RSVPs.`,
@@ -430,13 +448,12 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
   });
   await notifyVolunteers(await audienceFor(project), 'NEW_PROJECT', {
     title: project.isNational ? 'New national project' : 'New project in your club',
-    body: `${project.title}. RSVP to save your spot.`,
+    body: `${project.title}${project.isNational ? `, organised by ${NATIONAL_ORGANISER}` : ''}. RSVP to save your spot.`,
     link: `project:${projectId}`,
   });
-  return getProject(access, projectId);
 }
 
-/** District Director changes the project's points (any time before its report is approved). */
+/** The reviewer changes the project's points (any time before its report is approved). */
 export async function setPoints(access: PortalAccess, projectId: string, fixedPoints: number | null) {
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
@@ -554,9 +571,9 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
     body: `${what}.${change.note?.trim() ? ` ${change.note.trim()}` : ''}`,
     link: `project:${projectId}`,
   });
-  await notifyProjectReviewers(project, 'PROJECT_CHANGED', {
+  await notifyProjectOverseers(project, 'PROJECT_CHANGED', {
     title: `${project.title} was changed`,
-    body: `${hostName(project)}: ${what}. Cancel it from the project page if this isn’t acceptable.`,
+    body: `${organiserName(project)}: ${what}. Cancel it from the project page if this isn’t acceptable.`,
     link: `/projects/view/?id=${projectId}`,
   });
   return getProject(access, projectId);
@@ -635,11 +652,13 @@ export async function listForPortal(
         ],
       };
 
+  // National projects wait for the national team, not for District Directors.
+  const waitingWhere: Prisma.ProjectWhereInput = { status: 'PENDING_REVIEW', ...(access.national ? {} : { isNational: false }) };
   const tab = query.tab ?? 'ALL';
   const tabWhere: Record<PortalTab, Prisma.ProjectWhereInput> = {
     ALL: {},
     DRAFTS: { status: 'DRAFT' },
-    WAITING: { status: 'PENDING_REVIEW' },
+    WAITING: waitingWhere,
     UPCOMING: { status: { in: ['APPROVED', 'PENDING_REVIEW'] }, startAt: { gt: now } },
     // Narrowed to "now inside start..end" below.
     LIVE: { status: 'APPROVED', startAt: { lte: now } },
@@ -676,7 +695,7 @@ export async function listForPortal(
   if (tab === 'LIVE') items = items.filter((p) => p.status === 'LIVE');
   if (tab === 'PAST') items = items.filter((p) => p.status === 'COMPLETED' || p.status === 'CANCELLED' || p.status === 'SUSPENDED');
 
-  const waitingForReview = await prisma.project.count({ where: { deletedAt: null, status: 'PENDING_REVIEW', AND: [scope] } });
+  const waitingForReview = await prisma.project.count({ where: { deletedAt: null, AND: [scope, waitingWhere] } });
   const start = (query.page - 1) * query.pageSize;
   return {
     items: items.slice(start, start + query.pageSize).map(({ history: _h, ...rest }) => rest),
@@ -728,6 +747,8 @@ export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = 
     // "Hosted by" tag when it's another club's project.
     hostedByOtherClub: !p.isNational && myClubId !== null && p.clubId !== myClubId,
     isNational: p.isNational,
+    // Shown as "Organised by …".
+    organiser: full.organiser,
     districts: full.districts,
     cancelReason: full.cancelReason,
     cancelNote: full.cancelNote,
@@ -757,12 +778,12 @@ export async function listForVolunteer(
 
   const place: Prisma.ProjectWhereInput =
     where === 'MY_CLUB'
-      ? // My club's projects, plus national projects held in my district.
-        { OR: [{ clubId: mine!.clubId }, { isNational: true, districts: { some: { districtId: mine!.districtId } } }] }
+      ? // My club's projects, plus national projects (open to Volunteers of every chapter and district).
+        { OR: [{ clubId: mine!.clubId }, { isNational: true }] }
       : where === 'DISTRICT'
         ? (() => {
             const districtId = query.districtId ?? mine?.districtId ?? '00000000-0000-0000-0000-000000000000';
-            return { OR: [{ club: { districtId } }, { isNational: true, districts: { some: { districtId } } }] };
+            return { OR: [{ club: { districtId } }, { isNational: true }] };
           })()
         : {};
   const rows = await prisma.project.findMany({

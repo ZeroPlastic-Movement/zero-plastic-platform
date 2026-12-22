@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VolunteerAvatar, volunteerName } from "@/components/volunteer-badges";
 import { VolunteerPicker } from "@/components/volunteer-picker";
-import { isProjectLeader, isProjectReviewer } from "@/lib/access";
+import { isProjectLeader, isProjectOverseer } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import type {
   ClubVolunteer,
@@ -43,7 +43,7 @@ export function canManageClubOf(
   p: PortalProject,
 ): boolean {
   if (!user) return false;
-  return isProjectLeader(user, p) || isProjectReviewer(user, p);
+  return isProjectLeader(user, p) || isProjectOverseer(user, p);
 }
 
 export function CommitteeCard({

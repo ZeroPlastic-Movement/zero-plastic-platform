@@ -129,9 +129,9 @@ function ScheduleForm({
           Change time or place
         </DialogTitle>
         <DialogDescription>
-          Volunteers who are going get an alert and fresh reminders. Your
-          District Director is told and can cancel the project if the change
-          doesn&apos;t work.
+          {p.isNational
+            ? "Volunteers who are going get an alert and fresh reminders. The national team and the District Directors who help are told."
+            : "Volunteers who are going get an alert and fresh reminders. Your District Director is told and can cancel the project if the change doesn't work."}
         </DialogDescription>
       </DialogHeader>
       <div className="grid grid-cols-3 gap-3">

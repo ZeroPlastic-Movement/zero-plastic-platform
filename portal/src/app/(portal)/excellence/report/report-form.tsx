@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { hostName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import {
   REACH_LABELS,
@@ -249,7 +250,7 @@ export function ReportForm() {
         title={`Excellence report: ${view.project.title}`}
         description={
           <>
-            {view.project.club?.name ?? "National project"} · {fmtDate(view.project.startAt)} ·{" "}
+            {hostName(view.project)} · {fmtDate(view.project.startAt)} ·{" "}
             <Link className="text-link hover:underline" href={`/projects/view/?id=${view.project.id}`}>
               Project page
             </Link>
