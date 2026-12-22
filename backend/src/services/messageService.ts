@@ -223,10 +223,14 @@ export async function rejectMessage(access: PortalAccess, id: string, reason: st
   return messageView(done, access, await portalNames([done.createdById, done.reviewedById]));
 }
 
-/** Volunteer app: one message in full (from a notification). Only the chapter's Volunteers who got it. */
-export async function myMessage(userId: string, id: string) {
-  const got = await prisma.notification.count({ where: { userId, type: 'CLUB_MESSAGE', link: `message:${id}` } });
-  if (!got) throw new NotFoundError('Message not found.');
+/**
+ * Volunteer app: one message in full (from a notification). Only the chapter's Volunteers who got it.
+ * Opening it marks it read, so a message opened from the phone alert leaves the bell's count too.
+ */
+export async function myMessage(userId: string, id: string, now = new Date()) {
+  const mine = { userId, type: 'CLUB_MESSAGE', link: `message:${id}` };
+  if (!(await prisma.notification.count({ where: mine }))) throw new NotFoundError('Message not found.');
   const m = await loadMessage(id);
+  await prisma.notification.updateMany({ where: { ...mine, readAt: null }, data: { readAt: now } });
   return { id: m.id, club: m.club, title: m.title, body: m.body, project: m.project, sentAt: m.sentAt };
 }

@@ -24,8 +24,11 @@ export function openLink(link: string | null | undefined) {
       return router.push('/verify-student');
     case 'letter':
       return router.push('/letters');
-    case 'profile':
     case 'rewards':
+      return router.push('/rewards');
+    case 'notifications':
+      return router.push('/notifications');
+    case 'profile':
     case 'invite':
       return router.push('/profile');
     case 'message':

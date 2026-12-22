@@ -3,7 +3,7 @@ import http2 from 'http2';
 import { generateKeyPairSync } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
-import { apnsConfigured, checkApns, parseApnsKey, resetApnsForTests, sendApns } from '../../config/apns';
+import { apnsConfigured, apnsPayload, checkApns, parseApnsKey, resetApnsForTests, sendApns } from '../../config/apns';
 
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 
@@ -62,6 +62,14 @@ describe('Apple push (APNs)', () => {
     // Apple refuses a token without its issue time (InvalidProviderToken).
     expect(decoded.payload).toEqual({ iss: 'TEAM123', iat: expect.any(Number) });
     expect(session.close).toHaveBeenCalled();
+  });
+
+  it('puts the link where the app reads it on a tap', () => {
+    expect(JSON.parse(apnsPayload({ title: 'Hi', body: 'x', link: 'message:abc' }))).toEqual({
+      aps: { alert: { title: 'Hi', body: 'x' }, sound: 'default' },
+      body: { link: 'message:abc' },
+    });
+    expect(JSON.parse(apnsPayload({ title: 'Hi', body: 'x' }))).not.toHaveProperty('body');
   });
 
   it('tries the other Apple server for a refused token, and gives up only when both refuse it', async () => {
