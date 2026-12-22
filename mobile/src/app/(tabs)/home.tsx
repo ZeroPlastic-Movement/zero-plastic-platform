@@ -13,8 +13,8 @@ import {
   Empty,
   GemIcon,
   Icon,
-  IconButton,
   LinkText,
+  NotificationBell,
   Popup,
   ProgressBar,
   Row,
@@ -113,7 +113,7 @@ export default function Home() {
               {club?.current?.clubName ?? ''}
             </Txt>
           </View>
-          <IconButton name="bell" label="Notifications" badge={(notes.data?.unread ?? 0) > 0} onPress={() => router.push('/notifications')} />
+          <NotificationBell unread={notes.data?.unread ?? 0} onPress={() => router.push('/notifications')} />
         </Row>
 
         {club?.state === 'SUSPENDED' && (

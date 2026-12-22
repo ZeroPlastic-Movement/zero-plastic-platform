@@ -7,6 +7,7 @@ import { BellIcon } from "lucide-react";
 import { api } from "@/lib/api";
 import { NOTIFICATIONS_CHANGED } from "@/lib/events";
 import type { NotificationItem, NotificationPage } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -68,14 +69,18 @@ export function NotificationBell() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative"
+          className={cn(
+            "relative size-11 rounded-full",
+            unread > 0 &&
+              "bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive",
+          )}
           aria-label={
             unread ? `Notifications, ${unread} unread` : "Notifications"
           }
         >
-          <BellIcon className="size-6" />
+          <BellIcon className={cn("size-6", unread > 0 && "fill-current")} />
           {unread > 0 ? (
-            <span className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-destructive px-1.5 text-center text-[11px] leading-5 font-semibold text-white">
+            <span className="absolute -top-2 -right-2 min-w-6 rounded-full border-2 border-background bg-destructive px-1 text-center text-xs leading-5 font-semibold text-white">
               {unread > 99 ? "99+" : unread}
             </span>
           ) : null}
