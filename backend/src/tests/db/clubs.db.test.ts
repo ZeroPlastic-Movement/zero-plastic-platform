@@ -397,4 +397,81 @@ describeDb('Districts, chapters and membership (database)', () => {
       expect((await request(app).get(`/portal/clubs/${empty.id}`).set(dd.auth)).status).toBe(404);
     });
   });
+
+  describe('Volunteers of all clubs', () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 0, day));
+
+    async function setup() {
+      const a = await createClub(admin.auth, { districtId: colombo.id, type: 'DISTRICT', name: 'A' });
+      const b = await createClub(admin.auth, { districtId: gampaha.id, type: 'DISTRICT', name: 'B' });
+      const people: Record<string, string> = {};
+      // [name, registered, club, status]
+      for (const [name, day, clubId, status] of [
+        ['old', 1, a.id, 'ACTIVE'],
+        ['mid', 2, b.id, 'ACTIVE'],
+        ['paused', 3, a.id, 'SUSPENDED'],
+        ['gone', 4, a.id, 'REMOVED'],
+        ['clubless', 5, null, null],
+      ] as const) {
+        const v = await volunteer(`${name}@example.org`);
+        people[name] = v.id;
+        await prisma.user.update({ where: { id: v.id }, data: { createdAt: at(day) } });
+        // Joined in the opposite order, so sorting by join date would show.
+        if (clubId) await prisma.clubMembership.create({ data: { clubId, userId: v.id, status, joinedAt: at(20 - day) } });
+      }
+      return { a, b, people };
+    }
+    const list = async (auth: Record<string, string>, qs = '') =>
+      (await request(app).get(`/portal/volunteers${qs}`).set(auth).expect(200)).body as {
+        items: Array<{ name: string; status: string | null; club: { name: string } | null; membershipId: string | null }>;
+        total: number;
+      };
+    const names = (r: { items: Array<{ name: string }> }) => r.items.map((i) => i.name);
+
+    it('super admin sees every club, newest registration first, one page at a time', async () => {
+      await setup();
+      const all = await list(admin.auth);
+      expect(names(all)).toEqual(['clubless', 'gone', 'paused', 'mid', 'old']);
+      expect(all.items.map((i) => i.club?.name ?? null)).toEqual([null, null, 'A', 'B', 'A']);
+      const second = await list(admin.auth, '?page=2&pageSize=2');
+      expect(names(second)).toEqual(['paused', 'mid']);
+      expect(second.total).toBe(5);
+      expect(names(await list(admin.auth, '?q=MID@'))).toEqual(['mid']);
+      expect(names(await list(admin.auth, '?status=NO_CLUB'))).toEqual(['clubless', 'gone']);
+      expect(names(await list(admin.auth, '?status=REMOVED'))).toEqual(['gone']);
+    });
+
+    it('leaves out blacklisted, deleted and unfinished accounts, and lists a moved Volunteer once', async () => {
+      const { a, b, people } = await setup();
+      await prisma.user.update({ where: { id: people.gone }, data: { status: 'BANNED' } });
+      await prisma.user.update({ where: { id: people.old }, data: { deletedAt: new Date() } });
+      await volunteer('unfinished@example.org', { details: false });
+      await prisma.clubMembership.create({ data: { clubId: a.id, userId: people.mid, status: 'LEFT' } });
+      const all = await list(admin.auth);
+      expect(names(all)).toEqual(['clubless', 'paused', 'mid']);
+      expect(all.items[2].club?.name).toBe(b.name);
+    });
+
+    it('other roles see only their own clubs', async () => {
+      const { b } = await setup();
+      const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
+      const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: b.id }] });
+      const none = await portalUser('none@example.org');
+      expect(names(await list(dd.auth))).toEqual(['paused', 'old']);
+      expect(names(await list(leader.auth))).toEqual(['mid']);
+      expect(names(await list(leader.auth, '?status=REMOVED'))).toEqual([]);
+      expect((await list(none.auth)).total).toBe(0);
+      await request(app).get('/portal/volunteers?status=NO_CLUB').set(dd.auth).expect(403);
+      await request(app).get('/portal/volunteers').expect(401);
+    });
+
+    it('summary counts match the list for each role', async () => {
+      const { a, people } = await setup();
+      await prisma.bonusPoints.create({ data: { userId: people.old, clubId: a.id, points: 420, reason: 'Design work', status: 'ADDED', createdById: admin.id } });
+      const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
+      const summary = async (auth: Record<string, string>) => (await request(app).get('/portal/volunteers/summary').set(auth).expect(200)).body;
+      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, noClub: 2, closeToNextLevel: 1 });
+      expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, noClub: null, closeToNextLevel: 0 });
+    });
+  });
 });

@@ -82,6 +82,7 @@ import {
   updateClubSchema,
   deactivateClubSchema,
   deleteClubSchema,
+  listAllVolunteersQuerySchema,
   listClubVolunteersQuerySchema,
   rejectRequestSchema,
   verifyStudentSchema,
@@ -205,6 +206,10 @@ router.patch('/clubs/:clubId', authenticatePortal, validateBody(updateClubSchema
 router.post('/clubs/:clubId/deactivate', authenticatePortal, validateBody(deactivateClubSchema), clubs.portalDeactivateClub);
 router.post('/clubs/:clubId/activate', authenticatePortal, clubs.portalActivateClub);
 router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchema), clubs.portalDeleteClub);
+
+// Volunteers of every club the caller can see, newest registration first.
+router.get('/volunteers', authenticatePortal, validateQuery(listAllVolunteersQuerySchema), clubs.portalListAllVolunteers);
+router.get('/volunteers/summary', authenticatePortal, clubs.portalAllVolunteersSummary);
 
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);

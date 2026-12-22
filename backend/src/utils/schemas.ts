@@ -210,6 +210,14 @@ export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
   pageSize: Joi.number().integer().min(1).max(100).default(25),
 });
 
+export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
+  // NO_CLUB: signed up but not in a club (national team only).
+  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB'),
+  q: Joi.string().trim().max(100),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
 export const rejectRequestSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(2).max(500).required(),
 });

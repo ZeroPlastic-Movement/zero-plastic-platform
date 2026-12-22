@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { ReasonDialog } from "@/components/reason-dialog";
 import type { VolunteerPosition, VolunteerProjectRole } from "@/lib/types";
 import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
+import { ALL_CLUBS } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { VolunteerGems } from "./volunteer-gems";
 import { GivePointsDialog } from "./give-points-dialog";
@@ -75,7 +76,10 @@ export function VolunteerProfile() {
   const params = useSearchParams();
   const clubId = params.get("clubId") ?? "";
   const id = params.get("id") ?? "";
-  const listHref = `/volunteers/?clubId=${clubId}`;
+  // Back to the list the profile was opened from: all clubs, or this club.
+  const listHref = `/volunteers/?clubId=${
+    params.get("from") === ALL_CLUBS ? ALL_CLUBS : clubId
+  }`;
 
   const [v, setV] = useState<ClubVolunteerDetails | null>(null);
   const [error, setError] = useState<string | null>(null);

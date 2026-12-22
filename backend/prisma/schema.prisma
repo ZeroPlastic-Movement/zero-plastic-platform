@@ -219,6 +219,7 @@ model User {
   redemptions         RewardRedemption[]
 
   @@index([status])
+  @@index([createdAt])
   @@map("users")
 }
 
