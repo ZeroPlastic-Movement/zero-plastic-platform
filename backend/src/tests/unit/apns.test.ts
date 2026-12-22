@@ -3,7 +3,7 @@ import http2 from 'http2';
 import { generateKeyPairSync } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
-import { apnsConfigured, resetApnsForTests, sendApns } from '../../config/apns';
+import { apnsConfigured, checkApns, parseApnsKey, resetApnsForTests, sendApns } from '../../config/apns';
 
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
 
@@ -87,5 +87,39 @@ describe('Apple push (APNs)', () => {
       .mockReturnValue(fakeSession({ a: { status: 403, body: '{"reason":"InvalidProviderToken"}' } }, []) as unknown as http2.ClientHttp2Session);
     expect(await sendApns(['a'], { title: 'Hi', body: 'x' })).toEqual({ sent: 0, deadTokens: [] });
     expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  describe('reads the key however it was pasted', () => {
+    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const body = pem.split('\n').filter((l) => l && !l.includes('PRIVATE KEY'));
+    it.each([
+      ['the file as it is', pem],
+      ['Windows line breaks', pem.replace(/\n/g, '\r\n')],
+      ['line breaks turned into spaces', pem.replace(/\n/g, ' ')],
+      ['line breaks removed', pem.replace(/\n/g, '')],
+      ['line breaks written as \\n, in quotes', `"${pem.replace(/\n/g, '\\n')}"`],
+      ['no BEGIN and END lines', body.join('\n')],
+      ['no BEGIN and END lines, on one line', body.join('')],
+      ['base64 of the file', Buffer.from(pem).toString('base64')],
+    ])('%s', (_name, raw) => {
+      expect(parseApnsKey(raw).equals(privateKey)).toBe(true);
+    });
+
+    it('refuses something that is not a key', () => {
+      expect(() => parseApnsKey('577UC2B2ZC')).toThrow();
+      expect(() => parseApnsKey(pem.slice(0, 90))).toThrow();
+    });
+  });
+
+  it('checks the key with Apple without a real phone', async () => {
+    env.push.apnsKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().replace(/\n/g, ' ');
+    env.push.apnsKeyId = 'KEY123';
+    env.push.apnsTeamId = 'TEAM123';
+    const reply = (status: number, reason: string) =>
+      jest.spyOn(http2, 'connect').mockReturnValue(fakeSession({ ['0'.repeat(64)]: { status, body: JSON.stringify({ reason }) } }, []) as unknown as http2.ClientHttp2Session);
+    reply(400, 'BadDeviceToken');
+    expect(await checkApns()).toBe(true);
+    reply(403, 'InvalidProviderToken');
+    expect(await checkApns()).toBe(false);
   });
 });
