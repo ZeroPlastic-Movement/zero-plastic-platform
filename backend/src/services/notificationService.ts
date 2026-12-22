@@ -141,10 +141,13 @@ export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: M
     await prisma.notification.createMany({ data: ids.map((userId) => ({ userId, type, ...msg })) });
     if (opts.push === false) return;
     const locked = 'locked' in VOLUNTEER_ALERTS[type];
-    const pushTo = await prisma.user.findMany({
-      where: { id: { in: ids }, status: 'ACTIVE', ...(locked ? {} : { NOT: { pushOff: { has: type } } }) },
-      select: { pushTokens: { select: { token: true, platform: true } } },
+    const active = await prisma.user.findMany({
+      where: { id: { in: ids }, status: 'ACTIVE' },
+      select: { pushOff: true, pushTokens: { select: { token: true, platform: true } } },
     });
+    // Checked here, not in the query: pushOff is NULL until a Volunteer changes a switch, and SQL's
+    // NOT (NULL contains x) is never true, so a query filter silently skips those Volunteers.
+    const pushTo = locked ? active : active.filter((u) => !u.pushOff.includes(type));
     logger.info(`Push ${type}: ${ids.length} Volunteer(s), ${pushTo.length} with this alert on, ${pushTo.filter((u) => u.pushTokens.length).length} with a registered phone`);
     await sendPush(pushTo.flatMap((u) => u.pushTokens), msg);
   });
