@@ -1,8 +1,10 @@
 // App Store Connect release helper (runs in GitHub Actions with the ASC API key secrets).
 //   MODE=check   (default) prints the App Store state: versions, latest builds, what's missing.
 //   MODE=prepare creates/updates version STORE_VERSION, sets "What's new", attaches the newest
-//                processed build and uploads screenshots from mobile/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
+//                processed build, removes the old app's 2023 screenshots and uploads screenshots from
+//                .github/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
 //   MODE=submit  does "prepare", then sends the version to App Review.
+//   REPLACES     version approved but never released that STORE_VERSION takes over (prepare and submit).
 // Needs: ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -43,6 +45,22 @@ const log = (...a) => console.log(...a);
 const app = await asc('GET', `/v1/apps/${APP_ID}`);
 log(`App: ${app.data.attributes.name} (${app.data.attributes.bundleId})`);
 
+// The store name lives on the app info, not on the version: one record is live, one waits for the next release.
+const infos = await asc('GET', `/v1/apps/${APP_ID}/appInfos`);
+for (const info of infos.data) {
+  const names = await asc('GET', `/v1/appInfos/${info.id}/appInfoLocalizations`);
+  for (const n of names.data) log(`Store name (${info.attributes.state ?? info.attributes.appStoreState}) ${n.attributes.locale}: "${n.attributes.name}", subtitle "${n.attributes.subtitle ?? ''}"`);
+}
+
+// What Apple's reviewer finds in the app: the projects open to everyone right now.
+try {
+  const res = await fetch('https://api.zeroplasticmovement.org/public/projects');
+  const json = await res.json();
+  const list = json.data?.projects ?? json.projects ?? json.data ?? [];
+  log(`Live public projects: ${Array.isArray(list) ? list.length : JSON.stringify(json).slice(0, 200)}`);
+  if (Array.isArray(list)) for (const p of list) log(`  ${p.name ?? p.title}, starts ${p.startsAt ?? p.startAt ?? p.date}`);
+} catch (e) { log(`Live public projects: ${e.message}`); }
+
 const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10`);
 for (const v of versions.data) log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
 
@@ -52,6 +70,28 @@ for (const b of builds.data) log(`Build ${pre[b.relationships.preReleaseVersion.
 const newest = builds.data.find((b) => pre[b.relationships.preReleaseVersion.data?.id] === VERSION && b.attributes.processingState === 'VALID' && !b.attributes.expired);
 
 let version = versions.data.find((v) => v.attributes.versionString === VERSION);
+
+// Only one unreleased version can exist. An approved one that was never released can be given up for VERSION:
+// cancel its release, then rename it, so its description and screenshots carry over. Only when REPLACES names it.
+const REPLACES = process.env.REPLACES || '';
+if (!version && MODE !== 'check' && REPLACES) {
+  const old = versions.data.find((v) => v.attributes.versionString === REPLACES);
+  if (!old) throw new Error(`Version ${REPLACES} not found, nothing to replace`);
+  if (old.attributes.appStoreState === 'PENDING_DEVELOPER_RELEASE') {
+    const submission = (await asc('GET', `/v1/appStoreVersions/${old.id}/appStoreVersionSubmission`)).data;
+    await asc('DELETE', `/v1/appStoreVersionSubmissions/${submission.id}`);
+    log(`Cancelled the release of ${REPLACES}`);
+  }
+  const editable = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'];
+  let state = '';
+  for (let i = 0; i < 12 && !editable.includes(state); i++) {
+    if (i) await new Promise((done) => setTimeout(done, 5000));
+    state = (await asc('GET', `/v1/appStoreVersions/${old.id}`)).data.attributes.appStoreState;
+  }
+  if (!editable.includes(state)) throw new Error(`Version ${REPLACES} is ${state} and cannot be edited`);
+  version = (await asc('PATCH', `/v1/appStoreVersions/${old.id}`, { data: { type: 'appStoreVersions', id: old.id, attributes: { versionString: VERSION } } })).data;
+  log(`Version ${REPLACES} is now ${VERSION}`);
+}
 if (!version && MODE !== 'check') {
   version = (await asc('POST', '/v1/appStoreVersions', { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: VERSION }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } })).data;
   log(`Created version ${VERSION}`);
@@ -76,9 +116,18 @@ for (const l of locs.data) {
     const n = s.relationships.appScreenshots?.data?.length ?? 0;
     have[s.attributes.screenshotDisplayType] = { id: s.id, n };
     log(`  screenshots ${s.attributes.screenshotDisplayType}: ${n}`);
+    const shots = await asc('GET', `/v1/appScreenshotSets/${s.id}/appScreenshots`);
+    // Sets carried over from the old app (2023 simulator screens). Without them the App Store scales the new sets.
+    if (MODE !== 'check' && shots.data.length && shots.data.every((shot) => /^Simulator Screen Shot.*2023-/.test(shot.attributes.fileName ?? ''))) {
+      await asc('DELETE', `/v1/appScreenshotSets/${s.id}`);
+      delete have[s.attributes.screenshotDisplayType];
+      log('    removed: screens of the old app');
+      continue;
+    }
+    for (const shot of shots.data) log(`    ${shot.attributes.fileName} ${shot.attributes.imageAsset?.width}x${shot.attributes.imageAsset?.height} ${shot.attributes.assetDeliveryState?.state}`);
   }
   // Upload screenshots from the repo when a display type has none.
-  const root = path.resolve(process.env.SCREENSHOTS_DIR || '../../mobile/store/ios');
+  const root = path.resolve(process.env.SCREENSHOTS_DIR || '../store/ios');
   if (MODE !== 'check' && fs.existsSync(root)) {
     for (const type of fs.readdirSync(root)) {
       if (have[type]?.n) continue;
