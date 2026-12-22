@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { MessageSquareIcon, StarIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SECTION_TITLES } from "@/components/report-badges";
@@ -36,7 +36,10 @@ import type {
   ReportSection,
 } from "@/lib/types";
 
-/** One numbered report section, with any District Director comments on it. */
+/** Who approves this report: the District Director, or the national team for a national project. */
+export const ApproverContext = createContext("District Director");
+
+/** One numbered report section, with any reviewer comments on it. */
 export function Section({
   section,
   comments = [],
@@ -48,6 +51,7 @@ export function Section({
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const approver = useContext(ApproverContext);
   return (
     <section
       id={`section-${section}`}
@@ -66,7 +70,10 @@ export function Section({
         >
           <MessageSquareIcon className="mt-0.5 size-4 shrink-0" />
           <p className="text-body-md">
-            <span className="font-semibold">District Director:</span> {c.body}
+            <span className="font-semibold">
+              {approver === "national team" ? "National team" : approver}:
+            </span>{" "}
+            {c.body}
           </p>
         </div>
       ))}
@@ -213,6 +220,7 @@ export function FixAttendanceDialog({
   onClose: () => void;
   onSaved: (page: ReportPage) => void;
 }) {
+  const approver = useContext(ApproverContext);
   const [status, setStatus] = useState<FixStatus>("ATTENDED");
   const [hoursValue, setHoursValue] = useState("");
   const [reason, setReason] = useState("");
@@ -277,8 +285,8 @@ export function FixAttendanceDialog({
         <DialogHeader>
           <DialogTitle>Fix attendance</DialogTitle>
           <DialogDescription>
-            {row?.name}. This changes their points, so add a reason. Your
-            District Director sees it.
+            {row?.name}. This changes their points, so add a reason. The{" "}
+            {approver} sees it.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -353,7 +361,7 @@ export function Stars({ rating }: { rating: number }) {
   );
 }
 
-/** Volunteer feedback from the app. Leaders highlight quotes for the District Director. */
+/** Volunteer feedback from the app. Leaders highlight quotes for whoever approves the report. */
 export function FeedbackList({
   projectId,
   feedback,
@@ -365,6 +373,7 @@ export function FeedbackList({
   canHighlight: boolean;
   onlyHighlighted?: boolean;
 }) {
+  const approver = useContext(ApproverContext);
   const [items, setItems] = useState<ReportFeedback[]>(feedback.items);
   const [showAll, setShowAll] = useState(!onlyHighlighted);
   if (!feedback.count) {
@@ -434,7 +443,7 @@ export function FeedbackList({
         {feedback.count === 1 ? "response" : "responses"} · {feedback.average}{" "}
         average
         {canHighlight
-          ? ". Your District Director sees all feedback. Highlight what they should look at first."
+          ? `. The ${approver} sees all feedback. Highlight what they should look at first.`
           : ""}
       </p>
       <ul className="space-y-2">

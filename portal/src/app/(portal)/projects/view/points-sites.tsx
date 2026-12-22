@@ -57,7 +57,7 @@ export function PointsAndSites({
 }: {
   project: PortalProject;
   canChange: boolean;
-  /** National team: picks which District Directors look after a national project. */
+  /** National team: picks which District Directors help with a national project. */
   canChangeDistricts?: boolean;
   onChanged: (p: PortalProject) => void;
 }) {
@@ -68,8 +68,8 @@ export function PointsAndSites({
   return (
     <>
       {p.isNational ? (
-        <Row icon={MapIcon} label="National project · approved by">
-          {(p.districts ?? []).map((d) => d.name).join(", ") || "—"}
+        <Row icon={MapIcon} label="District Directors helping">
+          {(p.districts ?? []).map((d) => d.name).join(", ") || "None"}
           {canChangeDistricts ? (
             <button
               type="button"
@@ -340,8 +340,9 @@ function DistrictsForm({
       <DialogHeader>
         <DialogTitle>Districts for this national project</DialogTitle>
         <DialogDescription>
-          Their District Directors approve the project, its partners and its
-          report. Volunteers in these districts see it under their club.
+          Optional. Their District Directors see the project and help on the
+          ground. The national team approves the project and its report, and
+          Volunteers in every district can join.
         </DialogDescription>
       </DialogHeader>
       <div className="grid max-h-[50vh] gap-2 overflow-y-auto sm:grid-cols-2">
@@ -366,7 +367,7 @@ function DistrictsForm({
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button disabled={!picked.length || busy} onClick={() => void save()}>
+        <Button disabled={busy} onClick={() => void save()}>
           Save districts
         </Button>
       </DialogFooter>

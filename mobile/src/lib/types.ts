@@ -95,6 +95,8 @@ export type Project = {
   district: District | null;
   hostedByOtherClub: boolean;
   isNational: boolean;
+  /** "Organised by …": the chapter, or ZeroPlastic National Movement. Missing on older API versions. */
+  organiser?: { kind: 'CHAPTER' | 'NATIONAL'; name: string };
   cancelReason: string | null;
   cancelNote: string | null;
   suspendReason?: string | null;

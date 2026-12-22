@@ -214,7 +214,7 @@ export interface PortalProject {
   club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" } | null;
   district: { id: string; name: string } | null;
   isNational?: boolean;
-  /** National project: districts whose Directors approve it. */
+  /** National project: districts whose Directors help on the ground (can be empty). */
   districts?: Array<{ id: string; name: string }>;
   /** Volunteers going (list only). */
   rsvpCount?: number;

@@ -212,7 +212,7 @@ export async function createDemoData(createdById: string) {
       });
     }
 
-    // A national project: no chapter, approved by the demo district's Director, run by its project head.
+    // A national project: organised by ZeroPlastic National Movement (no chapter), run by its project head.
     const national = await tx.project.create({
       data: {
         isNational: true,
@@ -236,7 +236,7 @@ export async function createDemoData(createdById: string) {
         createdById,
         districts: { create: [{ districtId: district.id }] },
         sites: { create: [{ name: 'Demo: Negombo beach', latitude: 7.2083, longitude: 79.8358, checkInRadiusM: 200 }] },
-        history: { create: [{ type: 'CREATED', actorId: createdById }, { type: 'APPROVED', actorId: portalIds.districtDirector }] },
+        history: { create: [{ type: 'CREATED', actorId: createdById }, { type: 'PUBLISHED', actorId: createdById }] },
       },
     });
     await tx.portalRole.create({

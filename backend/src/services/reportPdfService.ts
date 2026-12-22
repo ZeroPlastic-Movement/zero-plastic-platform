@@ -2,6 +2,7 @@ import PDFDocument from 'pdfkit';
 import { PortalAccess } from './portalAccess';
 import { getReport } from './reportService';
 import { ConflictError } from '../utils/errors';
+import { organiserName } from './projectAccess';
 
 // Report approved (design: Report Review 9, chapter leader Reports "coming later"): Download PDF.
 // Same sections as the read-only project report in the portal. Portal only, never sent to Volunteers.
@@ -37,7 +38,7 @@ export async function reportPdf(access: PortalAccess, projectId: string): Promis
   doc.fillColor(ink).font('Helvetica-Bold').fontSize(16).text(page.project.title ?? 'Project');
   doc.font('Helvetica').fontSize(10.5).fillColor(muted);
   doc.text(
-    [page.project.club?.name ?? 'National project', day(page.project.startAt), page.project.locationName].filter(Boolean).join(' · '),
+    [organiserName(page.project), day(page.project.startAt), page.project.locationName].filter(Boolean).join(' · '),
   );
   doc.text(`Report approved on ${day(r.approvedAt)}`);
   doc.fillColor(ink);

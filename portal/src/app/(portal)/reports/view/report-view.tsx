@@ -35,6 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { hostName, approverName } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ReportPage, ReportSection } from "@/lib/types";
@@ -44,6 +45,7 @@ import {
   FeedbackList,
   Metric,
   Section,
+  ApproverContext,
 } from "../report-parts";
 
 interface Draft {
@@ -326,8 +328,8 @@ export function ReportView() {
         <ClockIcon className="size-5 shrink-0" />
       ),
       text: page.overdue
-        ? `The chapter hasn't sent this report yet. It was due on ${day(page.dueAt)}.`
-        : `The chapter hasn't sent this report yet. It's due by ${day(page.dueAt)}.`,
+        ? `This report hasn't been sent yet. It was due on ${day(page.dueAt)}.`
+        : `This report hasn't been sent yet. It's due by ${day(page.dueAt)}.`,
     };
   } else if (r?.status === "WAITING_FOR_REVIEW") {
     banner = {
@@ -335,13 +337,13 @@ export function ReportView() {
       icon: <InfoIcon className="size-5 shrink-0" />,
       text: page.canReview
         ? `${page.resubmitted ? "Resubmitted after your comments. " : ""}Waiting for your review. Sent ${day(r.submittedAt)}.`
-        : `With your District Director for review. Sent ${day(r.submittedAt)}. You can't change it while it's in review.`,
+        : `With the ${approverName(page.project)} for review. Sent ${day(r.submittedAt)}. You can't change it while it's in review.`,
     };
   } else if (r?.status === "NEEDS_CHANGES") {
     banner = {
       tone: "bg-error-light text-error",
       icon: <TriangleAlertIcon className="size-5 shrink-0" />,
-      text: `${leaderFix ? "Your District Director asked for changes. Their comments are under each section." : "Sent back to the chapter. Waiting for the leader to fix it."}${r.sendBackNote ? ` Note: “${r.sendBackNote}”` : ""}`,
+      text: `${leaderFix ? `The ${approverName(page.project)} asked for changes. Their comments are under each section.` : "Sent back. Waiting for the leader to fix it."}${r.sendBackNote ? ` Note: “${r.sendBackNote}”` : ""}`,
     };
   } else if (r?.status === "APPROVED") {
     banner = {
@@ -352,389 +354,396 @@ export function ReportView() {
   }
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-6 pb-24">
-      <Breadcrumb
-        parent="Reports"
-        href="/reports/"
-        current={page.project.title ?? "Report"}
-      />
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <h1 className="text-display-md text-contrast">Project report</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <ReportStatusBadge status={page.status} />
-            <Link
-              href={`/projects/view/?id=${page.project.id}`}
-              className="text-body-md text-link hover:underline"
-            >
-              {page.project.title}
-            </Link>
-            <span className="text-body-md">
-              {page.project.club?.name ?? "National project"} ·{" "}
-              {formatDateTime(page.project.startAt)}
-            </span>
-          </div>
-        </div>
-        {actions.length ? (
-          <div className="flex flex-wrap gap-3">{actions}</div>
-        ) : null}
-      </header>
-
-      {banner ? (
-        <div
-          className={`flex gap-3 rounded-md p-4 ${banner.tone}`}
-          role="status"
-        >
-          {banner.icon}
-          <p className="text-body-md">{banner.text}</p>
-        </div>
-      ) : null}
-
-      {commenting ? (
-        <div className="rounded-md bg-info-light p-4 text-body-md text-info">
-          Add a comment to each section that needs a change. You can&apos;t edit
-          the numbers. Send back when you&apos;re done.
-        </div>
-      ) : null}
-
-      {!sent || !r ? null : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Metric
-              label="Plastic collected"
-              value={`${r.plasticKg ?? 0} kg`}
-            />
-            <Metric
-              label="Volunteers attended"
-              value={
-                page.attendance.counts.attended +
-                page.attendance.counts.leftEarly
-              }
-            />
-            <Metric
-              label="Volunteer hours"
-              value={page.attendance.counts.volunteerHours}
-            />
-            <Metric label="People reached" value={r.peopleReached ?? 0} />
-          </div>
-
-          <Section
-            section="ATTENDANCE"
-            comments={commentsFor("ATTENDANCE")}
-            action={commentTools("ATTENDANCE")}
-          >
-            <AttendanceMetrics counts={page.attendance.counts} />
-            <AttendanceTable rows={page.attendance.volunteers} />
-            {draftComments("ATTENDANCE")}
-          </Section>
-
-          <Section
-            section="WASTE"
-            comments={commentsFor("WASTE")}
-            action={commentTools("WASTE")}
-          >
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Metric label="Plastic collected" value={`${r.plasticKg} kg`} />
-              <Metric label="Bags" value={r.bags} />
-              <Metric label="Sent to" value={r.wasteSentTo} />
-            </div>
-            {draftComments("WASTE")}
-          </Section>
-
-          <Section
-            section="SPENDING"
-            comments={commentsFor("SPENDING")}
-            action={commentTools("SPENDING")}
-          >
-            {r.spending.length ? (
-              <table className="w-full text-body-md">
-                <thead>
-                  <tr className="text-left text-body-sm-strong text-contrast">
-                    <th className="pb-2">Party</th>
-                    <th className="pb-2">Spent</th>
-                    <th className="pb-2">What they gave</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.spending.map((s, i) => (
-                    <tr key={i} className="border-t">
-                      <td className="py-2">{s.party}</td>
-                      <td className="py-2">{formatLkr(s.amount)}</td>
-                      <td className="py-2">{s.gave ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="text-body-md text-muted-foreground">
-                No spending recorded.
-              </p>
-            )}
-            <p className="text-body-md-strong text-contrast">
-              Total: {formatLkr(r.spendingTotal)}
-            </p>
-            {r.budgetFileUrl ? (
-              <a
-                href={r.budgetFileUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 text-body-md text-link hover:underline"
+    <ApproverContext.Provider value={approverName(page.project)}>
+      <div className="mx-auto max-w-[900px] space-y-6 pb-24">
+        <Breadcrumb
+          parent="Reports"
+          href="/reports/"
+          current={page.project.title ?? "Report"}
+        />
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h1 className="text-display-md text-contrast">Project report</h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <ReportStatusBadge status={page.status} />
+              <Link
+                href={`/projects/view/?id=${page.project.id}`}
+                className="text-body-md text-link hover:underline"
               >
-                <FileTextIcon className="size-4" />
-                {r.budgetFileName ?? "Budget report"}
-              </a>
-            ) : null}
-            {draftComments("SPENDING")}
-          </Section>
-
-          <Section
-            section="AWARENESS"
-            comments={commentsFor("AWARENESS")}
-            action={commentTools("AWARENESS")}
-          >
-            <p className="text-body-md">
-              People reached on the day:{" "}
-              <span className="font-semibold">{r.peopleReached}</span>
-            </p>
-            {draftComments("AWARENESS")}
-          </Section>
-
-          <Section
-            section="LINKS"
-            comments={commentsFor("LINKS")}
-            action={commentTools("LINKS")}
-          >
-            {(
-              [
-                ["social", "Social media posts"],
-                ["blog", "Blog posts"],
-                ["press", "Press coverage"],
-              ] as const
-            ).map(([k, label]) =>
-              r.links[k].length ? (
-                <div key={k}>
-                  <p className="text-body-sm-strong text-contrast">{label}</p>
-                  <ul className="mt-1 space-y-1">
-                    {r.links[k].map((l) => (
-                      <li key={l}>
-                        <a
-                          href={l.startsWith("http") ? l : `https://${l}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-body-md break-all text-link hover:underline"
-                        >
-                          {l}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null,
-            )}
-            {!r.links.social.length &&
-            !r.links.blog.length &&
-            !r.links.press.length ? (
-              <p className="text-body-md text-muted-foreground">No links.</p>
-            ) : null}
-            {draftComments("LINKS")}
-          </Section>
-
-          <Section
-            section="PHOTOS"
-            comments={commentsFor("PHOTOS")}
-            action={commentTools("PHOTOS")}
-          >
-            {r.photoUrls.length ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {r.photoUrls.map((url, i) => (
-                  <a key={url + i} href={url} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt={`Photo ${i + 1}`}
-                      className="aspect-square w-full rounded-md object-cover"
-                    />
-                  </a>
-                ))}
-              </div>
-            ) : (
-              <p className="text-body-md text-muted-foreground">No photos.</p>
-            )}
-            {draftComments("PHOTOS")}
-          </Section>
-
-          <Section
-            section="SUMMARY"
-            comments={commentsFor("SUMMARY")}
-            action={commentTools("SUMMARY")}
-          >
-            <div>
-              <p className="text-body-sm-strong text-contrast">Highlights</p>
-              <p className="mt-1 text-body-md whitespace-pre-line">
-                {r.highlights}
-              </p>
+                {page.project.title}
+              </Link>
+              <span className="text-body-md">
+                {hostName(page.project)} ·{" "}
+                {formatDateTime(page.project.startAt)}
+              </span>
             </div>
-            {r.problems ? (
-              <div>
-                <p className="text-body-sm-strong text-contrast">
-                  Problems faced
+          </div>
+          {actions.length ? (
+            <div className="flex flex-wrap gap-3">{actions}</div>
+          ) : null}
+        </header>
+
+        {banner ? (
+          <div
+            className={`flex gap-3 rounded-md p-4 ${banner.tone}`}
+            role="status"
+          >
+            {banner.icon}
+            <p className="text-body-md">{banner.text}</p>
+          </div>
+        ) : null}
+
+        {commenting ? (
+          <div className="rounded-md bg-info-light p-4 text-body-md text-info">
+            Add a comment to each section that needs a change. You can&apos;t
+            edit the numbers. Send back when you&apos;re done.
+          </div>
+        ) : null}
+
+        {!sent || !r ? null : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Metric
+                label="Plastic collected"
+                value={`${r.plasticKg ?? 0} kg`}
+              />
+              <Metric
+                label="Volunteers attended"
+                value={
+                  page.attendance.counts.attended +
+                  page.attendance.counts.leftEarly
+                }
+              />
+              <Metric
+                label="Volunteer hours"
+                value={page.attendance.counts.volunteerHours}
+              />
+              <Metric label="People reached" value={r.peopleReached ?? 0} />
+            </div>
+
+            <Section
+              section="ATTENDANCE"
+              comments={commentsFor("ATTENDANCE")}
+              action={commentTools("ATTENDANCE")}
+            >
+              <AttendanceMetrics counts={page.attendance.counts} />
+              <AttendanceTable rows={page.attendance.volunteers} />
+              {draftComments("ATTENDANCE")}
+            </Section>
+
+            <Section
+              section="WASTE"
+              comments={commentsFor("WASTE")}
+              action={commentTools("WASTE")}
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Metric label="Plastic collected" value={`${r.plasticKg} kg`} />
+                <Metric label="Bags" value={r.bags} />
+                <Metric label="Sent to" value={r.wasteSentTo} />
+              </div>
+              {draftComments("WASTE")}
+            </Section>
+
+            <Section
+              section="SPENDING"
+              comments={commentsFor("SPENDING")}
+              action={commentTools("SPENDING")}
+            >
+              {r.spending.length ? (
+                <table className="w-full text-body-md">
+                  <thead>
+                    <tr className="text-left text-body-sm-strong text-contrast">
+                      <th className="pb-2">Party</th>
+                      <th className="pb-2">Spent</th>
+                      <th className="pb-2">What they gave</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {r.spending.map((s, i) => (
+                      <tr key={i} className="border-t">
+                        <td className="py-2">{s.party}</td>
+                        <td className="py-2">{formatLkr(s.amount)}</td>
+                        <td className="py-2">{s.gave ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-body-md text-muted-foreground">
+                  No spending recorded.
                 </p>
+              )}
+              <p className="text-body-md-strong text-contrast">
+                Total: {formatLkr(r.spendingTotal)}
+              </p>
+              {r.budgetFileUrl ? (
+                <a
+                  href={r.budgetFileUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-body-md text-link hover:underline"
+                >
+                  <FileTextIcon className="size-4" />
+                  {r.budgetFileName ?? "Budget report"}
+                </a>
+              ) : null}
+              {draftComments("SPENDING")}
+            </Section>
+
+            <Section
+              section="AWARENESS"
+              comments={commentsFor("AWARENESS")}
+              action={commentTools("AWARENESS")}
+            >
+              <p className="text-body-md">
+                People reached on the day:{" "}
+                <span className="font-semibold">{r.peopleReached}</span>
+              </p>
+              {draftComments("AWARENESS")}
+            </Section>
+
+            <Section
+              section="LINKS"
+              comments={commentsFor("LINKS")}
+              action={commentTools("LINKS")}
+            >
+              {(
+                [
+                  ["social", "Social media posts"],
+                  ["blog", "Blog posts"],
+                  ["press", "Press coverage"],
+                ] as const
+              ).map(([k, label]) =>
+                r.links[k].length ? (
+                  <div key={k}>
+                    <p className="text-body-sm-strong text-contrast">{label}</p>
+                    <ul className="mt-1 space-y-1">
+                      {r.links[k].map((l) => (
+                        <li key={l}>
+                          <a
+                            href={l.startsWith("http") ? l : `https://${l}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-body-md break-all text-link hover:underline"
+                          >
+                            {l}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null,
+              )}
+              {!r.links.social.length &&
+              !r.links.blog.length &&
+              !r.links.press.length ? (
+                <p className="text-body-md text-muted-foreground">No links.</p>
+              ) : null}
+              {draftComments("LINKS")}
+            </Section>
+
+            <Section
+              section="PHOTOS"
+              comments={commentsFor("PHOTOS")}
+              action={commentTools("PHOTOS")}
+            >
+              {r.photoUrls.length ? (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  {r.photoUrls.map((url, i) => (
+                    <a
+                      key={url + i}
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={url}
+                        alt={`Photo ${i + 1}`}
+                        className="aspect-square w-full rounded-md object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-body-md text-muted-foreground">No photos.</p>
+              )}
+              {draftComments("PHOTOS")}
+            </Section>
+
+            <Section
+              section="SUMMARY"
+              comments={commentsFor("SUMMARY")}
+              action={commentTools("SUMMARY")}
+            >
+              <div>
+                <p className="text-body-sm-strong text-contrast">Highlights</p>
                 <p className="mt-1 text-body-md whitespace-pre-line">
-                  {r.problems}
+                  {r.highlights}
                 </p>
               </div>
+              {r.problems ? (
+                <div>
+                  <p className="text-body-sm-strong text-contrast">
+                    Problems faced
+                  </p>
+                  <p className="mt-1 text-body-md whitespace-pre-line">
+                    {r.problems}
+                  </p>
+                </div>
+              ) : null}
+              {draftComments("SUMMARY")}
+            </Section>
+
+            <Section
+              section="FEEDBACK"
+              comments={commentsFor("FEEDBACK")}
+              action={commentTools("FEEDBACK")}
+            >
+              <FeedbackList
+                projectId={projectId}
+                feedback={page.feedback}
+                canHighlight={false}
+                onlyHighlighted={page.feedback.items.some((f) => f.highlighted)}
+              />
+              {draftComments("FEEDBACK")}
+            </Section>
+
+            {page.earlierComments.length ? (
+              <section className="rounded-md border bg-card p-6">
+                <h2 className="text-heading-sm text-contrast">
+                  Earlier comments
+                </h2>
+                <ul className="mt-3 space-y-2">
+                  {page.earlierComments.map((c) => (
+                    <li key={c.id} className="text-body-md">
+                      <span className="font-semibold">
+                        {SECTION_TITLES[c.section]}:
+                      </span>{" "}
+                      {c.body}{" "}
+                      <span className="text-body-sm text-muted-foreground">
+                        (round {c.round})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
-            {draftComments("SUMMARY")}
-          </Section>
+          </>
+        )}
 
-          <Section
-            section="FEEDBACK"
-            comments={commentsFor("FEEDBACK")}
-            action={commentTools("FEEDBACK")}
-          >
-            <FeedbackList
-              projectId={projectId}
-              feedback={page.feedback}
-              canHighlight={false}
-              onlyHighlighted={page.feedback.items.some((f) => f.highlighted)}
-            />
-            {draftComments("FEEDBACK")}
-          </Section>
+        {commenting ? (
+          <div className="fixed right-0 bottom-0 left-[260px] border-t bg-card px-8 py-4 shadow-lg">
+            <div className="mx-auto flex max-w-[900px] items-center justify-between gap-3">
+              <span className="text-body-md-strong text-contrast">
+                {drafts.length} {drafts.length === 1 ? "comment" : "comments"}
+              </span>
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setCommenting(false);
+                    setDrafts([]);
+                    setOpenSection(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => setDialog("send-back")}
+                  disabled={!drafts.length}
+                >
+                  Send back
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
-          {page.earlierComments.length ? (
-            <section className="rounded-md border bg-card p-6">
-              <h2 className="text-heading-sm text-contrast">
-                Earlier comments
-              </h2>
-              <ul className="mt-3 space-y-2">
-                {page.earlierComments.map((c) => (
-                  <li key={c.id} className="text-body-md">
-                    <span className="font-semibold">
-                      {SECTION_TITLES[c.section]}:
-                    </span>{" "}
-                    {c.body}{" "}
-                    <span className="text-body-sm text-muted-foreground">
-                      (round {c.round})
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </>
-      )}
-
-      {commenting ? (
-        <div className="fixed right-0 bottom-0 left-[260px] border-t bg-card px-8 py-4 shadow-lg">
-          <div className="mx-auto flex max-w-[900px] items-center justify-between gap-3">
-            <span className="text-body-md-strong text-contrast">
-              {drafts.length} {drafts.length === 1 ? "comment" : "comments"}
-            </span>
-            <div className="flex gap-3">
+        <Dialog
+          open={dialog === "send-back"}
+          onOpenChange={(o) => !o && setDialog(null)}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Send back to the chapter?</DialogTitle>
+              <DialogDescription>
+                The leader sees your comments under each section, fixes the
+                report and sends it again.
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="space-y-2">
+              {drafts.map((d, i) => (
+                <li key={i} className="text-body-md">
+                  <span className="font-semibold">
+                    {SECTION_TITLES[d.section]}:
+                  </span>{" "}
+                  {d.body}
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-2">
+              <Label htmlFor="send-back-note">Overall note (Optional)</Label>
+              <Textarea
+                id="send-back-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <DialogFooter>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setCommenting(false);
-                  setDrafts([]);
-                  setOpenSection(null);
-                }}
+                onClick={() => setDialog(null)}
+                disabled={busy}
               >
                 Cancel
               </Button>
-              <Button
-                onClick={() => setDialog("send-back")}
-                disabled={!drafts.length}
-              >
+              <Button onClick={() => void sendBack()} disabled={busy}>
                 Send back
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={dialog === "approve"}
+          onOpenChange={(o) => !o && setDialog(null)}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Approve this report?</DialogTitle>
+              <DialogDescription>
+                Points are released to the Volunteers who attended. This
+                can&apos;t be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-3">
+              <Metric
+                label="Plastic collected"
+                value={`${r?.plasticKg ?? 0} kg`}
+              />
+              <Metric
+                label="Volunteer hours"
+                value={page.attendance.counts.volunteerHours}
+              />
+              <Metric label="Volunteers getting points" value={earners} />
+              <Metric label="Points released" value={pointsToRelease} />
             </div>
-          </div>
-        </div>
-      ) : null}
-
-      <Dialog
-        open={dialog === "send-back"}
-        onOpenChange={(o) => !o && setDialog(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Send back to the chapter?</DialogTitle>
-            <DialogDescription>
-              The leader sees your comments under each section, fixes the report
-              and sends it again.
-            </DialogDescription>
-          </DialogHeader>
-          <ul className="space-y-2">
-            {drafts.map((d, i) => (
-              <li key={i} className="text-body-md">
-                <span className="font-semibold">
-                  {SECTION_TITLES[d.section]}:
-                </span>{" "}
-                {d.body}
-              </li>
-            ))}
-          </ul>
-          <div className="space-y-2">
-            <Label htmlFor="send-back-note">Overall note (Optional)</Label>
-            <Textarea
-              id="send-back-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDialog(null)}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button onClick={() => void sendBack()} disabled={busy}>
-              Send back
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={dialog === "approve"}
-        onOpenChange={(o) => !o && setDialog(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Approve this report?</DialogTitle>
-            <DialogDescription>
-              Points are released to the Volunteers who attended. This
-              can&apos;t be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-3">
-            <Metric
-              label="Plastic collected"
-              value={`${r?.plasticKg ?? 0} kg`}
-            />
-            <Metric
-              label="Volunteer hours"
-              value={page.attendance.counts.volunteerHours}
-            />
-            <Metric label="Volunteers getting points" value={earners} />
-            <Metric label="Points released" value={pointsToRelease} />
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDialog(null)}
-              disabled={busy}
-            >
-              Cancel
-            </Button>
-            <Button onClick={() => void approve()} disabled={busy}>
-              Approve
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setDialog(null)}
+                disabled={busy}
+              >
+                Cancel
+              </Button>
+              <Button onClick={() => void approve()} disabled={busy}>
+                Approve
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </ApproverContext.Provider>
   );
 }

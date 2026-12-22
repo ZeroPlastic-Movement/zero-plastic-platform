@@ -45,6 +45,8 @@ import {
   isNational,
   isProjectLeader,
   isProjectReviewer,
+  approverName,
+  isProjectOverseer,
 } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -82,6 +84,17 @@ const HISTORY: Record<string, string> = {
   CHAPTER_DEACTIVATED: "Chapter deactivated",
   SUSPENDED: "Suspended by the District Director (points taken back)",
   SUSPENSION_LIFTED: "Suspension lifted (points given back)",
+};
+
+/** A national project has no chapter, and the national team approves it. */
+const NATIONAL_HISTORY: Record<string, string> = {
+  PUBLISHED: "Published by the national team",
+  WITHDRAWN: "Withdrawn",
+  APPROVED: "Approved",
+  REJECTED: "Changes requested",
+  CANCELLED: "Cancelled",
+  SCHEDULE_CHANGED: "Time or place changed",
+  SUSPENDED: "Suspended (points taken back)",
 };
 
 export function ProjectDetails() {
@@ -203,6 +216,7 @@ export function ProjectDetails() {
 
   const leader = isProjectLeader(user, p);
   const reviewer = isProjectReviewer(user, p);
+  const overseer = isProjectOverseer(user, p);
   const pending = p.status === "PENDING_REVIEW";
   // Volunteers tab from Approved (chapter leader journey 4).
   const tabbed = ["APPROVED", "LIVE", "COMPLETED", "SUSPENDED"].includes(
@@ -225,7 +239,7 @@ export function ProjectDetails() {
     );
   }
   // District Director or above: suspend a fake or unethical project at any stage after approval.
-  if (reviewer && ["APPROVED", "LIVE", "COMPLETED"].includes(p.status))
+  if (overseer && ["APPROVED", "LIVE", "COMPLETED"].includes(p.status))
     actions.push(
       <Button
         key="suspend"
@@ -235,7 +249,7 @@ export function ProjectDetails() {
         Suspend project
       </Button>,
     );
-  if (reviewer && p.status === "SUSPENDED")
+  if (overseer && p.status === "SUSPENDED")
     actions.push(
       <Button key="lift" variant="outline" onClick={() => setOpen("lift")}>
         Lift suspension
@@ -409,7 +423,10 @@ export function ProjectDetails() {
                     </ul>
                   </section>
                 ) : null}
-                <History events={p.history ?? []} />
+                <History
+                  events={p.history ?? []}
+                  national={Boolean(p.isNational)}
+                />
               </div>
               <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
                 <Fact icon={CalendarIcon} label="Date">
@@ -544,7 +561,10 @@ export function ProjectDetails() {
                 </ul>
               </section>
             ) : null}
-            <History events={p.history ?? []} />
+            <History
+              events={p.history ?? []}
+              national={Boolean(p.isNational)}
+            />
           </div>
           <aside className="h-fit space-y-4 rounded-md border bg-card p-5 text-body-md">
             <Fact icon={CalendarIcon} label="Date">
@@ -615,7 +635,7 @@ export function ProjectDetails() {
         title="Approve this project?"
         description={
           p.suggestedPoints != null
-            ? `It goes live in the volunteer app straight away. The chapter suggested ${p.suggestedPoints} points each; you decide.`
+            ? `It goes live in the volunteer app straight away. The ${p.isNational ? "project head" : "chapter"} suggested ${p.suggestedPoints} points each; you decide.`
             : "It goes live in the volunteer app straight away, and Volunteers can RSVP. Choose the points."
         }
         initial={p.suggestedPoints ?? null}
@@ -632,7 +652,7 @@ export function ProjectDetails() {
         open={open === "withdraw"}
         onOpenChange={(o) => !o && setOpen(null)}
         title="Withdraw this project?"
-        text="It goes back to you, out of the District Director's queue. You can change it and send it again."
+        text={`It goes back to you, out of the ${approverName(p)}'s queue. You can change it and send it again.`}
         confirm="Withdraw"
         busy={busy}
         onConfirm={() => void act("/withdraw", undefined, "Project withdrawn")}
@@ -651,7 +671,7 @@ export function ProjectDetails() {
         open={open === "reject"}
         onOpenChange={(o) => !o && setOpen(null)}
         title="Reject this project?"
-        text="The chapter leader sees your reason and note, and can change the project and send it again."
+        text={`The ${p.isNational ? "project head" : "chapter leader"} sees your reason and note, and can change the project and send it again.`}
         reasons={REJECT_REASONS}
         confirm="Reject project"
         busy={busy}
@@ -659,7 +679,9 @@ export function ProjectDetails() {
           void act(
             "/reject",
             { reason, note },
-            "Project sent back to the chapter",
+            p.isNational
+              ? "Project sent back to the project head"
+              : "Project sent back to the chapter",
           )
         }
       />
@@ -676,7 +698,7 @@ export function ProjectDetails() {
         open={open === "suspend"}
         onOpenChange={(o) => !o && setOpen(null)}
         title="Suspend this project?"
-        text="Use this when a project turns out to be fake or unethical. It stays on record, shown in red as Suspended. Every Volunteer loses the points this project gave them, including manual points; gems are not touched. The Volunteers and the chapter's leaders see your reason. You can lift it later."
+        text="Use this when a project turns out to be fake or unethical. It stays on record, shown in red as Suspended. Every Volunteer loses the points this project gave them, including manual points; gems are not touched. The Volunteers and the project's leaders see your reason. You can lift it later."
         label="Reason (at least 10 characters)"
         confirm="Suspend project"
         destructive
@@ -750,7 +772,7 @@ function StatusBanner({
           ? "The event date has passed while this was waiting. You can only reject it, so the leader can pick a new date."
           : "The event date passed before it was reviewed. Withdraw it, pick a new date and send it again.";
       } else {
-        text = `${p.resubmitted ? "Resubmitted after changes. " : ""}${reviewer ? "Waiting for your review." : "Waiting for the District Director to review it."}${when}`;
+        text = `${p.resubmitted ? "Resubmitted after changes. " : ""}${reviewer ? "Waiting for your review." : `Waiting for the ${approverName(p)} to review it.`}${when}`;
       }
       break;
     case "REJECTED":
@@ -784,7 +806,7 @@ function StatusBanner({
         "This project has ended. Its report is due 7 days after the project. The Report tab shows where it is.";
       break;
     case "WITHDRAWN":
-      text = "The chapter withdrew this project. It's not waiting for review.";
+      text = `${p.isNational ? "This project was withdrawn." : "The chapter withdrew this project."} It's not waiting for review.`;
       break;
     case "SUSPENDED":
       tone = "bg-error-light text-error";
@@ -806,7 +828,13 @@ function StatusBanner({
   );
 }
 
-function History({ events }: { events: ProjectEvent[] }) {
+function History({
+  events,
+  national,
+}: {
+  events: ProjectEvent[];
+  national: boolean;
+}) {
   if (!events.length) return null;
   return (
     <section className="rounded-md border bg-card p-6">
@@ -817,7 +845,9 @@ function History({ events }: { events: ProjectEvent[] }) {
             <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
             <div>
               <p className="text-body-md text-contrast">
-                {HISTORY[e.type] ?? e.type}
+                {(national ? NATIONAL_HISTORY[e.type] : null) ??
+                  HISTORY[e.type] ??
+                  e.type}
               </p>
               {e.data?.note ? (
                 <p className="text-body-sm">&ldquo;{e.data.note}&rdquo;</p>

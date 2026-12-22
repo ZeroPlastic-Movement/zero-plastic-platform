@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NATIONAL_ORGANISER } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import {
   CLASSIFICATION_NAMES,
@@ -70,7 +71,7 @@ export function ResultPage() {
   const nationalPillars = national?.pillars ? pillars.map((p) => national.pillars.find((n) => n.key === p.key)?.averagePercent ?? null) : undefined;
 
   function summary() {
-    const text = `${data!.project!.title} (${data!.clubName ?? "National project"}) earned ${fmtScore(r.finalScore)}/100, ${CLASSIFICATION_NAMES[r.classification] ?? r.classification}, in the ZeroPlastic Project Excellence Rating. Strengths: ${r.strengths.join("; ")}.`;
+    const text = `${data!.project!.title} (${data!.clubName ?? NATIONAL_ORGANISER}) earned ${fmtScore(r.finalScore)}/100, ${CLASSIFICATION_NAMES[r.classification] ?? r.classification}, in the ZeroPlastic Project Excellence Rating. Strengths: ${r.strengths.join("; ")}.`;
     void navigator.clipboard.writeText(text).then(() => toast.success("Summary copied"));
   }
 
@@ -78,7 +79,7 @@ export function ResultPage() {
     <div className="mx-auto max-w-[1100px] space-y-5">
       <PageHeader
         title={data.project.title}
-        description={`${data.clubName ?? "National project"} · ${fmtDate(data.project.startAt)} · ${r.referenceNo}`}
+        description={`${data.clubName ?? NATIONAL_ORGANISER} · ${fmtDate(data.project.startAt)} · ${r.referenceNo}`}
         actions={
           <>
             <Button variant="outline" onClick={summary}>

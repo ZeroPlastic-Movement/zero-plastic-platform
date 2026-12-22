@@ -15,6 +15,8 @@ export interface PublicProject {
   longitude: number | null;
   sites: Array<{ name: string; latitude: number; longitude: number }>;
   isNational: boolean;
+  /** "Organised by …": the chapter, or ZeroPlastic National Movement. */
+  organiser?: { kind: "CHAPTER" | "NATIONAL"; name: string };
   club: { name: string } | null;
   district: { name: string } | null;
   districts: Array<{ name: string }>;

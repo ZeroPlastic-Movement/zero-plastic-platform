@@ -3,7 +3,7 @@ import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { notifyProjectLeaders, isProjectReviewer } from './projectAccess';
+import { notifyProjectLeaders, isProjectOverseer } from './projectAccess';
 import { notifyVolunteers } from './notificationService';
 import { issueDueCertificates } from './pointsService';
 import * as audit from './auditService';
@@ -19,8 +19,8 @@ import { getProject, loadForPortal } from './projectService';
 
 const MIN_REASON = 10;
 
-function requireSuspender(access: PortalAccess, project: Parameters<typeof isProjectReviewer>[1]) {
-  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director or above can suspend a project.');
+function requireSuspender(access: PortalAccess, project: Parameters<typeof isProjectOverseer>[1]) {
+  if (!isProjectOverseer(access, project)) throw new ForbiddenError('Only the District Director or above can suspend a project.');
 }
 
 function cleanReason(reason: string) {

@@ -5,6 +5,7 @@ import { PortalAccess } from './portalAccess';
 import { attendedMinutes, pointsFor } from './participationService';
 import { ConflictError, NotFoundError } from '../utils/errors';
 import { studentVerificationNeeded } from './studentVerificationService';
+import { organiserName } from './projectAccess';
 
 // Points, levels and the 500-point certificate (plan build step 5, design journey 6).
 // Added points come from PointsEntry rows (written when a report is approved).
@@ -109,7 +110,7 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
     projectId: e.projectId,
     title: e.project.title,
     date: e.project.startAt,
-    clubName: e.project.club?.name ?? 'National project',
+    clubName: organiserName(e.project),
     minutes: e.minutes,
     points: Number(e.points),
     status: e.status === 'REVERSED' ? 'SUSPENDED' : 'ADDED',
@@ -138,7 +139,7 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       projectId,
       title: project.title,
       date: project.startAt,
-      clubName: project.club?.name ?? 'National project',
+      clubName: organiserName(project),
       minutes,
       points: pointsFor(minutes, project),
       status: suspended ? 'SUSPENDED' : 'PENDING',

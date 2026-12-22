@@ -41,6 +41,7 @@ export async function publicProjects(now = new Date(), sharedId?: string) {
       longitude: v.longitude,
       sites: v.sites.map(({ name, latitude, longitude }) => ({ name, latitude, longitude })),
       isNational: v.isNational,
+      organiser: v.organiser,
       club: v.club ? { name: v.club.name } : null,
       district: v.district ? { name: v.district.name } : null,
       districts: v.districts.map((d) => ({ name: d.name })),
