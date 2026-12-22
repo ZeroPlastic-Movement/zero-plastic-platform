@@ -11,6 +11,7 @@ import {
   SearchIcon,
   UserXIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   ChapterStatusBadge,
   chapterTypeLabel,
@@ -18,6 +19,7 @@ import {
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -27,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -42,13 +45,28 @@ import type { ClubListItem, District } from "@/lib/types";
 
 const ALL = "ALL";
 
+/** What Volunteers see in the app's club list: deactivated chapters are never there. */
+function inApp(c: ClubListItem) {
+  return c.status === "ACTIVE" && c.shownInApp;
+}
+
+/** Only active university clubs can be switched; district clubs are always shown. */
+function canSwitch(c: ClubListItem) {
+  return c.type === "UNIVERSITY" && c.status === "ACTIVE";
+}
+
 export function ChaptersList() {
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const allowed = user ? canManageChapters(user) : false;
 
-  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const superAdmin = Boolean(user?.isSuperAdmin);
+
+  const [loaded, setLoaded] = useState<ClubListItem[] | null>(null);
+  const [appFilter, setAppFilter] = useState(ALL);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const [districts, setDistricts] = useState<District[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -85,7 +103,7 @@ export function ChaptersList() {
     api<ClubListItem[]>(`/portal/clubs${qs.size ? `?${qs}` : ""}`)
       .then((list) => {
         if (stale) return;
-        setClubs(list);
+        setLoaded(list);
         setLoadError(null);
       })
       .catch((err) => {
@@ -96,16 +114,61 @@ export function ChaptersList() {
     };
   }, [allowed, debounced, districtId, status, type]);
 
+  const clubs = useMemo(
+    () =>
+      loaded?.filter(
+        (c) => appFilter === ALL || inApp(c) === (appFilter === "SHOWN"),
+      ) ?? null,
+    [loaded, appFilter],
+  );
+  // Clubs hidden from the app aren't running yet, so they don't need a leader now.
   const needLeader = useMemo(
-    () => (clubs ?? []).filter((c) => c.needsLeader && c.status === "ACTIVE"),
+    () => (clubs ?? []).filter((c) => c.needsLeader && inApp(c)),
     [clubs],
   );
+  const switchable = superAdmin ? (clubs ?? []).filter(canSwitch) : [];
+  // Only clubs still in the list count as selected.
+  const picked = switchable.filter((c) => selected.includes(c.id));
+
+  async function setShown(targets: ClubListItem[], shown: boolean) {
+    const ids = targets.map((c) => c.id);
+    setSaving(true);
+    try {
+      await api("/portal/clubs/shown-in-app", {
+        method: "PUT",
+        body: { clubIds: ids, shown },
+      });
+      setLoaded(
+        (list) =>
+          list?.map((c) =>
+            ids.includes(c.id) ? { ...c, shownInApp: shown } : c,
+          ) ?? null,
+      );
+      setSelected([]);
+      const what =
+        targets.length === 1 ? targets[0].name : `${targets.length} clubs`;
+      toast.success(
+        shown
+          ? `${what} can now be seen in the app`
+          : `${what} hidden from the app`,
+      );
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!allowed) return null;
 
   const showDistrict = districts.length > 1;
   const filtersOn =
-    Boolean(debounced) || districtId !== ALL || status !== ALL || type !== ALL;
+    Boolean(debounced) ||
+    districtId !== ALL ||
+    status !== ALL ||
+    type !== ALL ||
+    appFilter !== ALL;
+  const columns = 7 + (showDistrict ? 1 : 0) + (superAdmin ? 1 : 0);
   const firstUse = clubs?.length === 0 && !filtersOn;
 
   function clearFilters() {
@@ -113,6 +176,7 @@ export function ChaptersList() {
     setDistrictId(ALL);
     setStatus(ALL);
     setType(ALL);
+    setAppFilter(ALL);
   }
 
   return (
@@ -256,18 +320,77 @@ export function ChaptersList() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="w-[190px]">
+              <Select value={appFilter} onValueChange={setAppFilter}>
+                <SelectTrigger aria-label="In the app">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>In app: all</SelectItem>
+                  <SelectItem value="SHOWN">Shown in app</SelectItem>
+                  <SelectItem value="HIDDEN">Hidden from app</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+
+          {superAdmin ? (
+            <div className="sticky top-3 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
+              <p className="text-body-md">
+                {picked.length > 0
+                  ? `${picked.length} university ${picked.length === 1 ? "club" : "clubs"} selected`
+                  : "Tick university clubs to show or hide them in the app together. District clubs are always shown."}
+              </p>
+              {picked.length > 0 ? (
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => void setShown(picked, false)}
+                  >
+                    Hide from app
+                  </Button>
+                  <Button
+                    disabled={saving}
+                    onClick={() => void setShown(picked, true)}
+                  >
+                    Show in app
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="overflow-hidden rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-6">Chapter</TableHead>
+                  {superAdmin ? (
+                    <TableHead className="w-10 pl-6">
+                      <Checkbox
+                        aria-label="Select all university clubs in this list"
+                        disabled={switchable.length === 0 || saving}
+                        checked={
+                          switchable.length > 0 &&
+                          picked.length === switchable.length
+                        }
+                        onCheckedChange={(on) =>
+                          setSelected(
+                            on === true ? switchable.map((c) => c.id) : [],
+                          )
+                        }
+                      />
+                    </TableHead>
+                  ) : null}
+                  <TableHead className={superAdmin ? "" : "pl-6"}>
+                    Chapter
+                  </TableHead>
                   {showDistrict ? <TableHead>District</TableHead> : null}
                   <TableHead>Type</TableHead>
                   <TableHead>Volunteers</TableHead>
                   <TableHead>Leaders</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>In app</TableHead>
                   <TableHead className="pr-6 text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -275,7 +398,7 @@ export function ChaptersList() {
                 {clubs === null && !loadError
                   ? Array.from({ length: 4 }).map((_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={7} className="px-6 py-4">
+                        <TableCell colSpan={columns} className="px-6 py-4">
                           <Skeleton className="h-8 w-full" />
                         </TableCell>
                       </TableRow>
@@ -283,7 +406,7 @@ export function ChaptersList() {
                   : null}
                 {clubs?.length === 0 && filtersOn ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="py-16 text-center">
+                    <TableCell colSpan={columns} className="py-16 text-center">
                       <p className="text-heading-sm text-contrast">
                         No matches
                       </p>
@@ -302,7 +425,27 @@ export function ChaptersList() {
                 ) : null}
                 {clubs?.map((c) => (
                   <TableRow key={c.id}>
-                    <TableCell className="py-4 pl-6">
+                    {superAdmin ? (
+                      <TableCell className="pl-6">
+                        {canSwitch(c) ? (
+                          <Checkbox
+                            aria-label={`Select ${c.name}`}
+                            disabled={saving}
+                            checked={selected.includes(c.id)}
+                            onCheckedChange={(on) =>
+                              setSelected((ids) =>
+                                on === true
+                                  ? [...ids, c.id]
+                                  : ids.filter((id) => id !== c.id),
+                              )
+                            }
+                          />
+                        ) : null}
+                      </TableCell>
+                    ) : null}
+                    <TableCell
+                      className={`py-4 whitespace-normal ${superAdmin ? "" : "pl-6"}`}
+                    >
                       <Link
                         href={`/chapters/view/?id=${c.id}`}
                         className="text-body-md-strong text-contrast hover:underline"
@@ -338,12 +481,26 @@ export function ChaptersList() {
                     <TableCell>
                       <ChapterStatusBadge status={c.status} />
                     </TableCell>
+                    <TableCell className="text-body-md">
+                      {superAdmin && canSwitch(c) ? (
+                        <Switch
+                          aria-label={`Show ${c.name} in the app`}
+                          checked={c.shownInApp}
+                          disabled={saving}
+                          onCheckedChange={(on) => void setShown([c], on)}
+                        />
+                      ) : inApp(c) ? (
+                        "Shown"
+                      ) : (
+                        <span className="text-muted-foreground">Hidden</span>
+                      )}
+                    </TableCell>
                     <TableCell className="pr-6 text-right">
                       <Link
                         href={`/chapters/view/?id=${c.id}`}
                         className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
                       >
-                        View chapter
+                        View
                         <ChevronRightIcon className="size-4" />
                       </Link>
                     </TableCell>

@@ -61,6 +61,8 @@ export interface ClubListItem extends ClubSummary {
   volunteerCount: number;
   leaderCount: number;
   needsLeader: boolean;
+  /** University clubs can be hidden from the app by the super admin. */
+  shownInApp: boolean;
 }
 
 export interface ClubDetails {
@@ -74,6 +76,7 @@ export interface ClubDetails {
   logoUrl: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  shownInApp: boolean;
   /** University chapters: email domains that verify a student by email code. */
   emailDomains?: string[];
   district: { id: string; name: string };

@@ -79,6 +79,13 @@ export const portalUpdateClub = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.updateClub(await access(req), req.params.clubId, req.body));
 });
 
+export const portalSetClubsShownInApp = asyncHandler(async (req, res) => {
+  const result = await clubAdmin.setClubsShownInApp(await access(req), req.body);
+  // The audit log keeps the request body: add the names so the entry is readable.
+  req.body = { ...req.body, clubNames: result.clubs.map((c) => c.name) };
+  res.json(result);
+});
+
 export const portalDeactivateClub = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.deactivateClub(await access(req), req.params.clubId, req.body));
 });

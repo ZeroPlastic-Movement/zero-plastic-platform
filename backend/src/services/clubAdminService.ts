@@ -91,6 +91,7 @@ export async function listClubs(
     type: club.type,
     university: club.university,
     status: club.status,
+    shownInApp: club.type === 'DISTRICT' || club.shownInApp,
     district: club.district,
     volunteerCount: club._count.memberships,
     leaderCount: leaders.get(club.id) ?? 0,
@@ -169,6 +170,24 @@ export async function updateClub(
   }
   await prisma.club.update({ where: { id: clubId }, data: { ...profile, ...locked } });
   return getClubDetails(clubId);
+}
+
+/**
+ * Super admin shows or hides university clubs in the app's club list, one or many at once.
+ * Only the list and new joins change: Volunteers, projects and portal access stay as they are.
+ */
+export async function setClubsShownInApp(access: PortalAccess, input: { clubIds: string[]; shown: boolean }) {
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can show or hide clubs in the app.');
+  const ids = [...new Set(input.clubIds)];
+  const clubs = await prisma.club.findMany({
+    where: { id: { in: ids }, deletedAt: null },
+    select: { id: true, name: true, type: true },
+    orderBy: { name: 'asc' },
+  });
+  if (clubs.length !== ids.length) throw new NotFoundError('We couldn’t find one of these clubs. Refresh the page and try again.');
+  if (clubs.some((c) => c.type === 'DISTRICT')) throw new BadRequestError('District clubs are always shown in the app.');
+  await prisma.club.updateMany({ where: { id: { in: ids } }, data: { shownInApp: input.shown } });
+  return { shown: input.shown, clubs: clubs.map(({ id, name }) => ({ id, name })) };
 }
 
 export type DeactivateVolunteers = 'KEEP' | 'MOVE' | 'LET_PICK';

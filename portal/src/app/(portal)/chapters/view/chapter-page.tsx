@@ -34,6 +34,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ClubDetails, ClubSummary, District } from "@/lib/types";
 import { UserDialog } from "../../admin/users/user-dialog";
+import { AppVisibility } from "./app-visibility";
 import { EmailDomains } from "./email-domains";
 import { newRoleDraft } from "../../admin/users/roles-editor";
 import {
@@ -239,6 +240,14 @@ export function ChapterPage() {
           icon={BriefcaseIcon}
         />
       </div>
+
+      {club.type === "UNIVERSITY" && !deactivated ? (
+        <AppVisibility
+          club={club}
+          canEdit={user.isSuperAdmin}
+          onSaved={setClub}
+        />
+      ) : null}
 
       {club.type === "UNIVERSITY" ? (
         <EmailDomains club={club} canEdit={districtLevel} onSaved={setClub} />

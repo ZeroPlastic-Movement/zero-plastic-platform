@@ -145,6 +145,42 @@ describeDb('Districts, chapters and membership (database)', () => {
     );
   });
 
+  it('super admin hides university clubs from the app; Volunteers already in them keep everything', async () => {
+    const kept = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Kept Uni', university: 'Kept' });
+    const hidden = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Hidden Uni', university: 'Hidden' });
+    const old = await volunteer('old@example.org');
+    const study = { faculty: 'Science', studyYear: 2 };
+    await request(app).post(`/clubs/${hidden.id}/join`).set(old.auth).send(study).expect(201);
+
+    const put = (auth: Record<string, string>, body: object) => request(app).put('/portal/clubs/shown-in-app').set(auth).send(body);
+    const national = await portalUser('nat@example.org', { roles: [{ scope: 'NATIONAL' }] });
+    const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
+    for (const u of [national, dd]) expect((await put(u.auth, { clubIds: [hidden.id], shown: false })).status).toBe(403);
+    const districtClub = await prisma.club.findFirstOrThrow({ where: { type: 'DISTRICT', districtId: colombo.id } });
+    expect((await put(admin.auth, { clubIds: [hidden.id, districtClub.id], shown: false })).status).toBe(400);
+    expect((await put(admin.auth, { clubIds: [], shown: false })).status).toBe(400);
+    expect((await put(admin.auth, { clubIds: [hidden.id], shown: false })).status).toBe(200);
+
+    const names = async (qs = '') => (await request(app).get(`/clubs${qs}`).set(old.auth)).body.map((c: { name: string }) => c.name);
+    expect(await names()).toEqual(['Colombo District Club', 'Gampaha District Club', 'Kept Uni']);
+    expect(await names('?type=UNIVERSITY')).toEqual(['Kept Uni']);
+    expect(await names('?q=uni')).toEqual(['Kept Uni']);
+
+    const fresh = await volunteer('fresh@example.org');
+    expect((await request(app).post(`/clubs/${hidden.id}/join`).set(fresh.auth).send(study)).status).toBe(404);
+    expect((await request(app).get('/clubs/me').set(old.auth)).body.name).toBe('Hidden Uni');
+    expect((await request(app).get('/clubs/me/state').set(old.auth)).body.state).toBe('ACTIVE');
+
+    // Still in the portal, marked as hidden.
+    const portal = (await request(app).get('/portal/clubs?type=UNIVERSITY').set(dd.auth)).body;
+    expect(portal.map((c: { id: string; shownInApp: boolean }) => [c.id, c.shownInApp])).toEqual([[hidden.id, false], [kept.id, true]]);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'PUT /portal/clubs/shown-in-app' }, orderBy: { id: 'desc' } });
+    expect(log.details).toMatchObject({ shown: false, clubNames: ['Hidden Uni'] });
+
+    await put(admin.auth, { clubIds: [hidden.id], shown: true }).expect(200);
+    await request(app).post(`/clubs/${hidden.id}/join`).set(fresh.auth).send(study).expect(201);
+  });
+
   it('older waiting requests can still be approved or rejected with a reason', async () => {
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'UoC Club', university: 'University of Colombo' });
     const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });
