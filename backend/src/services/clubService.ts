@@ -6,6 +6,9 @@ import { notifyClubLeaders } from './notificationService';
 
 // Volunteer side of clubs (design: Onboarding 7-15, My Club, My Profile switch/removed).
 
+/** University clubs the super admin has hidden. District clubs are always shown. */
+const HIDDEN_IN_APP = { type: 'UNIVERSITY', shownInApp: false } satisfies Prisma.ClubWhereInput;
+
 const CURRENT = ['ACTIVE', 'SUSPENDED'] as const;
 
 export interface ClubSummaryDto {
@@ -49,12 +52,13 @@ export async function listDistricts() {
   return prisma.district.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } });
 }
 
-/** Clubs a volunteer can pick. Deactivated chapters are hidden from sign-up. */
+/** Clubs a volunteer can pick. Deactivated chapters and hidden university clubs are left out. */
 export async function listJoinableClubs(filters: { type?: ClubType; districtId?: string; q?: string }) {
   const clubs = await prisma.club.findMany({
     where: {
       status: 'ACTIVE',
       deletedAt: null,
+      NOT: HIDDEN_IN_APP,
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.districtId ? { districtId: filters.districtId } : {}),
       ...(filters.q
@@ -144,6 +148,7 @@ export async function getClubDetails(clubId: string) {
     // University email domains that verify a student profile by email code.
     emailDomains: club.emailDomains ?? [],
     status: club.status,
+    shownInApp: club.type === 'DISTRICT' || club.shownInApp,
     about: club.about,
     coverUrl: club.coverUrl,
     logoUrl: club.logoUrl,
@@ -179,7 +184,8 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   if (user.status === 'BANNED') throw new ForbiddenError("Your account is blocked, so you can't join a club");
 
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
-  if (!club || club.status !== 'ACTIVE') throw new NotFoundError('This club isn’t open for new Volunteers.');
+  const hidden = club?.type === 'UNIVERSITY' && !club.shownInApp;
+  if (!club || club.status !== 'ACTIVE' || hidden) throw new NotFoundError('This club isn’t open for new Volunteers.');
 
   const current = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } } });
   if (current?.status === 'SUSPENDED') {

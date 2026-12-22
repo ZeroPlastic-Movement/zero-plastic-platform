@@ -460,6 +460,15 @@ who did what, kept forever.
 - Award winners are always chosen by people; the system only builds shortlists from published results.
 - Sample data is a development-only script that refuses non-local databases.
 
+## Clubs shown in the app (22 Dec 2026)
+
+- The founder asked that the app lists only real clubs. University clubs have a "Shown in app" switch
+  that only the super admin can change, for one club or many at once; district clubs are always shown.
+- Hiding only takes the club out of the app's club list and stops new joins. Volunteers already in it
+  keep their club, points and projects, and the portal still lists it. It is not "Deactivate".
+- New clubs start shown. Code: `clubs.shownInApp`, `PUT /portal/clubs/shown-in-app`.
+  Test: `clubs.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

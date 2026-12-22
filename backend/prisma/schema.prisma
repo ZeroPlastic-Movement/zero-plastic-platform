@@ -629,6 +629,9 @@ model Club {
   // University email domains (e.g. pdn.ac.lk; subdomains like eng.pdn.ac.lk count too).
   // A code sent to such an email verifies the student without a leader.
   emailDomains  String[]
+  // University clubs: false hides the club from the app's club list (super admin only). Volunteers
+  // already in it keep everything. District clubs are always shown.
+  shownInApp    Boolean    @default(true)
   deactivatedAt DateTime?
   createdById   String?    @db.Uuid
   createdAt     DateTime   @default(now())

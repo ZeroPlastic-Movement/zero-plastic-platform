@@ -187,6 +187,11 @@ export const updateClubSchema: ObjectSchema = Joi.object({
   districtId: uuid,
 }).min(1);
 
+export const clubsShownInAppSchema: ObjectSchema = Joi.object({
+  clubIds: Joi.array().items(uuid.required()).min(1).max(500).required(),
+  shown: Joi.boolean().required(),
+});
+
 export const deactivateClubSchema: ObjectSchema = Joi.object({
   volunteers: Joi.string().valid('KEEP', 'MOVE', 'LET_PICK').default('KEEP'),
   moveToClubId: uuid.when('volunteers', { is: 'MOVE', then: Joi.required(), otherwise: Joi.forbidden() }),

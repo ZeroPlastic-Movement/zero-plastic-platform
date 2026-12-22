@@ -78,6 +78,7 @@ import {
   updateDistrictSchema,
   portalListClubsQuerySchema,
   createClubSchema,
+  clubsShownInAppSchema,
   updateClubSchema,
   deactivateClubSchema,
   deleteClubSchema,
@@ -198,6 +199,7 @@ router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDi
 
 router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
 router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);
+router.put('/clubs/shown-in-app', authenticatePortal, validateBody(clubsShownInAppSchema), clubs.portalSetClubsShownInApp);
 router.get('/clubs/:clubId', authenticatePortal, clubs.portalGetClub);
 router.patch('/clubs/:clubId', authenticatePortal, validateBody(updateClubSchema), clubs.portalUpdateClub);
 router.post('/clubs/:clubId/deactivate', authenticatePortal, validateBody(deactivateClubSchema), clubs.portalDeactivateClub);
