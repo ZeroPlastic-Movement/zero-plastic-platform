@@ -1,3 +1,4 @@
+import { createPrivateKey, KeyObject } from 'crypto';
 import http2 from 'http2';
 import jwt from 'jsonwebtoken';
 import { env } from './env';
@@ -9,10 +10,33 @@ import type { PushMessage, PushResult } from './push';
 
 let cachedJwt: { value: string; issuedAt: number } | null = null;
 
-function keyPem(): string {
-  const raw = env.push.apnsKey.trim();
-  if (!raw) return '';
-  return raw.includes('BEGIN PRIVATE KEY') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+/**
+ * Reads the .p8 key however it was pasted. Host settings pages often turn its line breaks into
+ * spaces or "\\n", drop the BEGIN/END lines, or add quotes; base64 of the whole file works too.
+ */
+export function parseApnsKey(raw: string): KeyObject {
+  let text = raw;
+  if (!text.includes('PRIVATE KEY')) {
+    const decoded = Buffer.from(text, 'base64').toString('utf8');
+    if (decoded.includes('PRIVATE KEY')) text = decoded;
+  }
+  const body = text
+    .replace(/-+\s*(BEGIN|END)[A-Z ]*PRIVATE KEY\s*-+/g, '')
+    .replace(/\\[nr]/g, '')
+    .replace(/[^A-Za-z0-9+/=]/g, '');
+  const key = createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' });
+  if (key.asymmetricKeyType !== 'ec') throw new Error('not an Apple push key');
+  return key;
+}
+
+function signingKey(): KeyObject {
+  const raw = env.push.apnsKey;
+  try {
+    return parseApnsKey(raw);
+  } catch {
+    // Only the shape is logged, never the key: enough to tell a cut-off or wrong file.
+    throw new Error(`APNS_KEY_P8 can't be read as an Apple .p8 key (${raw.length} characters, BEGIN line: ${raw.includes('BEGIN')}, END line: ${raw.includes('END')})`);
+  }
 }
 
 export function apnsConfigured() {
@@ -23,7 +47,7 @@ function providerToken(): string {
   const now = Math.floor(Date.now() / 1000);
   // Apple wants a token between 20 and 60 minutes old at most.
   if (cachedJwt && now - cachedJwt.issuedAt < 40 * 60) return cachedJwt.value;
-  const value = jwt.sign({ iss: env.push.apnsTeamId, iat: now }, keyPem(), {
+  const value = jwt.sign({ iss: env.push.apnsTeamId, iat: now }, signingKey(), {
     algorithm: 'ES256',
     header: { alg: 'ES256', kid: env.push.apnsKeyId },
     noTimestamp: true,
@@ -136,6 +160,29 @@ export async function sendApns(tokens: string[], msg: PushMessage): Promise<Push
     result.deadTokens.push(...collect(await sendToHost(otherHost, refused, payload, bearer)));
   }
   return result;
+}
+
+/**
+ * Asks Apple whether it accepts our key, without sending anything to a phone: a made-up token gets
+ * "BadDeviceToken" when the key, team and app ID are right, and a different reason when they aren't.
+ */
+export async function checkApns(): Promise<boolean> {
+  if (!apnsConfigured()) {
+    logger.info('iPhone push check: not configured');
+    return false;
+  }
+  try {
+    const token = '0'.repeat(64);
+    const host = env.push.apnsSandbox ? SANDBOX_HOST : PRODUCTION_HOST;
+    const outcome = (await sendToHost(host, [token], JSON.stringify({ aps: { alert: 'check' } }), providerToken())).get(token);
+    const ok = outcome === 'badToken';
+    if (ok) logger.info('iPhone push check: Apple accepts the key');
+    else logger.error('iPhone push check: Apple did not accept the key, team or app ID (see the reason above)');
+    return ok;
+  } catch (err) {
+    logger.error(`iPhone push check failed: ${(err as Error).message}`);
+    return false;
+  }
 }
 
 /** For tests only. */

@@ -1,5 +1,6 @@
 import app from './app';
 import { env, missingRequiredEnv } from './config/env';
+import { checkApns } from './config/apns';
 import { prisma } from './config/prisma';
 import { logger } from './utils/logger';
 import { startReminderJob } from './services/reminderService';
@@ -16,6 +17,8 @@ const server = app.listen(Number(env.port), () => {
   logger.info(`ZeroPlastic API listening on port ${env.port}`);
   // Event reminders (3 days, 1 day, 2 hours before; feedback after). Set REMINDERS_OFF=1 to stop them.
   if (!process.env.REMINDERS_OFF) startReminderJob();
+  // Says in the log whether Apple accepts the push key. Sends nothing to any phone.
+  void checkApns();
 });
 
 // Every container host (Azure, Cloud Run, ECS, Docker) stops containers with
