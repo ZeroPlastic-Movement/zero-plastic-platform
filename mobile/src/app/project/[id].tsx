@@ -279,7 +279,7 @@ export default function ProjectScreen() {
   } else if (checkedIn) {
     bar = (
       <Row style={{ justifyContent: 'space-between' }}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Txt v="bodySm" color={colors.primary}>
             CHECKED IN
           </Txt>
@@ -295,7 +295,7 @@ export default function ProjectScreen() {
     bar = (
       <View style={{ gap: space(3) }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Txt v="bodySm" color={pts?.status === 'ADDED' ? colors.primary : colors.warningLight}>
               {pts?.status === 'ADDED' ? 'POINTS ADDED' : 'POINTS PENDING'}
             </Txt>
@@ -431,11 +431,11 @@ export default function ProjectScreen() {
           {p.rsvpClosed && !cancelled && !ended && !going && <Banner tone="warning" title="RSVP is closed" body="The leader closed RSVP for this project." />}
 
           <View style={{ gap: space(2), marginTop: space(1) }}>
-            <Row gap={5} style={{ flexWrap: 'wrap' }}>
+            <Row gap={5} style={{ flexWrap: 'wrap', rowGap: space(2) }}>
               {online ? <Meta icon="video" label="Online" /> : p.locationName ? <Meta icon="map-pin" label={p.locationName} /> : null}
               <Meta icon="users" label={`${p.goingCount} going`} />
             </Row>
-            <Row gap={5} style={{ flexWrap: 'wrap' }}>
+            <Row gap={5} style={{ flexWrap: 'wrap', rowGap: space(2) }}>
               <Meta icon="calendar" label={dayDate(p.startAt)} />
               <Meta icon="clock" label={time(p.startAt)} />
               <Meta icon="watch" label={duration(p.durationMinutes)} />
@@ -481,7 +481,7 @@ export default function ProjectScreen() {
                       <Icon name="map-pin" size={20} color={colors.brandAccent} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Txt v="bodyLgStrong" color={colors.contrast} lines={1}>
+                      <Txt v="bodyLgStrong" color={colors.contrast} lines={2}>
                         {site.name}
                       </Txt>
                       <Txt v="bodySm" color={colors.mutedForeground}>
@@ -623,8 +623,8 @@ function openMap(lat: number, lng: number, label: string) {
 
 function DateAndAction({ p, going, children }: { p: ProjectDetails; going?: boolean; children: React.ReactNode }) {
   return (
-    <Row style={{ justifyContent: 'space-between' }}>
-      <View>
+    <Row gap={3} style={{ justifyContent: 'space-between' }}>
+      <View style={{ flex: 1 }}>
         {going ? (
           <Row gap={1}>
             <Icon name="check-circle" size={16} color={colors.primary} />
@@ -633,7 +633,7 @@ function DateAndAction({ p, going, children }: { p: ProjectDetails; going?: bool
             </Txt>
           </Row>
         ) : null}
-        <Row gap={2} style={{ alignItems: 'flex-end' }}>
+        <Row gap={2} style={{ alignItems: 'flex-end', flexWrap: 'wrap', rowGap: 0 }}>
           <Txt v="headingMd" color={colors.white}>
             {dayDate(p.startAt)}
           </Txt>

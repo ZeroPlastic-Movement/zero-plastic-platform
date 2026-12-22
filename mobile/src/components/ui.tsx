@@ -34,6 +34,7 @@ export function Txt({
   children,
   lines,
   center,
+  maxScale,
 }: {
   v?: Variant;
   color?: string;
@@ -41,9 +42,11 @@ export function Txt({
   children: ReactNode;
   lines?: number;
   center?: boolean;
+  /** The most this text grows with the phone's text size setting (1.2 = 20% larger). */
+  maxScale?: number;
 }) {
   return (
-    <RNText numberOfLines={lines} style={[text[v], { color }, center && { textAlign: 'center' }, style]}>
+    <RNText numberOfLines={lines} maxFontSizeMultiplier={maxScale} style={[text[v], { color }, center && { textAlign: 'center' }, style]}>
       {children}
     </RNText>
   );
@@ -114,7 +117,7 @@ export function TopBar({ title, right, onBack }: { title?: string; right?: React
           <Icon name="arrow-left" size={24} />
         </Pressable>
       )}
-      <H v="headingMd" style={{ flex: 1 }} lines={1}>
+      <H v="headingMd" style={{ flex: 1 }} lines={2}>
         {title ?? ''}
       </H>
       {right}
@@ -143,11 +146,12 @@ export const Row = ({ children, gap = 2, style, center = true }: { children: Rea
 );
 export const Gap = ({ h = 4 }: { h?: number }) => <View style={{ height: space(h) }} />;
 
-export function Card({ children, style, onPress, tone = 'card' }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; tone?: 'card' | 'white' | 'page' }) {
+/** `fill`: a tappable card that shares a row equally with the cards next to it. */
+export function Card({ children, style, onPress, tone = 'card', fill }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; tone?: 'card' | 'white' | 'page'; fill?: boolean }) {
   const bg = tone === 'card' ? colors.card : tone === 'white' ? colors.surface : colors.page;
-  const body = <View style={[s.card, { backgroundColor: bg }, tone === 'white' && s.cardBorder, style]}>{children}</View>;
+  const body = <View style={[s.card, { backgroundColor: bg }, tone === 'white' && s.cardBorder, fill && { flexGrow: 1 }, style]}>{children}</View>;
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }, fill && { flex: 1 }]}>
       {body}
     </Pressable>
   ) : (
@@ -202,7 +206,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         s.btn,
-        small && { height: 40, paddingHorizontal: space(4) },
+        small && s.btnSmall,
         { backgroundColor: off && kind !== 'ghost' ? colors.disabled : pressed && kind === 'primary' ? colors.primaryPressed : p.bg },
         p.border && !off ? { borderWidth: 1, borderColor: p.border } : null,
         pressed && kind !== 'primary' ? { opacity: 0.8 } : null,
@@ -214,7 +218,7 @@ export function Button({
       ) : (
         <Row gap={2}>
           {icon}
-          <Txt v={small ? 'bodyMdStrong' : 'bodyLgStrong'} color={off ? colors.disabledForeground : p.fg}>
+          <Txt v={small ? 'bodyMdStrong' : 'bodyLgStrong'} color={off ? colors.disabledForeground : p.fg} style={{ flexShrink: 1 }} center>
             {label}
           </Txt>
         </Row>
@@ -227,7 +231,7 @@ export function LinkText({ label, onPress, icon = 'chevron-right' }: { label: st
   return (
     <Pressable accessibilityRole="link" onPress={onPress} hitSlop={8}>
       <Row gap={1}>
-        <Txt v="bodyMdStrong" color={colors.link}>
+        <Txt v="bodyMdStrong" color={colors.link} style={{ flexShrink: 1 }}>
           {label}
         </Txt>
         {icon && <Icon name={icon} size={16} color={colors.link} />}
@@ -329,6 +333,11 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
   );
 }
 
+/**
+ * Tabs in a pill. Two tabs share the width equally; with more, each is as wide as its label needs.
+ * Labels grow only a little with the phone's text size, so they stay on one row like the phone's own
+ * tabs. If they still don't fit (very small phone), they move to a second row and are never cut off.
+ */
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <View style={s.segment}>
@@ -338,9 +347,9 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           accessibilityRole="tab"
           accessibilityState={{ selected: value === o.value }}
           onPress={() => onChange(o.value)}
-          style={[s.segmentItem, value === o.value && s.segmentOn]}
+          style={[s.segmentItem, options.length <= 2 && { flexBasis: 0 }, value === o.value && s.segmentOn]}
         >
-          <Txt v="bodyMdStrong" color={colors.contrast}>
+          <Txt v="bodyMdStrong" color={colors.contrast} center maxScale={1.2}>
             {o.label}
           </Txt>
         </Pressable>
@@ -661,6 +670,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// Anything that holds text uses minHeight, not height: phones can be set to a larger text size, and
+// text taller than a fixed height is cut off.
 const s = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(4), minHeight: 56 },
   bottomBar: {
@@ -672,7 +683,8 @@ const s = StyleSheet.create({
   },
   card: { borderRadius: radius.lg, padding: space(4) },
   cardBorder: { borderWidth: 1, borderColor: colors.border },
-  btn: { height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(5) },
+  btn: { minHeight: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(3), paddingVertical: space(2) },
+  btnSmall: { minHeight: 40, paddingHorizontal: space(4) },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   bell: { width: 48, height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   bellCount: {
@@ -690,7 +702,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   input: {
-    height: 48,
+    minHeight: 48,
     borderWidth: 1,
     borderColor: colors.input,
     borderRadius: radius.md,
@@ -699,9 +711,9 @@ const s = StyleSheet.create({
     color: colors.contrast,
     ...text.bodyLg,
   },
-  chip: { paddingHorizontal: space(3), height: 32, borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' },
-  segment: { flexDirection: 'row', backgroundColor: colors.page, borderRadius: radius.md, padding: 4 },
-  segmentItem: { flex: 1, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+  chip: { paddingHorizontal: space(3), paddingVertical: space(1), minHeight: 32, maxWidth: '100%', borderRadius: radius.full, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' },
+  segment: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.page, borderRadius: radius.md, padding: 4 },
+  segmentItem: { flexGrow: 1, minHeight: 36, paddingHorizontal: space(1), paddingVertical: space(1), alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   segmentOn: { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   select: { flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(4), borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, marginBottom: space(3) },
   selectIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },

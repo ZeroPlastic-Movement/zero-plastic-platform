@@ -102,7 +102,7 @@ export function ClubPicker({
           autoCorrect={false}
         />
       </View>
-      <View style={{ height: 52 }}>
+      <View style={{ minHeight: 52 }}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}

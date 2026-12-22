@@ -187,7 +187,7 @@ export default function Home() {
                   +{num(p.pendingPoints)} pending until reports are reviewed
                 </Txt>
               )}
-              <Row style={{ marginTop: space(3), justifyContent: 'space-between' }}>
+              <Row style={{ marginTop: space(3), justifyContent: 'space-between', flexWrap: 'wrap' }}>
                 <LinkText label="Your points history" onPress={() => router.push('/points')} />
                 {p.certificate.unlocked && <LinkText label="Certificate" icon="download" onPress={downloadCertificate} />}
               </Row>
@@ -195,15 +195,15 @@ export default function Home() {
           </Pressable>
         ) : null}
 
-        <Row gap={3} style={{ marginTop: space(3) }} center={false}>
-          <Card tone="white" style={{ flex: 1 }} onPress={() => router.push('/gems')}>
+        <Row gap={3} style={{ marginTop: space(3), alignItems: 'stretch' }}>
+          <Card tone="white" fill onPress={() => router.push('/gems')}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt v="labelCard" color={colors.contrast}>
                 GEMS
               </Txt>
               <GemIcon size={22} />
             </Row>
-            <Row style={{ alignItems: 'flex-end', marginTop: space(2) }} gap={1}>
+            <Row style={{ alignItems: 'flex-end', flexWrap: 'wrap', marginTop: space(2) }} gap={1}>
               <Txt v="headingLg" color={colors.contrast}>
                 {gems.data ? num(gems.data.totalGems) : '–'}
               </Txt>
@@ -215,14 +215,14 @@ export default function Home() {
               <LinkText label="View gems" onPress={() => router.push('/gems')} />
             </View>
           </Card>
-          <Card tone="white" style={{ flex: 1 }} onPress={() => router.push('/points')}>
+          <Card tone="white" fill onPress={() => router.push('/points')}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Txt v="labelCard" color={colors.contrast}>
                 HOURS
               </Txt>
               <Icon name="clock" size={22} />
             </Row>
-            <Row style={{ alignItems: 'flex-end', marginTop: space(2) }} gap={1}>
+            <Row style={{ alignItems: 'flex-end', flexWrap: 'wrap', marginTop: space(2) }} gap={1}>
               <Txt v="headingLg" color={colors.contrast}>
                 {p ? num(p.hours) : '–'}
               </Txt>

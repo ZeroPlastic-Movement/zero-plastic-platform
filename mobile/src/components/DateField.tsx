@@ -34,11 +34,11 @@ export function DateField({ label, value, onChange, error }: { label: string; va
       }}
       style={{
         width: flex > 1 ? 104 : 72,
-        height: 48,
+        minHeight: 48,
         borderWidth: 1,
         borderColor: error ? colors.error : colors.input,
         borderRadius: radius.md,
-        paddingHorizontal: space(4),
+        paddingHorizontal: space(3),
         backgroundColor: colors.surface,
         color: colors.contrast,
         ...text.bodyLg,

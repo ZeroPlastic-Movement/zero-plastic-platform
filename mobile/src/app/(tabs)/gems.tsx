@@ -93,7 +93,7 @@ export default function GemsHome() {
                     <View style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: colors.card }} />
                   )}
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Txt v="bodyLgStrong" color={colors.contrast} lines={1}>
+                    <Txt v="bodyLgStrong" color={colors.contrast} lines={2}>
                       {c.title}
                     </Txt>
                     <Txt v="bodySm" color={colors.mutedForeground}>

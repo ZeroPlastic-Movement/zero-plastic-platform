@@ -74,7 +74,7 @@ export default function Projects() {
       <View style={{ paddingHorizontal: space(4), paddingTop: space(4), gap: space(3) }}>
         <H v="headingLg">Projects</H>
         <Row gap={2}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(2), borderWidth: 1, borderColor: colors.input, borderRadius: radius.md, paddingHorizontal: space(3), height: 44 }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(2), borderWidth: 1, borderColor: colors.input, borderRadius: radius.md, paddingHorizontal: space(3), minHeight: 44 }}>
             <Icon name="search" size={18} color={colors.mutedForeground} />
             <TextInput
               value={q}
