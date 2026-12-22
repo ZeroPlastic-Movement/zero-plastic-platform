@@ -62,4 +62,30 @@ describe('Apple push (APNs)', () => {
     expect(decoded.payload).toMatchObject({ iss: 'TEAM123' });
     expect(session.close).toHaveBeenCalled();
   });
+
+  it('tries the other Apple server for a refused token, and gives up only when both refuse it', async () => {
+    env.push.apnsKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    env.push.apnsKeyId = 'KEY123';
+    env.push.apnsTeamId = 'TEAM123';
+    const bad = { status: 400, body: '{"reason":"BadDeviceToken"}' };
+    const production: Record<string, unknown>[] = [];
+    const sandbox: Record<string, unknown>[] = [];
+    jest.spyOn(http2, 'connect').mockImplementation(((host: string) =>
+      host.includes('sandbox') ? fakeSession({ junk: bad }, sandbox) : fakeSession({ dev: bad, junk: bad }, production)) as unknown as typeof http2.connect);
+
+    expect(await sendApns(['ok1', 'dev', 'junk'], { title: 'Hi', body: 'x' })).toEqual({ sent: 2, deadTokens: ['junk'] });
+    expect(production.map((h) => h[':path'])).toEqual(['/3/device/ok1', '/3/device/dev', '/3/device/junk']);
+    expect(sandbox.map((h) => h[':path'])).toEqual(['/3/device/dev', '/3/device/junk']);
+  });
+
+  it('keeps the token when Apple refuses for another reason', async () => {
+    env.push.apnsKey = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    env.push.apnsKeyId = 'KEY123';
+    env.push.apnsTeamId = 'TEAM123';
+    const connect = jest
+      .spyOn(http2, 'connect')
+      .mockReturnValue(fakeSession({ a: { status: 403, body: '{"reason":"InvalidProviderToken"}' } }, []) as unknown as http2.ClientHttp2Session);
+    expect(await sendApns(['a'], { title: 'Hi', body: 'x' })).toEqual({ sent: 0, deadTokens: [] });
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
 });
