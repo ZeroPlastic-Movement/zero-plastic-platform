@@ -359,14 +359,142 @@ export async function listClubVolunteers(
   };
 }
 
+export interface AllVolunteersQuery {
+  /** One membership status, or NO_CLUB (national team only). Left out: everyone current. */
+  status?: MembershipStatus | 'NO_CLUB';
+  q?: string;
+  page: number;
+  pageSize: number;
+}
+
+const CURRENT: MembershipStatus[] = ['ACTIVE', 'SUSPENDED'];
+
+/** The memberships a portal user may see: all clubs for the national team, else their own. */
+function membershipScope(access: PortalAccess): Prisma.ClubMembershipWhereInput {
+  if (access.national) return { club: { deletedAt: null } };
+  return { club: { deletedAt: null, OR: [{ districtId: { in: access.districtIds } }, { id: { in: access.clubIds } }] } };
+}
+
+/** Finished sign-up but not in a club. Only the national team sees them, as no club or district owns them. */
+const NO_CLUB_USER: Prisma.UserWhereInput = {
+  detailsCompletedAt: { not: null },
+  status: { not: 'BANNED' },
+  memberships: { none: { status: { in: CURRENT } } },
+};
+
+function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q'>): Prisma.UserWhereInput {
+  const inClub = (status: Prisma.ClubMembershipWhereInput['status']): Prisma.UserWhereInput => ({
+    memberships: { some: { ...membershipScope(access), status } },
+  });
+  let shown: Prisma.UserWhereInput;
+  if (query.status === 'NO_CLUB') {
+    if (!access.national) throw new ForbiddenError('Only the national team can see Volunteers without a club.');
+    shown = NO_CLUB_USER;
+  } else if (query.status) {
+    shown = inClub(query.status);
+  } else {
+    shown = access.national ? { OR: [inClub({ in: CURRENT }), NO_CLUB_USER] } : inClub({ in: CURRENT });
+  }
+  return {
+    deletedAt: null,
+    AND: [
+      shown,
+      query.q
+        ? {
+            OR: [
+              { email: { contains: query.q, mode: 'insensitive' } },
+              { phone: { contains: query.q } },
+              { profile: { name: { contains: query.q, mode: 'insensitive' } } },
+            ],
+          }
+        : {},
+    ],
+  };
+}
+
+/** Volunteers of every club the caller can see, newest registration first, one row per Volunteer. */
+export async function listAllVolunteers(access: PortalAccess, query: AllVolunteersQuery) {
+  const where = allVolunteersWhere(access, query);
+  const status = query.status && query.status !== 'NO_CLUB' ? query.status : { in: CURRENT };
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+        profile: { select: { name: true, imageUrl: true } },
+        memberships: {
+          where: { ...membershipScope(access), status },
+          select: { id: true, status: true, club: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+      // The id keeps pages steady when two people registered at the same moment.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+    prisma.user.count({ where }),
+  ]);
+  const totals = await addedTotals(users.map((u) => u.id));
+  return {
+    items: users.map((u) => {
+      const membership = u.memberships[0] ?? null;
+      const points = totals.get(u.id)?.points ?? 0;
+      return {
+        userId: u.id,
+        name: u.profile?.name ?? null,
+        photoUrl: u.profile?.imageUrl ?? null,
+        email: u.email,
+        phone: u.phone,
+        registeredAt: u.createdAt,
+        // Null when the Volunteer hasn't picked a club.
+        membershipId: membership?.id ?? null,
+        status: membership?.status ?? null,
+        club: membership?.club ?? null,
+        points,
+        level: levelFor(points).level.name,
+      };
+    }),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
+/** Numbers above the all-clubs list. Asked for once, not with every page. */
+export async function allVolunteersSummary(access: PortalAccess) {
+  const active: Prisma.UserWhereInput = allVolunteersWhere(access, { status: 'ACTIVE' });
+  const counted = { status: 'ADDED' as const, user: active };
+  const [total, activeCount, noClub, entries, bonuses] = await Promise.all([
+    prisma.user.count({ where: allVolunteersWhere(access, {}) }),
+    prisma.user.count({ where: active }),
+    access.national ? prisma.user.count({ where: allVolunteersWhere(access, { status: 'NO_CLUB' }) }) : null,
+    prisma.pointsEntry.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
+    prisma.bonusPoints.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
+  ]);
+  const points = new Map<string, number>();
+  for (const row of [...entries, ...bonuses]) {
+    points.set(row.userId, (points.get(row.userId) ?? 0) + Number(row._sum.points ?? 0));
+  }
+  // Volunteers with no points at all are never close: the first level up is at 500.
+  const closeToNextLevel = [...points.values()].filter(isCloseToNextLevel).length;
+  return { total, active: activeCount, noClub, closeToNextLevel };
+}
+
+function isCloseToNextLevel(points: number) {
+  const next = levelFor(points).nextLevel;
+  return !!next && next.pointsToGo <= CLOSE_TO_NEXT_LEVEL;
+}
+
 /** Volunteers list metric: active Volunteers within CLOSE_TO_NEXT_LEVEL points of their next level. */
 async function countCloseToNextLevel(clubId: string) {
   const members = await prisma.clubMembership.findMany({ where: { clubId, status: 'ACTIVE' }, select: { userId: true } });
   const totals = await addedTotals(members.map((m) => m.userId));
-  return members.filter((m) => {
-    const next = levelFor(totals.get(m.userId)?.points ?? 0).nextLevel;
-    return !!next && next.pointsToGo <= CLOSE_TO_NEXT_LEVEL;
-  }).length;
+  return members.filter((m) => isCloseToNextLevel(totals.get(m.userId)?.points ?? 0)).length;
 }
 
 type MembershipWithUser = Prisma.ClubMembershipGetPayload<{ include: { user: { include: { profile: true } } } }>;

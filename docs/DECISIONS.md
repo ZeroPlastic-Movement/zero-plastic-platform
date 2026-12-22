@@ -469,6 +469,16 @@ who did what, kept forever.
 - New clubs start shown. Code: `clubs.shownInApp`, `PUT /portal/clubs/shown-in-app`.
   Test: `clubs.db.test.ts`.
 
+## Volunteers page: all clubs, newest first (22 Dec 2026)
+
+- The founder asked that the Volunteers page opens on Volunteers from all clubs, newest registration
+  first, one page at a time. "All clubs" is always limited to the clubs the signed-in person can see.
+- National team, super admin and District Directors open on "All clubs"; club leaders still open on
+  their own club, and can pick "All clubs" when they lead more than one.
+- Volunteers who finished sign-up but have no club are included for the national team only ("No club yet").
+  Blacklisted and deleted accounts are not.
+- Code: `GET /portal/volunteers`, `GET /portal/volunteers/summary`. Test: `clubs.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

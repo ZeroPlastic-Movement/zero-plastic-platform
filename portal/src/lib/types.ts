@@ -152,6 +152,37 @@ export interface ClubVolunteerPage {
   closeToNextLevel: number;
 }
 
+/** A row of the list across clubs. */
+export interface VolunteerWithClub {
+  userId: string;
+  name: string | null;
+  photoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  registeredAt: string;
+  /** Null (with status and club) when the Volunteer hasn't picked a club. */
+  membershipId: string | null;
+  status: VolunteerStatus | null;
+  club: { id: string; name: string } | null;
+  points: number;
+  level: string;
+}
+
+export interface AllVolunteersPage {
+  items: VolunteerWithClub[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AllVolunteersSummary {
+  total: number;
+  active: number;
+  /** Null for anyone outside the national team. */
+  noClub: number | null;
+  closeToNextLevel: number;
+}
+
 export interface ClubVolunteerDetails extends ClubVolunteer {
   positions: {
     current: VolunteerPosition[];

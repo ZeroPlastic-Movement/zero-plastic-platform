@@ -103,6 +103,14 @@ export const portalListVolunteers = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.listClubVolunteers(await access(req), req.params.clubId, req.query as never));
 });
 
+export const portalListAllVolunteers = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.listAllVolunteers(await access(req), req.query as never));
+});
+
+export const portalAllVolunteersSummary = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.allVolunteersSummary(await access(req)));
+});
+
 export const portalGetVolunteer = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.getClubVolunteer(await access(req), req.params.clubId, req.params.membershipId));
 });

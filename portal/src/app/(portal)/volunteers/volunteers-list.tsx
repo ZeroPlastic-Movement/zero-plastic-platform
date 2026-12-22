@@ -44,14 +44,23 @@ import {
   volunteerName,
   volunteerStatusLabel,
 } from "@/components/volunteer-badges";
-import { canSeeVolunteers, clubIds } from "@/lib/access";
+import {
+  canManageChapters,
+  canSeeVolunteers,
+  clubIds,
+  isNational,
+} from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { downloadCsv } from "@/lib/csv";
 import type {
   ClubListItem,
   ClubVolunteer,
   ClubVolunteerPage,
 } from "@/lib/types";
+import { AllVolunteers } from "./all-volunteers";
+import { ALL_CLUBS, ClubPicker } from "./club-picker";
+import { Metric } from "./metric";
 import {
   QuickViewDialog,
   RejectDialog,
@@ -133,14 +142,21 @@ export function VolunteersList() {
       .catch((err) => setLoadError(errorMessage(err)));
   }, [allowed]);
 
-  // Chapter shown: the one in the link, else the user's own chapter, else the first one they can see.
+  // Shown: the club in the link. Without one, the national team and District Directors
+  // see all their clubs together, and club leaders see their own club.
   const requested = params.get("clubId");
   const own = user ? clubIds(user) : [];
-  const club =
-    clubs?.find((c) => c.id === requested) ??
-    clubs?.find((c) => own.includes(c.id)) ??
-    clubs?.[0] ??
-    null;
+  const linked = clubs?.find((c) => c.id === requested);
+  const opensOnAll = user ? canManageChapters(user) : false;
+  const showAll =
+    requested === ALL_CLUBS ||
+    (opensOnAll && (!requested || (clubs !== null && !linked)));
+  const club = showAll
+    ? null
+    : (linked ??
+      clubs?.find((c) => own.includes(c.id)) ??
+      clubs?.[0] ??
+      null);
   const clubId = club?.id ?? null;
   const university = club?.type === "UNIVERSITY";
 
@@ -272,8 +288,10 @@ export function VolunteersList() {
         "Student profile",
         "Student ID",
       ];
-      const lines = rows.map((v) =>
-        [
+      downloadCsv(
+        `${club.name.replace(/[^\w-]+/g, "-")}-volunteers.csv`,
+        header,
+        rows.map((v) => [
           v.name ?? "",
           v.email ?? "",
           v.phone ?? "",
@@ -286,19 +304,8 @@ export function VolunteersList() {
           v.universityEmail ?? "",
           university && v.verifyStatus ? studentVerifyLabel(v.verifyStatus) : "",
           v.studentId ?? "",
-        ]
-          .map(csvCell)
-          .join(","),
+        ]),
       );
-      const blob = new Blob([[header.join(","), ...lines].join("\r\n")], {
-        type: "text/csv;charset=utf-8",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${club.name.replace(/[^\w-]+/g, "-")}-volunteers.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -324,6 +331,16 @@ export function VolunteersList() {
     );
   }
 
+  if (showAll && user) {
+    return (
+      <AllVolunteers
+        clubs={clubs}
+        national={isNational(user)}
+        onPickClub={pickChapter}
+      />
+    );
+  }
+
   const filtersOn =
     Boolean(debounced) ||
     status !== IN_CHAPTER ||
@@ -341,20 +358,11 @@ export function VolunteersList() {
         actions={
           <>
             {clubs && clubs.length > 1 && clubId ? (
-              <div className="w-[260px]">
-                <Select value={clubId} onValueChange={pickChapter}>
-                  <SelectTrigger aria-label="Chapter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clubs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <ClubPicker
+                clubs={clubs}
+                value={clubId}
+                onChange={pickChapter}
+              />
             ) : null}
             <Button
               variant="outline"
@@ -758,29 +766,4 @@ export function VolunteersList() {
       ) : null}
     </div>
   );
-}
-
-function Metric({
-  label,
-  value,
-}: {
-  label: string;
-  value: number | undefined;
-}) {
-  return (
-    <div className="rounded-md border bg-card p-4">
-      {value === undefined ? (
-        <Skeleton className="h-8 w-16" />
-      ) : (
-        <p className="text-number-md text-contrast">{value.toLocaleString()}</p>
-      )}
-      <p className="mt-1 text-body-sm">{label}</p>
-    </div>
-  );
-}
-
-function csvCell(value: string): string {
-  // Quote every cell, and stop spreadsheet apps from running values as formulas.
-  const safe = /^(=|@|[+\-](?!\d))/.test(value) ? `'${value}` : value;
-  return `"${safe.replace(/"/g, '""')}"`;
 }
