@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { isProjectLeader, isProjectReviewer } from "@/lib/access";
+import { isProjectLeader, isProjectOverseer, approverName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import {
   CONTRIBUTION_LABEL,
@@ -45,7 +45,7 @@ export function canEditPartners(
 ): boolean {
   if (!user || p.status === "CANCELLED") return false;
   if (!p.club || !p.district)
-    return isProjectLeader(user, p) || isProjectReviewer(user, p);
+    return isProjectLeader(user, p) || isProjectOverseer(user, p);
   return isPresidentOrAbove(user, { id: p.club.id, districtId: p.district.id });
 }
 
@@ -149,8 +149,8 @@ export function PartnersCard({
       ) : (
         <p className="mt-3 text-body-md text-muted-foreground">
           No partners yet. Add sponsors and collaborators from the approved
-          partner list. Each one shows in the app once the District Director
-          approves it.
+          partner list. Each one shows in the app once the{" "}
+          {approverName(project)} approves it.
         </p>
       )}
       {canEdit ? (
@@ -213,7 +213,9 @@ function AddPartnerDialog({
           contributionValue: value ? Number(value) : null,
         },
       });
-      toast.success("Partner added. It waits for the District Director.");
+      toast.success(
+        `Partner added. It waits for the ${approverName(project)} to approve it.`,
+      );
       setPartnerId("");
       setType("");
       setContribution("");

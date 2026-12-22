@@ -45,6 +45,7 @@ import {
   isProjectLeader,
   isProjectReviewer,
   projectIds,
+  NATIONAL_ORGANISER,
 } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -56,6 +57,8 @@ import type {
 } from "@/lib/types";
 
 const ALL = "ALL";
+/** Organiser filter: projects by ZeroPlastic National Movement. */
+const NATIONAL = "NATIONAL";
 const PAGE_SIZE = 25;
 type Tab = "ALL" | "UPCOMING" | "LIVE" | "PAST" | "DRAFTS";
 
@@ -171,7 +174,8 @@ export function ProjectsList() {
       pageSize: String(PAGE_SIZE),
     });
     if (debounced) qs.set("q", debounced);
-    if (clubId !== ALL) qs.set("clubId", clubId);
+    if (clubId === NATIONAL) qs.set("national", "true");
+    else if (clubId !== ALL) qs.set("clubId", clubId);
     if (format !== ALL) qs.set("format", format);
     if (month !== ALL) qs.set("month", month);
     let stale = false;
@@ -212,30 +216,20 @@ export function ProjectsList() {
       <PageHeader
         title="Projects"
         description={
-          leader
-            ? "Plan projects and send them to your District Director for approval."
-            : "Review project proposals from your chapters."
+          isNational(user)
+            ? `Publish projects by ${NATIONAL_ORGANISER}, and review project proposals from the chapters.`
+            : leader
+              ? "Plan projects and send them to your District Director for approval."
+              : "Review project proposals from your chapters."
         }
         actions={
           leader || isNational(user) ? (
-            <div className="flex flex-wrap gap-2">
-              {isNational(user) ? (
-                <Button asChild variant={leader ? "outline" : "default"}>
-                  <Link href="/projects/new/?national=1">
-                    <PlusIcon />
-                    Create national project
-                  </Link>
-                </Button>
-              ) : null}
-              {leader ? (
-                <Button asChild>
-                  <Link href="/projects/new/">
-                    <PlusIcon />
-                    Create project
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
+            <Button asChild>
+              <Link href="/projects/new/">
+                <PlusIcon />
+                Create project
+              </Link>
+            </Button>
           ) : null
         }
       />
@@ -301,7 +295,9 @@ export function ProjectsList() {
           <TabsTrigger value="UPCOMING">Upcoming</TabsTrigger>
           <TabsTrigger value="LIVE">Live</TabsTrigger>
           <TabsTrigger value="PAST">Past</TabsTrigger>
-          {leader ? <TabsTrigger value="DRAFTS">Drafts</TabsTrigger> : null}
+          {leader || isNational(user) ? (
+            <TabsTrigger value="DRAFTS">Drafts</TabsTrigger>
+          ) : null}
         </TabsList>
       </Tabs>
 
@@ -325,11 +321,12 @@ export function ProjectsList() {
                 setPage(1);
               }}
             >
-              <SelectTrigger aria-label="Chapter">
+              <SelectTrigger aria-label="Organiser">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All chapters</SelectItem>
+                <SelectItem value={ALL}>All organisers</SelectItem>
+                <SelectItem value={NATIONAL}>{NATIONAL_ORGANISER}</SelectItem>
                 {clubs.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.name}
@@ -404,7 +401,7 @@ export function ProjectsList() {
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-6">Project</TableHead>
-                {showChapter ? <TableHead>Chapter</TableHead> : null}
+                {showChapter ? <TableHead>Organiser</TableHead> : null}
                 <TableHead>Format</TableHead>
                 <TableHead>RSVPs</TableHead>
                 <TableHead>Status</TableHead>
@@ -474,7 +471,7 @@ export function ProjectsList() {
                       <div className="min-w-0">
                         <Link
                           href={projectHref(p)}
-                          className="block truncate text-body-md-strong text-contrast hover:underline"
+                          className="block max-w-[260px] truncate text-body-md-strong text-contrast hover:underline"
                         >
                           {p.title ?? "Untitled project"}
                         </Link>
@@ -485,7 +482,7 @@ export function ProjectsList() {
                     </div>
                   </TableCell>
                   {showChapter ? (
-                    <TableCell className="text-body-md">
+                    <TableCell className="max-w-[170px] text-body-md whitespace-normal">
                       {hostName(p)}
                     </TableCell>
                   ) : null}

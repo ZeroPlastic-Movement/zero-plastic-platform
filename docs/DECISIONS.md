@@ -52,8 +52,16 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 
 - States: Draft, Pending review, Approved, Rejected, Live, Completed, Cancelled. Reviewed by the DD.
 - Several check-in sites per project; the nearest site within its radius wins.
-- **National projects**: created by the super admin, not tied to one chapter; assigned DDs approve the
-  project, its partners and its report; a project head runs it; anyone can join. Test: `national.db.test.ts`.
+- **National projects** (product owner, 22 Dec 2026): organised by **ZeroPlastic National Movement**, an organiser
+  name and not a chapter: nobody joins it, Volunteers stay in their own chapter, and it's never in chapter
+  rankings. "Who is organising this?" is the first question on the portal's Create project page; only the super
+  admin and the national team can choose the national organiser.
+  - The super admin or national team **publishes directly** (submit = publish). When a project head sends it, the
+    national team approves. The national team also sets the points, approves the final report and target changes.
+  - Assigned districts are optional. Their District Directors see the project, help on the ground, approve its
+    partners and can suspend it, but no longer approve the project or its report.
+  - Every Volunteer in every university and district sees it under their club, and is told when it goes live.
+  - The 7-days-ahead rule still applies. Test: `national.db.test.ts`.
 - Organizing committee: roles with a contact number (defaults to the Volunteer's phone, editable), kept as history.
 
 ## Exco/board and discipline

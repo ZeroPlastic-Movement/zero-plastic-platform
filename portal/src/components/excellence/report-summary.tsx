@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DownloadIcon, FileIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { hostName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import {
   REACH_LABELS,
@@ -79,7 +80,7 @@ export function ReportSummary({
       <div className="rounded-md border bg-card p-4 text-body-sm">
         <p className="text-heading-sm text-contrast">{v.project.title}</p>
         <p className="text-muted-foreground">
-          {v.project.club?.name ?? "National project"} · {v.project.district?.name ?? "–"} · {fmtDate(v.project.startAt)} ·{" "}
+          {hostName(v.project)} · {v.project.district?.name ?? "–"} · {fmtDate(v.project.startAt)} ·{" "}
           {cats.find((c) => c.key === v.project.category)?.name ?? "No category"} · {REACH_LABELS[v.project.reachLevel ?? ""] ?? "No scope"}
         </p>
         {v.report ? (

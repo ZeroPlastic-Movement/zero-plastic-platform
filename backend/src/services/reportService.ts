@@ -8,7 +8,7 @@ import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
 import { rewardInviter } from './inviteService';
-import { scopeInclude, ProjectScope, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers } from './projectAccess';
+import { scopeInclude, ProjectScope, notifyProjectOverseers, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers, organiserName } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
 // Due 7 days after the project ends; overdue reports can still be sent.
@@ -71,7 +71,7 @@ async function loadCompleted(access: PortalAccess, projectId: string, now = new 
 }
 
 function requireReviewer(access: PortalAccess, project: ProjectScope) {
-  if (!isProjectReviewer(access, project)) throw new ForbiddenError('Only the District Director can review reports.');
+  if (!isProjectReviewer(access, project)) throw new ForbiddenError(project.isNational ? 'Only the national team can review this report.' : 'Only the District Director can review reports.');
 }
 
 function isLeader(access: PortalAccess, project: ProjectScope) {
@@ -192,7 +192,7 @@ export async function saveReport(access: PortalAccess, projectId: string, fields
   requireLeader(access, project);
   const existing = await prisma.projectReport.findUnique({ where: { projectId } });
   if (existing && (existing.status === 'WAITING_FOR_REVIEW' || existing.status === 'APPROVED')) {
-    throw new ConflictError(existing.status === 'APPROVED' ? 'This report is approved and can’t be changed' : 'This report is with the District Director');
+    throw new ConflictError(existing.status === 'APPROVED' ? 'This report is approved and can’t be changed.' : `This report is with the ${project.isNational ? 'national team' : 'District Director'}.`);
   }
   const data = fieldData(fields);
   if (existing) {
@@ -234,7 +234,7 @@ export async function submitReport(access: PortalAccess, projectId: string, now 
   });
   await notifyProjectReviewers(project, 'REPORT_SUBMITTED', {
     title: resubmit ? 'Report sent again for review' : 'Report sent for review',
-    body: `${project.title} · ${project.club?.name ?? 'National project'}. Approve it or ask for changes.`,
+    body: `${project.title} · ${organiserName(project)}. Approve it or ask for changes.`,
     link: `/reports/view/?projectId=${projectId}`,
   });
   return getReport(access, projectId, now);
@@ -331,7 +331,7 @@ export async function sendBack(
   });
   await notifyProjectLeaders(project, 'REPORT_REVIEWED', {
     title: 'Report needs changes',
-    body: `The District Director left ${input.comments.length} comment${input.comments.length === 1 ? '' : 's'} on the ${project.title} report.`,
+    body: `The ${project.isNational ? 'national team' : 'District Director'} left ${input.comments.length} comment${input.comments.length === 1 ? '' : 's'} on the ${project.title} report.`,
     link: `/reports/view/?projectId=${projectId}`,
   });
   return getReport(access, projectId, now);
@@ -434,7 +434,8 @@ export async function listReports(
   };
   // Waiting strip: oldest first (DD journey 3).
   const waiting = all
-    .filter((r) => r.status === 'WAITING_FOR_REVIEW')
+    // National projects are approved by the national team, so they don't wait for a District Director.
+    .filter((r) => r.status === 'WAITING_FOR_REVIEW' && (r.club || access.national))
     .sort((a, b) => (a.submittedAt?.getTime() ?? 0) - (b.submittedAt?.getTime() ?? 0));
   const filtered = query.status ? all.filter((r) => r.status === query.status) : all;
   const start = (query.page - 1) * query.pageSize;
@@ -541,7 +542,7 @@ export async function giveFeedback(userId: string, projectId: string, input: Sur
     },
   });
   if (fb.safety !== null && fb.safety <= 2) {
-    // A low safety score goes straight to the project's leaders and District Director.
+    // A low safety score goes straight to the project's leaders and whoever looks after it.
     const p = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, include: scopeInclude });
     const msg = {
       title: `Safety concern: ${p.title}`,
@@ -549,7 +550,7 @@ export async function giveFeedback(userId: string, projectId: string, input: Sur
       link: `/reports/view/?projectId=${projectId}`,
     };
     await notifyProjectLeaders(p, 'SAFETY_CONCERN', msg);
-    await notifyProjectReviewers(p, 'SAFETY_CONCERN', msg);
+    await notifyProjectOverseers(p, 'SAFETY_CONCERN', msg);
   }
   return feedbackView(fb);
 }

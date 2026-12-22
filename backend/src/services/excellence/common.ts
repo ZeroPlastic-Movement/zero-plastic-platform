@@ -3,6 +3,7 @@ import { prisma } from '../../config/prisma';
 import { PortalAccess } from '../portalAccess';
 import { ForbiddenError, NotFoundError } from '../../utils/errors';
 import { notifyPortalUsers } from '../notificationService';
+import { nationalTeamIds } from '../projectAccess';
 import { DEFAULT_FRAMEWORK, FrameworkConfig } from './defaultFramework';
 
 // Shared pieces of the Project Excellence Rating System: who may do what, the active
@@ -45,13 +46,7 @@ export function requireSuperAdmin(access: PortalAccess) {
 }
 
 /** Portal users who run the evaluation process (national team and super admins). */
-export async function nationalAdminIds(): Promise<string[]> {
-  const users = await prisma.portalUser.findMany({
-    where: { status: 'ACTIVE', OR: [{ isSuperAdmin: true }, { roles: { some: { scope: 'NATIONAL' } } }] },
-    select: { id: true },
-  });
-  return users.map((u) => u.id);
-}
+export const nationalAdminIds = nationalTeamIds;
 
 export async function moderatorIds(): Promise<string[]> {
   const panel = await prisma.evaluationPanelMember.findMany({ where: { isModerator: true }, select: { portalUserId: true } });

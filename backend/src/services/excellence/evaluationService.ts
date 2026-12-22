@@ -1,7 +1,7 @@
 import { EvaluatorAssignment, Prisma, ProjectEvaluation } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { loadPortalAccess, PortalAccess } from '../portalAccess';
-import { isProjectLeader, notifyProjectLeaders } from '../projectAccess';
+import { isProjectLeader, notifyProjectLeaders, organiserName } from '../projectAccess';
 import { notifyPortalUsers } from '../notificationService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors';
 import { configOf, moderatorIds, nationalAdminIds, notifyAdmins, recordEvent, referenceNumber, requireAdmin, zpersRoles } from './common';
@@ -138,7 +138,7 @@ export async function assignEvaluator(access: PortalAccess, projectId: string, i
   });
   await notifyPortalUsers([input.portalUserId], 'EXCELLENCE_ASSIGNED', {
     title: 'Project to evaluate',
-    body: `${project.title} · ${project.club?.name ?? 'National project'}. Declare any conflict of interest, then score it by ${dueAt.toISOString().slice(0, 10)}.`,
+    body: `${project.title} · ${organiserName(project)}. Declare any conflict of interest, then score it by ${dueAt.toISOString().slice(0, 10)}.`,
     link: `/excellence/evaluate/?projectId=${projectId}`,
   });
   return { id: created.id };
@@ -724,7 +724,7 @@ export async function myAssignments(access: PortalAccess) {
   return rows
     .filter((a) => a.round === a.evaluation.round)
     .map((a) => ({
-      id: a.id, projectId: a.evaluation.projectId, title: a.evaluation.project.title, club: a.evaluation.project.club?.name ?? 'National project',
+      id: a.id, projectId: a.evaluation.projectId, title: a.evaluation.project.title, club: organiserName(a.evaluation.project),
       status: a.status, conflict: a.conflict, dueAt: a.dueAt, stage: a.evaluation.stage, overdue: !!a.dueAt && a.dueAt < now && a.status !== 'SUBMITTED',
     }));
 }

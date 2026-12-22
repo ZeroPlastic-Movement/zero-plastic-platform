@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
-import { canSeeProject, scopeInclude } from './projectAccess';
+import { canSeeProject, scopeInclude, organiserName } from './projectAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyVolunteers } from './notificationService';
 
@@ -64,7 +64,7 @@ export async function addRole(access: PortalAccess, projectId: string, input: { 
   });
   await notifyVolunteers([input.userId], 'POSITION_UPDATE', {
     title: `You're ${role.title} for ${project.title ?? 'a project'}`,
-    body: `${project.club?.name ?? 'The national team'} added you to the organizing committee.`,
+    body: `${organiserName(project)} added you to the organizing committee.`,
     link: `project:${projectId}`,
   });
   return committeeView(role);
@@ -109,7 +109,7 @@ export async function projectRolesForUser(userId: string) {
       projectTitle: r.project.title,
       date: r.project.startAt,
       cancelled: r.project.status === 'CANCELLED',
-      clubName: r.project.club?.name ?? 'National project',
+      clubName: organiserName(r.project),
     }))
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
 }

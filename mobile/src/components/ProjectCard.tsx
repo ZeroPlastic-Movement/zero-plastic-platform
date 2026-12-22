@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
-import { dayDate, duration, time } from "@/lib/format";
+import { dayDate, duration, organiserName, time } from "@/lib/format";
 import { colors, radius, space } from "@/lib/theme";
 import type { Project } from "@/lib/types";
 import { Icon, Meta, Row, Tag, Txt } from "./ui";
@@ -115,6 +115,11 @@ export function ProjectCard({
           <Txt v="headingSm" color={colors.contrast} lines={2}>
             {project.title}
           </Txt>
+          {project.isNational ? (
+            <Txt v="bodySm" color={colors.mutedForeground} lines={2}>
+              Organised by {organiserName(project)}
+            </Txt>
+          ) : null}
           {project.format === "IN_PERSON" && project.locationName ? (
             <Meta icon="map-pin" label={project.locationName} />
           ) : null}
