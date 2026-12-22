@@ -43,6 +43,13 @@ const log = (...a) => console.log(...a);
 const app = await asc('GET', `/v1/apps/${APP_ID}`);
 log(`App: ${app.data.attributes.name} (${app.data.attributes.bundleId})`);
 
+// The store name lives on the app info, not on the version: one record is live, one waits for the next release.
+const infos = await asc('GET', `/v1/apps/${APP_ID}/appInfos`);
+for (const info of infos.data) {
+  const names = await asc('GET', `/v1/appInfos/${info.id}/appInfoLocalizations`);
+  for (const n of names.data) log(`Store name (${info.attributes.state ?? info.attributes.appStoreState}) ${n.attributes.locale}: "${n.attributes.name}", subtitle "${n.attributes.subtitle ?? ''}"`);
+}
+
 const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10`);
 for (const v of versions.data) log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
 
@@ -76,6 +83,8 @@ for (const l of locs.data) {
     const n = s.relationships.appScreenshots?.data?.length ?? 0;
     have[s.attributes.screenshotDisplayType] = { id: s.id, n };
     log(`  screenshots ${s.attributes.screenshotDisplayType}: ${n}`);
+    const shots = await asc('GET', `/v1/appScreenshotSets/${s.id}/appScreenshots`);
+    for (const shot of shots.data) log(`    ${shot.attributes.fileName} ${shot.attributes.imageAsset?.width}x${shot.attributes.imageAsset?.height} ${shot.attributes.assetDeliveryState?.state}`);
   }
   // Upload screenshots from the repo when a display type has none.
   const root = path.resolve(process.env.SCREENSHOTS_DIR || '../../mobile/store/ios');
