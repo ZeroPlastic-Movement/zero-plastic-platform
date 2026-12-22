@@ -184,6 +184,10 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **API:** `GET /public/projects` (cached 5 minutes). It never returns Volunteer lists, RSVPs, emails,
   user ids, meeting links or plastic amounts. Online projects are listed but not on the map.
   Test: `publicProjects.db.test.ts`.
+- **Map tiles need a referrer:** OpenStreetMap blocks sites that hide the `Referer` header
+  ([tile policy](https://operations.osmfoundation.org/policies/tiles/)). `staticwebapp.config.json`
+  therefore sends `Referrer-Policy: strict-origin` (the site address only, never the page path or a
+  link's token). Don't set it back to `no-referrer`: every portal map would show "Access blocked".
 - **Privacy note:** committee contact numbers are public on this page, as asked. Leaders can type a
   different contact number for a role (for example a chapter phone) instead of the Volunteer's own.
 
