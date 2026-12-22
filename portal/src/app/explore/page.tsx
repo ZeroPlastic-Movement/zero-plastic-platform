@@ -383,7 +383,7 @@ function ProjectDetail({
         <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-4">
           <p className="text-body-md-strong text-contrast">Want to join?</p>
           <p className="text-body-sm">
-            Install the Zero Plastic Movement app, sign up and say you&apos;re
+            Install the ZeroPlastic One app, sign up and say you&apos;re
             going. You earn volunteer points for the time you&apos;re there.
           </p>
           <AppLinks links={links} />

@@ -194,7 +194,7 @@ export default function Profile() {
       <ListRow icon="log-out" title="Log out" onPress={() => setLogout(true)} />
       <ListRow icon="trash-2" title="Delete my account" danger onPress={() => setDel(true)} />
       <Txt v="bodyXs" color={colors.mutedForeground} center style={{ marginTop: space(6) }}>
-        Zero Plastic Movement · version {Constants.expoConfig?.version}
+        ZeroPlastic One · version {Constants.expoConfig?.version}
       </Txt>
 
       <Popup visible={logout} onClose={() => setLogout(false)} icon="log-out" iconTone="info" title="Log out?" body="You can sign in again any time with the same email.">

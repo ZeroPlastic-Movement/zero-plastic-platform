@@ -36,7 +36,7 @@ export function calendarEvent(p: Pick<Project, 'id' | 'title' | 'description' | 
     id: p.id,
     title: p.title ?? 'Zero Plastic project',
     description: p.description,
-    location: p.format === 'ONLINE' ? 'Online (link in the Zero Plastic app)' : p.locationName,
+    location: p.format === 'ONLINE' ? 'Online (link in the ZeroPlastic One app)' : p.locationName,
     start: p.startAt,
     end,
   };
