@@ -51,7 +51,7 @@ function inviteLink(code: string) {
 function shareText(code: string) {
   const link = inviteLink(code) ? `\n${inviteLink(code)}` : '';
   return (
-    `Join me on the Zero Plastic Movement app! We clean beaches, plant mangroves and earn points for every hour. ` +
+    `Join me on the ZeroPlastic One app! We clean beaches, plant mangroves and earn points for every hour. ` +
     `Use my invite code ${code} when you sign up.${link}`
   );
 }

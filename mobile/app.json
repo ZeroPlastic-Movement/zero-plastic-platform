@@ -54,14 +54,14 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Zero Plastic uses your location to check you in when you arrive at a project."
+          "locationWhenInUsePermission": "ZeroPlastic One uses your location to check you in when you arrive at a project."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Zero Plastic uses your photos for your profile picture and gem claims.",
-          "cameraPermission": "Zero Plastic uses the camera to take photos for your profile and gem claims."
+          "photosPermission": "ZeroPlastic One uses your photos for your profile picture and gem claims.",
+          "cameraPermission": "ZeroPlastic One uses the camera to take photos for your profile and gem claims."
         }
       ],
       [

@@ -102,6 +102,14 @@ jobs:
         env:
           APP_VARIANT: store
         run: npx --yes eas-cli@latest build --local --platform ios --profile production --non-interactive --output "$RUNNER_TEMP/app.ipa"
+      - name: Check the app name inside the built app
+        if: steps.gate.outputs.go == 'true' && !inputs.setup_credentials
+        run: |
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir "$RUNNER_TEMP/ipa"
+          unzip -q "$RUNNER_TEMP/app.ipa" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
+          NAME=$(plutil -extract CFBundleDisplayName raw "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist)
+          echo "Display name in the built app: $NAME"
+          test "$NAME" = "ZeroPlastic One"
       - name: Send to TestFlight
         if: steps.gate.outputs.go == 'true' && !inputs.setup_credentials
         env:
