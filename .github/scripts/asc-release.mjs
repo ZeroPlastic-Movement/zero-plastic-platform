@@ -1,7 +1,8 @@
 // App Store Connect release helper (runs in GitHub Actions with the ASC API key secrets).
 //   MODE=check   (default) prints the App Store state: versions, latest builds, what's missing.
 //   MODE=prepare creates/updates version STORE_VERSION, sets "What's new", attaches the newest
-//                processed build and uploads screenshots from mobile/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
+//                processed build, removes the old app's 2023 screenshots and uploads screenshots from
+//                .github/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
 //   MODE=submit  does "prepare", then sends the version to App Review.
 // Needs: ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID.
 import crypto from 'node:crypto';
@@ -84,10 +85,17 @@ for (const l of locs.data) {
     have[s.attributes.screenshotDisplayType] = { id: s.id, n };
     log(`  screenshots ${s.attributes.screenshotDisplayType}: ${n}`);
     const shots = await asc('GET', `/v1/appScreenshotSets/${s.id}/appScreenshots`);
+    // Sets carried over from the old app (2023 simulator screens). Without them the App Store scales the new sets.
+    if (MODE !== 'check' && shots.data.length && shots.data.every((shot) => /^Simulator Screen Shot.*2023-/.test(shot.attributes.fileName ?? ''))) {
+      await asc('DELETE', `/v1/appScreenshotSets/${s.id}`);
+      delete have[s.attributes.screenshotDisplayType];
+      log('    removed: screens of the old app');
+      continue;
+    }
     for (const shot of shots.data) log(`    ${shot.attributes.fileName} ${shot.attributes.imageAsset?.width}x${shot.attributes.imageAsset?.height} ${shot.attributes.assetDeliveryState?.state}`);
   }
   // Upload screenshots from the repo when a display type has none.
-  const root = path.resolve(process.env.SCREENSHOTS_DIR || '../../mobile/store/ios');
+  const root = path.resolve(process.env.SCREENSHOTS_DIR || '../store/ios');
   if (MODE !== 'check' && fs.existsSync(root)) {
     for (const type of fs.readdirSync(root)) {
       if (have[type]?.n) continue;
