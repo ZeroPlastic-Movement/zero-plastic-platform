@@ -79,7 +79,7 @@ export default function Leaderboards() {
               </Txt>
               <Avatar uri={t.imageUrl} name={t.name} size={40} />
               <View style={{ flex: 1 }}>
-                <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} lines={1}>
+                <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} lines={2}>
                   {t.isMe ? `${t.name} (you)` : t.name}
                 </Txt>
                 {tab !== 'CHAPTER' && t.chapter ? (

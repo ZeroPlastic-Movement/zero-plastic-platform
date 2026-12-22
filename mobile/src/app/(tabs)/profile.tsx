@@ -45,7 +45,7 @@ export default function Profile() {
         <H v="headingLg" style={{ marginTop: space(3), textAlign: 'center' }}>
           {profile?.name ?? 'Volunteer'}
         </H>
-        <Row gap={2} style={{ marginTop: space(2) }}>
+        <Row gap={2} style={{ marginTop: space(2), flexWrap: 'wrap', justifyContent: 'center' }}>
           <Tag label={suspended ? 'Suspended' : 'Active'} tone={suspended ? 'error' : 'success'} />
           {points.data ? <Tag label={points.data.level.name} tone="navy" /> : null}
           {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
@@ -53,7 +53,7 @@ export default function Profile() {
             <Tag label={verify.data.status === 'VERIFIED' ? 'Verified student' : 'Not verified'} tone={verify.data.status === 'VERIFIED' ? 'brand' : 'amber'} />
           ) : null}
         </Row>
-        <Row gap={2} style={{ marginTop: space(4) }}>
+        <Row gap={2} style={{ marginTop: space(4), flexWrap: 'wrap', justifyContent: 'center' }}>
           <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} onPress={() => router.push('/profile-edit')} />
           <Button
             small

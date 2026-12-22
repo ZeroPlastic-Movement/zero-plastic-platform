@@ -106,7 +106,7 @@ export default function NewClaim() {
       <Pressable
         accessibilityRole="button"
         onPress={() => setPicker(true)}
-        style={{ borderWidth: 1, borderColor: colors.input, borderRadius: radius.md, height: 48, paddingHorizontal: space(4), flexDirection: 'row', alignItems: 'center', marginBottom: space(4) }}
+        style={{ borderWidth: 1, borderColor: colors.input, borderRadius: radius.md, minHeight: 48, paddingHorizontal: space(4), flexDirection: 'row', alignItems: 'center', marginBottom: space(4) }}
       >
         <Txt v="bodyLg" color={activity ? colors.contrast : colors.placeholder} style={{ flex: 1 }} lines={1}>
           {activity === 'OTHER' ? 'Other act of kindness' : activity ? `${activity.name} (up to ${activity.gems} gems)` : 'Pick an activity'}

@@ -92,7 +92,7 @@ export default function Club() {
                   {t.rank}
                 </Txt>
                 <Avatar uri={t.imageUrl} name={t.name} size={36} />
-                <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} style={{ flex: 1 }} lines={1}>
+                <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} style={{ flex: 1 }} lines={2}>
                   {t.isMe ? `${t.name} (you)` : t.name}
                 </Txt>
                 <Txt v="bodyMdStrong" color={colors.contrast}>
