@@ -33,6 +33,7 @@ export const colors = {
   errorLight: '#FFE6E3',
   info: '#31569B',
   infoLight: '#DCEBFD',
+  celebrate: '#FFC83D', // gold stars in celebrations
   gradientStart: '#CFF3BE',
   gradientEnd: '#EAECA5',
   progressFill: '#082E45',

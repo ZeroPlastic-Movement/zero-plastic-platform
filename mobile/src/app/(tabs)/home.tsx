@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AutoCheckOutPopup } from '@/components/AutoCheckOutPopup';
 import { ProjectCard } from '@/components/ProjectCard';
+import { WelcomeBonusPopup } from '@/components/WelcomeBonusPopup';
 import {
   Avatar,
   Banner,
@@ -42,7 +43,10 @@ export default function Home() {
   const mine = useApi<{ items: MyProjectItem[] }>('/users/me/projects', { when: 'UPCOMING' });
   const notes = useApi<{ items: Notification[]; unread: number }>('/notifications');
   const [certClosed, setCertClosed] = useState(false);
-  const certPopup = !!points.data?.certificate.showPopup && !certClosed;
+  const [welcomeClosed, setWelcomeClosed] = useState(false);
+  const welcome = !welcomeClosed && gems.data?.welcomeBonus?.showPopup ? gems.data.welcomeBonus : null;
+  // One popup at a time: the welcome bonus first.
+  const certPopup = !welcome && !!points.data?.certificate.showPopup && !certClosed;
   const [downloading, setDownloading] = useState(false);
 
   const refreshing = points.refreshing || upcoming.refreshing;
@@ -77,6 +81,12 @@ export default function Home() {
     } finally {
       setDownloading(false);
     }
+  }
+
+  async function closeWelcome(seeWays: boolean) {
+    setWelcomeClosed(true);
+    await api('/gems/welcome/seen', { method: 'POST' }).catch(() => {});
+    if (seeWays) router.push('/gem-table');
   }
 
   async function closeCertPopup() {
@@ -275,7 +285,8 @@ export default function Home() {
         />
         <Button kind="ghost" label="Later" onPress={closeCertPopup} />
       </Popup>
-      {!certPopup && <AutoCheckOutPopup />}
+      {welcome && <WelcomeBonusPopup gems={welcome.gems} onClose={closeWelcome} />}
+      {!welcome && !certPopup && <AutoCheckOutPopup />}
     </Screen>
   );
 }

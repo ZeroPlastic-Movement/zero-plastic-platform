@@ -29,6 +29,11 @@ export const submit = asyncHandler(async (req, res) => {
   res.status(201).json(await gems.submitClaim(req.user!.sub, req.body));
 });
 
+export const welcomeSeen = asyncHandler(async (req, res) => {
+  await activities.welcomeBonusSeen(req.user!.sub);
+  res.status(204).end();
+});
+
 // ---------- portal ----------
 
 export const clubGems = asyncHandler(async (req, res) => {

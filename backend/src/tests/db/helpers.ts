@@ -43,6 +43,7 @@ export async function resetDatabase(): Promise<void> {
 
 /** The gem table is seeded by a migration (not truncated): put it back to the starting values. */
 export const SEED_GEM_TABLE: Array<[string, number]> = [
+  ['Welcome bonus', 25],
   ['Complete volunteer profile', 10],
   ['Complete orientation', 25],
   ['Complete a training course', 30],

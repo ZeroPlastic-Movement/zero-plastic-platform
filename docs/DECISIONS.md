@@ -208,6 +208,21 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **Rewards marketplace will spend gems** (Nish): a spendable balance; the all-time gem total for the
   competition and volunteer points are never reduced.
 
+## Welcome bonus (requested 22 Dec 2026)
+
+- **25 gems for joining**, given automatically once a Volunteer has signed up and filled in "Your details".
+  Volunteers who joined earlier get it the next time they open the app. One per account: reinstalling
+  doesn't give it again. (Deleting the account and signing up again makes a new account, which gets it.)
+- It is the built-in **Welcome bonus** row in the gem table, so the super admin can change the number of
+  gems for new Volunteers. Setting it to 0 stops the offer.
+- **It can be spent on rewards but doesn't count in competitions:** left out of the gem leaderboard,
+  Volunteer of the month, recommendation letters and the portal's gem pages (gem holders, totals). The
+  app's gem total and the public profile include it.
+- **Celebration popup** on Home (`WelcomeBonusPopup.tsx`, app 2.0.1 and later), shown once: the API keeps
+  `gem_awards.seenAt` (`GET /gems` -> `welcomeBonus.showPopup`, `POST /gems/welcome/seen`). App 2.0.0 shows
+  the gems and an alert in the notification list, without the popup.
+- Test: `welcomeBonus.db.test.ts`.
+
 ## Event reminders and calendar (requested 20 Dec 2026)
 
 - **A reminder job runs inside the API every 5 minutes** (`reminderService.ts`, started by `server.ts`;

@@ -209,7 +209,7 @@ export type GemClaim = {
   createdAt: string;
 };
 
-export type Gems = { totalGems: number; spentGems: number; spendableGems: number; inReview: number; claims: GemClaim[] };
+export type Gems = { totalGems: number; spentGems: number; spendableGems: number; inReview: number; claims: GemClaim[]; welcomeBonus?: { gems: number; showPopup: boolean } | null };
 
 export type GemActivity = {
   id: string;

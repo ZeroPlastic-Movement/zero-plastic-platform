@@ -11,7 +11,7 @@
         "APP_VARIANT": "store",
         "STORE_IOS_BUNDLE_ID": "lk.zeroplastic",
         "STORE_ANDROID_PACKAGE": "lk.zeroplastic",
-        "STORE_APP_VERSION": "2.0.0",
+        "STORE_APP_VERSION": "2.0.1",
         "STORE_ANDROID_VERSION_CODE": "100"
       },
       "android": {

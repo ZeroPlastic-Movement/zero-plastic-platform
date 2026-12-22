@@ -81,8 +81,9 @@ describeDb('Invite a friend, my projects and leaderboards (database)', () => {
       expect(mine.gemsEarned).toBe(25);
       expect(mine.friends[0]).toMatchObject({ status: 'GEMS_ADDED', gems: 25, name: 'Nimal Perera' });
       const gems = (await request(app).get('/gems').set(amaya.auth)).body;
-      expect(gems.totalGems).toBe(25);
-      expect(gems.history).toEqual([expect.objectContaining({ kind: 'INVITE', gems: 25, title: 'Recruited Nimal Perera' })]);
+      expect(gems.totalGems).toBe(50);
+      // Newest first: the welcome bonus came when the Volunteer opened their gems.
+      expect(gems.history).toEqual([expect.objectContaining({ title: 'Welcome bonus', gems: 25 }), expect.objectContaining({ kind: 'INVITE', gems: 25, title: 'Recruited Nimal Perera' })]);
       expect(await prisma.notification.count({ where: { userId: amaya.id, type: 'INVITE_GEMS' } })).toBe(1);
       // The gem table shows the referral activity as done.
       const acts = (await request(app).get('/gems/activities').set(amaya.auth)).body;

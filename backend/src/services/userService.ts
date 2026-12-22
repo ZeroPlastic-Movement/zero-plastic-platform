@@ -1,6 +1,6 @@
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
 import { useInviteCode } from './inviteService';
-import { checkProfileComplete } from './gemActivityService';
+import { checkProfileComplete, giveWelcomeBonus } from './gemActivityService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
@@ -184,6 +184,7 @@ export async function completeDetails(
   // A friend's invite code, if given, is checked before anything is saved.
   if (inviteCode) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);
+  await giveWelcomeBonus(userId);
   await checkProfileComplete(userId);
   logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);

@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
-import { awardEligibility } from './gemActivityService';
+import { awardEligibility, competitionAwards } from './gemActivityService';
 import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
 
 // Volunteer of the month. Each district's District Director (management) picks one Volunteer a
@@ -124,7 +124,7 @@ async function rank(clubWhere: Prisma.ClubWhereInput, month: string) {
     prisma.projectRole.findMany({ where: { userId: { in: ids }, project: { ...inMonth, status: 'APPROVED' } }, select: { userId: true } }),
     prisma.clubPosition.findMany({ where: { userId: { in: ids }, status: 'ACTIVE', term: Number(month.slice(0, 4)) }, select: { userId: true } }),
     prisma.gemClaim.findMany({ where: { userId: { in: ids }, status: 'APPROVED', reviewedAt: range }, select: { userId: true, gems: true } }),
-    prisma.gemAward.findMany({ where: { userId: { in: ids }, createdAt: range }, select: { userId: true, gems: true } }),
+    prisma.gemAward.findMany({ where: { userId: { in: ids }, createdAt: range, ...(await competitionAwards()) }, select: { userId: true, gems: true } }),
     prisma.monthNomination.findMany({ where: { month, nomineeId: { in: ids } }, select: { nomineeId: true } }),
   ]);
   const now = Date.now();

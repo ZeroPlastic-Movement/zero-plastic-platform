@@ -88,11 +88,11 @@ describeDb('Gem table, compulsory activities and profile gems (database)', () =>
     const u = await prisma.user.create({ data: { email: 'p@example.org', profile: { create: {} } } });
     const auth = { Authorization: `Bearer ${signAccessToken({ sub: u.id, roles: [] })}` };
     await request(app).post('/users/me/details').set(auth).send({ name: 'Piyumi', phone: '0771234567', birthday: '2000-01-01' }).expect(200);
-    expect((await request(app).get('/gems').set(auth)).body.totalGems).toBe(0);
+    expect((await request(app).get('/gems').set(auth)).body.totalGems).toBe(25);
     await request(app).patch('/users/me').set(auth).send({ imageUrl: 'https://x.org/me.jpg', skills: ['Photography'] }).expect(200);
     await request(app).patch('/users/me').set(auth).send({ interests: ['Mangroves and tree planting'] }).expect(200);
     const gems = (await request(app).get('/gems').set(auth)).body;
-    expect(gems.totalGems).toBe(12);
-    expect(gems.history).toEqual([expect.objectContaining({ kind: 'ACTIVITY', gems: 12, title: 'Complete volunteer profile' })]);
+    expect(gems.totalGems).toBe(37);
+    expect(gems.history).toEqual([expect.objectContaining({ kind: 'ACTIVITY', gems: 12, title: 'Complete volunteer profile' }), expect.objectContaining({ gems: 25, title: 'Welcome bonus' })]);
   });
 });

@@ -1146,7 +1146,7 @@ enum GemActivityKind {
 // before a Volunteer is eligible for awards (Volunteer of the month, recommendation letters).
 model GemActivity {
   id          String          @id @default(uuid()) @db.Uuid
-  // Fixed key for activities the system awards itself (PROFILE_COMPLETE, REFERRAL) and for "Other".
+  // Fixed key for activities the system awards itself (WELCOME, PROFILE_COMPLETE, REFERRAL) and for "Other".
   key         String?         @unique
   name        String
   description String?
@@ -1174,6 +1174,8 @@ model GemAward {
   // For INVITE: the friend who signed up. One award per friend.
   relatedUserId String?      @db.Uuid
   activityId    String?      @db.Uuid
+  // Welcome bonus only: when the app showed the celebration popup (null = still to show).
+  seenAt        DateTime?
   createdAt     DateTime     @default(now())
 
   user     User         @relation(fields: [userId], references: [id], onDelete: Cascade)
