@@ -59,7 +59,8 @@ describe('Apple push (APNs)', () => {
     const token = String(seen[0].authorization).replace('bearer ', '');
     const decoded = jwt.verify(token, publicKey.export({ type: 'spki', format: 'pem' }).toString(), { complete: true });
     expect(decoded.header).toMatchObject({ alg: 'ES256', kid: 'KEY123' });
-    expect(decoded.payload).toMatchObject({ iss: 'TEAM123' });
+    // Apple refuses a token without its issue time (InvalidProviderToken).
+    expect(decoded.payload).toEqual({ iss: 'TEAM123', iat: expect.any(Number) });
     expect(session.close).toHaveBeenCalled();
   });
 

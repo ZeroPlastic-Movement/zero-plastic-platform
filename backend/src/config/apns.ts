@@ -50,7 +50,6 @@ function providerToken(): string {
   const value = jwt.sign({ iss: env.push.apnsTeamId, iat: now }, signingKey(), {
     algorithm: 'ES256',
     header: { alg: 'ES256', kid: env.push.apnsKeyId },
-    noTimestamp: true,
   });
   cachedJwt = { value, issuedAt: now };
   return value;
@@ -177,7 +176,12 @@ export async function checkApns(): Promise<boolean> {
     const outcome = (await sendToHost(host, [token], JSON.stringify({ aps: { alert: 'check' } }), providerToken())).get(token);
     const ok = outcome === 'badToken';
     if (ok) logger.info('iPhone push check: Apple accepts the key');
-    else logger.error('iPhone push check: Apple did not accept the key, team or app ID (see the reason above)');
+    else {
+      // Both IDs are 10 characters. Lengths only, so a swapped or cut-off value shows up.
+      logger.error(
+        `iPhone push check: Apple did not accept the key, team or app ID (reason above; key ID ${env.push.apnsKeyId.length} characters, team ID ${env.push.apnsTeamId.length}, app ${env.push.apnsBundleId})`,
+      );
+    }
     return ok;
   } catch (err) {
     logger.error(`iPhone push check failed: ${(err as Error).message}`);
