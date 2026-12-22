@@ -5,7 +5,7 @@ import { env } from '../config/env';
 import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { sendFcm } from '../config/push';
+import { PushResult, sendFcm } from '../config/push';
 import { sendApns } from '../config/apns';
 
 // Notifications (plan build step 7). An in-app list for everyone, email for leaders and
@@ -145,6 +145,7 @@ export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: M
       where: { id: { in: ids }, status: 'ACTIVE', ...(locked ? {} : { NOT: { pushOff: { has: type } } }) },
       select: { pushTokens: { select: { token: true, platform: true } } },
     });
+    logger.info(`Push ${type}: ${ids.length} Volunteer(s), ${pushTo.length} with this alert on, ${pushTo.filter((u) => u.pushTokens.length).length} with a registered phone`);
     await sendPush(pushTo.flatMap((u) => u.pushTokens), msg);
   });
 }
@@ -163,6 +164,8 @@ async function sendPush(tokens: { token: string; platform: string }[], msg: Mess
   const ios = tokens.filter((t) => t.platform === 'ios').map((t) => t.token);
   const results = await Promise.all([android.length ? sendFcm(android, msg) : null, ios.length ? sendApns(ios, msg) : null]);
   const dead = results.flatMap((r) => r?.deadTokens ?? []);
+  const summary = (name: string, total: number, r: PushResult | null) => `${name} ${r?.sent ?? 0} of ${total} accepted, ${r?.deadTokens.length ?? 0} gone`;
+  if (tokens.length) logger.info(`Push result: ${summary('Android', android.length, results[0])}; ${summary('iPhone', ios.length, results[1])}`);
   if (dead.length) await prisma.pushToken.deleteMany({ where: { token: { in: dead } } });
 }
 

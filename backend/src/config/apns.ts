@@ -32,6 +32,74 @@ function providerToken(): string {
   return value;
 }
 
+const PRODUCTION_HOST = 'https://api.push.apple.com';
+const SANDBOX_HOST = 'https://api.sandbox.push.apple.com';
+
+type Outcome = 'sent' | 'gone' | 'badToken' | 'failed';
+
+/** Sends to each token on one Apple server and says what happened to each. Never throws. */
+async function sendToHost(host: string, tokens: string[], payload: string, bearer: string): Promise<Map<string, Outcome>> {
+  const outcomes = new Map<string, Outcome>(tokens.map((t) => [t, 'failed']));
+  let session: http2.ClientHttp2Session;
+  try {
+    session = http2.connect(host);
+  } catch (err) {
+    logger.warn(`iPhone push failed: ${(err as Error).message}`);
+    return outcomes;
+  }
+  session.on('error', (err) => logger.warn(`iPhone push connection error: ${err.message}`));
+
+  const sendOne = (token: string) =>
+    new Promise<void>((resolve) => {
+      const req = session.request({
+        ':method': 'POST',
+        ':path': `/3/device/${token}`,
+        authorization: `bearer ${bearer}`,
+        'apns-topic': env.push.apnsBundleId,
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'content-type': 'application/json',
+      });
+      let status = 0;
+      let body = '';
+      req.on('response', (h) => (status = Number(h[':status'])));
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        let reason: string | undefined;
+        try {
+          reason = (JSON.parse(body) as { reason?: string }).reason;
+        } catch {
+          // Apple sends no body on success.
+        }
+        if (status === 200) outcomes.set(token, 'sent');
+        else if (status === 410 || reason === 'Unregistered') outcomes.set(token, 'gone');
+        else if (reason === 'BadDeviceToken') outcomes.set(token, 'badToken');
+        else logger.warn(`iPhone push failed (${status} ${reason ?? 'no reason'})`);
+        resolve();
+      });
+      req.on('error', (err) => {
+        logger.warn(`iPhone push failed: ${err.message}`);
+        resolve();
+      });
+      req.setTimeout(10_000, () => {
+        logger.warn('iPhone push failed: Apple did not answer in 10 seconds');
+        req.close();
+        resolve();
+      });
+      req.end(payload);
+    });
+
+  try {
+    for (let i = 0; i < tokens.length; i += 50) await Promise.all(tokens.slice(i, i + 50).map(sendOne));
+  } catch (err) {
+    // The connection can close between batches; whatever wasn't sent stays 'failed'.
+    logger.warn(`iPhone push failed: ${(err as Error).message}`);
+  } finally {
+    session.close();
+  }
+  return outcomes;
+}
+
 /** Sends one message to each iPhone token. Never throws. */
 export async function sendApns(tokens: string[], msg: PushMessage): Promise<PushResult> {
   const result: PushResult = { sent: 0, deadTokens: [] };
@@ -47,61 +115,25 @@ export async function sendApns(tokens: string[], msg: PushMessage): Promise<Push
     logger.error(`iPhone push skipped: ${(err as Error).message}`);
     return result;
   }
-  const host = env.push.apnsSandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
   const payload = JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: 'default' }, ...(msg.link ? { link: msg.link } : {}) });
-  let session: http2.ClientHttp2Session;
-  try {
-    session = http2.connect(host);
-  } catch (err) {
-    logger.warn(`iPhone push failed: ${(err as Error).message}`);
-    return result;
-  }
-  session.on('error', (err) => logger.warn(`iPhone push connection error: ${err.message}`));
-  try {
-    for (let i = 0; i < tokens.length; i += 50) {
-      await Promise.all(
-        tokens.slice(i, i + 50).map(
-          (token) =>
-            new Promise<void>((resolve) => {
-              const req = session.request({
-                ':method': 'POST',
-                ':path': `/3/device/${token}`,
-                authorization: `bearer ${bearer}`,
-                'apns-topic': env.push.apnsBundleId,
-                'apns-push-type': 'alert',
-                'content-type': 'application/json',
-              });
-              let status = 0;
-              let body = '';
-              req.on('response', (h) => (status = Number(h[':status'])));
-              req.on('data', (c) => (body += c));
-              req.on('end', () => {
-                if (status === 200) result.sent++;
-                else {
-                  const reason = (() => {
-                    try {
-                      return (JSON.parse(body) as { reason?: string }).reason;
-                    } catch {
-                      return undefined;
-                    }
-                  })();
-                  if (status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') result.deadTokens.push(token);
-                  else logger.warn(`iPhone push failed (${status} ${reason ?? ''})`);
-                }
-                resolve();
-              });
-              req.on('error', (err) => {
-                logger.warn(`iPhone push failed: ${err.message}`);
-                resolve();
-              });
-              req.setTimeout(10_000, () => req.close());
-              req.end(payload);
-            }),
-        ),
-      );
+  const [host, otherHost] = env.push.apnsSandbox ? [SANDBOX_HOST, PRODUCTION_HOST] : [PRODUCTION_HOST, SANDBOX_HOST];
+
+  const collect = (outcomes: Map<string, Outcome>) => {
+    const bad: string[] = [];
+    for (const [token, outcome] of outcomes) {
+      if (outcome === 'sent') result.sent++;
+      else if (outcome === 'gone') result.deadTokens.push(token);
+      else if (outcome === 'badToken') bad.push(token);
     }
-  } finally {
-    session.close();
+    return bad;
+  };
+
+  // A token only works on the Apple server its build was signed for, and the wrong server calls
+  // it a bad token. So a token is only given up when both servers refuse it.
+  const refused = collect(await sendToHost(host, tokens, payload, bearer));
+  if (refused.length) {
+    logger.warn(`iPhone push: ${refused.length} token(s) refused by ${new URL(host).hostname}, trying ${new URL(otherHost).hostname}`);
+    result.deadTokens.push(...collect(await sendToHost(otherHost, refused, payload, bearer)));
   }
   return result;
 }
