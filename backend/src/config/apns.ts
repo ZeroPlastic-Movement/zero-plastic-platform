@@ -1,4 +1,4 @@
-import { createPrivateKey, KeyObject } from 'crypto';
+import { createHash, createPrivateKey, createPublicKey, KeyObject } from 'crypto';
 import http2 from 'http2';
 import jwt from 'jsonwebtoken';
 import { env } from './env';
@@ -177,9 +177,13 @@ export async function checkApns(): Promise<boolean> {
     const ok = outcome === 'badToken';
     if (ok) logger.info('iPhone push check: Apple accepts the key');
     else {
-      // Both IDs are 10 characters. Lengths only, so a swapped or cut-off value shows up.
+      // InvalidProviderToken nearly always means the key file, key ID and team ID don't belong
+      // together. The IDs aren't secret, and the fingerprint is of the public half of the key: it
+      // tells which .p8 file was pasted without revealing it.
+      const publicKey = createPublicKey(signingKey()).export({ type: 'spki', format: 'der' });
+      const fingerprint = createHash('sha256').update(publicKey).digest('hex').slice(0, 16);
       logger.error(
-        `iPhone push check: Apple did not accept the key, team or app ID (reason above; key ID ${env.push.apnsKeyId.length} characters, team ID ${env.push.apnsTeamId.length}, app ${env.push.apnsBundleId})`,
+        `iPhone push check: Apple did not accept the key (reason above). Key ID ${env.push.apnsKeyId}, team ${env.push.apnsTeamId}, app ${env.push.apnsBundleId}, public key fingerprint ${fingerprint}`,
       );
     }
     return ok;
