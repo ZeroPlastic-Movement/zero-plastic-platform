@@ -103,6 +103,7 @@ jobs:
           APP_VARIANT: store
         run: npx --yes eas-cli@latest build --local --platform ios --profile production --non-interactive --output "$RUNNER_TEMP/app.ipa"
       - name: Check the app name inside the built app
+        if: steps.gate.outputs.go == 'true' && !inputs.setup_credentials
         run: |
           rm -rf "$RUNNER_TEMP/ipa" && mkdir "$RUNNER_TEMP/ipa"
           unzip -q "$RUNNER_TEMP/app.ipa" 'Payload/*.app/Info.plist' -d "$RUNNER_TEMP/ipa"
