@@ -236,11 +236,33 @@ export function LinkText({ label, onPress, icon = 'chevron-right' }: { label: st
   );
 }
 
-export function IconButton({ name, onPress, label, badge }: { name: IconName; onPress: () => void; label: string; badge?: boolean }) {
+export function IconButton({ name, onPress, label }: { name: IconName; onPress: () => void; label: string }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={10} style={s.iconBtn}>
       <Icon name={name} size={24} />
-      {badge && <View style={s.badgeDot} />}
+    </Pressable>
+  );
+}
+
+/** Notification bell: a plain outline when all is read; a filled red bell with the number when something is unread. */
+export function NotificationBell({ unread, onPress }: { unread: number; onPress: () => void }) {
+  const on = unread > 0;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={on ? `Notifications, ${unread} unread` : 'Notifications'}
+      onPress={onPress}
+      hitSlop={10}
+      style={[s.bell, on && { backgroundColor: colors.errorLight }]}
+    >
+      {on ? <MaterialCommunityIcons name="bell" size={28} color={colors.error} /> : <Icon name="bell" size={24} />}
+      {on && (
+        <View style={s.bellCount}>
+          <RNText allowFontScaling={false} style={[text.bodySmStrong, { color: colors.white }]}>
+            {unread > 99 ? '99+' : unread}
+          </RNText>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -652,7 +674,21 @@ const s = StyleSheet.create({
   cardBorder: { borderWidth: 1, borderColor: colors.border },
   btn: { height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space(5) },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  badgeDot: { position: 'absolute', top: 6, right: 8, width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brandAccent, borderWidth: 1.5, borderColor: colors.white },
+  bell: { width: 48, height: 48, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  bellCount: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 24,
+    height: 24,
+    paddingHorizontal: space(1),
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: colors.background,
+    backgroundColor: colors.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     height: 48,
     borderWidth: 1,
