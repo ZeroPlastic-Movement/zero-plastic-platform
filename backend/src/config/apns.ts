@@ -123,6 +123,14 @@ async function sendToHost(host: string, tokens: string[], payload: string, beare
   return outcomes;
 }
 
+/**
+ * What Apple delivers. The link sits inside "body" because the app (expo-notifications) only hands
+ * that key to a tap on iPhone; anywhere else the tap just opens Home.
+ */
+export function apnsPayload(msg: PushMessage): string {
+  return JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: 'default' }, ...(msg.link ? { body: { link: msg.link } } : {}) });
+}
+
 /** Sends one message to each iPhone token. Never throws. */
 export async function sendApns(tokens: string[], msg: PushMessage): Promise<PushResult> {
   const result: PushResult = { sent: 0, deadTokens: [] };
@@ -138,7 +146,7 @@ export async function sendApns(tokens: string[], msg: PushMessage): Promise<Push
     logger.error(`iPhone push skipped: ${(err as Error).message}`);
     return result;
   }
-  const payload = JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: 'default' }, ...(msg.link ? { link: msg.link } : {}) });
+  const payload = apnsPayload(msg);
   const [host, otherHost] = env.push.apnsSandbox ? [SANDBOX_HOST, PRODUCTION_HOST] : [PRODUCTION_HOST, SANDBOX_HOST];
 
   const collect = (outcomes: Map<string, Outcome>) => {

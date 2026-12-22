@@ -1,6 +1,6 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
 import * as Notifications from 'expo-notifications';
-import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
+import { router, Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -32,15 +32,24 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   );
 }
 
+/**
+ * Opens what a tapped phone alert is about, whether the app was closed or in the background.
+ * After a cold start the first screen ("/") still has to send the Volunteer Home, which would
+ * replace a screen opened too early, so the tap waits until that is done. Back then goes to Home.
+ */
 function NotificationTaps() {
   const { status } = useSession();
+  const pathname = usePathname();
+  const tap = Notifications.useLastNotificationResponse();
   useEffect(() => {
-    if (Platform.OS === 'web' || status !== 'signedIn') return;
-    const open = (r: Notifications.NotificationResponse | null) => openLink(r?.notification.request.content.data?.link as string | undefined);
-    open(Notifications.getLastNotificationResponse());
-    const sub = Notifications.addNotificationResponseReceivedListener(open);
-    return () => sub.remove();
-  }, [status]);
+    if (!tap || status === 'loading') return;
+    if (status === 'signedIn' && pathname === '/') return;
+    // Cleared first, so the same tap never opens twice (e.g. after signing in again).
+    Notifications.clearLastNotificationResponse();
+    if (status !== 'signedIn') return;
+    const link = tap.notification.request.content.data?.link;
+    openLink(typeof link === 'string' ? link : 'notifications');
+  }, [tap, status, pathname]);
   return null;
 }
 
@@ -55,7 +64,7 @@ export default function RootLayout() {
       <SessionProvider>
         <ToastProvider>
           <StatusBar style="dark" />
-          <NotificationTaps />
+          {Platform.OS !== 'web' && <NotificationTaps />}
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
             <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
             <Stack.Screen name="index" options={{ animation: 'none' }} />

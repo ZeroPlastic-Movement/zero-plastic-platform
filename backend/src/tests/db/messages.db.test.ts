@@ -52,7 +52,11 @@ describeDb('Chapter messages (database)', () => {
     expect((await inbox(vols[0]))[0]).toMatchObject({ type: 'CLUB_MESSAGE', title: 'Meeting', link: `message:${res.body.id}` });
     expect(await inbox(outsider)).toHaveLength(0);
     // Full message for a Volunteer who got it, not for others.
+    const unread = async () => (await request(app).get('/notifications').set(vols[0].auth)).body.unread;
+    const before = await unread();
     await request(app).get(`/notifications/messages/${res.body.id}`).set(vols[0].auth).expect(200);
+    // Opening the full message (e.g. from the phone alert) marks it read.
+    expect(await unread()).toBe(before - 1);
     expect((await request(app).get(`/notifications/messages/${res.body.id}`).set(outsider.auth)).status).toBe(404);
     // Another chapter's leader can't send for this chapter.
     expect((await request(app).post(`/portal/clubs/${club.id}/messages`).set(otherLeader).send({ title: 'x', body: 'y', audience: 'ALL' })).status).toBe(403);
