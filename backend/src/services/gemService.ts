@@ -5,7 +5,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { logger } from '../utils/logger';
 import { notifyClubLeaders, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
 import { rewardInviter } from './inviteService';
-import { awardEligibility } from './gemActivityService';
+import { awardEligibility, competitionAwards, giveWelcomeBonus, welcomeBonus } from './gemActivityService';
 
 // Gems / Kindness Quest (plan build step 6; volunteer journey 7, chapter leader journey 8,
 // Volunteer profile Gems tab). Volunteers claim, chapter leaders review one by one, DDs only view.
@@ -39,9 +39,12 @@ function canResubmit(c: Pick<GemClaim, 'status' | 'rejectReason'>, alreadyResubm
   return c.status === 'REJECTED' && !!c.rejectReason && RESUBMITTABLE.includes(c.rejectReason) && !alreadyResubmitted;
 }
 
-/** Approved gems per Volunteer, across every club (gems stay when a Volunteer switches club). */
-/** Gems from approved claims plus gems given by the system (inviting friends). */
-export async function gemTotals(userIds: string[]): Promise<Map<string, number>> {
+/**
+ * Gems per Volunteer, across every club (gems stay when a Volunteer switches club): approved claims
+ * plus gems given by the system. `earnedOnly` leaves out the welcome bonus
+ * (portal gem pages: every Volunteer has it, so it says nothing about good deeds).
+ */
+export async function gemTotals(userIds: string[], { earnedOnly = false } = {}): Promise<Map<string, number>> {
   if (!userIds.length) return new Map();
   const [rows, awards] = await Promise.all([
     prisma.gemClaim.groupBy({
@@ -49,7 +52,7 @@ export async function gemTotals(userIds: string[]): Promise<Map<string, number>>
       where: { userId: { in: userIds }, status: 'APPROVED' },
       _sum: { gems: true },
     }),
-    prisma.gemAward.groupBy({ by: ['userId'], where: { userId: { in: userIds } }, _sum: { gems: true } }),
+    prisma.gemAward.groupBy({ by: ['userId'], where: { userId: { in: userIds }, ...(earnedOnly ? await competitionAwards() : {}) }, _sum: { gems: true } }),
   ]);
   const totals = new Map(rows.map((r) => [r.userId, r._sum.gems ?? 0]));
   for (const a of awards) totals.set(a.userId, (totals.get(a.userId) ?? 0) + (a._sum.gems ?? 0));
@@ -94,11 +97,13 @@ function claimView(c: ClaimWithResubmission) {
 // ---------- volunteer app ----------
 
 export async function myGems(userId: string, status?: GemClaim['status']) {
-  const [claims, total, inReview, awards] = await Promise.all([
+  await giveWelcomeBonus(userId);
+  const [claims, total, inReview, awards, welcome] = await Promise.all([
     prisma.gemClaim.findMany({ where: { userId, ...(status ? { status } : {}) }, include: claimInclude, orderBy: { createdAt: 'desc' } }),
     gemTotals([userId]),
     prisma.gemClaim.count({ where: { userId, status: 'WAITING' } }),
     prisma.gemAward.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+    welcomeBonus(userId),
   ]);
   // Gems spent in the rewards marketplace lower what can be spent, never the all-time total.
   const spent = (await prisma.rewardRedemption.aggregate({ where: { userId, status: { in: ['ISSUED', 'USED'] } }, _sum: { gems: true } }))._sum.gems ?? 0;
@@ -110,7 +115,7 @@ export async function myGems(userId: string, status?: GemClaim['status']) {
     ...awards.map((a) => ({ kind: a.kind, id: a.id, title: a.reason, gems: a.gems, date: a.createdAt })),
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
   const totalGems = total.get(userId) ?? 0;
-  return { totalGems, spentGems: spent, spendableGems: Math.max(0, totalGems - spent), inReview, claims: claims.map(claimView), history };
+  return { totalGems, spentGems: spent, spendableGems: Math.max(0, totalGems - spent), inReview, claims: claims.map(claimView), history, welcomeBonus: welcome };
 }
 
 export async function myClaim(userId: string, claimId: string) {
@@ -214,7 +219,7 @@ export async function clubGems(
   });
   const userIds = members.map((m) => m.userId);
   const [totals, claimStats, lastClaims, approved, waiting] = await Promise.all([
-    gemTotals(userIds),
+    gemTotals(userIds, { earnedOnly: true }),
     prisma.gemClaim.groupBy({ by: ['userId'], where: { userId: { in: userIds }, status: 'APPROVED' }, _count: { _all: true } }),
     prisma.gemClaim.groupBy({ by: ['userId'], where: { userId: { in: userIds } }, _max: { createdAt: true } }),
     prisma.gemClaim.count({ where: { clubId, status: 'APPROVED' } }),
@@ -283,7 +288,7 @@ export async function getClaim(access: PortalAccess, claimId: string, now = new 
   const [user, membership, totals, edits, next, earlier] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } }),
     prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }),
-    gemTotals([claim.userId]),
+    gemTotals([claim.userId], { earnedOnly: true }),
     prisma.gemEdit.findMany({ where: { claimId }, orderBy: { createdAt: 'desc' } }),
     prisma.gemClaim.findFirst({ where: { clubId: claim.clubId, status: 'WAITING', id: { not: claim.id } }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
     claim.resubmittedFromId
@@ -412,7 +417,7 @@ export async function volunteerGems(access: PortalAccess, clubId: string, member
   if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
   const [claims, totals, eligibility] = await Promise.all([
     prisma.gemClaim.findMany({ where: { userId: m.userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
-    gemTotals([m.userId]),
+    gemTotals([m.userId], { earnedOnly: true }),
     awardEligibility([m.userId]),
   ]);
   const last = claims[0]?.createdAt ?? null;

@@ -38,7 +38,8 @@ export async function verifiedContributions(userId: string): Promise<LetterFacts
     prisma.pointsEntry.findMany({ where: { userId, status: 'ADDED' }, include: { project: { select: { title: true, startAt: true } } }, orderBy: { project: { startAt: 'desc' } } }),
     prisma.projectRole.findMany({ where: { userId, project: { status: 'APPROVED', startAt: { lte: new Date() } } }, include: { project: { select: { title: true } } }, orderBy: { createdAt: 'desc' } }),
     prisma.clubPosition.findMany({ where: { userId, status: 'ACTIVE' }, include: { club: { select: { name: true } } }, orderBy: { term: 'desc' } }),
-    gemTotals([userId]),
+    // "Gems for good deeds, checked by chapter leaders": not the welcome bonus.
+    gemTotals([userId], { earnedOnly: true }),
     prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } }, include: { club: { select: { name: true } } } }),
   ]);
   return {

@@ -66,7 +66,7 @@ describeDb('Gems / Kindness Quest (database)', () => {
     expect(sent.body).toMatchObject({ status: 'WAITING', gems: null, canResubmit: false });
 
     let mine = await request(app).get('/gems').set(v.auth).expect(200);
-    expect(mine.body).toMatchObject({ totalGems: 0, inReview: 1 });
+    expect(mine.body).toMatchObject({ totalGems: 25, inReview: 1 }); // the 25-gem welcome bonus
 
     // Gems page for the leader and the DD.
     let page = await request(app).get(`/portal/clubs/${club.id}/gems`).set(leaderAuth).expect(200);
@@ -96,7 +96,7 @@ describeDb('Gems / Kindness Quest (database)', () => {
     expect(edited.body).toMatchObject({ gems: 4, canUndo: false });
     expect(edited.body.edits).toEqual([expect.objectContaining({ oldGems: 3, newGems: 4, by: 'Lead' })]);
     mine = await request(app).get('/gems').set(v.auth).expect(200);
-    expect(mine.body).toMatchObject({ totalGems: 4, inReview: 0 });
+    expect(mine.body).toMatchObject({ totalGems: 29, inReview: 0 });
     expect(mine.body.claims[0]).not.toHaveProperty('edits');
 
     page = await request(app).get(`/portal/clubs/${club.id}/gems`).set(leaderAuth).expect(200);
@@ -146,7 +146,7 @@ describeDb('Gems / Kindness Quest (database)', () => {
     const other = await prisma.club.findFirstOrThrow({ where: { name: 'Colombo South' } });
     await prisma.clubMembership.updateMany({ where: { userId: v.id }, data: { status: 'LEFT' } });
     const m2 = await prisma.clubMembership.create({ data: { clubId: other.id, userId: v.id, status: 'ACTIVE', joinedAt: new Date() } });
-    expect((await request(app).get('/gems').set(v.auth).expect(200)).body.totalGems).toBe(5);
+    expect((await request(app).get('/gems').set(v.auth).expect(200)).body.totalGems).toBe(30);
     const tab = await request(app).get(`/portal/clubs/${other.id}/volunteers/${m2.id}/gems`).set(otherLeaderAuth).expect(200);
     expect(tab.body.totalGems).toBe(5);
     // The new chapter's leader can see the old claim but not change it.

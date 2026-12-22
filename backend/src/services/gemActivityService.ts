@@ -7,7 +7,7 @@ import { notifyVolunteers } from './notificationService';
 // The gem table: what good deeds earn gems and how many. The super admin edits it in the portal.
 // Changes apply to gems given from then on; gems already given stay as they were.
 
-export const SYSTEM_KEYS = ['PROFILE_COMPLETE', 'REFERRAL', 'OTHER'] as const;
+export const SYSTEM_KEYS = ['WELCOME', 'PROFILE_COMPLETE', 'REFERRAL', 'OTHER'] as const;
 export const MAX_ACTIVITY_GEMS = 1000;
 
 export function activityView(a: GemActivity) {
@@ -147,6 +147,53 @@ export async function myActivities(userId: string) {
 }
 
 // ---------- automatic activities ----------
+
+/**
+ * Welcome bonus: once per Volunteer, after "Your details". Also checked when the app loads the gems,
+ * so Volunteers who joined before the offer get it too. Setting it to 0 gems stops the offer.
+ */
+export async function giveWelcomeBonus(userId: string) {
+  const activity = await activityByKey('WELCOME');
+  if (!activity || activity.archivedAt || activity.gems <= 0) return;
+  if (await prisma.gemAward.findUnique({ where: { userId_activityId: { userId, activityId: activity.id } }, select: { id: true } })) return;
+  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null, detailsCompletedAt: { not: null } }, select: { id: true } });
+  if (!user) return;
+  try {
+    await prisma.gemAward.create({
+      data: { userId, kind: 'ACTIVITY', activityId: activity.id, gems: activity.gems, reason: activity.name },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return; // already given
+    throw err;
+  }
+  logger.info(`Gem activity ${activity.key} for ${userId}`);
+  // The Volunteer is in the app right now, so the alert goes in their list without a phone push.
+  await notifyVolunteers(
+    [userId],
+    'GEM_CLAIM_UPDATE',
+    { title: `Welcome! You got ${activity.gems} gems`, body: 'A gift for joining. Do good deeds to collect more, and spend your gems on rewards.', link: 'gems' },
+    { push: false },
+  );
+}
+
+/** The Volunteer's welcome bonus and whether the app still has to show the celebration. */
+export async function welcomeBonus(userId: string) {
+  const award = await prisma.gemAward.findFirst({ where: { userId, activity: { key: 'WELCOME' } }, select: { gems: true, seenAt: true } });
+  return award ? { gems: award.gems, showPopup: !award.seenAt } : null;
+}
+
+export async function welcomeBonusSeen(userId: string, now = new Date()) {
+  await prisma.gemAward.updateMany({ where: { userId, activity: { key: 'WELCOME' }, seenAt: null }, data: { seenAt: now } });
+}
+
+/**
+ * Awards that count in competitions (gem leaderboard, Volunteer of the month) and as good deeds in
+ * letters. The welcome bonus is a gift, so it can be spent but doesn't count there.
+ */
+export async function competitionAwards(): Promise<Prisma.GemAwardWhereInput> {
+  const welcome = await activityByKey('WELCOME');
+  return welcome ? { OR: [{ activityId: null }, { activityId: { not: welcome.id } }] } : {};
+}
 
 /** "Complete volunteer profile": name, birthday, phone, photo and at least one skill. Once per Volunteer. */
 export async function checkProfileComplete(userId: string) {

@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { historyItems } from './pointsService';
+import { competitionAwards } from './gemActivityService';
 
 // The Volunteer's own record in the app: projects they took part in (with their role, check-in
 // and check-out times, time counted and points) and the leaderboards. Plastic amounts are
@@ -125,7 +126,7 @@ async function gemsInYear(year: number) {
   const range = yearRange(year);
   const [claims, awards] = await Promise.all([
     prisma.gemClaim.groupBy({ by: ['userId'], where: { status: 'APPROVED', reviewedAt: range }, _sum: { gems: true } }),
-    prisma.gemAward.groupBy({ by: ['userId'], where: { createdAt: range }, _sum: { gems: true } }),
+    prisma.gemAward.groupBy({ by: ['userId'], where: { createdAt: range, ...(await competitionAwards()) }, _sum: { gems: true } }),
   ]);
   const totals = new Map<string, number>();
   for (const c of claims) totals.set(c.userId, c._sum.gems ?? 0);
