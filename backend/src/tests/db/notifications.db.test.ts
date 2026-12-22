@@ -1,5 +1,7 @@
 const sendEmail = jest.fn(async () => undefined);
 jest.mock('../../config/mailer', () => ({ sendEmail }));
+const sendApns = jest.fn(async (tokens: string[]) => ({ sent: tokens.length, deadTokens: [] as string[] }));
+jest.mock('../../config/apns', () => ({ sendApns }));
 
 import request from 'supertest';
 import app from '../../app';
@@ -39,6 +41,7 @@ describeDb('Notifications (database)', () => {
   beforeEach(async () => {
     await resetDatabase();
     sendEmail.mockClear();
+    sendApns.mockClear();
     const district = await prisma.district.create({ data: { name: 'Colombo' } });
     club = await prisma.club.create({ data: { districtId: district.id, type: 'DISTRICT', name: 'Colombo North' } });
     leader = await portalUser('lead@example.org', 'CLUB', club.id);
@@ -113,6 +116,23 @@ describeDb('Notifications (database)', () => {
     expect((await request(app).get('/notifications').set(volunteer.auth)).body.items[0]).toMatchObject({ type: 'GEM_CLAIM_UPDATE', title: 'You got 2 gems' });
     await request(app).post(`/portal/gem-claims/${claim.id}/undo`).set(leader.auth).expect(200);
     expect((await request(app).get('/notifications').set(volunteer.auth)).body.items).toHaveLength(0);
+  });
+
+  it('a chapter push reaches the phones of Volunteers who never changed their switches, not those who turned it off', async () => {
+    const coordinator = await prisma.portalUser.create({
+      data: { email: 'co@example.org', name: 'Co', roles: { create: [{ scope: 'CLUB', scopeId: club.id, isCoordinator: true }] } },
+    });
+    const auth = { Authorization: `Bearer ${signPortalAccessToken({ sub: coordinator.id, superAdmin: false })}` };
+    await request(app).post('/notifications/push-token').set(volunteer.auth).send({ token: 'apns-token-1234567890', platform: 'ios' }).expect(204);
+    const send = () => request(app).post(`/portal/clubs/${club.id}/messages`).set(auth).send({ title: 'Hello', body: 'News', audience: 'ALL', push: true }).expect(201);
+
+    await send();
+    expect(sendApns).toHaveBeenCalledWith(['apns-token-1234567890'], expect.objectContaining({ title: 'Hello' }));
+
+    sendApns.mockClear();
+    await prisma.user.update({ where: { id: volunteer.id }, data: { pushOff: ['CLUB_MESSAGE'] } });
+    await send();
+    expect(sendApns).not.toHaveBeenCalled();
   });
 
   it('Volunteer phone switches: cancellations stay on; push tokens are saved', async () => {
