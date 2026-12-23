@@ -35,6 +35,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   Test: `pointsSites.db.test.ts`.
 - University chapters sit under the district of the main campus. 47 were created for the state
   universities and recognised degree-awarding institutes. Migration `20261220100000_university_chapters`.
+- The Institute of Technology, University of Moratuwa (**ITUM**) has its own club, separate from the
+  University of Moratuwa club: Colombo District, email domain `itum.mrt.ac.lk`, logo in
+  `portal/public/clubs/`. Migration `20261223090000_itum_club`.
 - Volunteers who are not university students may only join district clubs. Volunteer types: University
   student, Professional, Corporate employee (company name), Other. Test: `partners.db.test.ts`.
 - A deactivated chapter's upcoming projects are cancelled; moving a Volunteer cancels their RSVPs.
