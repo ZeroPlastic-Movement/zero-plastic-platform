@@ -4,6 +4,8 @@
 //                processed build, removes the old app's 2023 screenshots and uploads screenshots from
 //                .github/store/ios/<display type>/ (SCREENSHOTS_DIR) if a set is empty.
 //   MODE=submit  does "prepare", then sends the version to App Review.
+//   MODE=release publishes an approved version that waits for the developer. Can't be undone. Refuses
+//                while the public list still shows demo projects.
 //   REPLACES     version approved but never released that STORE_VERSION takes over (prepare and submit).
 // Needs: ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID.
 import crypto from 'node:crypto';
@@ -70,6 +72,17 @@ for (const b of builds.data) log(`Build ${pre[b.relationships.preReleaseVersion.
 const newest = builds.data.find((b) => pre[b.relationships.preReleaseVersion.data?.id] === VERSION && b.attributes.processingState === 'VALID' && !b.attributes.expired);
 
 let version = versions.data.find((v) => v.attributes.versionString === VERSION);
+
+if (MODE === 'release') {
+  const state = version?.attributes.appStoreState;
+  if (state !== 'PENDING_DEVELOPER_RELEASE') throw new Error(`Version ${VERSION} is ${state ?? 'missing'}, not waiting for release`);
+  const res = await fetch('https://api.zeroplasticmovement.org/public/projects');
+  if (!res.ok) throw new Error(`Could not check for demo projects: ${res.status}`);
+  if (/"title":"Demo:/.test(await res.text())) throw new Error('Demo projects are still live: remove the demo data first');
+  await asc('POST', '/v1/appStoreVersionReleaseRequests', { data: { type: 'appStoreVersionReleaseRequests', relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } });
+  log(`Release of ${VERSION} requested`);
+  process.exit(0);
+}
 
 // Only one unreleased version can exist. An approved one that was never released can be given up for VERSION:
 // cancel its release, then rename it, so its description and screenshots carry over. Only when REPLACES names it.
