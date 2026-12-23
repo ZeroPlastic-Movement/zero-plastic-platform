@@ -36,7 +36,7 @@ const TYPES: Array<{ value: ChapterType; title: string; text: string }> = [
   {
     value: "UNIVERSITY",
     title: "University",
-    text: "Students join with a university email. The President approves them.",
+    text: "Students join straight away and verify their student profile later.",
   },
   {
     value: "DISTRICT",
