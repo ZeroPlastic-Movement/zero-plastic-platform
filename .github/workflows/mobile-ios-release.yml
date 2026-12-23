@@ -1,17 +1,17 @@
 # App Store release for the iPhone app (manual). "check" only reads App Store Connect and prints
 # what is missing; "prepare" creates the version, sets What's new, attaches the newest build and
-# uploads screenshots; "submit" also sends it to App Review.
+# uploads screenshots; "submit" also sends it to App Review; "release" publishes an approved version.
 name: Mobile iOS release
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: check, prepare or submit
+        description: check, prepare, submit or release
         required: true
         default: check
         type: choice
-        options: [check, prepare, submit]
+        options: [check, prepare, submit, release]
       version:
         description: App Store version
         required: true
