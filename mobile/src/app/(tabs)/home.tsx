@@ -236,7 +236,7 @@ export default function Home() {
           </Card>
         </Row>
 
-        <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>Upcoming in your club</SectionLabel>
+        <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>{me?.profile?.interestClub ? 'Upcoming for you' : 'Upcoming in your club'}</SectionLabel>
       </View>
 
       {upcoming.loading ? (
