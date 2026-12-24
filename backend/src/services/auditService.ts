@@ -60,6 +60,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/excellence/awards/:awardId/shortlist': 'Generated an award shortlist',
   'POST /portal/excellence/candidates/:candidateId/decide': 'Decided on an award candidate',
   // Portal sign-in and accounts
+  'POST /auth/email/delete-account': 'Volunteer deleted their account from the web page',
   'POST /portal/auth/login': 'Signed in to the portal',
   'POST /portal/auth/login#failed': 'Failed portal sign-in',
   'POST /portal/auth/forgot-password': 'Asked for a password reset link',
