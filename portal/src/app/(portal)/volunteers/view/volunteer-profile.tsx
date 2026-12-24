@@ -255,6 +255,9 @@ export function VolunteerProfile() {
                     ? `${VOLUNTEER_TYPE_LABEL[v.volunteerType]}${v.companyName ? ` · ${v.companyName}` : ""}`
                     : "Not given"}
                 </Row>
+                {v.interestUniversity ? (
+                  <Row label="Interest university">{v.interestUniversity}</Row>
+                ) : null}
                 {v.status === "PENDING" ? (
                   <Row label="Applied">{formatDate(v.requestedAt)}</Row>
                 ) : (

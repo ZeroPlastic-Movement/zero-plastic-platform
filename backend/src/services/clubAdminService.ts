@@ -542,12 +542,13 @@ export async function getClubVolunteer(access: PortalAccess, clubId: string, mem
   const club = await requireManagedClub(access, clubId);
   const m = await prisma.clubMembership.findFirst({
     where: { id: membershipId, clubId },
-    include: { user: { include: { profile: true } } },
+    include: { user: { include: { profile: { include: { interestClub: { select: { name: true } } } } } } },
   });
   if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
   const names = await clubNames([m.previousClubId]);
   return {
     ...volunteerView(m, names),
+    interestUniversity: m.user.profile?.interestClub?.name ?? null,
     positions: await positionsForUser(m.userId),
     blacklisted: m.user.status === 'BANNED',
     blacklistReason: m.user.blacklistReason,

@@ -35,7 +35,14 @@ describe('findUserWithProfile', () => {
 
     expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
       where: { id: 'user-1', deletedAt: null },
-      include: { profile: { include: { achievements: { include: { achievement: true } } } } },
+      include: {
+        profile: {
+          include: {
+            achievements: { include: { achievement: true } },
+            interestClub: { select: { id: true, name: true, university: true, logoUrl: true, status: true, deletedAt: true } },
+          },
+        },
+      },
     });
   });
 });

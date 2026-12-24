@@ -29,6 +29,7 @@ type PublicProfile = {
   photoUrl: string | null;
   title: string;
   volunteerType: string | null;
+  interestUniversity?: { name: string; logoUrl: string | null } | null;
   companyName: string | null;
   bio: string | null;
   skills: string[];
@@ -225,6 +226,22 @@ function ProfileBody({ p }: { p: PublicProfile }) {
                 {p.club.joinedAt ? ` · Joined ${fmtDate(p.club.joinedAt)}` : ""}
               </p>
             </div>
+          </div>
+        </Section>
+      ) : null}
+
+      {p.interestUniversity ? (
+        <Section title="Interest university">
+          <div className="flex items-center gap-3">
+            {p.interestUniversity.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={p.interestUniversity.logoUrl} alt="" className="size-12 rounded-md object-cover" />
+            ) : (
+              <div className="flex size-12 items-center justify-center rounded-md bg-muted">
+                <BookOpenIcon className="size-5" />
+              </div>
+            )}
+            <p className="text-body-md-strong text-contrast">{p.interestUniversity.name}</p>
           </div>
         </Section>
       ) : null}

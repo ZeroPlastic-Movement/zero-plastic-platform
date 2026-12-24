@@ -83,7 +83,7 @@ export async function publicProfile(code: string) {
       status: true,
       deletedAt: true,
       createdAt: true,
-      profile: { select: { name: true, imageUrl: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true } },
+      profile: { select: { name: true, imageUrl: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
       memberships: {
         where: { status: { in: ['ACTIVE', 'SUSPENDED'] } },
         orderBy: { joinedAt: 'desc' },
@@ -110,6 +110,7 @@ export async function publicProfile(code: string) {
   const cert = await prisma.certificate.findUnique({ where: { userId: user.id }, select: { issuedAt: true } });
   const { level } = levelFor(points);
   const m = user.memberships[0];
+  const interest = user.profile?.interestClub;
   const current = positions.current.filter((p) => p.status === 'ACTIVE');
 
   return {
@@ -136,6 +137,9 @@ export async function publicProfile(code: string) {
           joinedAt: m.joinedAt,
         }
       : null,
+    // Interest university of a Volunteer who isn't a student (not a membership).
+    interestUniversity:
+      interest && !interest.deletedAt && interest.status === 'ACTIVE' ? { name: interest.university ?? interest.name, logoUrl: interest.logoUrl } : null,
     stats: {
       points,
       hours: round2(minutes / 60),

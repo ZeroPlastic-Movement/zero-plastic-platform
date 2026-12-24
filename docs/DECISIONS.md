@@ -486,6 +486,19 @@ who did what, kept forever.
   Blacklisted and deleted accounts are not.
 - Code: `GET /portal/volunteers`, `GET /portal/volunteers/summary`. Test: `clubs.db.test.ts`.
 
+## Interest university (24 Dec 2026)
+
+- The founder asked that people who aren't students, such as a lecturer, can follow a university. Volunteers of
+  type Professional, Corporate employee or Other join a district club as their one club and may also choose one
+  **interest university**, at sign-up or later in Edit profile. It is optional and can be changed or removed.
+- It is not a membership: they aren't counted in the university club, get no messages from it and can't be verified
+  as a student. University clubs stay for students only, so students and anyone in a university club can't choose one,
+  and changing the Volunteer type to student removes it.
+- They see that club's projects with their own club's on Home and in Projects, get the "New projects" alert for them,
+  and can filter by it. It shows on their app profile, public profile and the portal's Volunteer profile.
+- Only active university clubs shown in the app are offered. Hiding a club later keeps existing choices.
+- Code: `profiles.interestClubId`, `PATCH /users/me`, `GET /projects?where=INTEREST`. Test: `interestUniversity.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { Avatar, Banner, BottomBar, Button, Chip, Field, Icon, Row, Screen, TopBar, Txt, useToast } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
 import { pickPhotos, Picked } from '@/lib/photos';
@@ -10,12 +11,15 @@ import { useApi } from '@/lib/useApi';
 
 // My Profile 2: photo and mobile can change; the name is locked (it prints on the certificate).
 export default function EditProfile() {
-  const { me, reload } = useSession();
+  const { me, club, reload } = useSession();
   const toast = useToast();
   const options = useApi<{ skills: string[]; causes: string[] }>('/projects/options');
   const [phone, setPhone] = useState(me?.phone ?? '');
   const [skills, setSkills] = useState<string[]>(me?.profile?.skills ?? []);
   const [interests, setInterests] = useState<string[]>(me?.profile?.interests ?? []);
+  const [interest, setInterest] = useState(me?.profile?.interestClub ?? null);
+  // University students have their own university club.
+  const canFollow = me?.profile?.volunteerType !== 'UNIVERSITY_STUDENT' && club?.current?.clubType !== 'UNIVERSITY';
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +30,7 @@ export default function EditProfile() {
     setError(null);
     try {
       const imageUrl = photo ? await uploadPhoto(photo.uri, 'profile-photos', photo.mimeType) : undefined;
-      await api('/users/me', { method: 'PATCH', body: { phone: phone.trim(), skills, interests, ...(imageUrl ? { imageUrl } : {}) } });
+      await api('/users/me', { method: 'PATCH', body: { phone: phone.trim(), skills, interests, ...(canFollow ? { interestClubId: interest?.id ?? null } : {}), ...(imageUrl ? { imageUrl } : {}) } });
       await reload();
       toast('Profile saved');
       router.back();
@@ -63,6 +67,7 @@ export default function EditProfile() {
       <Field label="Full name" value={me?.profile?.name ?? ''} editable={false} hint="Your name prints on your certificate, so it can’t be changed here. Ask your club’s leaders if it’s wrong." />
       <Field label="Email" value={me?.email ?? ''} editable={false} hint="This is the email you sign in with." />
       <Field label="Mobile number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      {canFollow ? <InterestUniversityField value={interest} onChange={setInterest} /> : null}
       <Txt v="bodyMdStrong" color={colors.contrast} style={{ marginBottom: space(2) }}>
         Skills <Txt color={colors.mutedForeground}>(Optional)</Txt>
       </Txt>

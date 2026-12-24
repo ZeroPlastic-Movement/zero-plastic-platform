@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
+import { universityName } from '@/components/InterestUniversityField';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
@@ -91,6 +92,14 @@ export default function Profile() {
           </View>
         </Row>
       </Card>
+      {profile && profile.volunteerType !== 'UNIVERSITY_STUDENT' && club?.current?.clubType !== 'UNIVERSITY' ? (
+        <ListRow
+          icon="book-open"
+          title={profile.interestClub ? universityName(profile.interestClub) : 'Interest university'}
+          subtitle={profile.interestClub ? 'Interest university. You see its projects too.' : 'Choose a university to see its projects too'}
+          onPress={() => router.push('/profile-edit')}
+        />
+      ) : null}
       {club?.current?.clubType === 'UNIVERSITY' && verify.data && verify.data.status !== 'NOT_NEEDED' ? (
         <ListRow
           icon={verify.data.status === 'VERIFIED' ? 'check-circle' : 'shield'}

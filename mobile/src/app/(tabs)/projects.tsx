@@ -5,11 +5,12 @@ import { DateField } from '@/components/DateField';
 import { PastLabel, ProjectCard, rsvpOf } from '@/components/ProjectCard';
 import { Button, Chip, Empty, ErrorState, H, Icon, ListSkeleton, Row, Segmented, Sheet, Txt } from '@/components/ui';
 import { isoDay } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/lib/theme';
 import type { District, MyProjectItem, Project } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
-type Where = 'MY_CLUB' | 'DISTRICT' | 'ALL';
+type Where = 'MY_CLUB' | 'INTEREST' | 'DISTRICT' | 'ALL';
 type When = 'ANY' | 'TODAY' | 'WEEK' | 'WEEKEND' | 'DATE';
 type Format = 'ALL' | 'IN_PERSON' | 'ONLINE';
 type Filters = { where: Where; districtId: string | null; when: When; date: string | null; format: Format };
@@ -40,6 +41,8 @@ function range(f: Filters): { from?: string; to?: string } {
 
 // Projects tab: Upcoming / Past, search and the filter sheet (Journey 2).
 export default function Projects() {
+  const { me } = useSession();
+  const interest = me?.profile?.interestClub ?? null;
   const [tab, setTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT);
@@ -155,7 +158,8 @@ export default function Projects() {
           Where
         </Txt>
         <Row gap={2} style={{ flexWrap: 'wrap' }}>
-          <Chip label="My club" selected={draft.where === 'MY_CLUB'} onPress={() => setDraft({ ...draft, where: 'MY_CLUB' })} />
+          <Chip label={interest ? 'My club and university' : 'My club'} selected={draft.where === 'MY_CLUB'} onPress={() => setDraft({ ...draft, where: 'MY_CLUB' })} />
+          {interest ? <Chip label="Interest university" selected={draft.where === 'INTEREST'} onPress={() => setDraft({ ...draft, where: 'INTEREST' })} /> : null}
           <Chip label="District" selected={draft.where === 'DISTRICT'} onPress={() => setDraft({ ...draft, where: 'DISTRICT' })} />
           <Chip label="All districts" selected={draft.where === 'ALL'} onPress={() => setDraft({ ...draft, where: 'ALL' })} />
         </Row>

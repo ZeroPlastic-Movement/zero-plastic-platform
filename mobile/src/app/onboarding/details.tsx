@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { DateField } from '@/components/DateField';
+import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { Avatar, Banner, BottomBar, Button, Field, Gap, Icon, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
 import { pickPhotos } from '@/lib/photos';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
-import type { VolunteerType } from '@/lib/types';
+import type { InterestClub, VolunteerType } from '@/lib/types';
 
 const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'book-open' | 'briefcase' | 'home' | 'user' }[] = [
   { value: 'UNIVERSITY_STUDENT', title: 'University student', subtitle: 'You can join your university club or a district club', icon: 'book-open' },
@@ -23,6 +24,7 @@ export default function Details() {
   const [birthday, setBirthday] = useState<string | null>(me?.profile?.birthday?.slice(0, 10) ?? null);
   const [type, setType] = useState<VolunteerType | null>(me?.profile?.volunteerType ?? null);
   const [company, setCompany] = useState(me?.profile?.companyName ?? '');
+  const [interest, setInterest] = useState<InterestClub | null>(null);
   const [invite, setInvite] = useState('');
   const [photo, setPhoto] = useState<{ uri: string; mimeType: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -53,6 +55,7 @@ export default function Details() {
           volunteerType: type,
           companyName: type === 'CORPORATE' ? company.trim() : undefined,
           imageUrl,
+          interestClubId: type !== 'UNIVERSITY_STUDENT' && interest ? interest.id : undefined,
           inviteCode: invite.trim() || undefined,
         },
       });
@@ -113,6 +116,11 @@ export default function Details() {
         </Txt>
       ) : null}
       {type === 'CORPORATE' && <Field label="Company name" value={company} onChangeText={setCompany} error={errors.company} />}
+      {type && type !== 'UNIVERSITY_STUDENT' ? (
+        <View style={{ marginTop: space(2) }}>
+          <InterestUniversityField value={interest} onChange={setInterest} />
+        </View>
+      ) : null}
       <Gap h={2} />
       <Field label="Invite code" optional value={invite} onChangeText={(t) => setInvite(t.toUpperCase())} autoCapitalize="characters" hint="From a friend who invited you." />
       {formError ? <Banner tone="error" title={formError} /> : null}

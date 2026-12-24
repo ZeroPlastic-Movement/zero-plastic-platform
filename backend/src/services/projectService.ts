@@ -306,6 +306,19 @@ export async function setProjectDistricts(access: PortalAccess, projectId: strin
 }
 
 /** Who to tell about a newly approved project: its chapter, or every Volunteer for a national project. */
+/** Volunteers of other clubs who chose this project's club as their interest university. */
+async function interestedIn(project: ProjectScope): Promise<string[]> {
+  if (project.isNational || !project.clubId) return [];
+  const rows = await prisma.profile.findMany({
+    where: {
+      interestClubId: project.clubId,
+      user: { deletedAt: null, memberships: { some: { status: 'ACTIVE' }, none: { status: 'ACTIVE', clubId: project.clubId } } },
+    },
+    select: { userId: true },
+  });
+  return rows.map((p) => p.userId);
+}
+
 async function audienceFor(project: ProjectScope): Promise<string[]> {
   const where = project.isNational
     ? { status: 'ACTIVE' as const }
@@ -451,6 +464,15 @@ async function publish(access: PortalAccess, project: ProjectDetail, fixedPoints
     body: `${project.title}${project.isNational ? `, organised by ${NATIONAL_ORGANISER}` : ''}. RSVP to save your spot.`,
     link: `project:${projectId}`,
   });
+  const interested = await interestedIn(project);
+  if (interested.length) {
+    const club = await prisma.club.findUnique({ where: { id: project.clubId! }, select: { name: true } });
+    await notifyVolunteers(interested, 'NEW_PROJECT', {
+      title: 'New project at your interest university',
+      body: `${project.title}, by ${club?.name}. RSVP to save your spot.`,
+      link: `project:${projectId}`,
+    });
+  }
 }
 
 /** The reviewer changes the project's points (any time before its report is approved). */
@@ -769,17 +791,26 @@ async function myClubId(userId: string): Promise<{ clubId: string; districtId: s
 
 export async function listForVolunteer(
   userId: string,
-  query: { when?: 'UPCOMING' | 'PAST'; where?: 'MY_CLUB' | 'DISTRICT' | 'ALL'; districtId?: string; from?: Date; to?: Date; format?: ProjectFormat; q?: string },
+  query: { when?: 'UPCOMING' | 'PAST'; where?: 'MY_CLUB' | 'INTEREST' | 'DISTRICT' | 'ALL'; districtId?: string; from?: Date; to?: Date; format?: ProjectFormat; q?: string },
   now = new Date(),
 ) {
   const mine = await myClubId(userId);
   const where = query.where ?? 'MY_CLUB';
   if (!mine && where === 'MY_CLUB') return [];
 
+  const interestClubId =
+    where === 'MY_CLUB' || where === 'INTEREST'
+      ? (await prisma.profile.findUnique({ where: { userId }, select: { interestClubId: true } }))?.interestClubId
+      : null;
+  if (where === 'INTEREST' && !interestClubId) return [];
+
   const place: Prisma.ProjectWhereInput =
-    where === 'MY_CLUB'
-      ? // My club's projects, plus national projects (open to Volunteers of every chapter and district).
-        { OR: [{ clubId: mine!.clubId }, { isNational: true }] }
+    where === 'INTEREST'
+      ? { clubId: interestClubId }
+      : where === 'MY_CLUB'
+      ? // My club's projects and my interest university's, plus national projects (open to Volunteers
+        // of every chapter and district).
+        { OR: [{ clubId: mine!.clubId }, ...(interestClubId ? [{ clubId: interestClubId }] : []), { isNational: true }] }
       : where === 'DISTRICT'
         ? (() => {
             const districtId = query.districtId ?? mine?.districtId ?? '00000000-0000-0000-0000-000000000000';

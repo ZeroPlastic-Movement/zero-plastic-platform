@@ -24,6 +24,8 @@ export interface UserProfileDto {
     companyName: string | null;
     skills: string[];
     interests: string[];
+    /** Interest university of a Volunteer who isn't a student. */
+    interestClub: { id: string; name: string; university: string | null; logoUrl: string | null } | null;
     achievements: Array<{ key: string; name: string; description: string | null; earnedAt: Date }>;
   } | null;
 }
@@ -47,6 +49,28 @@ export interface PagedResult<T> {
 type UserWithProfile = NonNullable<Awaited<ReturnType<typeof userRepository.findUserWithProfile>>>;
 type UserWithBasicProfile = Awaited<ReturnType<typeof userRepository.listUsers>>['items'][number];
 
+/** A deactivated university club is no longer shown (it has no projects either). */
+function interestClubDto(club: NonNullable<UserWithProfile['profile']>['interestClub']) {
+  if (!club || club.deletedAt || club.status !== 'ACTIVE') return null;
+  return { id: club.id, name: club.name, university: club.university, logoUrl: club.logoUrl };
+}
+
+/** Interest university: an open university club, chosen by a Volunteer who isn't a student. */
+async function checkInterestClub(userId: string, clubId: string, type: VolunteerType | null | undefined) {
+  if (type === 'UNIVERSITY_STUDENT') {
+    throw new BadRequestError('Students join their university club, so they can’t choose an interest university.');
+  }
+  const club = await prisma.club.findFirst({
+    where: { id: clubId, type: 'UNIVERSITY', status: 'ACTIVE', shownInApp: true, deletedAt: null },
+    select: { id: true },
+  });
+  if (!club) throw new NotFoundError('We couldn’t find this university. Please choose another one.');
+  const inUniversityClub = await prisma.clubMembership.count({
+    where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] }, club: { type: 'UNIVERSITY' } },
+  });
+  if (inUniversityClub) throw new BadRequestError('You’re already in a university club.');
+}
+
 function toProfileDto(user: UserWithProfile): UserProfileDto {
   return {
     id: user.id,
@@ -66,6 +90,7 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
           companyName: user.profile.companyName,
           skills: user.profile.skills ?? [],
           interests: user.profile.interests ?? [],
+          interestClub: interestClubDto(user.profile.interestClub),
           achievements: user.profile.achievements.map((entry) => ({
             key: entry.achievement.key,
             name: entry.achievement.name,
@@ -108,6 +133,7 @@ export async function updateProfile(
     companyName?: string;
     skills?: string[];
     interests?: string[];
+    interestClubId?: string | null;
   },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserWithProfile(userId);
@@ -125,12 +151,18 @@ export async function updateProfile(
     ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
     // Company is only kept for corporate Volunteers.
     ...(rest.volunteerType && rest.volunteerType !== 'CORPORATE' ? { companyName: null } : {}),
+    // Students have their own university club instead.
+    ...(rest.volunteerType === 'UNIVERSITY_STUDENT' && !rest.interestClubId ? { interestClubId: null } : {}),
   };
   if (rest.volunteerType === 'CORPORATE' && !rest.companyName && !existing.profile?.companyName) {
     throw new BadRequestError('Enter your company name.');
   }
   if (profileFields.name !== undefined && existing.profile?.nameLockedAt && profileFields.name !== existing.profile.name) {
     throw new BadRequestError('Your name can\'t be changed because it prints on your certificate.');
+  }
+  // Saving the profile again with the same university is always fine, even if it was hidden since.
+  if (rest.interestClubId && (rest.interestClubId !== existing.profile?.interestClubId || rest.volunteerType)) {
+    await checkInterestClub(userId, rest.interestClubId, rest.volunteerType ?? existing.profile?.volunteerType);
   }
   if (phone && phone !== existing.phone) {
     const taken = await userRepository.findUserByPhone(phone);
@@ -159,6 +191,7 @@ export async function completeDetails(
     inviteCode?: string;
     skills?: string[];
     interests?: string[];
+    interestClubId?: string | null;
   },
 ): Promise<UserProfileDto> {
   const existing = await userRepository.findUserById(userId);
@@ -181,6 +214,7 @@ export async function completeDetails(
     ...(skills ? { skills: cleanTags(skills, SKILLS) } : {}),
     ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
   };
+  if (rest.interestClubId) await checkInterestClub(userId, rest.interestClubId, rest.volunteerType);
   // A friend's invite code, if given, is checked before anything is saved.
   if (inviteCode) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);
@@ -277,7 +311,7 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.pushToken.deleteMany({ where: { userId } }),
     prisma.profile.updateMany({
       where: { userId },
-      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [] },
+      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null },
     }),
     prisma.user.update({
       where: { id: userId },
