@@ -227,27 +227,31 @@ model User {
 // credentials, and so a future EmployeeProfile can sit alongside this one
 // without redesigning User.
 model Profile {
-  id            String         @id @default(uuid()) @db.Uuid
-  userId        String         @unique @db.Uuid
-  name          String?
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @unique @db.Uuid
+  name           String?
   // Name locks once onboarding is done: it prints on the volunteer's certificate.
-  nameLockedAt  DateTime?
-  birthday      DateTime?      @db.Date
-  bio           String?
-  imageUrl      String?
-  tier          UserTier       @default(ROOKIE)
+  nameLockedAt   DateTime?
+  birthday       DateTime?      @db.Date
+  bio            String?
+  imageUrl       String?
+  tier           UserTier       @default(ROOKIE)
   // Asked at sign-up. Only university students may join university clubs.
-  volunteerType VolunteerType?
-  companyName   String?
+  volunteerType  VolunteerType?
+  companyName    String?
   // What the Volunteer can contribute (preset names or their own words) and the causes they care about.
-  skills        String[]
-  interests     String[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  skills         String[]
+  interests      String[]
+  // "Interest university": a university club that a non-student (e.g. a lecturer) follows. Not a membership.
+  interestClubId String?        @db.Uuid
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   achievements UserAchievement[]
+  interestClub Club?             @relation(fields: [interestClubId], references: [id])
 
+  @@index([interestClubId])
   @@map("profiles")
 }
 
@@ -642,35 +646,36 @@ model Club {
   updatedAt     DateTime   @updatedAt
   deletedAt     DateTime?
 
-  district    District               @relation(fields: [districtId], references: [id])
-  memberships ClubMembership[]
-  projects    Project[]
-  gemClaims   GemClaim[]
-  messages    ClubMessage[]
-  positions   ClubPosition[]
-  bonuses     BonusPoints[]
-  letters     RecommendationLetter[]
-  monthAwards ChapterMonthAward[]
+  district           District               @relation(fields: [districtId], references: [id])
+  memberships        ClubMembership[]
+  projects           Project[]
+  gemClaims          GemClaim[]
+  messages           ClubMessage[]
+  positions          ClubPosition[]
+  bonuses            BonusPoints[]
+  letters            RecommendationLetter[]
+  monthAwards        ChapterMonthAward[]
+  interestedProfiles Profile[]
 
   @@index([districtId, type, status])
   @@map("clubs")
 }
 
 model ClubMembership {
-  id              String           @id @default(uuid()) @db.Uuid
-  clubId          String           @db.Uuid
-  userId          String           @db.Uuid
+  id              String               @id @default(uuid()) @db.Uuid
+  clubId          String               @db.Uuid
+  userId          String               @db.Uuid
   status          MembershipStatus
   // University join request details (shown in the leaders' quick view).
   faculty         String?
   studyYear       Int?
   universityEmail String?
-  previousClubId  String?          @db.Uuid
-  requestedAt     DateTime         @default(now())
+  previousClubId  String?              @db.Uuid
+  requestedAt     DateTime             @default(now())
   joinedAt        DateTime?
   decidedAt       DateTime?
   // Portal user who approved, rejected, suspended, removed or moved.
-  decidedById     String?          @db.Uuid
+  decidedById     String?              @db.Uuid
   reason          String?
   endedAt         DateTime?
   // Verified student profile (university chapters only).
@@ -683,11 +688,11 @@ model ClubMembership {
   verifiedById    String?              @db.Uuid
   // Leader's comment when verifying, or the reason when not verifying / taking it back.
   verifyReason    String?
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
 
-  club        Club                @relation(fields: [clubId], references: [id])
-  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  club        Club               @relation(fields: [clubId], references: [id])
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   verifyCodes StudentEmailCode[]
 
   @@index([clubId, status])

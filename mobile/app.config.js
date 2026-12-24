@@ -7,7 +7,7 @@ const STORE = {
   iosBundleId: process.env.STORE_IOS_BUNDLE_ID || 'lk.zeroplastic',
   androidPackage: process.env.STORE_ANDROID_PACKAGE || 'lk.zeroplastic',
   // Must be higher than the version now live in the stores.
-  version: process.env.STORE_APP_VERSION || '2.0.1',
+  version: process.env.STORE_APP_VERSION || '2.0.2',
   // Play needs a higher version code than the live 1.1.1 (14). EAS keeps counting up from here.
   androidVersionCode: Number(process.env.STORE_ANDROID_VERSION_CODE || 100),
   // Google OAuth Android client for lk.zeroplastic (Play app-signing SHA-1). Not secret.

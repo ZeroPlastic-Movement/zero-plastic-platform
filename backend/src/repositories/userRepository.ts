@@ -16,7 +16,14 @@ const NOT_DELETED: Prisma.UserWhereInput = { deletedAt: null };
 export async function findUserWithProfile(userId: string) {
   return prisma.user.findFirst({
     where: { id: userId, ...NOT_DELETED },
-    include: { profile: { include: { achievements: { include: { achievement: true } } } } },
+    include: {
+      profile: {
+        include: {
+          achievements: { include: { achievement: true } },
+          interestClub: { select: { id: true, name: true, university: true, logoUrl: true, status: true, deletedAt: true } },
+        },
+      },
+    },
   });
 }
 
@@ -26,7 +33,7 @@ export async function findUserById(userId: string) {
 
 export async function updateProfile(
   userId: string,
-  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null; skills?: string[]; interests?: string[] },
+  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null; skills?: string[]; interests?: string[]; interestClubId?: string | null },
 ) {
   return prisma.profile.update({ where: { userId }, data });
 }
@@ -42,7 +49,7 @@ export async function updatePhone(userId: string, phone: string) {
 /** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
 export async function completeDetails(
   userId: string,
-  data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; skills?: string[]; interests?: string[] },
+  data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; skills?: string[]; interests?: string[]; interestClubId?: string | null },
 ) {
   const now = new Date();
   return prisma.$transaction([
@@ -58,6 +65,7 @@ export async function completeDetails(
         companyName: data.volunteerType === 'CORPORATE' ? data.companyName : null,
         skills: data.skills ?? [],
         interests: data.interests ?? [],
+        interestClubId: data.interestClubId ?? null,
       },
     }),
   ]);

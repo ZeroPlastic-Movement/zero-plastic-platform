@@ -17,8 +17,12 @@ export type Me = {
     companyName: string | null;
     skills: string[];
     interests: string[];
+    /** Interest university of a Volunteer who isn't a student. */
+    interestClub: InterestClub | null;
   } | null;
 };
+
+export type InterestClub = { id: string; name: string; university: string | null; logoUrl: string | null };
 
 export type ClubState = {
   state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED';

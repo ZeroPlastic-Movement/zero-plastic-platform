@@ -55,7 +55,7 @@ export const DISTRICT_ALERTS = {
 export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
 
 export const VOLUNTEER_ALERTS = {
-  NEW_PROJECT: { group: 'Projects', label: 'New projects in your club', hint: 'When your leader posts a new project' },
+  NEW_PROJECT: { group: 'Projects', label: 'New projects in your club', hint: 'When your club or your interest university posts a new project' },
   PROJECT_REMINDER: { group: 'Projects', label: 'Reminders', hint: 'When you say you’re going, 3 days, 1 day and 2 hours before, and a feedback request after' },
   PROJECT_CANCELLED: { group: 'Projects', label: 'Cancellations', hint: 'Always on, so you never go to a cancelled project', locked: true },
   PROJECT_CHANGED: { group: 'Projects', label: 'Time or place changes', hint: 'Always on, so you go at the right time and place', locked: true },

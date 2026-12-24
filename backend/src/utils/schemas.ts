@@ -23,6 +23,8 @@ export const updateProfileSchema: ObjectSchema = Joi.object({
   companyName,
   skills: tags,
   interests: tags,
+  // Interest university (non-students only); null removes it.
+  interestClubId: Joi.string().uuid().allow(null),
 }).min(1);
 
 export const completeDetailsSchema: ObjectSchema = Joi.object({
@@ -33,6 +35,8 @@ export const completeDetailsSchema: ObjectSchema = Joi.object({
   phoneCountry,
   skills: tags,
   interests: tags,
+  // Interest university (non-students only); null removes it.
+  interestClubId: Joi.string().uuid().allow(null),
   birthday: Joi.date().iso().less('now').greater('1900-01-01').required(),
   imageUrl: Joi.string().uri().max(2048),
   inviteCode: Joi.string().trim().uppercase().alphanum().min(6).max(12),
@@ -358,7 +362,7 @@ export const portalListProjectsQuerySchema: ObjectSchema = Joi.object({
 
 export const listProjectsQuerySchema: ObjectSchema = Joi.object({
   when: Joi.string().valid('UPCOMING', 'PAST').default('UPCOMING'),
-  where: Joi.string().valid('MY_CLUB', 'DISTRICT', 'ALL').default('MY_CLUB'),
+  where: Joi.string().valid('MY_CLUB', 'INTEREST', 'DISTRICT', 'ALL').default('MY_CLUB'),
   districtId: uuid,
   from: Joi.date().iso(),
   to: Joi.date().iso(),

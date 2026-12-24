@@ -176,6 +176,8 @@ export interface AllVolunteersSummary {
 }
 
 export interface ClubVolunteerDetails extends ClubVolunteer {
+  /** A university club that a Volunteer who isn't a student follows. */
+  interestUniversity?: string | null;
   positions: {
     current: VolunteerPosition[];
     history: VolunteerPosition[];
