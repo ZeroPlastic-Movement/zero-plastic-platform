@@ -20,7 +20,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   return (
     <PublicShell title="Privacy policy for ZeroPlastic One">
-      <p className="text-body-sm text-muted-foreground">Last updated 24 December 2026</p>
+      <p className="text-body-sm text-muted-foreground">Last updated 24 December 2026 (location details clarified)</p>
       <p className="text-body-md">
         ZeroPlastic One is the app for Volunteers of the Zero Plastic Movement. This page explains what the app
         collects, why, who can see it, and how to delete it. It covers the ZeroPlastic One app on iPhone and
@@ -43,8 +43,11 @@ export default function PrivacyPage() {
             certificates, recommendation letters, and the photos and notes you add to good deeds.
           </li>
           <li>
-            <strong>Location:</strong> your precise location only at the moment you check in or out of a project, to
-            confirm you&apos;re at the project site. The app doesn&apos;t track you in the background.
+            <strong>Location:</strong> your location (precise, or approximate if that&apos;s all you allow) only
+            when you check in or out of a project, to confirm you&apos;re at the project site, and when you choose to
+            add your location to a good deed. While a project&apos;s check-in is open, the app reads your location on
+            your phone to show how far you are from the site, but sends it only when you check in or out. The app
+            never uses location in the background.
           </li>
           <li>
             <strong>Messages:</strong> what you send with Tell the Founder, including any photos.
@@ -54,7 +57,7 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Photos come only from pictures you choose. The app has no ads, no advertising ID, and no third-party
+          Photos come only from pictures you choose or take with the camera. The app has no ads, no advertising ID, and no third-party
           analytics or tracking.
         </p>
       </Section>
