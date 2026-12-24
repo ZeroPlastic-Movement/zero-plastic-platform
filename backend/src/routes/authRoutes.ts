@@ -15,6 +15,8 @@ const router = Router();
 
 router.post('/email/request-code', validateBody(emailCodeRequestSchema), authController.requestEmailCode);
 router.post('/email/verify', validateBody(emailCodeVerifySchema), authController.verifyEmailCode);
+// Web page portal /delete-account/ (no app needed): emailed code, then the account is deleted.
+router.post('/email/delete-account', validateBody(emailCodeVerifySchema), authController.deleteAccountWithEmailCode);
 router.post('/google', validateBody(googleSignInSchema), authController.google);
 router.post('/apple', validateBody(appleSignInSchema), authController.apple);
 router.post('/refresh', validateBody(refreshSchema), authController.refresh);

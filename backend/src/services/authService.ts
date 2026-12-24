@@ -6,6 +6,7 @@ import { signAccessToken, signRefreshToken, verifyRefreshToken, hashToken } from
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from './identityProviders';
 import { BadRequestError, ForbiddenError, TooManyRequestsError, UnauthorizedError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { deleteOwnAccount } from './userService';
 
 // Volunteer sign-in for the mobile app: 6-digit email code, Google or Apple.
 // The same flow signs up new volunteers and signs in returning ones (design: Onboarding 2-4).
@@ -170,9 +171,8 @@ export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterS
 // Onboarding 4 (design copy): one message for a wrong or an expired code.
 const WRONG_CODE = 'That code is wrong or expired. Check your latest email or send a new code.';
 
-export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
-  const email = normalizeEmail(rawEmail);
-
+/** Checks the latest code sent to this email and uses it up; throws on a wrong or expired code. */
+async function consumeEmailCode(email: string, code: string): Promise<void> {
   const pending = await prisma.emailCode.findFirst({
     where: { email, consumedAt: null },
     orderBy: { createdAt: 'desc' },
@@ -187,9 +187,25 @@ export async function verifyEmailCode(rawEmail: string, code: string): Promise<S
     await prisma.emailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
     throw new BadRequestError(WRONG_CODE);
   }
-
   await prisma.emailCode.update({ where: { id: pending.id }, data: { consumedAt: new Date() } });
+}
+
+export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
+  const email = normalizeEmail(rawEmail);
+  await consumeEmailCode(email, code);
   return signInWithIdentity({ provider: 'EMAIL', providerUserId: email, email, emailVerified: true });
+}
+
+/**
+ * Delete an account from the web, without the app (Google Play rule: a page where people can ask
+ * for deletion). The emailed code proves the email; never creates an account. Same deletion as
+ * the app's "Delete my account". Answers the same whether or not an account exists.
+ */
+export async function deleteAccountWithEmailCode(rawEmail: string, code: string): Promise<void> {
+  const email = normalizeEmail(rawEmail);
+  await consumeEmailCode(email, code);
+  const user = await prisma.user.findFirst({ where: { email, deletedAt: null }, select: { id: true } });
+  if (user) await deleteOwnAccount(user.id);
 }
 
 export async function signInWithGoogle(idToken: string): Promise<SignInResult> {

@@ -14,6 +14,11 @@ export const requestEmailCode = asyncHandler(async (req, res) => {
   res.status(202).json({ message: 'Code sent', ...result });
 });
 
+export const deleteAccountWithEmailCode = asyncHandler(async (req, res) => {
+  await authService.deleteAccountWithEmailCode(req.body.email, req.body.code);
+  res.status(204).send();
+});
+
 export const verifyEmailCode = asyncHandler(async (req, res) => {
   const result = await authService.verifyEmailCode(req.body.email, req.body.code);
   res.status(200).json(result);

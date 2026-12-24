@@ -270,4 +270,31 @@ describeDb('Volunteer sign-in (database)', () => {
       expect(me.status).toBe(200);
     });
   });
+  describe('delete account from the web page', () => {
+    it('deletes the account for the emailed code, without creating accounts for unknown emails', async () => {
+      const email = 'leaving@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const signedIn = await request(app).post('/auth/email/verify').send({ email, code: lastCodeSentTo(email) });
+      expect(signedIn.status).toBe(200);
+      const userId = signedIn.body.user.id;
+
+      await ageCodes(email);
+      await request(app).post('/auth/email/request-code').send({ email });
+      expect((await request(app).post('/auth/email/delete-account').send({ email, code: '000000' })).status).toBe(400);
+      await request(app).post('/auth/email/delete-account').send({ email, code: lastCodeSentTo(email) }).expect(204);
+
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      expect(user?.deletedAt).toBeTruthy();
+      expect(user?.email).toBeNull();
+      // The old session is gone.
+      const refresh = await request(app).post('/auth/refresh').send({ refreshToken: signedIn.body.tokens.refreshToken });
+      expect(refresh.status).toBe(401);
+
+      // An email with no account gets the same answer and no account is made.
+      const stranger = 'nobody@example.org';
+      await request(app).post('/auth/email/request-code').send({ email: stranger });
+      await request(app).post('/auth/email/delete-account').send({ email: stranger, code: lastCodeSentTo(stranger) }).expect(204);
+      expect(await prisma.user.count({ where: { email: stranger } })).toBe(0);
+    });
+  });
 });
