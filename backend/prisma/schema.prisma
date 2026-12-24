@@ -447,6 +447,9 @@ model PortalRole {
   // Chapter coordinator, appointed by the super admin: ranks above the President and
   // approves the chapter's push messages.
   isCoordinator Boolean         @default(false)
+  // University advisor (e.g. a lecturer), appointed by the super admin: the same access as
+  // the Coordinator, for this one university club.
+  isAdvisor     Boolean         @default(false)
   createdAt     DateTime        @default(now())
 
   portalUser PortalUser @relation(fields: [portalUserId], references: [id], onDelete: Cascade)
@@ -576,7 +579,7 @@ model PortalRegistration {
   verifyTokenHash String?            @unique
   verifyExpiresAt DateTime?
   verifiedAt      DateTime?
-  // COORDINATOR | DISTRICT_DIRECTOR | PRESIDENT, set on approval.
+  // COORDINATOR | ADVISOR | DISTRICT_DIRECTOR | PRESIDENT, set on approval.
   approvedAs      String?
   portalUserId    String?            @db.Uuid
   decidedById     String?            @db.Uuid

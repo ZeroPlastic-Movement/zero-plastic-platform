@@ -202,7 +202,7 @@ export function ComposeDialog({
               <span className="block text-body-sm text-muted-foreground">
                 {canApprove
                   ? "You can approve pushes for this chapter, so it goes out straight away."
-                  : "Waits for the chapter's coordinator to approve. Nothing is sent until then."}
+                  : "Waits for the chapter's coordinator or advisor to approve. Nothing is sent until then."}
               </span>
             </span>
           </label>

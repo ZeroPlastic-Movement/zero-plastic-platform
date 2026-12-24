@@ -66,6 +66,20 @@ export const resendLink = asyncHandler(async (req, res) => {
   res.status(202).json({ message: 'Link sent' });
 });
 
+/** The body carries the role id, so the audit log can name who was appointed. */
+export const appointLeader = asyncHandler(async (req, res) => {
+  res.status(201).json(await portalAdminService.appointClubLeader(req.portalUser!.sub, req.params.clubId, req.body));
+});
+
+export const removeLeader = asyncHandler(async (req, res) => {
+  await portalAdminService.removeClubLeader(req.portalUser!.sub, req.params.clubId, req.params.roleId);
+  res.status(204).send();
+});
+
+export const searchAppointees = asyncHandler(async (req, res) => {
+  res.json(await portalAdminService.searchAppointees(String(req.query.q)));
+});
+
 export const demoStatus = asyncHandler(async (_req, res) => {
   res.json(await demoData.getDemoStatus());
 });

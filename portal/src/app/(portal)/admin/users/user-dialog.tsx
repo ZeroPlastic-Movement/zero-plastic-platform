@@ -34,6 +34,7 @@ function toDrafts(user: PortalUser | null): RoleDraft[] {
     title: r.title ?? "",
     isClubAdmin: r.isClubAdmin,
     isCoordinator: r.isCoordinator,
+    isAdvisor: r.isAdvisor ?? false,
   }));
 }
 
@@ -44,6 +45,7 @@ function toInput(roles: RoleDraft[]): RoleInput[] {
     title: r.title.trim() || null,
     isClubAdmin: r.scope === "CLUB" ? r.isClubAdmin : false,
     isCoordinator: r.scope === "CLUB" ? r.isCoordinator : false,
+    isAdvisor: r.scope === "CLUB" ? r.isAdvisor : false,
   }));
 }
 

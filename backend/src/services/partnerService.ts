@@ -1,7 +1,7 @@
 import { isProjectLeader, isProjectOverseer, notifyProjectLeaders, notifyProjectOverseers, scopeInclude, organiserName } from './projectAccess';
 import { ContributionType, Partner, PartnerStatus, Prisma, ProjectPartner } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, isDistrictLevel } from './portalAccess';
+import { COORDINATOR_ACCESS, PortalAccess, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyDistrictTeam, notifyPortalUsers } from './notificationService';
 
@@ -17,11 +17,11 @@ import { notifyDistrictTeam, notifyPortalUsers } from './notificationService';
 const EDITABLE = ['name', 'address', 'contactName', 'email', 'phone', 'logoUrl'] as const;
 type PartnerFields = Partial<Pick<Partner, (typeof EDITABLE)[number]>>;
 
-/** President or above of a chapter: its club admin or coordinator, or the District team. */
+/** President or above of a chapter: its club admin, coordinator or advisor, or the District team. */
 async function isPresidentOrAbove(access: PortalAccess, club: { id: string; districtId: string }) {
   if (isDistrictLevel(access, club.districtId)) return true;
   const role = await prisma.portalRole.findFirst({
-    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, OR: [{ isClubAdmin: true }, { isCoordinator: true }] },
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, OR: [{ isClubAdmin: true }, ...COORDINATOR_ACCESS.OR] },
     select: { id: true },
   });
   return !!role;

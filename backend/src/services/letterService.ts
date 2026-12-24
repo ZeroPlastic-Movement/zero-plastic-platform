@@ -186,7 +186,7 @@ async function signer(access: PortalAccess, clubId: string) {
   const user = await prisma.portalUser.findUniqueOrThrow({ where: { id: access.portalUserId }, include: { roles: true } });
   const club = await prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { name: true } });
   const role = user.roles.find((r) => r.scope === 'CLUB' && r.scopeId === clubId);
-  const title = role?.title || (role?.isCoordinator ? 'Coordinator' : role ? 'President' : user.isSuperAdmin ? 'Founder' : 'Chapter leader');
+  const title = role?.title || (role?.isCoordinator ? 'Coordinator' : role?.isAdvisor ? 'Advisor' : role ? 'President' : user.isSuperAdmin ? 'Founder' : 'Chapter leader');
   return { name: user.name, title: user.isSuperAdmin && !role ? `${title}, Zero Plastic Movement` : `${title}, ${club.name}` };
 }
 

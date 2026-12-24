@@ -1,6 +1,6 @@
 import { ClubMessage, MessageAudience, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, requireManagedClub } from './portalAccess';
+import { COORDINATOR_ACCESS, PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { notifyClubLeaders, notifyPortalUsers, notifyVolunteers } from './notificationService';
@@ -8,9 +8,9 @@ import { notifyClubLeaders, notifyPortalUsers, notifyVolunteers } from './notifi
 // Chapter messages (requirement from the product owner, 20 Dec 2026):
 // - A chapter's leaders message their own Volunteers only: everyone in the chapter, or those
 //   going to one of the chapter's projects. Never another chapter.
-// - In-app messages go out at once. Push messages wait for the chapter's coordinator (appointed
-//   by the super admin), then go to everyone in the audience.
-// - Chapters with no coordinator: their push messages go to the super admin to approve.
+// - In-app messages go out at once. Push messages wait for the chapter's coordinator or advisor
+//   (appointed by the super admin), then go to everyone in the audience.
+// - Chapters with neither: their push messages go to the super admin to approve.
 
 export interface MessageInput {
   title: string;
@@ -28,13 +28,13 @@ function requireSender(access: PortalAccess, clubId: string) {
 
 async function coordinatorIds(clubId: string) {
   const roles = await prisma.portalRole.findMany({
-    where: { scope: 'CLUB', scopeId: clubId, isCoordinator: true, portalUser: { status: 'ACTIVE' } },
+    where: { scope: 'CLUB', scopeId: clubId, ...COORDINATOR_ACCESS, portalUser: { status: 'ACTIVE' } },
     select: { portalUserId: true },
   });
   return roles.map((r) => r.portalUserId);
 }
 
-/** Who approves this chapter's push messages: its coordinators, else the super admins. */
+/** Who approves this chapter's push messages: its coordinators and advisors, else the super admins. */
 async function approverIds(clubId: string) {
   const coordinators = await coordinatorIds(clubId);
   if (coordinators.length) return coordinators;
@@ -166,7 +166,7 @@ export async function listClubMessages(access: PortalAccess, clubId: string) {
 /** Push messages waiting for this person: chapters they coordinate (the super admin sees every chapter). */
 export async function approvalsFor(access: PortalAccess) {
   const coordinated = await prisma.portalRole.findMany({
-    where: { portalUserId: access.portalUserId, scope: 'CLUB', isCoordinator: true },
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', ...COORDINATOR_ACCESS },
     select: { scopeId: true },
   });
   const where: Prisma.ClubMessageWhereInput = {

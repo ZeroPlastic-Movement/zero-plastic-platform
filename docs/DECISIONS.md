@@ -15,6 +15,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 | National team | super admin | sees every district and chapter | `portalAccess.ts` |
 | District Director (DD) | super admin | one district: reviews projects, reports, partners, points > 100; blacklists | `portalAccess.ts`, `projectAccess.ts` |
 | Coordinator | super admin | full leader access to one or more chapters; ranks above President; approves the chapter's push messages; awards manual points; appoints Exco/board | `PortalRole.isCoordinator` |
+| Advisor | super admin | university clubs only: a lecturer or similar from the university with the **same access as the Coordinator**, for that club only | `PortalRole.isAdvisor`, `COORDINATOR_ACCESS` |
 | President (club admin) | super admin | runs one chapter; manages co-leaders; registers partners | `PortalRole.isClubAdmin` |
 | Co-leader | President | helps run one chapter | `PortalRole` scope CLUB |
 | Project head | super admin | one national project only | `PortalRoleScope.PROJECT` |
@@ -22,7 +23,13 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 
 - Portal and volunteer app have **separate logins**. Portal accounts are only ever created by the
   super admin, either directly or by approving a registration (below).
-- Only the Coordinator and President of a chapter get portal access.
+- Only the Coordinator, Advisor, President and co-leaders of a chapter get portal access.
+- **Club advisors (24 Dec 2026).** The super admin appoints a club's Coordinator and Advisor at the top of
+  the portal's Exco and board page: pick a portal account or a Volunteer of any club, or type in someone new
+  (a portal account is created and a set-password link emailed). It never changes their own club or student
+  verification, so an advisor can stay in their district club. An Advisor also approves push messages, but
+  isn't on the Sunday Coordinators meeting list, and never gets a district club's reach over other chapters.
+  Volunteers see the Advisor's name and contact with the club's leaders in the app. Test: `advisors.db.test.ts`.
 
 ## Districts and chapters (decided 20 Dec 2026)
 
@@ -96,7 +103,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   study status (undergraduate, graduated, not a university student), university and current workplace.
 - The person confirms their email (link valid 48 hours). Only then does the registration reach the
   super admin, who gets a needs-action notification.
-- The super admin approves it as **Coordinator** (one or more chapters), **District Director** (one or
+- The super admin approves it as **Coordinator** (one or more chapters), **Advisor** (one or more university clubs), **District Director** (one or
   more districts) or **President** (one chapter), or rejects it with an optional reason (emailed).
 - Approval creates the portal account and emails a set-password link; access starts once the password is
   set. No password is stored for a registration that is never approved.

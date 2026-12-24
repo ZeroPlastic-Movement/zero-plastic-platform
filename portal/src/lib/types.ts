@@ -7,6 +7,8 @@ export interface PortalRole {
   title: string | null;
   isClubAdmin: boolean;
   isCoordinator: boolean;
+  /** University advisor: Coordinator access to this club only. */
+  isAdvisor?: boolean;
 }
 
 export interface PortalUser {
@@ -47,6 +49,7 @@ export interface RoleInput {
   title?: string | null;
   isClubAdmin?: boolean;
   isCoordinator?: boolean;
+  isAdvisor?: boolean;
 }
 
 export interface DistrictDetails extends District {
@@ -90,24 +93,13 @@ export interface ClubDetails {
 }
 
 export type VolunteerStatus =
-  | "PENDING"
-  | "ACTIVE"
-  | "SUSPENDED"
-  | "REJECTED"
-  | "REMOVED"
-  | "LEFT";
+  "PENDING" | "ACTIVE" | "SUSPENDED" | "REJECTED" | "REMOVED" | "LEFT";
 
 export type StudentVerifyStatus =
-  | "NOT_VERIFIED"
-  | "WAITING"
-  | "VERIFIED"
-  | "REJECTED";
+  "NOT_VERIFIED" | "WAITING" | "VERIFIED" | "REJECTED";
 
 export type VolunteerType =
-  | "UNIVERSITY_STUDENT"
-  | "PROFESSIONAL"
-  | "CORPORATE"
-  | "OTHER";
+  "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
 
 export interface ClubVolunteer {
   volunteerType?: VolunteerType | null;
@@ -217,15 +209,9 @@ export type ProjectStatus =
 
 export type ProjectFormat = "IN_PERSON" | "ONLINE";
 export type ProjectRejectReason =
-  | "BRAND_NOT_ALLOWED"
-  | "MISSING_DETAILS"
-  | "DATE_OR_LOCATION"
-  | "OTHER";
+  "BRAND_NOT_ALLOWED" | "MISSING_DETAILS" | "DATE_OR_LOCATION" | "OTHER";
 export type ProjectCancelReason =
-  | "WEATHER"
-  | "LOCATION_NOT_AVAILABLE"
-  | "NOT_ENOUGH_VOLUNTEERS"
-  | "OTHER";
+  "WEATHER" | "LOCATION_NOT_AVAILABLE" | "NOT_ENOUGH_VOLUNTEERS" | "OTHER";
 
 export interface ProjectReview {
   id: string;
@@ -395,11 +381,7 @@ export interface ProjectVolunteers {
 }
 
 export type ReportListStatus =
-  | "DUE"
-  | "OVERDUE"
-  | "WAITING_FOR_REVIEW"
-  | "NEEDS_CHANGES"
-  | "APPROVED";
+  "DUE" | "OVERDUE" | "WAITING_FOR_REVIEW" | "NEEDS_CHANGES" | "APPROVED";
 
 export type ReportSection =
   | "ATTENDANCE"
@@ -589,10 +571,7 @@ export interface PointsOverview {
 
 export type GemClaimStatus = "WAITING" | "APPROVED" | "REJECTED";
 export type GemRejectReason =
-  | "PHOTOS_DONT_SHOW_ACT"
-  | "ALREADY_CLAIMED"
-  | "NOT_KINDNESS"
-  | "OTHER";
+  "PHOTOS_DONT_SHOW_ACT" | "ALREADY_CLAIMED" | "NOT_KINDNESS" | "OTHER";
 export type GemActivity = "COLLECTING" | "QUIET" | "STOPPED" | "NONE";
 
 export interface GemClaim {
@@ -963,11 +942,7 @@ export interface BonusAward {
 
 export type PartnerStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type ContributionType =
-  | "MONEY"
-  | "IN_KIND"
-  | "VENUE"
-  | "MEDIA"
-  | "OTHER";
+  "MONEY" | "IN_KIND" | "VENUE" | "MEDIA" | "OTHER";
 
 export interface PartnerFields {
   name: string;
