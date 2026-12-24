@@ -266,10 +266,19 @@ export function ChapterPage() {
             </p>
           </div>
           {user.isSuperAdmin && !deactivated ? (
-            <Button onClick={() => setOpen("leader")}>
-              <PlusIcon />
-              Assign leader
-            </Button>
+            <div className="flex flex-wrap gap-3">
+              <Button variant="outline" asChild>
+                <Link href={`/exco/?clubId=${club.id}`}>
+                  {club.type === "UNIVERSITY"
+                    ? "Coordinator and Advisor"
+                    : "Coordinator"}
+                </Link>
+              </Button>
+              <Button onClick={() => setOpen("leader")}>
+                <PlusIcon />
+                Assign leader
+              </Button>
+            </div>
           ) : null}
         </div>
         {club.leaders.length === 0 ? (

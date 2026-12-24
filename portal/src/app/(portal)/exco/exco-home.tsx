@@ -34,6 +34,7 @@ import type {
   PositionStatus,
 } from "@/lib/types";
 import { AppointDialog } from "./appoint-dialog";
+import { ClubLeads } from "./club-leads";
 
 type Pending = { p: ClubPosition; status: "SUSPENDED" | "REMOVED" } | null;
 
@@ -65,6 +66,7 @@ export function ExcoHome() {
   const requested = params.get("clubId");
   const clubId =
     clubs?.find((c) => c.id === requested)?.id ?? clubs?.[0]?.id ?? null;
+  const selected = clubs?.find((c) => c.id === clubId) ?? null;
   const term = params.get("term");
 
   useEffect(() => {
@@ -118,7 +120,7 @@ export function ExcoHome() {
     <div className="mx-auto max-w-[1000px] space-y-6">
       <PageHeader
         title="Exco and board"
-        description="Each chapter's officials for the year (Jan 1 to Dec 31). The chapter's coordinator or the District Director appoints them after interviews."
+        description="Each chapter's officials for the year (Jan 1 to Dec 31). The chapter's coordinator, advisor or District Director appoints them after interviews."
         actions={
           <>
             {clubs && clubs.length > 1 && clubId ? (
@@ -169,6 +171,14 @@ export function ExcoHome() {
       />
       <FormError message={error} />
 
+      {selected ? (
+        <ClubLeads
+          key={selected.id}
+          club={selected}
+          canAppoint={user?.isSuperAdmin ?? false}
+        />
+      ) : null}
+
       {clubs && !clubId ? (
         <Empty
           title="No chapter yet"
@@ -192,8 +202,8 @@ export function ExcoHome() {
           </p>
           {!page.canManage ? (
             <p className="text-body-sm text-muted-foreground">
-              Only the chapter&apos;s coordinator or the District Director can
-              appoint or change officials.
+              Only the chapter&apos;s coordinator, advisor or District Director
+              can appoint or change officials.
             </p>
           ) : null}
           {page.items.length ? (

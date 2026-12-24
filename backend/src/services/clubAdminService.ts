@@ -716,6 +716,7 @@ export async function listLeaders(access: PortalAccess, clubId: string) {
       title: r.title,
       isClubAdmin: r.isClubAdmin,
       isCoordinator: r.isCoordinator,
+      isAdvisor: r.isAdvisor,
       accountStatus: r.portalUser.status,
       addedAt: r.createdAt,
     })),
@@ -743,6 +744,7 @@ async function requireCoLeaderRole(clubId: string, roleId: string) {
   // Design: the club admin row has no actions here (the super admin changes it on Portal users).
   if (role.isClubAdmin) throw new ForbiddenError('The club admin is changed by the super admin.');
   if (role.isCoordinator) throw new ForbiddenError('The coordinator is changed by the super admin.');
+  if (role.isAdvisor) throw new ForbiddenError('The advisor is changed by the super admin.');
   return role;
 }
 

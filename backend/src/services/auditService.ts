@@ -95,6 +95,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/clubs/:clubId/activate': 'Activated a chapter',
   'DELETE /portal/clubs/:clubId': 'Deleted a chapter',
   'POST /portal/clubs/:clubId/leaders': 'Added a chapter leader',
+  'POST /portal/admin/clubs/:clubId/leaders': 'Appointed a chapter Coordinator or Advisor',
+  'DELETE /portal/admin/clubs/:clubId/leaders/:roleId': 'Removed a chapter Coordinator or Advisor',
   'PATCH /portal/clubs/:clubId/leaders/:roleId': 'Changed a chapter leader',
   'DELETE /portal/clubs/:clubId/leaders/:roleId': 'Removed a chapter leader',
   'PUT /portal/clubs/:clubId/alerts': 'Changed chapter alert settings',
@@ -464,7 +466,7 @@ async function volunteerName(userId: string): Promise<string | null> {
 
 async function describeRoles(
   isSuperAdmin: boolean,
-  roles: Array<{ scope: string; scopeId: string | null; title: string | null; isCoordinator: boolean }>,
+  roles: Array<{ scope: string; scopeId: string | null; title: string | null; isCoordinator: boolean; isAdvisor: boolean }>,
 ): Promise<string> {
   const parts: string[] = [];
   if (isSuperAdmin) parts.push('Super admin');
@@ -475,7 +477,7 @@ async function describeRoles(
       parts.push(`${r.title ?? 'District Director'}${d ? ` (${d.name})` : ''}`);
     } else if (r.scope === 'CLUB') {
       const c = r.scopeId ? await prisma.club.findUnique({ where: { id: r.scopeId }, select: { name: true } }) : null;
-      const title = r.isCoordinator ? 'Coordinator' : (r.title ?? 'Chapter leader');
+      const title = r.isCoordinator ? 'Coordinator' : r.isAdvisor ? 'Advisor' : (r.title ?? 'Chapter leader');
       parts.push(`${title}${c ? ` (${c.name})` : ''}`);
     } else if (r.scope === 'PROJECT') {
       const p = r.scopeId ? await prisma.project.findUnique({ where: { id: r.scopeId }, select: { title: true } }) : null;

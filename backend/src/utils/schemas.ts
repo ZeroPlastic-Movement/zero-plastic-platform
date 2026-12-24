@@ -86,6 +86,7 @@ const portalRole = Joi.object({
   title: Joi.string().trim().max(80).allow('', null),
   isClubAdmin: Joi.boolean(),
   isCoordinator: Joi.boolean(),
+  isAdvisor: Joi.boolean(),
 });
 
 export const portalLoginSchema: ObjectSchema = Joi.object({
@@ -235,6 +236,18 @@ const leaderTitle = Joi.string().trim().min(2).max(60).required();
 export const addLeaderSchema: ObjectSchema = Joi.object({
   email: Joi.string().trim().email().max(254).required(),
   title: leaderTitle,
+});
+
+export const appointLeaderSchema: ObjectSchema = Joi.object({
+  role: Joi.string().valid('COORDINATOR', 'ADVISOR').required(),
+  email: Joi.string().trim().lowercase().email().max(254).required(),
+  // Needed only when the email has no portal account yet.
+  name: Joi.string().trim().min(2).max(120),
+  phone: Joi.string().trim().max(30).allow(''),
+});
+
+export const appointeesQuerySchema: ObjectSchema = Joi.object({
+  q: Joi.string().trim().min(2).max(120).required(),
 });
 
 export const updateLeaderSchema: ObjectSchema = Joi.object({
@@ -711,7 +724,7 @@ export const registrationsQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const approveRegistrationSchema: ObjectSchema = Joi.object({
-  as: Joi.string().valid('COORDINATOR', 'DISTRICT_DIRECTOR', 'PRESIDENT').required(),
+  as: Joi.string().valid('COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT').required(),
   clubIds: Joi.array().items(Joi.string().uuid()).max(60).default([]),
   districtIds: Joi.array().items(Joi.string().uuid()).max(25).default([]),
 });

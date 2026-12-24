@@ -12,7 +12,7 @@ import { notifyPortalUsers } from './notificationService';
 // a registration is a request, and the account is created when it is approved.
 
 const VERIFY_TTL_HOURS = 48;
-export const APPROVE_AS = ['COORDINATOR', 'DISTRICT_DIRECTOR', 'PRESIDENT'] as const;
+export const APPROVE_AS = ['COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT'] as const;
 export type ApproveAs = (typeof APPROVE_AS)[number];
 
 export interface RegistrationInput {
@@ -173,6 +173,7 @@ async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[])
   if (as === 'PRESIDENT' && new Set(clubIds).size > 1) throw new BadRequestError('A President can lead only one chapter.');
   const found = await prisma.club.count({ where: { id: { in: clubIds }, deletedAt: null } });
   if (found !== new Set(clubIds).size) throw new BadRequestError('We couldn’t find that chapter.');
+  if (as === 'ADVISOR') return [...new Set(clubIds)].map((id) => ({ scope: 'CLUB', scopeId: id, title: 'Advisor', isAdvisor: true }));
   return [...new Set(clubIds)].map((id) =>
     as === 'COORDINATOR'
       ? { scope: 'CLUB', scopeId: id, title: 'Coordinator', isCoordinator: true }

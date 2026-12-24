@@ -13,7 +13,7 @@ export function formatLkr(n: number | null): string {
   return n === null ? "" : `LKR ${n.toLocaleString("en-LK")}`;
 }
 
-/** President or above of a chapter (club admin or coordinator), or district level. */
+/** President or above of a chapter (club admin, coordinator or advisor), or district level. */
 export function isPresidentOrAbove(
   user: PortalUser,
   club: { id: string; districtId: string },
@@ -24,7 +24,7 @@ export function isPresidentOrAbove(
       (r) =>
         r.scope === "CLUB" &&
         r.scopeId === club.id &&
-        (r.isClubAdmin || r.isCoordinator),
+        (r.isClubAdmin || r.isCoordinator || r.isAdvisor),
     )
   );
 }
@@ -37,7 +37,8 @@ export function canRegisterPartners(user: PortalUser): boolean {
       (r) =>
         r.scope === "NATIONAL" ||
         r.scope === "DISTRICT" ||
-        (r.scope === "CLUB" && (r.isClubAdmin || r.isCoordinator)),
+        (r.scope === "CLUB" &&
+          (r.isClubAdmin || r.isCoordinator || r.isAdvisor)),
     )
   );
 }

@@ -21,6 +21,7 @@ export interface RoleDraft {
   title: string;
   isClubAdmin: boolean;
   isCoordinator: boolean;
+  isAdvisor: boolean;
 }
 
 export const SCOPE_LABEL: Record<PortalRoleScope, string> = {
@@ -45,6 +46,7 @@ export function newRoleDraft(): RoleDraft {
     title: "",
     isClubAdmin: false,
     isCoordinator: false,
+    isAdvisor: false,
   };
 }
 
@@ -109,6 +111,7 @@ export function RolesEditor({
                     scopeId: "",
                     isClubAdmin: false,
                     isCoordinator: false,
+                    isAdvisor: false,
                   })
                 }
               >
@@ -144,7 +147,17 @@ export function RolesEditor({
                   </Label>
                   <Select
                     value={role.scopeId}
-                    onValueChange={(scopeId) => update(role.key, { scopeId })}
+                    onValueChange={(scopeId) =>
+                      update(role.key, {
+                        scopeId,
+                        // Only university clubs have an advisor.
+                        ...(clubs.some(
+                          (c) => c.id === scopeId && c.type === "DISTRICT",
+                        )
+                          ? { isAdvisor: false }
+                          : {}),
+                      })
+                    }
                   >
                     <SelectTrigger
                       id={`target-${role.key}`}
@@ -216,7 +229,7 @@ export function RolesEditor({
             </p>
           ) : null}
 
-          <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3">
+          <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-3">
             <div className="space-y-2">
               <Label htmlFor={`title-${role.key}`}>Position (Optional)</Label>
               <Input
@@ -250,6 +263,23 @@ export function RolesEditor({
                   }
                 />
                 Coordinator
+              </label>
+            ) : null}
+            {role.scope === "CLUB" &&
+            clubs.some(
+              (c) => c.id === role.scopeId && c.type === "UNIVERSITY",
+            ) ? (
+              <label
+                className="mt-7 flex items-center gap-2 text-body-md"
+                title="From the university. Same access as the Coordinator, for this club only"
+              >
+                <Checkbox
+                  checked={role.isAdvisor}
+                  onCheckedChange={(v) =>
+                    update(role.key, { isAdvisor: v === true })
+                  }
+                />
+                Advisor
               </label>
             ) : null}
           </div>

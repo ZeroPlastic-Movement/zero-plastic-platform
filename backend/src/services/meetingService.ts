@@ -450,13 +450,14 @@ export async function clubMeetingRecord(access: PortalAccess, clubId: string, te
   const pNames = await portalNames(meetings.flatMap((m) => m.records.map((r) => r.recordedById)));
   const roles = await prisma.portalRole.findMany({
     where: { portalUserId: { in: [...pNames.keys()] } },
-    select: { portalUserId: true, scope: true, isCoordinator: true },
+    select: { portalUserId: true, scope: true, isCoordinator: true, isAdvisor: true },
   });
   const roleOf = (id: string) => {
     const r = roles.filter((x) => x.portalUserId === id);
     if (r.some((x) => x.scope === 'NATIONAL')) return 'National team';
     if (r.some((x) => x.scope === 'DISTRICT')) return 'District Director';
     if (r.some((x) => x.isCoordinator)) return 'Coordinator';
+    if (r.some((x) => x.isAdvisor)) return 'Advisor';
     return null;
   };
 
