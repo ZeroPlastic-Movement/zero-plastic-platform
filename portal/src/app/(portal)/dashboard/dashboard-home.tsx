@@ -91,7 +91,11 @@ export function DashboardHome() {
   );
 
   if (!user) return null;
-  const firstName = user.name.split(/\s+/)[0];
+  // "Dr Anjali Silva" is greeted as "Dr Anjali", not "Dr".
+  const firstName =
+    user.name
+      .trim()
+      .match(/^(?:(?:dr|prof|rev|ven|mr|mrs|ms)\.?\s+)*\S+/i)?.[0] ?? user.name;
   const districtParam = params.get("districtId");
   const districtId =
     districtParam ?? (national ? null : (ddDistricts[0] ?? null));

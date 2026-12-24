@@ -35,6 +35,7 @@ export interface ClubLeader {
   title: string | null;
   isClubAdmin: boolean;
   isCoordinator: boolean;
+  isAdvisor?: boolean;
   accountStatus: "ACTIVE" | "DISABLED";
 }
 
@@ -70,7 +71,7 @@ export function CoLeaders({ clubId }: { clubId: string }) {
   if (!data) return <Skeleton className="h-64 w-full" />;
 
   const coLeaders = data.leaders.filter(
-    (l) => !l.isClubAdmin && !l.isCoordinator,
+    (l) => !l.isClubAdmin && !l.isCoordinator && !l.isAdvisor,
   );
 
   return (
@@ -120,6 +121,8 @@ export function CoLeaders({ clubId }: { clubId: string }) {
             </span>
             {l.isCoordinator ? (
               <Badge data-tone="brand">Coordinator</Badge>
+            ) : l.isAdvisor ? (
+              <Badge data-tone="brand">Advisor</Badge>
             ) : l.isClubAdmin ? (
               <Badge data-tone="navy">Club admin</Badge>
             ) : data.canManage ? (

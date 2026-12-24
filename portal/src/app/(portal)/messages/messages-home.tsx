@@ -29,9 +29,11 @@ type Tab = "sent" | "approvals";
 
 export function isApprover(user: {
   isSuperAdmin: boolean;
-  roles: { isCoordinator: boolean }[];
+  roles: { isCoordinator: boolean; isAdvisor?: boolean }[];
 }) {
-  return user.isSuperAdmin || user.roles.some((r) => r.isCoordinator);
+  return (
+    user.isSuperAdmin || user.roles.some((r) => r.isCoordinator || r.isAdvisor)
+  );
 }
 
 export function canMessage(user: {
@@ -144,7 +146,7 @@ export function MessagesHome() {
     <div className="mx-auto max-w-[1000px] space-y-6">
       <PageHeader
         title="Messages"
-        description="Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator approves them."
+        description="Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
         actions={
           <>
             {sendable.length > 1 && clubId ? (
@@ -200,7 +202,7 @@ export function MessagesHome() {
             <p className="text-body-sm text-muted-foreground">
               {page.coordinators.length
                 ? `Push messages are approved by ${page.coordinators.join(", ")}.`
-                : "This chapter has no coordinator yet, so the super admin approves push messages."}
+                : "This chapter has no coordinator or advisor yet, so the super admin approves push messages."}
             </p>
             {page.items.length ? (
               <ul className="space-y-3">

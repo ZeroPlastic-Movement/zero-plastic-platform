@@ -24,6 +24,8 @@ import excellenceRoutes from './excellenceRoutes';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
+  appointLeaderSchema,
+  appointeesQuerySchema,
   createPartnerSchema,
   updatePartnerSchema,
   listPartnersQuerySchema,
@@ -157,6 +159,10 @@ router.post('/admin/users', validateBody(portalCreateUserSchema), portal.createU
 router.patch('/admin/users/:id', validateBody(portalUpdateUserSchema), portal.updateUser);
 router.put('/admin/users/:id/roles', validateBody(portalSetRolesSchema), portal.setRoles);
 router.post('/admin/users/:id/resend-link', portal.resendLink);
+// A chapter's Coordinator and (university clubs) Advisor.
+router.get('/admin/appointees', validateQuery(appointeesQuerySchema), portal.searchAppointees);
+router.post('/admin/clubs/:clubId/leaders', validateBody(appointLeaderSchema), portal.appointLeader);
+router.delete('/admin/clubs/:clubId/leaders/:roleId', portal.removeLeader);
 router.get('/admin/demo-data', portal.demoStatus);
 router.post('/admin/demo-data', portal.createDemo);
 router.delete('/admin/demo-data', portal.removeDemo);

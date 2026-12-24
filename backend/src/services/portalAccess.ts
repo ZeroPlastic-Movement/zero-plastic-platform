@@ -1,5 +1,9 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '../utils/errors';
+
+/** Club roles with Coordinator access: the Coordinator, and the university's Advisor (same access, that club only). */
+export const COORDINATOR_ACCESS = { OR: [{ isCoordinator: true }, { isAdvisor: true }] } satisfies Prisma.PortalRoleWhereInput;
 
 /** What a portal user may manage, loaded from their roles on each request. */
 export interface PortalAccess {
@@ -30,7 +34,7 @@ export async function loadPortalAccess(portalUserId: string): Promise<PortalAcce
 
 /**
  * A district club runs the other clubs of its district (product owner, 20 Dec 2026): its
- * President and Coordinator also lead every chapter in that district.
+ * President and Coordinator also lead every chapter in that district. Advisors never get this reach.
  */
 export async function districtClubReach(roles: Array<{ scope: string; scopeId: string | null; isClubAdmin: boolean; isCoordinator: boolean }>) {
   const ids = roles.filter((r) => r.scope === 'CLUB' && r.scopeId && (r.isClubAdmin || r.isCoordinator)).map((r) => r.scopeId!);
@@ -73,11 +77,11 @@ export async function requireDistrictClub(access: PortalAccess, clubId: string) 
   return club;
 }
 
-/** The chapter's coordinator, or its District Director / national team / super admin. */
+/** The chapter's coordinator or advisor, or its District Director / national team / super admin. */
 export async function isCoordinatorOrAbove(access: PortalAccess, club: { id: string; districtId: string }) {
   if (isDistrictLevel(access, club.districtId)) return true;
   const role = await prisma.portalRole.findFirst({
-    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, isCoordinator: true },
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, ...COORDINATOR_ACCESS },
     select: { id: true },
   });
   return !!role;
@@ -86,7 +90,7 @@ export async function isCoordinatorOrAbove(access: PortalAccess, club: { id: str
 export async function requireCoordinatorClub(access: PortalAccess, clubId: string) {
   const club = await requireManagedClub(access, clubId);
   if (!(await isCoordinatorOrAbove(access, club))) {
-    throw new ForbiddenError('Only the chapter’s coordinator or the District Director can do this.');
+    throw new ForbiddenError('Only the chapter’s coordinator, its advisor or the District Director can do this.');
   }
   return club;
 }

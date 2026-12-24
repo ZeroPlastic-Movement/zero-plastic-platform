@@ -52,7 +52,7 @@ interface SignupLink {
 }
 
 type RegStatus = "PENDING" | "APPROVED" | "REJECTED";
-type ApproveAs = "COORDINATOR" | "DISTRICT_DIRECTOR" | "PRESIDENT";
+type ApproveAs = "COORDINATOR" | "ADVISOR" | "DISTRICT_DIRECTOR" | "PRESIDENT";
 
 interface Registration {
   id: string;
@@ -82,6 +82,7 @@ const STUDY_LABEL: Record<Registration["studyStatus"], string> = {
 
 const AS_LABEL: Record<ApproveAs, string> = {
   COORDINATOR: "Coordinator",
+  ADVISOR: "Advisor",
   DISTRICT_DIRECTOR: "District Director",
   PRESIDENT: "Chapter President",
 };
@@ -493,7 +494,11 @@ function ReviewForm({
       as === "DISTRICT_DIRECTOR"
         ? districts.map((d) => ({ id: d.id, name: d.name, sub: "" }))
         : clubs
-            .filter((c) => c.status === "ACTIVE")
+            .filter(
+              (c) =>
+                c.status === "ACTIVE" &&
+                (as !== "ADVISOR" || c.type === "UNIVERSITY"),
+            )
             .map((c) => ({ id: c.id, name: c.name, sub: c.district.name }));
     const q = search.trim().toLowerCase();
     return q
@@ -607,9 +612,11 @@ function ReviewForm({
                   <span className="text-body-sm text-muted-foreground">
                     {value === "COORDINATOR"
                       ? "one or more chapters"
-                      : value === "DISTRICT_DIRECTOR"
-                        ? "one or more districts"
-                        : "one chapter"}
+                      : value === "ADVISOR"
+                        ? "one or more university clubs"
+                        : value === "DISTRICT_DIRECTOR"
+                          ? "one or more districts"
+                          : "one chapter"}
                   </span>
                 </label>
               ))}

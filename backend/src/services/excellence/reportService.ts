@@ -882,7 +882,7 @@ export async function submitReport(access: PortalAccess, projectId: string, inpu
   }
   await prisma.excellenceReport.update({ where: { id: report.id }, data: { declaration: input.declaration, declaredAt: now, declaredById: access.portalUserId } });
   const roleTitle = await prisma.portalRole.findFirst({ where: { portalUserId: access.portalUserId, OR: [{ scope: 'CLUB', scopeId: viewer.project.clubId ?? undefined }, { scope: 'PROJECT', scopeId: projectId }] } });
-  const declaredRole = access.superAdmin ? 'Super admin' : roleTitle?.isCoordinator ? 'Coordinator' : roleTitle?.isClubAdmin ? 'President' : roleTitle?.title ?? (roleTitle?.scope === 'PROJECT' ? 'Project head' : 'Chapter leader');
+  const declaredRole = access.superAdmin ? 'Super admin' : roleTitle?.isCoordinator ? 'Coordinator' : roleTitle?.isAdvisor ? 'Advisor' : roleTitle?.isClubAdmin ? 'President' : roleTitle?.title ?? (roleTitle?.scope === 'PROJECT' ? 'Project head' : 'Chapter leader');
   const snap = await snapshot(projectId);
   const previous = await prisma.excellenceReportVersion.findFirst({ where: { reportId: report.id }, orderBy: { version: 'desc' } });
   const resubmit = report.status === 'CLARIFICATION_REQUESTED';
