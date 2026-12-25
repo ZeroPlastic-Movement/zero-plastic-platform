@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Empty, ErrorState, IconButton, LinkText, ListSkeleton, Row, TopBar, Txt, useToast } from '@/components/ui';
+import { Empty, ErrorState, IconButton, LinkText, ListSkeleton, Row, TopBar, Txt, useBottomGap, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
 import { openLink } from '@/lib/links';
@@ -12,6 +12,7 @@ import { useApi } from '@/lib/useApi';
 // Notifications (Journey 10): unread rows have a fill and a dot; tapping opens the related screen.
 export default function Notifications() {
   const toast = useToast();
+  const bottomGap = useBottomGap();
   const { data, error, loading, reload, refresh, refreshing, setData } = useApi<{ items: Notification[]; unread: number }>('/notifications');
 
   async function open(n: Notification) {
@@ -51,7 +52,7 @@ export default function Notifications() {
           data={data?.items ?? []}
           keyExtractor={(n) => n.id}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
-          contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8), gap: space(2), flexGrow: 1 }}
+          contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: space(8) + bottomGap, gap: space(2), flexGrow: 1 }}
           ListEmptyComponent={<Empty icon="bell" title="No notifications yet" body="We’ll let you know about new projects, points and gem claims here." />}
           renderItem={({ item: n }) => (
             <Pressable

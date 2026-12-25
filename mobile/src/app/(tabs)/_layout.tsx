@@ -2,6 +2,7 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Redirect, Tabs } from 'expo-router';
 import { useEffect } from 'react';
 import type { ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { registerPush } from '@/lib/push';
 import { homeFor, useSession } from '@/lib/session';
 import { colors, fonts } from '@/lib/theme';
@@ -9,6 +10,9 @@ import { colors, fonts } from '@/lib/theme';
 // Bottom navigation: Home, Projects, Club, Gems, Profile.
 export default function TabsLayout() {
   const { status, me, club } = useSession();
+  const insets = useSafeAreaInsets();
+  // Keeps the labels above the phone's own navigation buttons or swipe bar.
+  const below = Math.max(insets.bottom, 8);
   useEffect(() => {
     if (status === 'signedIn') void registerPush();
   }, [status]);
@@ -26,7 +30,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.white,
-        tabBarStyle: { backgroundColor: colors.brandDark, borderTopWidth: 0, height: 72, paddingTop: 8 },
+        tabBarStyle: { backgroundColor: colors.brandDark, borderTopWidth: 0, height: 64 + below, paddingTop: 8, paddingBottom: below },
         tabBarLabelStyle: { fontFamily: fonts.regular, fontSize: 12, marginTop: 4 },
       }}
     >

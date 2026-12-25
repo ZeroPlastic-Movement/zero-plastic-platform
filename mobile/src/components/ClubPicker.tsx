@@ -19,6 +19,7 @@ import {
   Sheet,
   Tag,
   Txt,
+  useBottomGap,
 } from "./ui";
 
 /**
@@ -43,6 +44,7 @@ export function ClubPicker({
   }) => void;
   allowTypeFilter?: boolean;
 }) {
+  const bottomGap = useBottomGap();
   const [q, setQ] = useState("");
   const [districtId, setDistrictId] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<ClubType | null>(type ?? null);
@@ -165,7 +167,7 @@ export function ClubPicker({
           keyExtractor={(c) => c.id}
           contentContainerStyle={{
             paddingHorizontal: space(4),
-            paddingBottom: space(8),
+            paddingBottom: space(8) + bottomGap,
             gap: space(3),
           }}
           ListEmptyComponent={

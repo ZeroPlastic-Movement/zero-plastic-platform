@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        src: [before, after]
+        src: [after]
     defaults:
       run:
         working-directory: mobile

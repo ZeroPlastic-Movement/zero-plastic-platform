@@ -59,8 +59,25 @@ def s_email():
     to_signin(); tap('you@example.com'); sh('input text a@example.com'); sh('input keyevent 111'); tap('Continue with email'); wait('6-digit'); sh('input text 123456'); return wait('First name|Full name|[Yy]our details|About you|Tell us',25)
 def s_unknown():
     fresh(); wait('.',10); time.sleep(5); sh(f"am start -a android.intent.action.VIEW -d 'zeroplastic:///nothing-here' {P}"); time.sleep(4); return not find('Unmatched',dump())
+def bounds(pat):
+    x=dump(); 
+    for m in re.finditer(r'<node [^>]*>',x):
+        n=m.group(0)
+        if re.search(' text="'+pat+'"',n): return re.search(r'bounds="([^"]*)"',n).group(1)
+def s_nav():
+    to_signin(); tap('you@example.com'); sh('input text b@example.com'); sh('input keyevent 111'); tap('Continue with email'); wait('6-digit'); sh('input text 123456')
+    r=wait('^Projects$',30)
+    for i in range(3):
+        a=find('(?i)^(while using the app|allow|don.t allow)$',dump())
+        if a: sh('input tap %d %d'%a); time.sleep(1)
+    for mode in ['threebutton','gestural']:
+        sh(f'cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.{mode}'); time.sleep(6)
+        for page in ['home','founder','notifications']:
+            sh(f"am start -a android.intent.action.VIEW -d 'zeroplastic:///{page}' {P}"); time.sleep(4); shot(f'{mode}-{page}')
+            if page=='home': print('   ',mode,'label',bounds('Projects'),'screen',sh('wm size').strip(),'navbar',re.findall(r'type=navigationBars frame=(\[[^ ]*)',sh('dumpsys window'))[:1],flush=True)
+    return r
 bad=0
-for n in sys.argv[2:] or ['warm','cold','deny','back','recents','email','unknown']:
+for n in sys.argv[2:] or ['warm','cold','deny','back','recents','email','unknown','nav']:
     t0=time.time()
     try: ok=bool(globals()['s_'+n]()); extra=texts()
     except Exception as e: ok=False; extra=repr(e)[:400]
