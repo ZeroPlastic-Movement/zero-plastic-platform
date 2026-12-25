@@ -6,6 +6,7 @@ jest.mock('../../services/identityProviders', () => ({
 
 import request from 'supertest';
 import app from '../../app';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { sendEmail } from '../../config/mailer';
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../../services/identityProviders';
@@ -34,6 +35,56 @@ describeDb('Volunteer sign-in (database)', () => {
   });
   afterAll(async () => {
     await prisma.$disconnect();
+  });
+
+  describe('app store review account', () => {
+    const email = 'store.review@example.org';
+    const verify = (code: string, as = email) => request(app).post('/auth/email/verify').send({ email: as, code });
+    beforeEach(() => {
+      env.reviewAccount = { email, code: '482913' };
+    });
+    afterEach(() => {
+      env.reviewAccount = { email: '', code: '' };
+    });
+
+    it('signs in with the fixed code, more than once, and sends no email', async () => {
+      const sent = await request(app).post('/auth/email/request-code').send({ email });
+      expect(sent.status).toBe(202);
+      expect(mockSendEmail).not.toHaveBeenCalled();
+      const first = await verify('482913');
+      expect(first.status).toBe(200);
+      const again = await verify('482913', 'Store.Review@Example.org');
+      expect(again.status).toBe(200);
+      expect(again.body.user.id).toBe(first.body.user.id);
+    });
+
+    it('never opens another account with the fixed code', async () => {
+      await request(app).post('/auth/email/request-code').send({ email: 'v@example.org' });
+      const code = lastCodeSentTo('v@example.org');
+      if (code !== '482913') expect((await verify('482913', 'v@example.org')).status).toBe(400);
+    });
+
+    it('stops after 10 wrong tries in an hour, even with the right code', async () => {
+      for (let i = 0; i < 10; i += 1) expect((await verify('000000')).status).toBe(400);
+      expect((await verify('482913')).status).toBe(429);
+    });
+
+    it('does not delete the account from the web page with the fixed code', async () => {
+      await verify('482913');
+      const del = await request(app).post('/auth/email/delete-account').send({ email, code: '482913' });
+      expect(del.status).toBe(400);
+      expect(await prisma.user.count({ where: { email, deletedAt: null } })).toBe(1);
+    });
+
+    it('is refused for a portal user and off when the code is missing or not 6 digits', async () => {
+      await prisma.portalUser.create({ data: { email, name: 'Leader' } });
+      expect((await verify('482913')).status).toBe(400);
+      await prisma.portalUser.deleteMany({ where: { email } });
+      env.reviewAccount = { email, code: '' };
+      expect((await verify('482913')).status).toBe(400);
+      await request(app).post('/auth/email/request-code').send({ email });
+      expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('email code', () => {
