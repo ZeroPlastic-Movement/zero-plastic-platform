@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { AuthProvider, User } from '@prisma/client';
+import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { sendEmail } from '../config/mailer';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, hashToken } from '../utils/jwt';
@@ -16,6 +17,7 @@ export const CODE_TTL_MINUTES = 10;
 export const CODE_MAX_ATTEMPTS = 5;
 export const CODE_RESEND_SECONDS = 60;
 export const CODE_MAX_PER_HOUR = 5;
+export const REVIEW_MAX_WRONG_PER_HOUR = 10;
 const REFRESH_TOKEN_TTL_DAYS = 30;
 
 export interface AuthTokens {
@@ -131,8 +133,42 @@ async function signInWithIdentity(input: {
   return { user: toSafeUser(updated), tokens, isNewUser, needsDetails: !updated.detailsCompletedAt };
 }
 
+/** The app store review account (REVIEW_ACCOUNT_EMAIL + REVIEW_ACCOUNT_CODE); off unless both are valid. */
+function isReviewAccount(email: string): boolean {
+  const { email: reviewEmail, code } = env.reviewAccount;
+  return !!reviewEmail && /^\d{6}$/.test(code) && email === reviewEmail;
+}
+
+/**
+ * Checks the review account's fixed code. Unlike an emailed code it can be used again, so several
+ * reviewers can sign in. Wrong tries are capped per hour, so guessing it isn't practical.
+ */
+async function checkReviewCode(email: string, code: string): Promise<void> {
+  // A portal user's email must never open with a fixed code, even if it is set by mistake.
+  if (await prisma.portalUser.findUnique({ where: { email }, select: { id: true } })) {
+    logger.error('REVIEW_ACCOUNT_EMAIL belongs to a portal user, so review sign-in is refused.');
+    throw new BadRequestError(WRONG_CODE);
+  }
+  const wrongTries = await prisma.emailCode.count({
+    where: { email, attempts: { gt: 0 }, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+  });
+  if (wrongTries >= REVIEW_MAX_WRONG_PER_HOUR) {
+    throw new TooManyRequestsError('Too many wrong tries. Please try again in an hour.');
+  }
+  if (!codesMatch(code, hashToken(env.reviewAccount.code))) {
+    // Recorded as an already used code: it only counts the wrong try.
+    const now = new Date();
+    await prisma.emailCode.create({
+      data: { email, codeHash: hashToken(generateCode()), attempts: 1, expiresAt: now, consumedAt: now },
+    });
+    throw new BadRequestError(WRONG_CODE);
+  }
+}
+
 export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterSeconds: number }> {
   const email = normalizeEmail(rawEmail);
+  // Reviewers use the fixed code, so nothing is sent.
+  if (isReviewAccount(email)) return { resendAfterSeconds: CODE_RESEND_SECONDS };
 
   const recent = await prisma.emailCode.findMany({
     where: { email, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
@@ -192,7 +228,8 @@ async function consumeEmailCode(email: string, code: string): Promise<void> {
 
 export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
   const email = normalizeEmail(rawEmail);
-  await consumeEmailCode(email, code);
+  if (isReviewAccount(email)) await checkReviewCode(email, code);
+  else await consumeEmailCode(email, code);
   return signInWithIdentity({ provider: 'EMAIL', providerUserId: email, email, emailVerified: true });
 }
 

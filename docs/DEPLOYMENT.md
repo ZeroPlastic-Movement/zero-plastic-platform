@@ -28,6 +28,7 @@ In production the app refuses to start if any required one is missing.
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | bucket API keys |
 | `STORAGE_PUBLIC_URL` | `https://media.<your-domain>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | any SMTP service, for sign-in codes and portal password links |
+| `REVIEW_ACCOUNT_EMAIL`, `REVIEW_ACCOUNT_CODE` | optional: one ordinary Volunteer account that app store reviewers open with a fixed 6-digit code (no email is sent); empty = off. Never a real person's email |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | OAuth client ids of the mobile app (comma-separated) |
 | `PORTAL_URL` | web portal address, used in "set your password" links |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | optional: Firebase service account JSON (or base64) to send phone pushes; empty = pushes only logged |

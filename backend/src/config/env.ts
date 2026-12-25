@@ -30,6 +30,12 @@ export const env = {
     smtpPassword: process.env.SMTP_PASSWORD || '',
     from: process.env.EMAIL_FROM || 'Zero Plastic <no-reply@example.org>',
   },
+  // One ordinary Volunteer account that app store reviewers sign in to with a fixed 6-digit code,
+  // because they can't receive our emails. Off unless both are set. Never use a real person's email.
+  reviewAccount: {
+    email: (process.env.REVIEW_ACCOUNT_EMAIL || '').trim().toLowerCase(),
+    code: (process.env.REVIEW_ACCOUNT_CODE || '').trim(),
+  },
   // OAuth client IDs the mobile app uses (comma-separated: iOS, Android, web).
   google: {
     clientIds: list(process.env.GOOGLE_CLIENT_IDS),
