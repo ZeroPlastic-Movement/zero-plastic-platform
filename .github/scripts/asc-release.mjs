@@ -213,6 +213,22 @@ try {
   }
 } catch (e) { log(`Review details: ${e.message.slice(0, 300)}`); }
 
+// The Feed counts as social media in Apple's age rating questions (product owner's answer, 25 Dec 2026): 13+.
+if (hasFeed) {
+  try {
+    const open = (await asc('GET', `/v1/apps/${APP_ID}/appInfos`)).data.find((i) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED'].includes(i.attributes.state ?? i.attributes.appStoreState));
+    if (!open) throw new Error('no app info can be edited right now');
+    let age = (await asc('GET', `/v1/appInfos/${open.id}/ageRatingDeclaration`)).data;
+    if (MODE !== 'check' && !age.attributes.socialMedia)
+      age = (await asc('PATCH', `/v1/ageRatingDeclarations/${age.id}`, { data: { type: 'ageRatingDeclarations', id: age.id, attributes: { socialMedia: true } } })).data;
+    log(`Age rating question "Social media": ${age.attributes.socialMedia ? 'yes' : 'no'}`);
+    if (!age.attributes.socialMedia) missing.push('age rating answer "Social media: yes"');
+  } catch (e) {
+    log(`Age rating: ${e.message.slice(0, 300)}`);
+    missing.push('age rating answer "Social media: yes"');
+  }
+}
+
 // Release by hand after approval (so demo data can be removed first), unless RELEASE_TYPE says otherwise.
 log(`Release type: ${version.attributes.releaseType}`);
 if (MODE !== 'check' && process.env.RELEASE_TYPE && version.attributes.releaseType !== process.env.RELEASE_TYPE) {
