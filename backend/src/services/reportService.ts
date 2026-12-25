@@ -2,7 +2,9 @@ import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } fr
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
-import { attendanceCounts, attendanceRows, pointsFor } from './participationService';
+import { attendanceCounts, attendanceRows } from './participationService';
+import { hasContributionMarks, policyOf } from './markingPolicy';
+import { Earner, MarksInput, checkMarksInput, confirmMarks, correctMarks, earnersFor, lockProject, marksView, saveDraft } from './marksService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
@@ -154,7 +156,9 @@ export async function getReport(access: PortalAccess, projectId: string, now = n
     // Comments on the latest send-back are shown inline; older ones move to history.
     comments: report ? report.comments.filter((c) => c.round === report.round).map(commentView) : [],
     earlierComments: report ? report.comments.filter((c) => c.round < report.round).map(commentView) : [],
-    attendance: { counts: attendanceCounts(rows), volunteers: rows },
+    attendance: { counts: attendanceCounts(rows), stepMinutes: policyOf(project).stepMinutes, volunteers: rows },
+    // Stars, committee ratings and marks (projects created from 25 Dec 2026). Null: the earlier rules.
+    marks: await marksView(access, project, rows, { review: reviewer && report?.status === 'WAITING_FOR_REVIEW', reviewer }),
     feedback: feedbackSummary(feedback),
   };
 }
@@ -259,8 +263,9 @@ export async function fixAttendance(
   const length = project.durationMinutes ?? 0;
   let minutes = input.status === 'NO_SHOW' ? 0 : (input.minutes ?? length);
   if (minutes < 0 || minutes > length) throw new BadRequestError(`Minutes must be between 0 and ${length}.`);
-  minutes = Math.floor(minutes / 15) * 15;
-  if (input.status !== 'NO_SHOW' && minutes === 0) throw new BadRequestError('A Volunteer who attended needs at least 15 minutes.');
+  const step = policyOf(project).stepMinutes;
+  minutes = Math.floor(minutes / step) * step;
+  if (input.status !== 'NO_SHOW' && minutes === 0) throw new BadRequestError(`A Volunteer who attended needs at least ${step} ${step === 1 ? 'minute' : 'minutes'}.`);
   await prisma.$transaction(async (tx) => {
     await tx.attendanceFix.upsert({
       where: { projectId_userId: { projectId, userId } },
@@ -285,7 +290,7 @@ export async function setFeedbackHighlighted(access: PortalAccess, projectId: st
 
 async function notifyApproved(
   project: ProjectScope & { title: string | null; fixedPoints: number | null },
-  earners: Array<{ userId: string; minutes: number; points: number }>,
+  earners: Earner[],
   before: Map<string, { points: number }>,
 ) {
   await notifyProjectLeaders(project, 'REPORT_REVIEWED', {
@@ -297,7 +302,9 @@ async function notifyApproved(
   for (const r of earners) {
     await notifyVolunteers([r.userId], 'POINTS_ADDED', {
       title: `${r.points} points added`,
-      body: `Your points for ${project.title} are approved.`,
+      body: r.contribution
+        ? `${project.title}: ${r.participation} for taking part and ${r.contribution} for your work on the committee.`
+        : `Your points for ${project.title} are approved.`,
       link: 'points',
     });
     const was = levelFor(before.get(r.userId)?.points ?? 0).level;
@@ -337,57 +344,74 @@ export async function sendBack(
   return getReport(access, projectId, now);
 }
 
-/** Approve: points reach every Volunteer who attended (10 per hour, 15-minute steps). */
 /**
- * Who gets volunteer points when a report is approved. In person: everyone who attended, for the
- * time they were there. Online (webinar, seminar): only the organizing committee, for the whole
- * project time; people who joined online get no points.
+ * Approve: points reach every Volunteer who attended. Under the newer marks rules the reviewer also gives
+ * the project its stars and rates each committee Volunteer, in the same step.
  */
-async function pointEarners(
-  project: { id: string; format: Project['format'] | null; durationMinutes: number | null; fixedPoints: number | null },
-  rows: Array<{ userId: string; status: string | null; minutes: number }>,
-) {
-  if (project.format !== 'ONLINE') {
-    return rows
-      .filter((r) => (r.status === 'ATTENDED' || r.status === 'LEFT_EARLY') && r.minutes > 0)
-      .map((r) => ({ userId: r.userId, minutes: r.minutes, points: pointsFor(r.minutes, project) }));
-  }
-  const minutes = project.durationMinutes ?? 0;
-  const committee = await prisma.projectRole.findMany({ where: { projectId: project.id }, select: { userId: true } });
-  const ids = [...new Set(committee.map((c) => c.userId))];
-  return minutes > 0
-    ? ids.map((userId) => ({ userId, minutes, points: pointsFor(minutes, { fixedPoints: project.fixedPoints }) }))
-    : [];
-}
-
-export async function approveReport(access: PortalAccess, projectId: string, now = new Date()) {
+export async function approveReport(access: PortalAccess, projectId: string, input: Partial<MarksInput> = {}, now = new Date()) {
   const project = await loadCompleted(access, projectId, now);
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId } });
   if (!report || report.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Only reports waiting for review can be approved.');
+  const marks = hasContributionMarks(project) ? await checkMarksInput(access, project, input) : null;
   const rows = await attendanceRows(project, now);
-  const earners = await pointEarners(project, rows);
+  const earners = await earnersFor(project, rows, marks);
   const before = await addedTotals(earners.map((r) => r.userId));
   await prisma.$transaction(async (tx) => {
-    await tx.projectReport.update({ where: { id: report.id }, data: { status: 'APPROVED', approvedAt: now, approvedById: access.portalUserId } });
+    await lockProject(tx, projectId);
+    // Only from the status that was checked, so a second click can't give the points twice.
+    const done = await tx.projectReport.updateMany({ where: { id: report.id, status: 'WAITING_FOR_REVIEW' }, data: { status: 'APPROVED', approvedAt: now, approvedById: access.portalUserId } });
+    if (!done.count) throw new ConflictError('This report was already approved or sent back. Reload the page.');
     for (const r of earners) {
+      const data = { minutes: r.minutes, points: r.points, participation: r.participation, contribution: r.contribution, addedAt: now };
       await tx.pointsEntry.upsert({
         where: { userId_projectId: { userId: r.userId, projectId } },
-        create: { userId: r.userId, projectId, minutes: r.minutes, points: r.points, addedAt: now },
-        update: { minutes: r.minutes, points: r.points, status: 'ADDED', addedAt: now },
+        create: { userId: r.userId, projectId, ...data },
+        update: { ...data, status: 'ADDED' },
       });
     }
+    if (marks) await confirmMarks(tx, access, projectId, marks, earners, now);
+    const sum = (key: 'points' | 'participation' | 'contribution') => earners.reduce((s, r) => s + (r[key] ?? 0), 0);
     await record(tx, projectId, access.portalUserId, 'REPORT_APPROVED', {
       volunteers: earners.length,
-      points: earners.reduce((s, r) => s + r.points, 0),
+      points: sum('points'),
+      ...(marks ? { stars: marks.stars, participation: sum('participation'), contribution: sum('contribution') } : {}),
     });
-  });
+  }, { timeout: 30_000 });
   // 500 points unlocks the certificate; the app shows its popup on the next open.
   await issueDueCertificates(earners.map((r) => r.userId), now);
   logger.info(`Report for project ${projectId} approved; points for ${earners.length} volunteers`);
   await notifyApproved(project, earners, before);
   // A Volunteer's first verified activity earns whoever invited them their referral gems.
   for (const r of earners) await rewardInviter(r.userId, now);
+  return getReport(access, projectId, now);
+}
+
+/** Keeps the reviewer's stars and ratings for later. Gives no marks. */
+export async function saveMarksDraft(access: PortalAccess, projectId: string, input: { stars?: number | null; ratings?: MarksInput['ratings'] }, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  requireReviewer(access, project);
+  const report = await prisma.projectReport.findUnique({ where: { projectId } });
+  if (report?.status !== 'WAITING_FOR_REVIEW') throw new ConflictError('Ratings can only be saved while the report waits for review.');
+  await saveDraft(access, project, input);
+  return getReport(access, projectId, now);
+}
+
+/** Corrects stars or ratings after the marks were given, with a reason. */
+export async function correctReportMarks(access: PortalAccess, projectId: string, input: { stars: number; ratings: MarksInput['ratings']; reason: string }, now = new Date()) {
+  const project = await loadCompleted(access, projectId, now);
+  requireReviewer(access, project);
+  const changes = await correctMarks(access, project, input, now);
+  // Up over 500 gives the certificate; back under 500 it is withdrawn, like any other change of points.
+  await issueDueCertificates(changes.map((c) => c.userId), now);
+  for (const c of changes) {
+    const diff = c.to - c.from;
+    await notifyVolunteers([c.userId], 'POINTS_ADDED', {
+      title: `Your marks were corrected: ${diff > 0 ? '+' : '−'}${Math.abs(diff)}`,
+      body: `Contribution marks for ${project.title}: ${c.from} to ${c.to}. Reason: ${input.reason}`,
+      link: 'points',
+    });
+  }
   return getReport(access, projectId, now);
 }
 

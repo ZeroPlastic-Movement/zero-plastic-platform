@@ -6,6 +6,7 @@ import { logger } from '../utils/logger';
 import { notifyProjectLeaders, isProjectOverseer } from './projectAccess';
 import { notifyVolunteers } from './notificationService';
 import { issueDueCertificates } from './pointsService';
+import { recordSuspension } from './marksService';
 import * as audit from './auditService';
 import { getProject, loadForPortal } from './projectService';
 
@@ -81,6 +82,7 @@ export async function suspendProject(access: PortalAccess, projectId: string, re
       data: { status: 'SUSPENDED', suspendedAt: now, suspendedById: access.portalUserId, suspendReason: why },
     });
     await tx.pointsEntry.updateMany({ where: { projectId, status: 'ADDED' }, data: { status: 'REVERSED' } });
+    await recordSuspension(tx, 'REVERSAL', entries, access.portalUserId, why);
     for (const b of bonuses) {
       await tx.bonusPoints.updateMany({ where: { id: b.id, status: b.status }, data: { status: 'REVERSED', reversedFrom: b.status } });
     }
@@ -145,6 +147,7 @@ export async function liftSuspension(access: PortalAccess, projectId: string, re
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', suspendedAt: null, suspendedById: null, suspendReason: null } });
     await tx.pointsEntry.updateMany({ where: { projectId, status: 'REVERSED' }, data: { status: 'ADDED' } });
+    await recordSuspension(tx, 'RESTORE', entries, access.portalUserId, why);
     for (const b of bonuses) {
       await tx.bonusPoints.updateMany({ where: { id: b.id, status: 'REVERSED' }, data: { status: (b.reversedFrom ?? 'ADDED') as BonusStatus, reversedFrom: null } });
     }

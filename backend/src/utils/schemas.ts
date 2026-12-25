@@ -457,6 +457,17 @@ export const fixAttendanceSchema: ObjectSchema = Joi.object({
 
 export const highlightSchema: ObjectSchema = Joi.object({ highlighted: Joi.boolean().required() });
 
+// Stars and committee ratings (projects under the newer marks rules; older ones send nothing).
+const oneToFive = Joi.number().integer().min(1).max(5);
+const committeeRatings = Joi.array().items(Joi.object({ userId: uuid.required(), rating: oneToFive.required() })).unique('userId').max(200);
+export const approveReportSchema: ObjectSchema = Joi.object({ stars: oneToFive, ratings: committeeRatings });
+export const marksDraftSchema: ObjectSchema = Joi.object({ stars: oneToFive.allow(null), ratings: committeeRatings.default([]) });
+export const correctMarksSchema: ObjectSchema = Joi.object({
+  stars: oneToFive.required(),
+  ratings: committeeRatings.required(),
+  reason: Joi.string().trim().min(10).max(500).required(),
+});
+
 export const sendBackSchema: ObjectSchema = Joi.object({
   comments: Joi.array()
     .min(1)

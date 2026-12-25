@@ -754,6 +754,7 @@ export function ReportEditor() {
           projectId={projectId}
           row={fixRow}
           durationMinutes={page.project.durationMinutes ?? 0}
+          stepMinutes={page.attendance.stepMinutes}
           onClose={() => setFixRow(null)}
           onSaved={(res) => {
             setPage({ ...page, attendance: res.attendance });

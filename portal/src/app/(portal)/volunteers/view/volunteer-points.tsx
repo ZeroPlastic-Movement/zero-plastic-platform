@@ -60,6 +60,26 @@ export function PointsSide({
         <Stat label="Hours" value={fmt(points.hours)} />
         <Stat label="Projects" value={fmt(points.projects)} />
       </div>
+      {points.breakdown ? (
+        <dl className="space-y-1.5 rounded-md border bg-card p-4 text-body-sm">
+          {(
+            [
+              ["Participation marks", points.breakdown.participation, true],
+              ["Contribution marks", points.breakdown.contribution, true],
+              ["Extra points", points.breakdown.extra, false],
+              ["Earlier points", points.breakdown.earlierThisApp, false],
+              ["Old app", points.breakdown.oldApp, false],
+            ] as const
+          )
+            .filter(([, n, always]) => always || n)
+            .map(([label, n]) => (
+              <div key={label} className="flex justify-between gap-3">
+                <dt>{label}</dt>
+                <dd className="text-contrast">{fmt(n)}</dd>
+              </div>
+            ))}
+        </dl>
+      ) : null}
       {points.oldApp?.projects ? (
         <p className="text-body-sm">
           Includes {fmt(points.oldApp.points)} points from{" "}
@@ -250,6 +270,15 @@ export function PointsHistory({
                       ? `${i.reason}${i.addedBy ? ` · Added by ${i.addedBy}` : ""}`
                       : hoursLabel(i.minutes)}
                   </p>
+                  {i.participation != null && i.contribution ? (
+                    <p className="text-body-sm">
+                      {fmt(i.participation)} participation +{" "}
+                      {fmt(i.contribution)} contribution
+                      {i.committee
+                        ? ` (${i.committee.title}, ${i.committee.rating}/5)`
+                        : ""}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <Badge

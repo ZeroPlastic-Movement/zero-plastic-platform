@@ -4,7 +4,7 @@ import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
-import { describeDb, resetDatabase } from './helpers';
+import { describeDb, resetDatabase, useEarlierRules } from './helpers';
 
 type Auth = Record<string, string>;
 const DAY = 24 * 60 * 60 * 1000;
@@ -81,6 +81,7 @@ describeDb('National projects (database)', () => {
     const headAuth = { Authorization: `Bearer ${signPortalAccessToken({ sub: head.body.id, superAdmin: false })}` };
     expect((await request(app).post('/portal/admin/users').set(admin).send({ email: 'x@example.org', name: 'X', roles: [{ scope: 'PROJECT', scopeId: colomboClub.id }] })).status).toBe(400);
 
+    await useEarlierRules(id);
     // Drafts: head and national team only.
     expect((await request(app).get(`/portal/projects/${id}`).set(westernDD.auth)).status).toBe(404);
     expect((await request(app).get(`/portal/projects/${id}`).set(president)).status).toBe(403);
@@ -145,6 +146,7 @@ describeDb('National projects (database)', () => {
     const created = await request(app).post('/portal/national-projects').set(team).send(body).expect(201);
     const id = created.body.id;
     expect(created.body).toMatchObject({ isNational: true, club: null, districts: [], organiser: { kind: 'NATIONAL' } });
+    await useEarlierRules(id);
     const published = await request(app).post(`/portal/projects/${id}/submit`).set(team).expect(200);
     expect(published.body).toMatchObject({ status: 'APPROVED', fixedPoints: 40 });
     expect(published.body.history.map((h: { type: string }) => h.type)).toEqual(['CREATED', 'PUBLISHED']);
@@ -191,7 +193,7 @@ describeDb('National projects (database)', () => {
     expect((await request(app).get('/portal/reports').set(westernDD.auth).expect(200)).body.waiting).toEqual([]);
     expect((await request(app).get('/portal/reports').set(team).expect(200)).body.waiting).toHaveLength(1);
     expect((await request(app).post(`/portal/projects/${id}/report/approve`).set(westernDD.auth)).status).toBe(403);
-    await request(app).post(`/portal/projects/${id}/report/approve`).set(team).expect(200);
+    await request(app).post(`/portal/projects/${id}/report/approve`).set(team).send({ stars: 4, ratings: [] }).expect(200);
     const mine = await request(app).get('/users/me/points').set(v.auth).expect(200);
     expect(JSON.stringify(mine.body)).toContain('ZeroPlastic National Movement');
   });

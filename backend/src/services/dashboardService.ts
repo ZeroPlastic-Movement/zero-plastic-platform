@@ -54,7 +54,7 @@ const inMonth = (month: Month) => ({ gte: month.start, lt: month.end });
 
 // ---------- shared numbers ----------
 
-type Clocked = Pick<Project, 'id' | 'startAt' | 'durationMinutes'>;
+type Clocked = Pick<Project, 'id' | 'startAt' | 'durationMinutes' | 'markingPolicy'>;
 
 /** Attended minutes per project (attendance, with leader fixes taking over), like the report's attendance table. */
 export async function minutesByProject(projects: Clocked[], now = new Date()): Promise<Map<string, number>> {

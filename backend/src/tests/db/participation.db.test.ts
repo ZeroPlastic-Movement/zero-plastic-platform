@@ -14,7 +14,7 @@ const PIN = { latitude: 6.838, longitude: 79.863 };
 
 describe('attendance maths', () => {
   const start = new Date('2027-01-10T03:00:00Z');
-  const p = { startAt: start, durationMinutes: 180 };
+  const p = { startAt: start, durationMinutes: 180, markingPolicy: 1 };
   it('measures distance', () => {
     expect(distanceMeters(6.838, 79.863, 6.838, 79.863)).toBe(0);
     // ~0.001 deg latitude is ~111 m
@@ -25,8 +25,8 @@ describe('attendance maths', () => {
     expect(attendedMinutes(p, { checkedInAt: early, checkedOutAt: null }, new Date(start.getTime() + 5 * 60 * MIN))).toBe(180);
     expect(attendedMinutes(p, { checkedInAt: new Date(start.getTime() + 10 * MIN), checkedOutAt: new Date(start.getTime() + 70 * MIN) }, start)).toBe(60);
     expect(attendedMinutes(p, { checkedInAt: start, checkedOutAt: new Date(start.getTime() + 44 * MIN) }, start)).toBe(30);
-    expect(pointsFor(180)).toBe(30);
-    expect(pointsFor(45)).toBe(7.5);
+    expect(pointsFor(180, p)).toBe(30);
+    expect(pointsFor(45, p)).toBe(7.5);
   });
   it('works out the status from the clock', () => {
     const during = new Date(start.getTime() + 60 * MIN);
@@ -60,6 +60,7 @@ describeDb('RSVP and event day (database)', () => {
       data: {
         clubId,
         status: 'APPROVED',
+        markingPolicy: 1,
         title: 'Beach clean-up',
         format: 'IN_PERSON',
         startAt,

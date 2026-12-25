@@ -64,3 +64,12 @@ export async function resetGemTable(): Promise<void> {
     await prisma.gemActivity.updateMany({ where: { name }, data: { gems, compulsory: false, archivedAt: null } });
   }
 }
+
+/** Makes a project created through the API one from before 25 Dec 2026. The guard that blocks this in real use is lifted for one statement. */
+export async function useEarlierRules(projectId: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.$executeRaw`ALTER TABLE "projects" DISABLE TRIGGER "projects_marking_policy_guard"`,
+    prisma.project.update({ where: { id: projectId }, data: { markingPolicy: 1 } }),
+    prisma.$executeRaw`ALTER TABLE "projects" ENABLE TRIGGER "projects_marking_policy_guard"`,
+  ]);
+}

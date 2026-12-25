@@ -145,6 +145,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/projects/:projectId/report/submit': 'Sent a report for review',
   'POST /portal/projects/:projectId/report/send-back': 'Sent a report back',
   'POST /portal/projects/:projectId/report/approve': 'Approved a report (points given)',
+  'PUT /portal/projects/:projectId/report/marks': 'Saved draft stars and committee ratings',
+  'POST /portal/projects/:projectId/report/marks/correct': 'Corrected contribution marks',
   'PUT /portal/projects/:projectId/attendance/:userId': 'Fixed a Volunteer attendance (hours)',
   'PUT /portal/projects/:projectId/feedback/:feedbackId': 'Highlighted feedback',
   'POST /portal/clubs/:clubId/bonus-points': 'Added manual points',

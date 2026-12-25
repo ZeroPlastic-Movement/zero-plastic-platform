@@ -51,7 +51,8 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 
 ## Points
 
-- 10 points per hour attended, counted in 15-minute steps. Points stay Pending until the report is approved.
+- Projects created from 25 Dec 2026: 1 mark a minute plus committee marks, see "Marks scheme" at the end of this log.
+- Projects created before that: 10 points per hour attended, counted in 15-minute steps. Points stay Pending until the report is approved.
 - A project may have **fixed points** per attending Volunteer instead: the President may suggest a number,
   the DD sets or changes it on approval. Test: `pointsSites.db.test.ts`.
 - **Manual points**: Coordinator and above (not President), with a reason, no cap. An award over 100
@@ -177,7 +178,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 ## Volunteer points vs gems, and online projects (Nish, 20 Dec 2026)
 
 - **Volunteer points = volunteer marks = volunteer hours.** One thing, earned only by taking part in an
-  approved project held in person (10 points an hour, or the District Director's set number).
+  approved project held in person (for projects before 25 Dec 2026: 10 points an hour, or the District Director's set number).
 - **Online projects (webinars, seminars): people who join get no points.** Only the project's organizing
   committee earns, for the whole project time, when the report is approved. The app shows 0 possible
   points for online attendees. Code: `pointEarners` in `reportService.ts`, `pointsFor` in
@@ -436,7 +437,7 @@ who did what, kept forever.
 - No automatic check-out on a trail: someone who never checks out at the finish shows "Didn't check out
   at finish" (NO_CHECK_OUT) and earns nothing until a leader marks them finished with Fix attendance
   (reason required, in the audit log). That is also the override for a dead phone or bad GPS.
-- Points: 10 per hour from check-in to check-out, in 15-minute steps, as for every project.
+- Points: for the time from check-in to check-out, with the same rules as every project.
 - App: after check-in, a "Head to the finish" bar with the distance and a Maps link; Check out sends the
   location. Code: `participationService.ts` (`trailCheckOut`); test `trail.db.test.ts`.
 
@@ -544,6 +545,32 @@ who did what, kept forever.
 - Never commit the old file or real records. Tests use invented people.
 - Code: `old_app_*` tables, `oldAppImport.ts`, `oldAppService.ts`, portal `/old-app/`. Tests: `oldApp.db.test.ts`,
   `oldAppImport.test.ts`.
+
+## Marks scheme for projects created from 25 Dec 2026 (approved 25 Dec 2026)
+
+- **Who it covers** (founder): every project created on or after 25 Dec 2026, Sri Lanka time. Earlier projects keep the
+  earlier rules for good, also when their report is approved later. `projects.markingPolicy` holds the version (1 or 2);
+  a database trigger stops anyone changing it. A project created on 25 Dec whose points were given before the release
+  stays on version 1.
+- **Participation marks**: 1 verified minute = 1 mark, counted to the minute. No set number of points per project.
+- **Contribution marks**: organizing committee only. Project stars (1 to 5) x 50 x the Volunteer's rating (1 to 5) / 5.
+  3 stars and 3/5 = 90. A committee Volunteer who wasn't at the project can still get them.
+- **Online projects**: people who join get nothing. The committee gets the project's length as participation marks, plus
+  contribution marks.
+- **Who rates** (founder): the District Director (national team for national projects), together with the report review.
+  Stars and everyone's rating are needed, a preview is shown, then the marks are given once. The Project Excellence
+  score out of 100 is separate and doesn't change marks.
+- **No self-approval**: a reviewer who is on the committee (same email), or who sent the report, can't give its marks.
+  The super admin may approve a report they sent, but not rate themselves.
+- **Corrections**: stars and ratings can be corrected later with a reason. The difference is added as a new line, the
+  Volunteer is told, and a certificate follows the 500 rule. Participation marks don't change.
+- **Record**: `mark_transactions` has one row per Volunteer and kind of mark, and one for each correction, suspension and
+  lifted suspension. Rows can't be edited. Its sum is the Volunteer's total from these projects.
+- **Earlier marks**: never recalculated and never split. The app shows them as "Earlier marks", the old app apart. The
+  migration compares every Volunteer's totals before and after itself, and stops if one differs.
+- **Unchanged**: levels, the 500 certificate, Kindness Gems, extra points given by hand by Coordinators and above.
+- App versions up to 2.0.2 get the project's full marks in `fixedPoints`, so they show the right number.
+- Code: `markingPolicy.ts`, `marksService.ts`, portal `/reports/marks/`, app `points.tsx`. Tests: `newMarks.db.test.ts`.
 
 ## Verified tick on profile pictures (requested 25 Dec 2026)
 
