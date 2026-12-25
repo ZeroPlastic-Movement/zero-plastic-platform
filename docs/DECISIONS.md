@@ -90,6 +90,11 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - Chapters message only their own Volunteers (all, or those going to a project). No cross-chapter messages.
 - In-app messages send at once. Push needs the chapter Coordinator's approval, or the super admin's when
   the chapter has no Coordinator. Test: `messages.db.test.ts`.
+- **Messages to every Volunteer (25 Dec 2026).** Super admins only, checked by the API (`/portal/admin/messages`),
+  on the "All Volunteers" tab of the portal's Messages page. It shows in every active Volunteer's app list and as a
+  phone alert on every phone signed in to the app. The sender sees how many people it reaches and confirms, because
+  it can't be taken back. Sent from "ZeroPlastic National Movement". Volunteers can switch these phone alerts off in
+  the app (its own switch, on by default); the message still shows in their list. Test: `movementMessages.db.test.ts`.
 
 ## Partners
 

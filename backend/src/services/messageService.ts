@@ -3,7 +3,8 @@ import { prisma } from '../config/prisma';
 import { COORDINATOR_ACCESS, PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { notifyClubLeaders, notifyPortalUsers, notifyVolunteers } from './notificationService';
+import { everyoneReach, listForEveryone, notifyClubLeaders, notifyPortalUsers, notifyVolunteers, pushToEveryone } from './notificationService';
+import { NATIONAL_ORGANISER } from './projectAccess';
 
 // Chapter messages (requirement from the product owner, 20 Dec 2026):
 // - A chapter's leaders message their own Volunteers only: everyone in the chapter, or those
@@ -11,6 +12,7 @@ import { notifyClubLeaders, notifyPortalUsers, notifyVolunteers } from './notifi
 // - In-app messages go out at once. Push messages wait for the chapter's coordinator or advisor
 //   (appointed by the super admin), then go to everyone in the audience.
 // - Chapters with neither: their push messages go to the super admin to approve.
+// - Super admins (only) can also message every Volunteer at once (25 Dec 2026): see the end of this file.
 
 export interface MessageInput {
   title: string;
@@ -72,7 +74,7 @@ export async function audiencePreview(access: PortalAccess, clubId: string, audi
   return { recipients: (await audienceUserIds(clubId, audience, projectId ?? null)).length };
 }
 
-async function deliver(message: ClubMessage, now: Date) {
+async function deliver(message: ClubMessage & { clubId: string }, now: Date) {
   const ids = await audienceUserIds(message.clubId, message.audience, message.projectId);
   await notifyVolunteers(ids, 'CLUB_MESSAGE', { title: message.title, body: message.body, link: `message:${message.id}` }, { push: message.push });
   await prisma.clubMessage.update({ where: { id: message.id }, data: { status: 'SENT', sentAt: now, recipients: ids.length } });
@@ -99,7 +101,7 @@ export async function sendMessage(access: PortalAccess, clubId: string, input: M
       ...(input.push && selfApproved ? { reviewedById: access.portalUserId, reviewedAt: now } : {}),
     },
   });
-  if (selfApproved) await deliver(message, now);
+  if (selfApproved) await deliver({ ...message, clubId }, now);
   else {
     await notifyPortalUsers(await approverIds(clubId), 'MESSAGE_APPROVAL', {
       title: 'Push message to approve',
@@ -178,13 +180,15 @@ export async function approvalsFor(access: PortalAccess) {
   return Promise.all(
     items.map(async (m) => ({
       ...messageView(m, access, names),
-      recipientsNow: (await audienceUserIds(m.clubId, m.audience, m.projectId)).length,
+      recipientsNow: m.clubId ? (await audienceUserIds(m.clubId, m.audience, m.projectId)).length : 0,
     })),
   );
 }
 
 async function waiting(access: PortalAccess, id: string) {
-  const m = await loadMessage(id);
+  const { clubId, ...rest } = await loadMessage(id);
+  if (!clubId) throw new NotFoundError('Message not found.');
+  const m = { ...rest, clubId };
   if (!(await canApprove(access, m.clubId))) throw new ForbiddenError('Only the chapter’s coordinator can review its push messages.');
   if (m.status !== 'WAITING_APPROVAL') throw new ConflictError('This message was already reviewed.');
   return m;
@@ -224,13 +228,89 @@ export async function rejectMessage(access: PortalAccess, id: string, reason: st
 }
 
 /**
- * Volunteer app: one message in full (from a notification). Only the chapter's Volunteers who got it.
+ * Volunteer app: one message in full (from a notification). Only the Volunteers who got it.
  * Opening it marks it read, so a message opened from the phone alert leaves the bell's count too.
  */
 export async function myMessage(userId: string, id: string, now = new Date()) {
-  const mine = { userId, type: 'CLUB_MESSAGE', link: `message:${id}` };
+  const mine = { userId, type: { in: ['CLUB_MESSAGE', 'MOVEMENT_MESSAGE'] }, link: `message:${id}` };
   if (!(await prisma.notification.count({ where: mine }))) throw new NotFoundError('Message not found.');
   const m = await loadMessage(id);
   await prisma.notification.updateMany({ where: { ...mine, readAt: null }, data: { readAt: now } });
-  return { id: m.id, club: m.club, title: m.title, body: m.body, project: m.project, sentAt: m.sentAt };
+  // The app shows club.name as the sender.
+  return { id: m.id, club: m.club ?? { id: null, name: NATIONAL_ORGANISER }, title: m.title, body: m.body, project: m.project, sentAt: m.sentAt };
+}
+
+// ---------- messages to every Volunteer (super admin only) ----------
+
+export interface MovementMessageInput {
+  /** Made by the portal, so pressing Send twice (or a retry on a bad connection) can't send it twice. */
+  id: string;
+  title: string;
+  body: string;
+}
+
+function requireSuper(access: PortalAccess) {
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can message every Volunteer.');
+}
+
+type MovementMessage = Pick<ClubMessage, 'id' | 'title' | 'body' | 'createdById' | 'sentAt' | 'recipients' | 'pushPhones' | 'pushAccepted' | 'pushDoneAt'>;
+
+function movementView(m: MovementMessage, names: Map<string, string>) {
+  const { createdById, ...rest } = m;
+  return { ...rest, createdBy: names.get(createdById) ?? null };
+}
+
+const movementSelect = {
+  id: true, title: true, body: true, createdById: true, sentAt: true, recipients: true, pushPhones: true, pushAccepted: true, pushDoneAt: true,
+} satisfies Prisma.ClubMessageSelect;
+
+/** Messages sent to everyone, and who a new one would reach right now. */
+export async function listMovementMessages(access: PortalAccess) {
+  requireSuper(access);
+  const [items, reach] = await Promise.all([
+    prisma.clubMessage.findMany({ where: { clubId: null }, select: movementSelect, orderBy: { createdAt: 'desc' }, take: 100 }),
+    everyoneReach('MOVEMENT_MESSAGE'),
+  ]);
+  const names = await portalNames(items.map((m) => m.createdById));
+  return { reach, items: items.map((m) => movementView(m, names)) };
+}
+
+/** Phone alerts go out after the sender has their answer. Never repeated: a second alert to everyone is worse than a missed one. */
+async function pushMovementMessage(m: MovementMessage) {
+  try {
+    const { phones, accepted } = await pushToEveryone('MOVEMENT_MESSAGE', { title: m.title, body: m.body, link: `message:${m.id}` });
+    await prisma.clubMessage.update({ where: { id: m.id }, data: { pushPhones: phones, pushAccepted: accepted, pushDoneAt: new Date() } });
+    logger.info(`Message to everyone ${m.id}: ${accepted} of ${phones} phones accepted`);
+  } catch (err) {
+    logger.error(`Phone alerts for message ${m.id} failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+export async function sendMovementMessage(access: PortalAccess, input: MovementMessageInput, now = new Date()) {
+  requireSuper(access);
+  const names = await portalNames([access.portalUserId]);
+  const title = input.title.trim();
+  const body = input.body.trim();
+  let message: MovementMessage;
+  try {
+    message = await prisma.$transaction(
+      async (tx) => {
+        await tx.clubMessage.create({
+          data: {
+            id: input.id, clubId: null, audience: 'ALL', title, body, push: true, status: 'SENT',
+            createdById: access.portalUserId, reviewedById: access.portalUserId, reviewedAt: now, sentAt: now,
+          },
+        });
+        const recipients = await listForEveryone(tx, 'MOVEMENT_MESSAGE', { title, body, link: `message:${input.id}` }, now);
+        return tx.clubMessage.update({ where: { id: input.id }, data: { recipients }, select: movementSelect });
+      },
+      { timeout: 60_000 },
+    );
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw new ConflictError('This message was already sent.');
+    throw err;
+  }
+  logger.info(`Message to everyone ${message.id} listed for ${message.recipients} Volunteers`);
+  void pushMovementMessage(message);
+  return movementView(message, names);
 }

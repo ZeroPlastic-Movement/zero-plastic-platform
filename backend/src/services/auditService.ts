@@ -183,6 +183,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'DELETE /portal/month/awards/:awardId': 'Removed Volunteer of the month',
   // Messages and partners
   'POST /portal/clubs/:clubId/messages': 'Sent a chapter message',
+  'POST /portal/admin/messages': 'Sent a message to all Volunteers',
   'POST /portal/messages/:messageId/approve': 'Approved a push message',
   'POST /portal/messages/:messageId/reject': 'Rejected a push message',
   'POST /portal/partners': 'Registered a partner',

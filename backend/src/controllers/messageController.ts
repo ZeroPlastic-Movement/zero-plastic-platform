@@ -41,3 +41,11 @@ export const reject = asyncHandler(async (req, res) => {
 export const mine = asyncHandler(async (req, res) => {
   res.json(await messages.myMessage(req.user!.sub, req.params.id));
 });
+
+export const movementList = asyncHandler(async (req, res) => {
+  res.json(await messages.listMovementMessages(await access(req)));
+});
+
+export const movementSend = asyncHandler(async (req, res) => {
+  res.status(201).json(await messages.sendMovementMessage(await access(req), req.body));
+});

@@ -67,6 +67,7 @@ export const VOLUNTEER_ALERTS = {
   INVITE_GEMS: { group: 'Gems', label: 'Friends you invited', hint: 'When a friend joins with your invite code' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club verifies your student profile, or moves you' },
   CLUB_MESSAGE: { group: 'Club', label: 'Messages from your club', hint: 'News and updates your club leaders send' },
+  MOVEMENT_MESSAGE: { group: 'ZeroPlastic', label: 'Messages to all Volunteers', hint: 'Important news from ZeroPlastic National Movement' },
   LETTER_UPDATE: { group: 'Awards', label: 'Recommendation letters', hint: 'When your letter is ready or needs changes' },
   MONTH_AWARD: { group: 'Awards', label: 'Volunteer of the month', hint: 'When you are chosen as Volunteer of the month' },
   REWARD_UPDATE: { group: 'Gems', label: 'Rewards', hint: 'When a reward you got is cancelled and your gems come back' },
@@ -154,6 +155,40 @@ export function notifyVolunteers(userIds: string[], type: VolunteerAlert, msg: M
   });
 }
 
+// ---------- every Volunteer at once (super admin messages) ----------
+
+const EVERYONE = { status: 'ACTIVE', deletedAt: null } satisfies Prisma.UserWhereInput;
+
+/** Phones of active Volunteers signed in to the app who haven't switched this alert off. */
+async function everyonesPhones(type: VolunteerAlert) {
+  const users = await prisma.user.findMany({
+    where: { ...EVERYONE, pushTokens: { some: {} } },
+    select: { pushOff: true, pushTokens: { select: { token: true, platform: true } } },
+  });
+  // Filtered here, not in the query: see notifyVolunteers.
+  return users.filter((u) => !u.pushOff.includes(type));
+}
+
+/** How many Volunteers a message to everyone reaches: in the app's list, and as a phone alert. */
+export async function everyoneReach(type: VolunteerAlert) {
+  const [volunteers, withPhone] = await Promise.all([prisma.user.count({ where: EVERYONE }), everyonesPhones(type)]);
+  return { volunteers, withPhone: withPhone.length };
+}
+
+/** Puts a message in every active Volunteer's list with one statement, so it's all or nothing. Returns how many. */
+export function listForEveryone(tx: Prisma.TransactionClient, type: VolunteerAlert, msg: Message, now: Date) {
+  return tx.$executeRaw`
+    INSERT INTO "notifications" ("id", "userId", "type", "title", "body", "link", "createdAt")
+    SELECT gen_random_uuid(), "id", ${type}, ${msg.title}, ${msg.body}, ${msg.link ?? null}, ${now}
+    FROM "users" WHERE "status" = 'ACTIVE' AND "deletedAt" IS NULL`;
+}
+
+/** The phone alerts of a message to everyone. Can take a while with many phones. */
+export async function pushToEveryone(type: VolunteerAlert, msg: Message) {
+  const tokens = (await everyonesPhones(type)).flatMap((u) => u.pushTokens);
+  return { phones: tokens.length, accepted: await sendPush(tokens, msg) };
+}
+
 /** Removes an alert whose cause was taken back (e.g. a gem review undone within 10 minutes). */
 export function withdrawVolunteerAlert(userId: string, type: VolunteerAlert, link: string) {
   return safely(`withdraw ${type}`, () => prisma.notification.deleteMany({ where: { userId, type, link } }));
@@ -161,7 +196,7 @@ export function withdrawVolunteerAlert(userId: string, type: VolunteerAlert, lin
 
 /**
  * Phone push: Android through Firebase Cloud Messaging (config/push.ts), iPhones straight to
- * Apple (config/apns.ts). Tokens either service reports as gone are deleted.
+ * Apple (config/apns.ts). Tokens either service reports as gone are deleted. Returns how many were accepted.
  */
 async function sendPush(tokens: { token: string; platform: string }[], msg: Message) {
   const android = tokens.filter((t) => t.platform === 'android').map((t) => t.token);
@@ -171,6 +206,7 @@ async function sendPush(tokens: { token: string; platform: string }[], msg: Mess
   const summary = (name: string, total: number, r: PushResult | null) => `${name} ${r?.sent ?? 0} of ${total} accepted, ${r?.deadTokens.length ?? 0} gone`;
   if (tokens.length) logger.info(`Push result: ${summary('Android', android.length, results[0])}; ${summary('iPhone', ios.length, results[1])}`);
   if (dead.length) await prisma.pushToken.deleteMany({ where: { token: { in: dead } } });
+  return results.reduce((n, r) => n + (r?.sent ?? 0), 0);
 }
 
 // ---------- lists (portal and app) ----------

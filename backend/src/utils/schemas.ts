@@ -605,6 +605,12 @@ export const clubMessageSchema: ObjectSchema = Joi.object({
   push: Joi.boolean().default(false),
 });
 
+export const movementMessageSchema: ObjectSchema = Joi.object({
+  id: uuid.required(),
+  title: Joi.string().trim().min(1).max(80).required(),
+  body: Joi.string().trim().min(1).max(1000).required(),
+});
+
 export const messageAudienceQuerySchema: ObjectSchema = Joi.object({
   audience: Joi.string().valid('ALL', 'GOING').required(),
   projectId: uuid,
