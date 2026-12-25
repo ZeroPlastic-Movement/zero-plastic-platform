@@ -12,6 +12,7 @@ const TYPE = 'application/vnd.zp-old-app';
 const oldUser = (id: number, first: string, last: string, email: string, mobile: string, createdAt = '2023-07-01 04:00:00') => ({ id, firstName: first, lastName: last, email, mobile, countryCode: '+94', organisation: 'University of Ruhuna', district: 'Galle', createdAt });
 const oldProject = (id: number, name: string, day: string) => ({ id, name, marks: 100, startAt: `${day} 09:00:00`, endAt: `${day} 11:00:00`, place: 'Galle' });
 
+const FILLERS = [101, 102, 103];
 function dump() {
   return {
     users: [
@@ -19,15 +20,22 @@ function dump() {
       oldUser(2, 'Nimal', 'Silva', 'nimal@gamil.com', '772222222'),
       oldUser(3, 'Amaya', 'Perera', 'amaya.old@example.org', '771234567', '2023-06-01 04:00:00'),
       oldUser(4, 'Someone', 'Else', 'shared@example.org', '773333333'),
+      // Fill the projects up to the 4 people they need.
+      ...FILLERS.map((id) => oldUser(id, 'Filler', `Person${id}`, `filler${id}@example.org`, `77500000${id - 100}`)),
     ],
-    projects: [oldProject(10, 'Beach clean-up', '2023-08-01'), oldProject(11, 'Pen bin', '2024-03-01'), oldProject(12, 'River day', '2024-05-01')],
+    projects: [oldProject(10, 'Beach clean-up', '2023-08-01'), oldProject(11, 'Pen bin', '2024-03-01'), oldProject(12, 'River day', '2024-05-01'), oldProject(13, 'Test event', '2022-01-01'), oldProject(14, 'Small walk', '2024-06-01')],
     attendance: [
       { projectId: 10, userId: 1, state: 2, marks: 100, inAt: '2023-08-01 09:00:00', outAt: '2023-08-01 11:00:00' },
       { projectId: 11, userId: 1, state: 1, marks: null, inAt: '2024-03-01 09:00:00', outAt: null },
       { projectId: 10, userId: 3, state: 2, marks: 50, inAt: '2023-08-01 09:00:00', outAt: '2023-08-01 10:00:00' },
       { projectId: 12, userId: 2, state: 2, marks: 100, inAt: '2024-05-01 09:00:00', outAt: '2024-05-01 11:00:00' },
     ],
-    handMarks: [{ projectId: 12, userId: 1, marks: 400, note: 'Total of projects' }] as Array<Record<string, unknown>>,
+    handMarks: [
+      { projectId: 12, userId: 1, marks: 400, note: 'Total of projects' },
+      { projectId: 13, userId: 1, marks: 1000, note: 'Lead' },
+      { projectId: 14, userId: 1, marks: 50, note: null },
+      ...[10, 11, 12].flatMap((projectId) => FILLERS.map((userId) => ({ projectId, userId, marks: 0, note: null }))),
+    ] as Array<Record<string, unknown>>,
   };
 }
 
@@ -69,7 +77,7 @@ describeDb('Old app history (database)', () => {
   it('checks a file without saving; only the super admin; refuses extra fields such as passwords', async () => {
     expect((await load(coordinator, false)).status).toBe(403);
     const res = await load(admin, false).expect(200);
-    expect(res.body).toMatchObject({ saved: false, summary: { volunteers: 4, projects: 3, withHistory: 3, marks: 750, noCheckOut: { entries: 1, marksAdded: 100 }, needsCheck: 1 } });
+    expect(res.body).toMatchObject({ saved: false, summary: { volunteers: 7, projects: 5, withHistory: 6, marks: 750, noCheckOut: { entries: 1, marksAdded: 100 }, notCounted: { projects: 2, volunteers: 1, marks: 1050 }, needsCheck: 1 } });
     expect(await prisma.oldAppVolunteer.count()).toBe(0);
     const bad = dump();
     Object.assign(bad.users[0], { password: 'hash' });
@@ -211,6 +219,51 @@ describeDb('Old app history (database)', () => {
     const log = await prisma.auditLog.findMany();
     expect(log.map((l) => l.action)).toEqual(expect.arrayContaining(['PUT /portal/old-app/entries/:entryId', 'POST /portal/volunteers/:userId/old-app/link']));
     expect(JSON.stringify(log.filter((l) => l.action.includes('import')).map((l) => ({ ...l, seq: null })), (_k, v) => (typeof v === 'bigint' ? String(v) : v))).not.toContain('amaya');
+  });
+
+  it('a left-out project can be put back, or a counted one left out, and a new import keeps that', async () => {
+    const v = await volunteer('amaya@example.org', 'Amaya Perera', '+94771234567');
+    await load(admin, true).expect(200);
+    await goLive().expect(200);
+    const tab = await request(app).get(`/portal/volunteers/${v.id}/old-app`).set(president).expect(200);
+    const why = Object.fromEntries(tab.body.records[0].entries.map((e: { project: string; notCounted: string | null }) => [e.project, e.notCounted]));
+    expect(why).toEqual({ 'Beach clean-up': null, 'Pen bin': null, 'River day': null, 'Small walk': 'FEW_PEOPLE', 'Test event': 'TEST' });
+    expect((await request(app).get('/portal/old-app/projects').set(coordinator)).status).toBe(403);
+    const list = await request(app).get('/portal/old-app/projects').set(admin).expect(200);
+    expect(list.body.items.find((p: { id: number }) => p.id === 14)).toMatchObject({ people: 1, marks: 50, counted: false, leftOut: 'FEW_PEOPLE' });
+    const decide = (id: number, counted: boolean, who = admin) => request(app).put(`/portal/old-app/projects/${id}`).set(who).send({ counted, reason: 'Checked with the club' });
+    expect((await decide(14, true, director)).status).toBe(403);
+    expect((await decide(999, true)).status).toBe(404);
+    await decide(14, true).expect(204);
+    expect(await points(v.auth)).toMatchObject({ points: 650, projects: 4 });
+    await decide(12, false).expect(204);
+    expect((await points(v.auth)).points).toBe(250);
+    await load(admin, true).expect(200);
+    expect((await points(v.auth)).points).toBe(250);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { targetType: 'oldAppProject', targetId: '12' } });
+    expect(log.targetLabel).toBe('River day');
+  });
+
+  it('lists old Volunteers who haven’t joined, by role', async () => {
+    await volunteer('amaya@example.org', 'Amaya Perera', '+94771234567');
+    await load(admin, true).expect(200);
+    const list = (who: Auth, q = '') => request(app).get(`/portal/old-app/not-joined${q}`).set(who);
+    expect((await list(director)).status).toBe(403);
+    await goLive().expect(200);
+    const all = await list(admin).expect(200);
+    // Most marks first; people without a counted project only when asked for.
+    expect(all.body.total).toBe(5);
+    expect(all.body.items.slice(0, 2).map((i: { id: number; points: number }) => [i.id, i.points])).toEqual([[2, 100], [3, 50]]);
+    expect(all.body.items[0].email).toBe('nimal@gamil.com');
+    expect((await list(admin, '?projects=any')).body.total).toBe(6);
+    expect((await list(admin, '?q=nimal silva')).body.items).toHaveLength(1);
+    expect((await list(admin, '?q=100%25')).body.items).toEqual([]);
+    expect((await list(admin, '?pageSize=2&page=3')).body.items).toHaveLength(1);
+    expect((await list(director).expect(200)).body.items[0].email).toBe('ni•••@gamil.com');
+    expect((await list(coordinator)).status).toBe(403);
+    const elsewhere = await prisma.district.create({ data: { name: 'Matara' } });
+    await prisma.club.create({ data: { districtId: elsewhere.id, type: 'DISTRICT', name: 'Matara District Club' } });
+    expect((await list(await portal('dd2@example.org', { roles: { create: [{ scope: 'DISTRICT', scopeId: elsewhere.id }] } }))).body.total).toBe(0);
   });
 
   it('deleting the account wipes the old record, also after a new import', async () => {

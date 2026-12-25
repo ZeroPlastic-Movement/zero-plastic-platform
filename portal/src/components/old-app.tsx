@@ -36,6 +36,13 @@ export function count(n: number, one: string, many = `${one}s`) {
   return `${fmt(n)} ${n === 1 ? one : many}`;
 }
 
+/** Why an old project's marks don't count. */
+export const NOT_COUNTED = {
+  TEST: "a test project",
+  FEW_PEOPLE: "fewer than 4 people took part",
+  DECIDED: "left out by the national team",
+} as const;
+
 /** Name, contact and totals of one old record. */
 export function OldRecordText({
   r,
@@ -127,6 +134,11 @@ export function OldEntries({
                 {e.corrected.reason ? `: ${e.corrected.reason}` : ""}
               </p>
             ) : null}
+            {e.notCounted ? (
+              <p className="text-body-sm text-contrast">
+                Not counted: {NOT_COUNTED[e.notCounted]}.
+              </p>
+            ) : null}
             {e.duplicate ? (
               <p className="text-body-sm text-contrast">
                 Not counted: the same project is on their other old record.
@@ -135,11 +147,11 @@ export function OldEntries({
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
             <span
-              className={`text-body-md-strong ${e.duplicate ? "text-muted-foreground line-through" : "text-contrast"}`}
+              className={`text-body-md-strong ${e.duplicate || e.notCounted ? "text-muted-foreground line-through" : "text-contrast"}`}
             >
               +{fmt(e.points)}
             </span>
-            {e.needsCheck ? <Badge data-tone="amber">To check</Badge> : null}
+            {e.needsCheck && !e.notCounted ? <Badge data-tone="amber">To check</Badge> : null}
             {onCorrect ? (
               <Button size="sm" variant="outline" onClick={() => onCorrect(e)}>
                 {e.needsCheck ? "Check" : "Change"}

@@ -88,6 +88,7 @@ const TYPE_NAMES: Record<string, string> = {
   position: "Exco / board",
   bonusPoints: "Manual points",
   oldAppEntry: "Old app marks",
+  oldAppProject: "Old app project",
   oldAppRequest: "Old app request",
   partner: "Partner",
   projectPartner: "Project partner",

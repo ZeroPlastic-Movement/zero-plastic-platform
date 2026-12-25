@@ -156,6 +156,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/volunteers/:userId/old-app/not-same': 'Said an old app record is someone else',
   'POST /portal/old-app/requests/:requestId/reject': 'Refused an old app history request',
   'PUT /portal/old-app/entries/:entryId': 'Corrected old app marks',
+  'PUT /portal/old-app/projects/:oldProjectId': 'Counted or left out an old app project',
   'POST /users/me/old-app': 'Volunteer asked for their old app history',
   'POST /portal/bonus-points/:bonusId/approve': 'Approved manual points',
   'POST /portal/bonus-points/:bonusId/reject': 'Rejected manual points',
@@ -380,6 +381,10 @@ export function targetFromUrl(path: string): Target | null {
       i = k;
       break;
     }
+  }
+  // Old app projects keep their old number as id.
+  if (segs[1] === 'old-app' && segs[2] === 'projects' && /^\d{1,9}$/.test(segs[3] ?? '')) {
+    return { type: 'oldAppProject', id: segs[3], load: () => prisma.oldAppProject.findUnique({ where: { id: Number(segs[3]) } }) as Promise<AnyRecord | null> };
   }
   if (i < 1) return null;
   const id = segs[i];

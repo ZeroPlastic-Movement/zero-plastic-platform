@@ -475,7 +475,7 @@ export async function allVolunteersSummary(access: PortalAccess) {
     access.national ? prisma.user.count({ where: allVolunteersWhere(access, { status: 'NO_CLUB' }) }) : null,
     prisma.pointsEntry.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
-    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { user: active, duplicate: false }, _sum: { points: true } }),
+    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { user: active, duplicate: false, excluded: false }, _sum: { points: true } }),
   ]);
   const points = new Map<string, number>();
   for (const row of [...entries, ...bonuses, ...old]) {

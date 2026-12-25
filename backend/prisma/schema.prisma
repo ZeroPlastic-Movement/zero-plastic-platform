@@ -2514,6 +2514,16 @@ model OldAppProject {
   place   String?
   // The marks the project was set to give.
   marks   Decimal   @default(0) @db.Decimal(10, 2)
+  // Everyone with a record in it, and how many of them checked in and out.
+  people     Int @default(0)
+  bothPeople Int @default(0)
+  // Why the rules leave it out: TEST or FEW_PEOPLE. Null: it counts.
+  leftOut    String?
+  // The national team's own decision, which wins over the rules.
+  decidedCounted Boolean?
+  decidedReason  String?
+  decidedAt      DateTime?
+  decidedById    String?   @db.Uuid
 
   entries OldAppEntry[]
 
@@ -2542,6 +2552,8 @@ model OldAppEntry {
   needsCheck    Boolean   @default(false)
   // Two old accounts of one person in the same project: only the higher one counts.
   duplicate     Boolean   @default(false)
+  // Its project doesn't count (kept in step with the project).
+  excluded      Boolean   @default(false)
   correctedAt   DateTime?
   correctedById String?   @db.Uuid
   correctReason String?

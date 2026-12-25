@@ -527,6 +527,13 @@ who did what, kept forever.
   click. Volunteers see nothing until "Turn on". A newer file can be imported again: links, corrections and deleted
   accounts are kept as they are. Deleting an account also wipes its old record's personal details.
 - One old record belongs to one account. One account may have several; a project on two of them counts once.
+- **Which old projects count** (founder, 25 Dec): not test projects ("test" as a word in the name), and only projects
+  where 4 or more people took part (checked in, or got marks by hand). Counting only check-outs was tried and dropped:
+  many real projects had their marks added by hand. Left-out projects stay visible in the portal as "Not counted";
+  the national team can put one back or leave one out, with a reason, and a new import keeps that decision.
+- **Old Volunteers aren't accounts** (founder, 25 Dec): they stay old records until the person signs in to this app, so
+  they don't change the Volunteer numbers. The Volunteers page has a second view, "Old app, not joined yet", for the
+  national team (everyone) and District Directors (their districts, contact details masked).
 - Marks of more than 300 added by hand for one project are listed for the national team to check. They count meanwhile.
 - App versions before 2.0.2 show the old projects in the normal monthly history.
 - **Points given by hand** now need a project name and date (a chapter project, or typed), and leaders see who gave them.

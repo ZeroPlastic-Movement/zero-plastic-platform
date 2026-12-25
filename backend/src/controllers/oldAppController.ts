@@ -82,6 +82,22 @@ export const correctEntry = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
+export const notJoined = asyncHandler(async (req, res) => {
+  const { q, projects: which, page, pageSize } = req.query;
+  res.json(await oldApp.notJoined(await access(req), { q: String(q ?? ''), withProjects: which !== 'any', page: Number(page ?? 1), pageSize: Number(pageSize ?? 25) }));
+});
+
+export const projects = asyncHandler(async (req, res) => {
+  res.json(await oldApp.projects(await access(req)));
+});
+
+export const decideProject = asyncHandler(async (req, res) => {
+  const id = Number(req.params.oldProjectId);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw new BadRequestError('Old project not found.');
+  await oldApp.decideProject(await access(req), id, req.body.counted, req.body.reason);
+  res.status(204).end();
+});
+
 // ---------- volunteer app ----------
 
 export const ask = asyncHandler(async (req, res) => {

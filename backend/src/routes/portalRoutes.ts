@@ -38,6 +38,8 @@ import {
   oldAppCorrectSchema,
   oldAppLinkSchema,
   oldAppLiveSchema,
+  oldAppNotJoinedSchema,
+  oldAppProjectSchema,
   oldAppReasonSchema,
   oldAppSearchSchema,
   oldAppUnlinkSchema,
@@ -383,6 +385,9 @@ router.get('/old-app/volunteers', authenticatePortal, validateQuery(oldAppSearch
 router.get('/old-app/volunteers/:oldId', authenticatePortal, oldApp.record);
 router.post('/old-app/requests/:requestId/reject', authenticatePortal, validateBody(oldAppReasonSchema), oldApp.rejectRequest);
 router.put('/old-app/entries/:entryId', authenticatePortal, validateBody(oldAppCorrectSchema), oldApp.correctEntry);
+router.get('/old-app/not-joined', authenticatePortal, validateQuery(oldAppNotJoinedSchema), oldApp.notJoined);
+router.get('/old-app/projects', authenticatePortal, oldApp.projects);
+router.put('/old-app/projects/:oldProjectId', authenticatePortal, validateBody(oldAppProjectSchema), oldApp.decideProject);
 router.get('/volunteers/:userId/old-app', authenticatePortal, oldApp.volunteer);
 router.post('/volunteers/:userId/old-app/link', authenticatePortal, validateBody(oldAppLinkSchema), oldApp.link);
 router.post('/volunteers/:userId/old-app/unlink', authenticatePortal, validateBody(oldAppUnlinkSchema), oldApp.unlink);

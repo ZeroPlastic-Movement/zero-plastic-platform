@@ -58,7 +58,7 @@ export async function addedTotals(userIds: string[]): Promise<Map<string, { poin
       _sum: { points: true, minutes: true },
     }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: { userId: { in: userIds }, status: 'ADDED' }, _sum: { points: true } }),
-    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { userId: { in: userIds }, duplicate: false }, _sum: { points: true, minutes: true } }),
+    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { userId: { in: userIds }, duplicate: false, excluded: false }, _sum: { points: true, minutes: true } }),
   ]);
   const totals = new Map(rows.map((r) => [r.userId, { points: Number(r._sum.points ?? 0), minutes: r._sum.minutes ?? 0 }]));
   for (const b of bonuses) {

@@ -336,6 +336,7 @@ export function VolunteersList() {
       <AllVolunteers
         clubs={clubs}
         national={isNational(user)}
+        oldApp={opensOnAll}
         onPickClub={pickChapter}
       />
     );
