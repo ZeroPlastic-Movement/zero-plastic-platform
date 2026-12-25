@@ -163,9 +163,13 @@ export async function confirmStudentEmailCode(userId: string, code: string) {
     orderBy: { createdAt: 'desc' },
   });
   if (!pending || pending.expiresAt < new Date()) throw new BadRequestError('This code has expired. Please ask for a new one.');
-  if (pending.attempts >= CODE_MAX_ATTEMPTS) throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
+  // Counted before the check, so many tries sent at once can't pass the limit.
+  const counted = await prisma.studentEmailCode.updateMany({
+    where: { id: pending.id, consumedAt: null, attempts: { lt: CODE_MAX_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (!counted.count) throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
   if (!codesMatch(code, pending.codeHash)) {
-    await prisma.studentEmailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
     throw new BadRequestError('That code is wrong. Check your latest email and try again.');
   }
   const now = new Date();

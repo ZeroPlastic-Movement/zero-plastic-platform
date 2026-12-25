@@ -42,7 +42,7 @@ function NotificationTaps() {
   const pathname = usePathname();
   const tap = Notifications.useLastNotificationResponse();
   useEffect(() => {
-    if (!tap || status === 'loading') return;
+    if (!tap || status === 'loading' || status === 'offline') return;
     if (status === 'signedIn' && pathname === '/') return;
     // Cleared first, so the same tap never opens twice (e.g. after signing in again).
     Notifications.clearLastNotificationResponse();

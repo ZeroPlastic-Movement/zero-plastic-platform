@@ -13,6 +13,7 @@ export default function TabsLayout() {
     if (status === 'signedIn') void registerPush();
   }, [status]);
 
+  if (status === 'offline') return <Redirect href="/" />;
   if (status === 'signedOut') return <Redirect href="/welcome" />;
   if (status === 'signedIn' && homeFor(me, club) !== '/home') return <Redirect href={homeFor(me, club) as never} />;
 

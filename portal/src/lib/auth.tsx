@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   api,
+  ApiError,
   clearTokens,
   getRefreshToken,
   refreshSession,
@@ -44,9 +45,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const me = await api<PortalUser>("/portal/auth/me");
       setUser(me);
       setStatus("signed-in");
-    } catch {
-      clearTokens();
-      markSignedOut();
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        clearTokens();
+        markSignedOut();
+      } else {
+        // No connection or the server is restarting: stay signed in, or show the sign-in page with
+        // the session kept, so reloading the page brings them back.
+        setStatus((s) => (s === "signed-in" ? s : "signed-out"));
+      }
     }
   }, [markSignedOut]);
 
@@ -54,7 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSignedOutHandler(markSignedOut);
     // Restore the session from the stored refresh token, if any.
     (async () => {
-      if (getRefreshToken() && (await refreshSession())) {
+      if (getRefreshToken() && (await refreshSession().catch(() => false))) {
         await reload();
       } else {
         markSignedOut();

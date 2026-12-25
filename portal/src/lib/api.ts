@@ -69,6 +69,8 @@ async function doRefresh(): Promise<boolean> {
     storeTokens(await res.json());
     return true;
   }
+  // The server is restarting or too busy: the session may still be good, so keep it.
+  if (res.status >= 500 || res.status === 429) throw new Error("unreachable");
   // Another tab may have rotated the token at the same moment: use theirs if it changed.
   const latest = getRefreshToken();
   if (latest && latest !== token) {
@@ -78,11 +80,13 @@ async function doRefresh(): Promise<boolean> {
   return false;
 }
 
-/** Gets a fresh access token. Concurrent callers share one refresh request. */
+/**
+ * Gets a fresh access token. Concurrent callers share one refresh request. False: the session has
+ * ended. Throws when the server can't be reached, which says nothing about the session.
+ */
 export function refreshSession(): Promise<boolean> {
   if (!refreshing) {
     refreshing = doRefresh()
-      .catch(() => false)
       .finally(() => {
         refreshing = null;
       });
