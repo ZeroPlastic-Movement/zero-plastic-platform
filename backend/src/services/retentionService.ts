@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { ForbiddenError, NotFoundError } from '../utils/errors';
 
@@ -57,7 +58,7 @@ export async function retention(access: PortalAccess, q: { clubId?: string; dist
       userId: true,
       joinedAt: true,
       requestedAt: true,
-      user: { select: { phone: true, profile: { select: { name: true, imageUrl: true } } } },
+      user: { select: { phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
     },
   });
   const ids = members.map((m) => m.userId);
@@ -114,6 +115,7 @@ export async function retention(access: PortalAccess, q: { clubId?: string; dist
       chapter: clubName.get(m.clubId) ?? '',
       name: m.user.profile?.name ?? 'Volunteer',
       photoUrl: m.user.profile?.imageUrl ?? null,
+      verified: isVerified(m.user),
       phone: m.user.phone,
       joinedAt: joined,
       lastAttendedAt: lastAt,

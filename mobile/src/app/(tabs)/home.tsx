@@ -103,7 +103,7 @@ export default function Home() {
       <View style={{ paddingHorizontal: space(4) }}>
         <Row style={{ paddingVertical: space(4) }} gap={3}>
           <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
-            <Avatar uri={me?.profile?.imageUrl} name={me?.profile?.name} size={52} />
+            <Avatar uri={me?.profile?.imageUrl} verified={me?.verified} name={me?.profile?.name} size={52} />
           </Pressable>
           <View style={{ flex: 1 }}>
             <Txt v="headingMd" color={colors.contrast} lines={1}>

@@ -30,6 +30,7 @@ interface ChapterMonth {
     userId: string;
     name: string;
     photoUrl: string | null;
+    verified?: boolean;
     score: number;
   } | null;
   leading: Candidate | null;
@@ -130,7 +131,7 @@ export function ChapterMonthView({ defaultMonth }: { defaultMonth: string }) {
           <TrophyIcon className="size-8 text-primary" />
           {top ? (
             <>
-              <VolunteerAvatar name={top.name} photoUrl={top.photoUrl} />
+              <VolunteerAvatar name={top.name} photoUrl={top.photoUrl} verified={top.verified} />
               <div className="min-w-0 flex-1">
                 <p className="text-label-md text-subtle">
                   {data.club.name} · {monthLabel(data.month)} ·{" "}
@@ -177,7 +178,7 @@ export function ChapterMonthView({ defaultMonth }: { defaultMonth: string }) {
                 className="flex flex-wrap items-center gap-4 px-5 py-3"
               >
                 <span className="w-6 text-label-md text-subtle">{i + 1}</span>
-                <VolunteerAvatar name={c.name} photoUrl={c.photoUrl} />
+                <VolunteerAvatar name={c.name} photoUrl={c.photoUrl} verified={c.verified} />
                 <p className="min-w-[180px] flex-1 text-label-lg text-contrast">
                   {c.name}
                 </p>

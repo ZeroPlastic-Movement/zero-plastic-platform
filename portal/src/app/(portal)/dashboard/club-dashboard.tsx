@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { VolunteerAvatar } from "@/components/volunteer-badges";
 import { useEffect, useState } from "react";
 import { GemIcon, PlusIcon } from "lucide-react";
 import { FormError } from "@/components/form-error";
@@ -25,7 +26,6 @@ import {
   MonthPicker,
   timeAgoShort,
 } from "./dashboard-parts";
-import { initials } from "@/components/app-sidebar";
 
 function projectDay(iso: string | null) {
   if (!iso) return "No date yet";
@@ -132,18 +132,12 @@ export function ClubDashboard({
             <ul className="mt-4 space-y-4">
               {data.activity.map((a, i) => (
                 <li key={i} className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-body-sm-strong text-contrast">
-                    {a.photoUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={a.photoUrl}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      initials(a.name)
-                    )}
-                  </span>
+                  <VolunteerAvatar
+                    name={a.name}
+                    photoUrl={a.photoUrl}
+                    verified={a.verified}
+                    size={36}
+                  />
                   <span className="min-w-0">
                     <span className="block text-body-md-strong text-contrast">
                       {a.name}

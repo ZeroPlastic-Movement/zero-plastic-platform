@@ -514,20 +514,36 @@ export const ListSkeleton = ({ rows = 3, h = 96 }: { rows?: number; h?: number }
   </View>
 );
 
-export function Avatar({ uri, name, size = 48 }: { uri?: string | null; name?: string | null; size?: number }) {
+/** Profile picture (or initials). `verified` adds the blue tick on the corner. */
+export function Avatar({ uri, name, size = 48, verified }: { uri?: string | null; name?: string | null; size?: number; verified?: boolean }) {
   const initials = (name || '?')
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join('');
-  return uri ? (
+  const picture = uri ? (
     <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.accent }} contentFit="cover" />
   ) : (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       <Txt v={size > 56 ? 'headingMd' : 'bodyMdStrong'} color={colors.contrast}>
         {initials}
       </Txt>
+    </View>
+  );
+  if (!verified) return picture;
+  const tick = Math.max(16, Math.round(size * 0.34));
+  return (
+    <View style={{ width: size, height: size }}>
+      {picture}
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="Verified Volunteer"
+        style={[s.tick, { width: tick + 2, height: tick + 2, borderRadius: tick }]}
+      >
+        <MaterialCommunityIcons name="check-decagram" size={tick} color={colors.info} allowFontScaling={false} />
+      </View>
     </View>
   );
 }
@@ -673,6 +689,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 // Anything that holds text uses minHeight, not height: phones can be set to a larger text size, and
 // text taller than a fixed height is cut off.
 const s = StyleSheet.create({
+  tick: { position: 'absolute', right: -2, bottom: -2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(4), minHeight: 56 },
   bottomBar: {
     paddingHorizontal: space(4),

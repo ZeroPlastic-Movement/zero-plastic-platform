@@ -29,6 +29,7 @@ const baseUser = {
 
 const userWithProfile = {
   ...baseUser,
+  memberships: [],
   profile: {
     id: 'profile-1',
     userId: 'user-1',

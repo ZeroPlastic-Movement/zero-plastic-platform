@@ -167,6 +167,7 @@ export function AttendanceTable({
                     <VolunteerAvatar
                       name={r.name}
                       photoUrl={r.imageUrl}
+                      verified={r.verified}
                       size={32}
                     />
                     <span className="text-body-md-strong text-contrast">

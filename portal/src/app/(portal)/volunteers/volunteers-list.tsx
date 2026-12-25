@@ -410,7 +410,7 @@ export function VolunteersList() {
                 key={v.membershipId}
                 className="flex flex-wrap items-center gap-3 px-6 py-3"
               >
-                <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} size={36} />
+                <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} verified={v.verified} size={36} />
                 <span className="min-w-[180px] flex-1">
                   <Link
                     href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
@@ -478,6 +478,7 @@ export function VolunteersList() {
                   <VolunteerAvatar
                     name={v.name}
                     photoUrl={v.photoUrl}
+                    verified={v.verified}
                     size={36}
                   />
                   <span className="min-w-[180px] flex-1">
@@ -646,6 +647,7 @@ export function VolunteersList() {
                         <VolunteerAvatar
                           name={v.name}
                           photoUrl={v.photoUrl}
+                          verified={v.verified}
                           size={36}
                         />
                         <div className="min-w-0">

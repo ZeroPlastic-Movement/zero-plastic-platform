@@ -1,5 +1,6 @@
 import { Attendance, Prisma, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { rsvpConfirmed } from './reminderService';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
@@ -376,7 +377,7 @@ export async function attendanceRows(project: Project, now = new Date()) {
   const [rsvps, atts, fixes] = await Promise.all([
     prisma.rsvp.findMany({
       where: { projectId },
-      include: { user: { select: { id: true, email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } } },
+      include: { user: { select: { id: true, email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     }),
     prisma.attendance.findMany({ where: { projectId } }),
     prisma.attendanceFix.findMany({ where: { projectId } }),
@@ -407,6 +408,7 @@ export async function attendanceRows(project: Project, now = new Date()) {
         email: r.user.email,
         phone: r.user.phone,
         imageUrl: r.user.profile?.imageUrl ?? null,
+        verified: isVerified(r.user),
         rsvp: r.status,
         cantGoReason: r.cantGoReason,
         answers: r.answers,

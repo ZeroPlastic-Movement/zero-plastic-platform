@@ -297,7 +297,7 @@ function Group({
       <ul className="divide-y">
         {items.map((p) => (
           <li key={p.id} className="flex items-center gap-4 px-5 py-3">
-            <VolunteerAvatar name={p.name} photoUrl={p.photoUrl} size={40} />
+            <VolunteerAvatar name={p.name} photoUrl={p.photoUrl} verified={p.verified} size={40} />
             <div className="min-w-0 flex-1">
               <p className="text-body-md-strong text-contrast">{p.title}</p>
               <p className="text-body-sm text-muted-foreground">

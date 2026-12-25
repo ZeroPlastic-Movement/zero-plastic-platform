@@ -3,6 +3,7 @@ import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
 import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReason } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { lockProposal } from './excellence/reportService';
 import { PortalAccess } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
@@ -631,7 +632,7 @@ export async function searchVolunteers(access: PortalAccess, projectId: string, 
           }
         : {}),
     },
-    include: { user: { include: { profile: true } }, club: { select: { name: true } } },
+    include: { user: { include: { memberships: verifiedMemberships, profile: true } }, club: { select: { name: true } } },
     orderBy: { joinedAt: 'desc' },
     take: 8,
   });
@@ -643,6 +644,7 @@ export async function searchVolunteers(access: PortalAccess, projectId: string, 
       email: m.user.email,
       phone: m.user.phone,
       photoUrl: m.user.profile?.imageUrl ?? null,
+      verified: isVerified(m.user),
       clubName: m.club.name,
     })),
   };

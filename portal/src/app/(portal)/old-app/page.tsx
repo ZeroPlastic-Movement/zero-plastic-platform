@@ -324,7 +324,7 @@ function MatchCard({
   return (
     <li className="rounded-md border bg-card">
       <div className="flex items-start gap-4 p-5">
-        <VolunteerAvatar name={m.name} photoUrl={m.photoUrl} size={40} />
+        <VolunteerAvatar name={m.name} photoUrl={m.photoUrl} verified={m.verified} size={40} />
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-body-md-strong text-contrast">
             {volunteerName(m)}

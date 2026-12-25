@@ -73,7 +73,7 @@ export default function BlacklistPage() {
         <ul className="divide-y rounded-md border bg-card">
           {items.map((b) => (
             <li key={b.userId} className="flex items-center gap-4 px-5 py-4">
-              <VolunteerAvatar name={b.name} photoUrl={b.photoUrl} size={40} />
+              <VolunteerAvatar name={b.name} photoUrl={b.photoUrl} verified={b.verified} size={40} />
               <div className="min-w-0 flex-1">
                 <p className="text-body-md-strong text-contrast">
                   {volunteerName(b)}

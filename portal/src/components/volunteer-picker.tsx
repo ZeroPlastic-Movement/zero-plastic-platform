@@ -53,6 +53,7 @@ export function VolunteerPicker({
           <VolunteerAvatar
             name={picked.name}
             photoUrl={picked.photoUrl}
+            verified={picked.verified}
             size={32}
           />
           <span className="text-body-md-strong text-contrast">
@@ -89,6 +90,7 @@ export function VolunteerPicker({
                 <VolunteerAvatar
                   name={v.name}
                   photoUrl={v.photoUrl}
+                  verified={v.verified}
                   size={28}
                 />
                 <span className="text-body-md text-contrast">

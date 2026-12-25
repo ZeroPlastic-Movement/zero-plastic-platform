@@ -1,6 +1,7 @@
 import { randomInt } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { notifyVolunteers } from './notificationService';
@@ -63,7 +64,7 @@ export async function myInvite(userId: string) {
   const [friends, awards] = await Promise.all([
     prisma.user.findMany({
       where: { invitedById: userId },
-      select: { id: true, invitedAt: true, detailsCompletedAt: true, profile: { select: { name: true, imageUrl: true } } },
+      select: { id: true, invitedAt: true, detailsCompletedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } },
       orderBy: { invitedAt: 'desc' },
     }),
     prisma.gemAward.findMany({ where: { userId, kind: 'INVITE' }, select: { relatedUserId: true, gems: true } }),
@@ -84,6 +85,7 @@ export async function myInvite(userId: string) {
     friends: friends.map((f) => ({
       name: f.profile?.name ?? null,
       imageUrl: f.profile?.imageUrl ?? null,
+      verified: isVerified(f),
       joinedAt: f.invitedAt,
       // Gems come once the friend finishes their first verified activity.
       status: gemsBy.has(f.id) ? 'GEMS_ADDED' : f.detailsCompletedAt ? 'WAITING_FIRST_ACTIVITY' : 'SIGNING_UP',

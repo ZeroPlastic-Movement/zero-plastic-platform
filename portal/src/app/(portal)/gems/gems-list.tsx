@@ -267,6 +267,7 @@ export function GemsList() {
                   <VolunteerAvatar
                     name={c.volunteer.name}
                     photoUrl={c.volunteer.photoUrl}
+                    verified={c.volunteer.verified}
                     size={36}
                   />
                   <div className="min-w-0 flex-1">
@@ -411,6 +412,7 @@ export function GemsList() {
                     <VolunteerAvatar
                       name={r.name}
                       photoUrl={r.photoUrl}
+                      verified={r.verified}
                       size={36}
                     />
                     <span className="text-body-md-strong text-contrast">

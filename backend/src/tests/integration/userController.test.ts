@@ -26,6 +26,7 @@ const sampleProfile = {
   phone: null,
   status: 'ACTIVE' as const,
   detailsCompleted: true,
+  verified: false,
   profile: {
     name: 'Nish',
     nameLocked: true,

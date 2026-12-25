@@ -41,6 +41,7 @@ interface Row {
   chapter: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
   phone: string | null;
   joinedAt: string;
   lastAttendedAt: string | null;
@@ -358,7 +359,7 @@ export function RetentionPage() {
                 key={v.membershipId}
                 className="flex flex-wrap items-center gap-4 px-5 py-3"
               >
-                <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} />
+                <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} verified={v.verified} />
                 <div className="min-w-[180px] flex-1">
                   <Link
                     href={`/volunteers/view/?clubId=${v.clubId}&id=${v.membershipId}`}

@@ -14,6 +14,7 @@ jest.mock('../../config/prisma', () => ({
   },
 }));
 
+import { verifiedMemberships } from '../../utils/verified';
 import { prisma } from '../../config/prisma';
 import * as userRepository from '../../repositories/userRepository';
 
@@ -36,6 +37,7 @@ describe('findUserWithProfile', () => {
     expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
       where: { id: 'user-1', deletedAt: null },
       include: {
+        memberships: verifiedMemberships,
         profile: {
           include: {
             achievements: { include: { achievement: true } },

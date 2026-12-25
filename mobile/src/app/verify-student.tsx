@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Banner, Button, Card, ErrorState, Field, ListSkeleton, Screen, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { shortDate } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
 import type { StudentVerification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -14,6 +15,7 @@ type Step = 'pick' | 'email' | 'code' | 'id';
 // goes to the club's leaders to check.
 export default function VerifyStudent() {
   const toast = useToast();
+  const { reload } = useSession();
   const data = useApi<StudentVerification>('/clubs/me/student-verification');
   const [step, setStep] = useState<Step>('pick');
   const [email, setEmail] = useState('');
@@ -49,6 +51,7 @@ export default function VerifyStudent() {
       toast('Your student profile is verified');
       setStep('pick');
       data.reload();
+      void reload(); // the tick on the profile picture
     });
 
   const sendId = () =>
