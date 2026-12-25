@@ -39,7 +39,6 @@ export function count(n: number, one: string, many = `${one}s`) {
 /** Why an old project's marks don't count. */
 export const NOT_COUNTED = {
   TEST: "a test project",
-  FEW_PEOPLE: "fewer than 4 people took part",
   DECIDED: "left out by the national team",
 } as const;
 

@@ -2595,7 +2595,7 @@ model OldAppProject {
   // Everyone with a record in it, and how many of them checked in and out.
   people     Int @default(0)
   bothPeople Int @default(0)
-  // Why the rules leave it out: TEST or FEW_PEOPLE. Null: it counts.
+  // Why the rules leave it out: TEST. Null: it counts.
   leftOut    String?
   // The national team's own decision, which wins over the rules.
   decidedCounted Boolean?
