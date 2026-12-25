@@ -149,6 +149,10 @@ export function DeleteAccount() {
             <Link href="/privacy/" className="text-link hover:underline">
               privacy policy
             </Link>
+            . Need help? Email{" "}
+            <a href="mailto:info@zeroplastic.lk" className="text-link hover:underline">
+              info@zeroplastic.lk
+            </a>
             .
           </p>
         </>
