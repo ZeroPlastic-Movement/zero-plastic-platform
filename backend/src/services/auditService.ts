@@ -160,6 +160,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /users/me/old-app': 'Volunteer asked for their old app history',
   'POST /portal/bonus-points/:bonusId/approve': 'Approved manual points',
   'POST /portal/bonus-points/:bonusId/reject': 'Rejected manual points',
+  'POST /portal/bonus-points/:bonusId/delete': 'Deleted manual points',
   // Committee, Exco and board
   'POST /portal/projects/:projectId/committee': 'Added an organizing committee role',
   'PATCH /portal/committee/:roleId': 'Changed an organizing committee role',

@@ -83,3 +83,8 @@ export const rejectBonus = asyncHandler(async (req, res) => {
   await bonus.rejectBonus(await access(req), req.params.bonusId, req.body.reason);
   res.status(204).end();
 });
+
+export const deleteBonus = asyncHandler(async (req, res) => {
+  await bonus.deleteBonus(await access(req), req.params.bonusId, req.body.reason);
+  res.status(204).end();
+});

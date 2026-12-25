@@ -167,3 +167,28 @@ export async function rejectBonus(access: PortalAccess, bonusId: string, reason:
     link: '/volunteers/',
   });
 }
+
+/**
+ * Super admin only (the route checks it too): takes away manual points that were added by mistake.
+ * The row stays as DELETED, which no total, level, certificate, letter or leaderboard counts.
+ */
+export async function deleteBonus(access: PortalAccess, bonusId: string, reason: string) {
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can delete extra points.');
+  const bonus = await prisma.bonusPoints.findUnique({ where: { id: bonusId } });
+  if (!bonus) throw new NotFoundError('Extra points not found.');
+  if (bonus.status === 'DELETED') throw new ConflictError('These points were already deleted.');
+  if (bonus.status === 'REJECTED') throw new ConflictError('These points were rejected, so there is nothing to delete.');
+  const done = await prisma.bonusPoints.updateMany({
+    where: { id: bonusId, status: bonus.status },
+    data: { status: 'DELETED', deletedById: access.portalUserId, deletedAt: new Date(), deleteReason: reason },
+  });
+  if (!done.count) throw new ConflictError('These points just changed. Refresh the page and try again.');
+  // Points still waiting for approval, or already taken back by a suspension, were not in the total.
+  if (bonus.status === 'ADDED') {
+    await notifyVolunteers([bonus.userId], 'POINTS_ADDED', {
+      title: `${bonus.points} extra points removed`,
+      body: `Reason: ${reason}`,
+      link: 'points',
+    });
+  }
+}

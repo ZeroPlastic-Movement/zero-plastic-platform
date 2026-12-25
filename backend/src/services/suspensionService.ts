@@ -82,7 +82,7 @@ export async function suspendProject(access: PortalAccess, projectId: string, re
     });
     await tx.pointsEntry.updateMany({ where: { projectId, status: 'ADDED' }, data: { status: 'REVERSED' } });
     for (const b of bonuses) {
-      await tx.bonusPoints.update({ where: { id: b.id }, data: { status: 'REVERSED', reversedFrom: b.status } });
+      await tx.bonusPoints.updateMany({ where: { id: b.id, status: b.status }, data: { status: 'REVERSED', reversedFrom: b.status } });
     }
     // An upcoming project disappears from Discover; nobody is "going" any more.
     if (upcoming) {
@@ -146,7 +146,7 @@ export async function liftSuspension(access: PortalAccess, projectId: string, re
     await tx.project.update({ where: { id: projectId }, data: { status: 'APPROVED', suspendedAt: null, suspendedById: null, suspendReason: null } });
     await tx.pointsEntry.updateMany({ where: { projectId, status: 'REVERSED' }, data: { status: 'ADDED' } });
     for (const b of bonuses) {
-      await tx.bonusPoints.update({ where: { id: b.id }, data: { status: (b.reversedFrom ?? 'ADDED') as BonusStatus, reversedFrom: null } });
+      await tx.bonusPoints.updateMany({ where: { id: b.id, status: 'REVERSED' }, data: { status: (b.reversedFrom ?? 'ADDED') as BonusStatus, reversedFrom: null } });
     }
     await tx.projectEvent.create({
       data: { projectId, actorId: access.portalUserId, type: 'SUSPENSION_LIFTED', data: { reason: why } as Prisma.InputJsonValue },

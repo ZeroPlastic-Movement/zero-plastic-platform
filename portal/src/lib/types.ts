@@ -563,7 +563,7 @@ export interface PointsOverview {
     unlocked: boolean;
     number: string | null;
     issuedAt: string | null;
-    /** Withdrawn while a suspension keeps the Volunteer under 500; back at 500. */
+    /** Withdrawn while points taken back keep the Volunteer under 500; back at 500. */
     withdrawn?: boolean;
   };
   history: { month: string; points: number; items: PointsHistoryItem[] }[];

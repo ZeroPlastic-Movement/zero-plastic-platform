@@ -3,12 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { AwardIcon, DownloadIcon, LockIcon } from "lucide-react";
+import { AwardIcon, DownloadIcon, LockIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { downloadFile, errorMessage } from "@/lib/api";
-import type { PointsOverview } from "@/lib/types";
+import type { PointsHistoryItem, PointsOverview } from "@/lib/types";
 
 // Volunteer profile: stat cards, level progress and certificate (right side), and the
 // points history tab (design: chapter leader journey 7, volunteer journey 6).
@@ -149,8 +149,8 @@ export function PointsSide({
           </>
         ) : points.certificate.withdrawn ? (
           <p className="text-body-sm text-error">
-            Certificate withdrawn: a project was suspended and the points
-            dropped under {fmt(points.certificate.points)}. It comes back at{" "}
+            Certificate withdrawn: the points dropped under{" "}
+            {fmt(points.certificate.points)}. It comes back at{" "}
             {fmt(points.certificate.points)} points (
             {fmt(Math.max(0, points.certificate.points - points.points))} to
             go).
@@ -186,7 +186,14 @@ function monthLabel(month: string) {
   });
 }
 
-export function PointsHistory({ points }: { points: PointsOverview | null }) {
+export function PointsHistory({
+  points,
+  onDelete,
+}: {
+  points: PointsOverview | null;
+  /** Super admin only: delete extra points that were added by mistake. */
+  onDelete?: (item: PointsHistoryItem) => void;
+}) {
   if (!points) return <Skeleton className="h-48 w-full" />;
   if (points.history.length === 0) {
     return (
@@ -272,6 +279,17 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
                       +{fmt(i.points)}
                     </span>
                   )}
+                  {onDelete && i.kind === "BONUS" ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${fmt(i.points)} extra points`}
+                      title="Delete these extra points"
+                      onClick={() => onDelete(i)}
+                    >
+                      <Trash2Icon className="text-error" />
+                    </Button>
+                  ) : null}
                 </div>
               </li>
             ))}

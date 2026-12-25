@@ -106,4 +106,43 @@ describeDb('Project committee and manual points (database)', () => {
     pts = (await request(app).get('/users/me/points').set(vol.auth)).body;
     expect(pts).toMatchObject({ points: 740, pendingPoints: 0 });
   });
+
+  it('only the super admin deletes manual points, and the totals and certificate follow', async () => {
+    const root = await prisma.portalUser.create({ data: { email: 'root@example.org', name: 'Root', isSuperAdmin: true } });
+    const superAdmin: Auth = { Authorization: `Bearer ${signPortalAccessToken({ sub: root.id, superAdmin: true })}` };
+    await prisma.bonusPoints.deleteMany({ where: { userId: vol.id } });
+    const award = async (who: Auth, points: number) =>
+      (await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(who).send({ userId: vol.id, points, reason: 'Designed the posters', projectId }).expect(201)).body.id as string;
+    const del = (who: Auth, id: string, reason: string | undefined = 'Added twice by mistake') =>
+      request(app).post(`/portal/bonus-points/${id}/delete`).set(who).send({ reason });
+    const points = async () => (await request(app).get('/users/me/points').set(vol.auth).expect(200)).body;
+
+    const keep = await award(director, 450);
+    const wrong = await award(director, 60);
+    expect(await points()).toMatchObject({ points: 510, certificate: { unlocked: true } });
+
+    for (const who of [president, coordinator, director]) expect((await del(who, wrong)).status).toBe(403);
+    expect((await del(superAdmin, wrong, '')).status).toBe(400);
+    expect((await points()).points).toBe(510);
+
+    await del(superAdmin, wrong).expect(204);
+    const after = await points();
+    expect(after).toMatchObject({ points: 450, certificate: { unlocked: false, withdrawn: true } });
+    expect(after.history.flatMap((m: { items: { id: string }[] }) => m.items.map((i) => i.id))).toEqual([keep]);
+    expect((await del(superAdmin, wrong)).status).toBe(409);
+    expect(await prisma.bonusPoints.findUnique({ where: { id: wrong } })).toMatchObject({ status: 'DELETED', deletedById: root.id, deleteReason: 'Added twice by mistake' });
+    expect(await prisma.notification.count({ where: { userId: vol.id, title: '60 extra points removed' } })).toBe(1);
+
+    // Points still waiting for the District Director can go too, and can't be approved afterwards.
+    const waiting = await award(coordinator, 300);
+    await del(superAdmin, waiting).expect(204);
+    expect(await points()).toMatchObject({ points: 450, pendingPoints: 0 });
+    expect((await request(app).post(`/portal/bonus-points/${waiting}/approve`).set(director)).status).toBe(409);
+
+    // Deleted while its project is suspended: lifting the suspension doesn't bring it back.
+    await request(app).post(`/portal/projects/${projectId}/suspend`).set(director).send({ reason: 'Checking the records' }).expect(200);
+    await del(superAdmin, keep).expect(204);
+    await request(app).post(`/portal/projects/${projectId}/lift-suspension`).set(director).send({ reason: 'Records are all fine' }).expect(200);
+    expect((await points()).points).toBe(0);
+  });
 });

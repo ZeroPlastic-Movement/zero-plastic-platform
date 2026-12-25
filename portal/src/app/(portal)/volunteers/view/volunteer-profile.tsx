@@ -32,7 +32,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { ReasonDialog } from "@/components/reason-dialog";
 import type { VolunteerPosition, VolunteerProjectRole } from "@/lib/types";
-import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
+import type {
+  ClubVolunteerDetails,
+  PointsHistoryItem,
+  PointsOverview,
+} from "@/lib/types";
 import { ALL_CLUBS } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { VolunteerGems } from "./volunteer-gems";
@@ -87,6 +91,7 @@ export function VolunteerProfile() {
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [points, setPoints] = useState<PointsOverview | null>(null);
+  const [deleting, setDeleting] = useState<PointsHistoryItem | null>(null);
   const [pointsFailed, setPointsFailed] = useState(false);
   const [tab, setTab] = useState<Tab>(
     TABS.includes(params.get("tab") as Tab)
@@ -114,6 +119,21 @@ export function VolunteerProfile() {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(load, [load]);
+
+  async function deletePoints(reason: string) {
+    if (!deleting) return;
+    try {
+      await api(`/portal/bonus-points/${deleting.id}/delete`, {
+        method: "POST",
+        body: { reason },
+      });
+      toast.success(`${deleting.points} extra points deleted`);
+      setDeleting(null);
+      load();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
 
   async function blacklist(reason: string) {
     if (!v) return;
@@ -247,7 +267,10 @@ export function VolunteerProfile() {
                   Points couldn&apos;t load. Refresh the page to try again.
                 </p>
               ) : (
-                <PointsHistory points={points} />
+                <PointsHistory
+                  points={points}
+                  onDelete={user?.isSuperAdmin ? setDeleting : undefined}
+                />
               )}
             </div>
           ) : (
@@ -457,6 +480,20 @@ export function VolunteerProfile() {
           load();
         }}
       />
+      {deleting ? (
+        <ReasonDialog
+          open
+          title={`Delete ${deleting.points} extra points?`}
+          text={`${deleting.title ?? "Extra points"} (${deleting.reason}). ${
+            deleting.status === "ADDED"
+              ? `The points leave ${name}'s total and level, and the certificate is withdrawn if the total drops under 500. ${name} gets an alert with your reason.`
+              : `They are not counted in ${name}'s total now, and never will be.`
+          } This can't be undone.`}
+          button="Delete points"
+          onOpenChange={(o) => !o && setDeleting(null)}
+          onConfirm={deletePoints}
+        />
+      ) : null}
       <ReasonDialog
         open={open === "blacklist"}
         title={`Blacklist ${name}?`}
