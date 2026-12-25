@@ -1372,6 +1372,7 @@ enum BonusStatus {
   WAITING_APPROVAL // over 100 points: waits for the District Director
   REJECTED
   REVERSED // its project was suspended; reversedFrom says what to put back if lifted
+  DELETED // wrongly added, deleted by the super admin: counts nowhere, kept for the record
 }
 
 // Points given by hand by the chapter's coordinator or above (not the President), e.g. to the
@@ -1394,6 +1395,9 @@ model BonusPoints {
   reviewedAt   DateTime?
   rejectReason String?
   reversedFrom BonusStatus?
+  deletedById  String?      @db.Uuid
+  deletedAt    DateTime?
+  deleteReason String?
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)

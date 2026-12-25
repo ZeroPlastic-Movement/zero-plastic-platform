@@ -376,6 +376,7 @@ router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonu
 router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
 router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
 router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);
+router.post('/bonus-points/:bonusId/delete', authenticatePortal, requireSuperAdmin, validateBody(rejectBonusSchema), positions.deleteBonus);
 
 // Old app history: Coordinators and above find old records and link them to a Volunteer; District
 // Directors unlink; the national team corrects marks.

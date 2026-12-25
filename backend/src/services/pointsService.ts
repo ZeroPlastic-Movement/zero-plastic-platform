@@ -231,7 +231,7 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
 
   if (points >= CERTIFICATE_POINTS) await issueDueCertificates([userId], now);
   const issued = await prisma.certificate.findUnique({ where: { userId } });
-  // A certificate is withdrawn while a suspension keeps the Volunteer under 500, and comes back at 500.
+  // A certificate is withdrawn while a suspension or deleted extra points keep the Volunteer under 500, and comes back at 500.
   const withdrawn = !!issued && points < CERTIFICATE_POINTS;
   const cert = withdrawn ? null : issued;
 
@@ -318,7 +318,7 @@ export async function certificatePdf(userId: string): Promise<{ filename: string
   const cert = await prisma.certificate.findUnique({ where: { userId }, include: { user: { include: { profile: true } } } });
   if (!cert) throw new NotFoundError('No certificate yet. It unlocks at 500 points.');
   if (overview.certificate.withdrawn) {
-    throw new ConflictError('The certificate is withdrawn: a project was suspended and the points dropped under 500. It comes back at 500 points.');
+    throw new ConflictError('The certificate is withdrawn because the points dropped under 500. It comes back at 500 points.');
   }
   const name = cert.user.profile?.name?.trim();
   if (!name) throw new ConflictError('Add your name to your profile first. It prints on the certificate.');
