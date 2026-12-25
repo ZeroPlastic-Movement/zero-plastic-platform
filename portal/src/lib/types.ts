@@ -1056,6 +1056,25 @@ export interface ClubMessage {
   recipientsNow?: number;
 }
 
+/** A super admin's message to every Volunteer. The phone fields are null until the alerts are out. */
+export interface MovementMessage {
+  id: string;
+  title: string;
+  body: string;
+  createdBy: string | null;
+  sentAt: string;
+  recipients: number;
+  pushPhones: number | null;
+  pushAccepted: number | null;
+  pushDoneAt: string | null;
+}
+
+export interface MovementMessagesPage {
+  /** Who a new message would reach: in the app, and with a phone alert. */
+  reach: { volunteers: number; withPhone: number };
+  items: MovementMessage[];
+}
+
 export interface ClubMessagesPage {
   canSend: boolean;
   canApprove: boolean;

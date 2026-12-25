@@ -23,9 +23,10 @@ import { useAuth } from "@/lib/auth";
 import { NOTIFICATIONS_CHANGED } from "@/lib/events";
 import type { ClubListItem, ClubMessage, ClubMessagesPage } from "@/lib/types";
 import { ComposeDialog } from "./compose-dialog";
+import { EveryoneMessages } from "./everyone-messages";
 import { RejectDialog } from "./reject-dialog";
 
-type Tab = "sent" | "approvals";
+type Tab = "sent" | "approvals" | "everyone";
 
 export function isApprover(user: {
   isSuperAdmin: boolean;
@@ -75,7 +76,11 @@ export function MessagesHome() {
   const allowed = user ? canMessage(user) : false;
   const approver = user ? isApprover(user) : false;
   const tab: Tab =
-    params.get("tab") === "approvals" && approver ? "approvals" : "sent";
+    params.get("tab") === "everyone" && user?.isSuperAdmin
+      ? "everyone"
+      : params.get("tab") === "approvals" && approver
+        ? "approvals"
+        : "sent";
   const own = user ? clubIds(user) : [];
 
   useEffect(() => {
@@ -146,34 +151,40 @@ export function MessagesHome() {
     <div className="mx-auto max-w-[1000px] space-y-6">
       <PageHeader
         title="Messages"
-        description="Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
+        description={
+          tab === "everyone"
+            ? "Send important news to every Volunteer in the app. Only super admins can see and use this."
+            : "Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
+        }
         actions={
-          <>
-            {sendable.length > 1 && clubId ? (
-              <div className="w-[240px]">
-                <Select
-                  value={clubId}
-                  onValueChange={(v) => setParam("clubId", v)}
-                >
-                  <SelectTrigger aria-label="Chapter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sendable.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            {page?.canSend ? (
-              <Button onClick={() => setComposing(true)}>
-                <PlusIcon /> New message
-              </Button>
-            ) : null}
-          </>
+          tab === "everyone" ? null : (
+            <>
+              {sendable.length > 1 && clubId ? (
+                <div className="w-[240px]">
+                  <Select
+                    value={clubId}
+                    onValueChange={(v) => setParam("clubId", v)}
+                  >
+                    <SelectTrigger aria-label="Chapter">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sendable.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
+              {page?.canSend ? (
+                <Button onClick={() => setComposing(true)}>
+                  <PlusIcon /> New message
+                </Button>
+              ) : null}
+            </>
+          )
         }
       />
       <FormError message={error} />
@@ -181,15 +192,22 @@ export function MessagesHome() {
       {approver ? (
         <Tabs value={tab} onValueChange={(v) => setParam("tab", v)}>
           <TabsList>
-            <TabsTrigger value="sent">Sent</TabsTrigger>
+            <TabsTrigger value="sent">
+              {user?.isSuperAdmin ? "Chapters" : "Sent"}
+            </TabsTrigger>
             <TabsTrigger value="approvals">
               To approve{waitingCount ? ` (${waitingCount})` : ""}
             </TabsTrigger>
+            {user?.isSuperAdmin ? (
+              <TabsTrigger value="everyone">All Volunteers</TabsTrigger>
+            ) : null}
           </TabsList>
         </Tabs>
       ) : null}
 
-      {tab === "sent" ? (
+      {tab === "everyone" ? (
+        <EveryoneMessages />
+      ) : tab === "sent" ? (
         !clubId && clubs ? (
           <Empty
             title="No chapter yet"

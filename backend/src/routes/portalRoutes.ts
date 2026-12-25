@@ -51,6 +51,7 @@ import {
   blacklistSchema,
   clubMessageSchema,
   messageAudienceQuerySchema,
+  movementMessageSchema,
   rejectMessageSchema,
   dashboardQuerySchema,
   retentionQuerySchema,
@@ -209,6 +210,9 @@ router.get('/admin/founder-inbox', validateQuery(founderInboxQuerySchema), found
 router.get('/admin/founder-inbox/:id', founderInbox.open);
 router.patch('/admin/founder-inbox/:id', validateBody(founderMessageUpdateSchema), founderInbox.update);
 router.get('/admin/founder-inbox/:id/attachments/:index', founderInbox.attachment);
+// Messages to every Volunteer with the app (super admin): in the app's list and as a phone push.
+router.get('/admin/messages', messages.movementList);
+router.post('/admin/messages', validateBody(movementMessageSchema), messages.movementSend);
 // Audit log (super admin): the permanent record of who did what. Read only: nothing can change or delete it.
 router.get('/admin/audit', validateQuery(auditQuerySchema), auditLog.list);
 router.get('/admin/audit/filters', auditLog.filters);
