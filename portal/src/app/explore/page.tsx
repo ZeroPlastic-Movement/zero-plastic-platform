@@ -11,6 +11,7 @@ import {
   UsersIcon,
   VideoIcon,
 } from "lucide-react";
+import { AppLinks } from "@/components/app-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -94,7 +95,7 @@ export default function ExplorePage() {
             Everything our Volunteers did in the last 7 days and everything
             planned for the next 14. Click a dot or a project to see where it
             happens and who to contact. To join a project and earn volunteer
-            points, install the app.
+            points, install the ZeroPlastic One app.
           </p>
         </div>
 
@@ -201,38 +202,6 @@ function StatusBadge({ p }: { p: PublicProject }) {
   if (isPast(p)) return <Badge data-tone="muted">Done</Badge>;
   if (isLive(p)) return <Badge data-tone="navy">Happening now</Badge>;
   return <Badge data-tone="brand">Upcoming</Badge>;
-}
-
-function AppLinks({
-  links,
-}: {
-  links?: { ios: string | null; android: string | null };
-}) {
-  if (!links?.ios && !links?.android) {
-    return (
-      <p className="text-body-sm text-white/80">
-        The Volunteer app is coming soon.
-      </p>
-    );
-  }
-  return (
-    <div className="flex gap-2">
-      {links.android ? (
-        <Button asChild size="sm">
-          <a href={links.android} target="_blank" rel="noreferrer">
-            Get it on Google Play
-          </a>
-        </Button>
-      ) : null}
-      {links.ios ? (
-        <Button asChild size="sm">
-          <a href={links.ios} target="_blank" rel="noreferrer">
-            Download on the App Store
-          </a>
-        </Button>
-      ) : null}
-    </div>
-  );
 }
 
 function ProjectDetail({

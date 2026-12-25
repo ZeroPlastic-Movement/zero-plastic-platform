@@ -198,8 +198,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   or a project for: date and time, place (with a Google Maps link and any extra check-in points), host
   chapter or national districts, description, causes, family-friendly and transport, partners, and the
   organizing committee with each role's contact number (the first role is the project head). Joining and
-  earning points needs the app; the page shows store links once `APP_STORE_URL` and `PLAY_STORE_URL`
-  are set on the API (until then: "coming soon").
+  earning points needs the app; the page links to the App Store and Google Play (addresses in
+  `portal/src/components/app-links.tsx`; `APP_STORE_URL` and `PLAY_STORE_URL` on the API override them
+  on `/explore`). Shared Volunteer profiles have the same buttons.
 - **API:** `GET /public/projects` (cached 5 minutes). It never returns Volunteer lists, RSVPs, emails,
   user ids, meeting links or plastic amounts. Online projects are listed but not on the map.
   Test: `publicProjects.db.test.ts`.
