@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Button, Field, Icon, Screen, TopBar, Txt, useToast } from '@/components/ui';
 import { api, ApiError, Tokens } from '@/lib/api';
+import { openGoogle } from '@/lib/googleAndroid';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
 
@@ -88,7 +89,9 @@ export default function SignIn() {
           style={{ marginBottom: space(3) }}
         />
       )}
-      {googleReady ? (
+      {googleReady && Platform.OS === 'android' ? (
+        <AndroidGoogleButton />
+      ) : googleReady ? (
         <GoogleButton busy={busy === 'google'} setBusy={(b) => setBusy(b ? 'google' : null)} onDone={finish} />
       ) : (
         <Button
@@ -126,6 +129,26 @@ export default function SignIn() {
         By continuing you agree to the Terms and Privacy policy.
       </Txt>
     </Screen>
+  );
+}
+
+/** Opens Google in the browser; the /oauthredirect screen finishes the sign-in. */
+function AndroidGoogleButton() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      kind="outline"
+      label="Continue with Google"
+      icon={<Txt v="bodyLgStrong" color={colors.info}>G</Txt>}
+      loading={busy}
+      onPress={() => {
+        setBusy(true);
+        openGoogle(googleIds.android!)
+          .catch(() => toast('Google couldn’t open. Please try again or use your email.', 'error'))
+          .finally(() => setBusy(false));
+      }}
+    />
   );
 }
 

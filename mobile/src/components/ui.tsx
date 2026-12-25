@@ -1,6 +1,6 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useSegments } from 'expo-router';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -62,6 +62,15 @@ export function Icon({ name, size = 20, color = colors.contrast }: { name: IconN
 }
 
 // ---------- Layout ----------
+/**
+ * Space to keep free at the bottom of a scrolling screen, so its last item isn't under the phone's
+ * own navigation buttons. None on the tab screens, where the tab bar already leaves it.
+ */
+export function useBottomGap() {
+  const insets = useSafeAreaInsets();
+  return (useSegments() as string[])[0] === '(tabs)' ? 0 : insets.bottom;
+}
+
 export function Screen({
   children,
   scroll = true,
@@ -81,7 +90,10 @@ export function Screen({
   bg?: string;
   edges?: ('top' | 'bottom')[];
 }) {
-  const inner = padded ? { paddingHorizontal: space(4), paddingBottom: space(6) } : undefined;
+  const gap = useBottomGap();
+  // A bottom bar leaves the space itself.
+  const bottom = footer ? 0 : gap;
+  const inner = padded ? { paddingHorizontal: space(4), paddingBottom: space(6) + bottom } : { paddingBottom: bottom };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }} edges={edges}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -132,7 +144,7 @@ export function BottomBar({ children, dark }: { children: ReactNode; dark?: bool
     <View
       style={[
         s.bottomBar,
-        { paddingBottom: Math.max(insets.bottom, space(4)) },
+        { paddingBottom: Math.max(insets.bottom + space(2), space(4)) },
         dark ? { backgroundColor: colors.brandDark, borderTopWidth: 0 } : null,
       ]}
     >
@@ -638,7 +650,7 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetWrap} pointerEvents="box-none">
-        <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, space(5)) }]}>
+        <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom + space(2), space(5)) }]}>
           <View style={s.grabber} />
           {title ? (
             <Row style={{ justifyContent: 'space-between', marginBottom: space(4) }}>
