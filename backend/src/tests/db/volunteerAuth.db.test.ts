@@ -88,6 +88,25 @@ describeDb('Volunteer sign-in (database)', () => {
   });
 
   describe('email code', () => {
+    it('counts tries that are sent at the same moment', async () => {
+      const email = 'burst@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const right = lastCodeSentTo(email);
+      const wrong = right === '000000' ? '111111' : '000000';
+      const tries = await Promise.all(Array.from({ length: 20 }, () => request(app).post('/auth/email/verify').send({ email, code: wrong })));
+      expect(tries.filter((r) => r.status === 400)).toHaveLength(5);
+      expect(tries.filter((r) => r.status === 429)).toHaveLength(15);
+      expect((await request(app).post('/auth/email/verify').send({ email, code: right })).status).toBe(429);
+    });
+
+    it('lets one of two sign-ins with the same code through', async () => {
+      const email = 'twice@example.org';
+      await request(app).post('/auth/email/request-code').send({ email });
+      const code = lastCodeSentTo(email);
+      const both = await Promise.all([1, 2].map(() => request(app).post('/auth/email/verify').send({ email, code })));
+      expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    });
+
     it('signs up a new volunteer, then signs them back in to the same account', async () => {
       const email = 'New.Volunteer@Example.org';
       const sent = await request(app).post('/auth/email/request-code').send({ email });

@@ -129,14 +129,15 @@ export async function login(rawEmail: string, password: string): Promise<{ user:
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
-    const attempts = user.failedLoginAttempts + 1;
-    await prisma.portalUser.update({
+    // Added in the database, so wrong passwords sent at the same moment are all counted.
+    const { failedLoginAttempts } = await prisma.portalUser.update({
       where: { id: user.id },
-      data: {
-        failedLoginAttempts: attempts,
-        lockedUntil: attempts >= MAX_FAILED_LOGINS ? addMinutes(LOCKOUT_MINUTES) : undefined,
-      },
+      data: { failedLoginAttempts: { increment: 1 } },
+      select: { failedLoginAttempts: true },
     });
+    if (failedLoginAttempts >= MAX_FAILED_LOGINS) {
+      await prisma.portalUser.update({ where: { id: user.id }, data: { lockedUntil: addMinutes(LOCKOUT_MINUTES) } });
+    }
     throw new UnauthorizedError('Wrong email or password.');
   }
   if (user.status !== 'ACTIVE') {

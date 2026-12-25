@@ -4,7 +4,8 @@ import { api, clearTokens, getRefreshToken, loadTokens, saveTokens, setSignedOut
 import { unregisterPush } from './push';
 import type { ClubState, Me } from './types';
 
-type Status = 'loading' | 'signedOut' | 'signedIn';
+/** `offline`: signed in on this phone, but the profile couldn't be loaded yet. */
+type Status = 'loading' | 'offline' | 'signedOut' | 'signedIn';
 
 type Session = {
   status: Status;
@@ -67,6 +68,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if ((e as { status?: number }).status === 401 || (e as { status?: number }).status === 403) {
         await clearTokens();
         reset();
+      } else {
+        setStatus((s) => (s === 'signedIn' ? s : 'offline'));
       }
       return null;
     }
@@ -78,12 +81,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       router.replace('/welcome');
     });
     (async () => {
-      if (await loadTokens()) {
-        const r = await reload();
-        if (!r) setStatus((s) => (s === 'loading' ? 'signedOut' : s));
-      } else {
-        setStatus('signedOut');
-      }
+      if (await loadTokens()) await reload();
+      else setStatus('signedOut');
     })();
   }, [reload, reset]);
 
@@ -115,5 +114,5 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 /** Leaves the current screen for wherever the Volunteer now belongs. */
 export async function goHome(reload: Session['reload']) {
   const r = await reload();
-  router.replace((r ? homeFor(r.me, r.club) : '/welcome') as never);
+  router.replace((r ? homeFor(r.me, r.club) : '/') as never);
 }

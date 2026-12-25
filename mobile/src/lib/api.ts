@@ -23,8 +23,11 @@ export class ApiError extends Error {
   }
 }
 
+/** `refused`: the session has ended. `unreachable`: no internet or the server is restarting, so it may still be good. */
+type Refreshed = 'ok' | 'refused' | 'unreachable';
+
 let accessToken: string | null = null;
-let refreshing: Promise<boolean> | null = null;
+let refreshing: Promise<Refreshed> | null = null;
 let onSignedOut: (() => void) | null = null;
 
 export function setSignedOutHandler(fn: () => void) {
@@ -52,20 +55,20 @@ export async function getRefreshToken() {
   return secure.get(REFRESH);
 }
 
-async function refresh(): Promise<boolean> {
+async function refresh(): Promise<Refreshed> {
   const rt = await secure.get(REFRESH);
-  if (!rt) return false;
+  if (!rt) return 'refused';
   try {
     const res = await fetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: rt }),
     });
-    if (!res.ok) return false;
+    if (!res.ok) return res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 ? 'refused' : 'unreachable';
     await saveTokens((await res.json()) as Tokens);
-    return true;
+    return 'ok';
   } catch {
-    return false;
+    return 'unreachable';
   }
 }
 
@@ -79,6 +82,8 @@ function withQuery(path: string, query?: Record<string, unknown>) {
     .join('&');
   return qs ? `${path}?${qs}` : path;
 }
+
+const noConnection = () => new ApiError('No connection. Check your internet and try again.', 0, 'NETWORK');
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
   const { method = 'GET', body, auth = true, query } = opts;
@@ -97,12 +102,18 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   try {
     res = await send();
   } catch {
-    throw new ApiError('No connection. Check your internet and try again.', 0, 'NETWORK');
+    throw noConnection();
   }
   if (res.status === 401 && auth) {
     refreshing ??= refresh().finally(() => (refreshing = null));
-    if (await refreshing) {
-      res = await send();
+    const result = await refreshing;
+    if (result === 'unreachable') throw noConnection();
+    if (result === 'ok') {
+      try {
+        res = await send();
+      } catch {
+        throw noConnection();
+      }
     } else {
       await clearTokens();
       onSignedOut?.();

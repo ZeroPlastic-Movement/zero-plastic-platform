@@ -216,14 +216,15 @@ async function consumeEmailCode(email: string, code: string): Promise<void> {
   if (!pending || pending.expiresAt < new Date()) {
     throw new BadRequestError(WRONG_CODE);
   }
-  if (pending.attempts >= CODE_MAX_ATTEMPTS) {
-    throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
-  }
-  if (!codesMatch(code, pending.codeHash)) {
-    await prisma.emailCode.update({ where: { id: pending.id }, data: { attempts: pending.attempts + 1 } });
-    throw new BadRequestError(WRONG_CODE);
-  }
-  await prisma.emailCode.update({ where: { id: pending.id }, data: { consumedAt: new Date() } });
+  // The try is counted before the code is checked, so many tries sent at once can't pass the limit.
+  const counted = await prisma.emailCode.updateMany({
+    where: { id: pending.id, consumedAt: null, attempts: { lt: CODE_MAX_ATTEMPTS } },
+    data: { attempts: { increment: 1 } },
+  });
+  if (!counted.count) throw new TooManyRequestsError('Too many wrong tries. Please ask for a new code.');
+  if (!codesMatch(code, pending.codeHash)) throw new BadRequestError(WRONG_CODE);
+  const used = await prisma.emailCode.updateMany({ where: { id: pending.id, consumedAt: null }, data: { consumedAt: new Date() } });
+  if (!used.count) throw new BadRequestError(WRONG_CODE);
 }
 
 export async function verifyEmailCode(rawEmail: string, code: string): Promise<SignInResult> {
