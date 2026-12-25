@@ -86,7 +86,7 @@ export default function PrivacyPage() {
             public profile link shows only what&apos;s on it, and only if you share it.
           </li>
           <li>
-            The Feed shows you to Volunteers you&apos;ve met: people who checked in to the same in-person project, as
+            The Feed, in app version 2.1 and later, shows you to Volunteers you&apos;ve met: people who checked in to the same in-person project, as
             soon as both have checked in, or served on the same project committee. They see your photo, name, level, marks and the projects you took part in,
             how many people they know are going to a project (never who), and when you reach a new level. Your phone
             number, email and birthday are never shown in the Feed. You can switch it off at any time in the app,

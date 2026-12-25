@@ -77,11 +77,11 @@ export const myReadOne = asyncHandler(async (req, res) => {
 });
 
 export const mySettings = asyncHandler(async (req, res) => {
-  res.json(await notifications.getMySettings(req.user!.sub));
+  res.json(await notifications.getMySettings(req.user!.sub, req.query.feed === '1'));
 });
 
 export const setMySetting = asyncHandler(async (req, res) => {
-  res.json(await notifications.setMySetting(req.user!.sub, req.body.type, req.body.on));
+  res.json(await notifications.setMySetting(req.user!.sub, req.body.type, req.body.on, req.query.feed === '1'));
 });
 
 export const savePushToken = asyncHandler(async (req, res) => {

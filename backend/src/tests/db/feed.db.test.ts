@@ -194,6 +194,15 @@ describeDb('Volunteer Feed (database)', () => {
     expect((await hide(coordinator, { show: true }).expect(200)).body).toMatchObject({ shows: false, hiddenByStaff: null, ownChoice: false });
   });
 
+  it('offers the thanks alert switch only to app versions that have the Feed', async () => {
+    const types = async (q: string) =>
+      (await request(app).get(`/notifications/settings${q}`).set(me.auth).expect(200)).body.alerts.map((a: { type: string }) => a.type);
+    expect(await types('')).not.toContain('FEED_THANKS');
+    expect(await types('?feed=1')).toContain('FEED_THANKS');
+    const off = await request(app).put('/notifications/settings?feed=1').set(me.auth).send({ type: 'FEED_THANKS', on: false }).expect(200);
+    expect(off.body.alerts.find((a: { type: string }) => a.type === 'FEED_THANKS').on).toBe(false);
+  });
+
   it('sends thanks once per project, with an alert and news, and lets them say it back', async () => {
     await project('Beach Cleanup', 2, [me, ruwan]);
     await thank(ruwan, me).expect(204);
