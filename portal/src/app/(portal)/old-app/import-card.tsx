@@ -202,6 +202,14 @@ function Totals({ s }: { s: OldAppSummary }) {
       "Added for missing check-outs",
       `${fmt(s.noCheckOut.marksAdded)} (${count(s.noCheckOut.entries, "check-in")}, ${count(s.noCheckOut.volunteers, "Volunteer")})`,
     ],
+    ...(s.notCounted
+      ? ([
+          [
+            "Left out (test or under 4 people)",
+            `${fmt(s.notCounted.marks)} (${count(s.notCounted.projects, "project")}, ${count(s.notCounted.volunteers, "Volunteer")})`,
+          ],
+        ] as [string, string][])
+      : []),
     ["Marks that will count", fmt(s.marks)],
     ["500 or more (certificate)", fmt(s.levels.certified)],
     ["1,000 or more", fmt(s.levels.hero)],

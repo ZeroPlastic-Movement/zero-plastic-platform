@@ -693,6 +693,13 @@ export const oldAppCorrectSchema: ObjectSchema = Joi.object({
   points: Joi.number().min(0).max(100000).precision(2).required(),
   reason: Joi.string().trim().min(3).max(300).required(),
 });
+export const oldAppNotJoinedSchema: ObjectSchema = Joi.object({
+  q: Joi.string().trim().max(100).allow(''),
+  projects: Joi.valid('with', 'any'),
+  page: Joi.number().integer().min(1).max(10000),
+  pageSize: Joi.number().integer().min(1).max(100),
+});
+export const oldAppProjectSchema: ObjectSchema = Joi.object({ counted: Joi.boolean().required(), reason: Joi.string().trim().min(3).max(300).required() });
 export const oldAppAskSchema: ObjectSchema = Joi.object({
   email: Joi.string().trim().max(200).allow(''),
   mobile: Joi.string().trim().max(30).allow(''),

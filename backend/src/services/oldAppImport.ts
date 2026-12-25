@@ -41,6 +41,9 @@ export interface BuiltProject {
   endAt: Date | null;
   place: string | null;
   marks: number;
+  people: number;
+  bothPeople: number;
+  leftOut: 'TEST' | 'FEW_PEOPLE' | null;
 }
 export interface BuiltEntry {
   volunteerId: number;
@@ -54,6 +57,16 @@ export interface BuiltEntry {
   note: string | null;
   marks: number;
   needsCheck: boolean;
+}
+
+/** A project counts from this many people. Fewer looks like a trial or a mistake. */
+export const MIN_PEOPLE = 4;
+const TEST_NAME = /\btest(s|ing)?\b/i;
+
+/** Why a project's marks don't count, or null. `people`: checked in, or got marks by hand. */
+export function leftOut(p: { name: string | null; people: number }): BuiltProject['leftOut'] {
+  if (p.name && TEST_NAME.test(p.name)) return 'TEST';
+  return p.people < MIN_PEOPLE ? 'FEW_PEOPLE' : null;
 }
 
 /** Hand-added marks above this for one project look like a total of several projects. */
@@ -97,7 +110,7 @@ export function countedMarks(i: { checkedIn: boolean; checkedOut: boolean; atten
 export function buildArchive(dump: OldAppDump) {
   const projects = new Map<number, BuiltProject>();
   for (const p of dump.projects) {
-    projects.set(p.id, { id: p.id, name: text(p.name), startAt: sriLanka(p.startAt), endAt: sriLanka(p.endAt), place: text(p.place), marks: Math.max(0, p.marks ?? 0) });
+    projects.set(p.id, { id: p.id, name: text(p.name), startAt: sriLanka(p.startAt), endAt: sriLanka(p.endAt), place: text(p.place), marks: Math.max(0, p.marks ?? 0), people: 0, bothPeople: 0, leftOut: null });
   }
   const known = new Set(dump.users.map((u) => u.id));
 
@@ -138,9 +151,11 @@ export function buildArchive(dump: OldAppDump) {
   for (const p of pairs.values()) {
     let project = projects.get(p.projectId);
     if (!project) {
-      project = { id: p.projectId, name: null, startAt: null, endAt: null, place: null, marks: 0 };
+      project = { id: p.projectId, name: null, startAt: null, endAt: null, place: null, marks: 0, people: 0, bothPeople: 0, leftOut: null };
       projects.set(p.projectId, project);
     }
+    project.people++;
+    if (p.checkedOut) project.bothPeople++;
     const happenedAt = project.startAt ?? p.inAt;
     const planned = project.startAt && project.endAt ? Math.max(0, Math.round((project.endAt.getTime() - project.startAt.getTime()) / 60000)) : 0;
     const actual = p.checkedOut && p.inAt && p.outAt ? Math.max(0, Math.round((p.outAt.getTime() - p.inAt.getTime()) / 60000)) : null;
@@ -161,8 +176,10 @@ export function buildArchive(dump: OldAppDump) {
       needsCheck: p.hand > CHECK_HAND_MARKS_OVER,
     });
     const at = [p.inAt, project.startAt].filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0];
-    if (at && (!first.has(p.userId) || at < first.get(p.userId)!)) first.set(p.userId, at);
+    if (at && !(project.name && TEST_NAME.test(project.name)) && (!first.has(p.userId) || at < first.get(p.userId)!)) first.set(p.userId, at);
   }
+
+  for (const p of projects.values()) p.leftOut = leftOut(p);
 
   const volunteers: BuiltVolunteer[] = dump.users.map((u) => {
     const registeredAt = utc(u.createdAt);
@@ -187,7 +204,10 @@ export type Archive = ReturnType<typeof buildArchive>;
 /** Totals to look at before anything is saved. */
 export function archiveSummary(a: Archive) {
   const per = new Map<number, number>();
-  for (const e of a.entries) per.set(e.volunteerId, (per.get(e.volunteerId) ?? 0) + e.marks);
+  const out = new Set(a.projects.filter((p) => p.leftOut).map((p) => p.id));
+  const counted = a.entries.filter((e) => !out.has(e.projectId));
+  const dropped = a.entries.filter((e) => out.has(e.projectId));
+  for (const e of counted) per.set(e.volunteerId, (per.get(e.volunteerId) ?? 0) + e.marks);
   const totals = [...per.values()];
   const over = (n: number) => totals.filter((t) => t >= n).length;
   const noOut = a.entries.filter((e) => e.checkedIn && !e.checkedOut);
@@ -196,13 +216,15 @@ export function archiveSummary(a: Archive) {
     volunteers: a.volunteers.length,
     projects: a.projects.length,
     entries: a.entries.length,
-    withHistory: per.size,
+    withHistory: new Set(a.entries.map((e) => e.volunteerId)).size,
     // What the old app itself had: marks for checking out plus marks added by hand.
     oldAppMarks: sum(a.entries.map((e) => e.attendedMarks + e.handMarks)),
-    marks: sum(a.entries.map((e) => e.marks)),
+    marks: sum(counted.map((e) => e.marks)),
+    // Test projects and projects with too few people. (Projects nobody was in aren't listed.)
+    notCounted: { projects: new Set(dropped.map((e) => e.projectId)).size, volunteers: new Set(dropped.map((e) => e.volunteerId)).size, marks: sum(dropped.map((e) => e.marks)) },
     noCheckOut: { entries: noOut.length, volunteers: new Set(noOut.map((e) => e.volunteerId)).size, marksAdded: sum(noOut.map((e) => e.marks - e.handMarks)) },
     levels: { certified: over(500), hero: over(1000), superHero: over(2000), legendary: over(3000) },
-    needsCheck: a.entries.filter((e) => e.needsCheck).length,
+    needsCheck: counted.filter((e) => e.needsCheck).length,
     invalidMobiles: a.volunteers.filter((v) => !v.mobile).length,
   };
 }

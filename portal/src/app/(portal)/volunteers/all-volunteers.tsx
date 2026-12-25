@@ -48,6 +48,8 @@ import type {
 } from "@/lib/types";
 import { ALL_CLUBS, ClubPicker } from "./club-picker";
 import { Metric } from "./metric";
+import { NotJoined } from "./not-joined";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const PAGE_SIZE = 25;
 const EVERYONE = "EVERYONE";
@@ -95,11 +97,14 @@ function profileHref(v: VolunteerWithClub): string | null {
 export function AllVolunteers({
   clubs,
   national,
+  oldApp,
   onPickClub,
 }: {
   clubs: ClubListItem[] | null;
   /** The national team also sees Volunteers who haven't picked a club. */
   national: boolean;
+  /** District Directors and the national team also see who hasn't joined from the old app. */
+  oldApp: boolean;
   onPickClub: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -110,6 +115,7 @@ export function AllVolunteers({
   const [summary, setSummary] = useState<AllVolunteersSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [view, setView] = useState<"joined" | "old">("joined");
 
   useEffect(() => {
     const next = query.trim();
@@ -197,6 +203,28 @@ export function AllVolunteers({
   // What's on screen is the page that came back, which can lag behind a click.
   const shown = list?.page ?? page;
 
+  const tabs = oldApp ? (
+    <Tabs value={view} onValueChange={(v) => setView(v as typeof view)}>
+      <TabsList>
+        <TabsTrigger value="joined">In the new app</TabsTrigger>
+        <TabsTrigger value="old">Old app, not joined yet</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ) : null;
+
+  if (oldApp && view === "old") {
+    return (
+      <div className="mx-auto max-w-[1100px] space-y-6">
+        <PageHeader
+          title="Volunteers"
+          description="From the previous app. They aren't counted as Volunteers here until they sign in to the new app."
+        />
+        {tabs}
+        <NotJoined />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
@@ -222,6 +250,8 @@ export function AllVolunteers({
           </>
         }
       />
+
+      {tabs}
 
       <FormError message={loadError} />
 

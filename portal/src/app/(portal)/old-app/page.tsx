@@ -32,6 +32,7 @@ import type {
   OldAppOverview,
 } from "@/lib/types";
 import { ImportCard } from "./import-card";
+import { ProjectsCard } from "./projects-card";
 
 const PAGE = 20;
 
@@ -169,6 +170,8 @@ export default function OldAppPage() {
               ) : null}
             </section>
           ) : null}
+
+          {national && data.volunteers ? <ProjectsCard onChange={load} /> : null}
 
           {data.check.length ? (
             <section className="space-y-3">

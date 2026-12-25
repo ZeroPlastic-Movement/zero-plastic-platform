@@ -615,6 +615,8 @@ export interface OldAppEntry {
   points: number;
   needsCheck: boolean;
   duplicate: boolean;
+  /** Why its project doesn't count. Null: it counts. */
+  notCounted: "TEST" | "FEW_PEOPLE" | "DECIDED" | null;
   corrected: { at: string; reason: string | null } | null;
 }
 
@@ -652,6 +654,7 @@ export interface OldAppSummary {
   oldAppMarks: number;
   marks: number;
   noCheckOut: { entries: number; volunteers: number; marksAdded: number };
+  notCounted?: { projects: number; volunteers: number; marks: number };
   levels: {
     certified: number;
     hero: number;
@@ -660,6 +663,18 @@ export interface OldAppSummary {
   };
   needsCheck: number;
   invalidMobiles: number;
+}
+
+export interface OldAppProjectRow {
+  id: number;
+  name: string | null;
+  date: string | null;
+  people: number;
+  bothPeople: number;
+  marks: number;
+  counted: boolean;
+  leftOut: "TEST" | "FEW_PEOPLE" | null;
+  decided: { at: string; reason: string | null } | null;
 }
 
 export interface OldAppOverview {

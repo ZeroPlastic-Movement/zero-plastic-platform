@@ -62,11 +62,12 @@ async function saveArchive(a: Archive): Promise<string[]> {
         (await tx.oldAppEntry.findMany({ where: { correctedAt: { not: null } } })).map((e) => [`${e.volunteerId}:${e.projectId}`, e]),
       );
       await inChunks(a.projects, (rows) => tx.$executeRaw`
-        INSERT INTO "old_app_projects" ("id", "name", "startAt", "endAt", "place", "marks")
+        INSERT INTO "old_app_projects" ("id", "name", "startAt", "endAt", "place", "marks", "people", "bothPeople", "leftOut")
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-          AS x("id" int, "name" text, "startAt" timestamp, "endAt" timestamp, "place" text, "marks" numeric)
+          AS x("id" int, "name" text, "startAt" timestamp, "endAt" timestamp, "place" text, "marks" numeric, "people" int, "bothPeople" int, "leftOut" text)
         ON CONFLICT ("id") DO UPDATE SET "name" = EXCLUDED."name", "startAt" = EXCLUDED."startAt", "endAt" = EXCLUDED."endAt",
-          "place" = EXCLUDED."place", "marks" = EXCLUDED."marks"`);
+          "place" = EXCLUDED."place", "marks" = EXCLUDED."marks",
+          "people" = EXCLUDED."people", "bothPeople" = EXCLUDED."bothPeople", "leftOut" = EXCLUDED."leftOut"`);
       await inChunks(a.volunteers, (rows) => tx.$executeRaw`
         INSERT INTO "old_app_volunteers" ("id", "firstName", "lastName", "email", "mobile", "organisation", "district", "registeredAt", "since")
         SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
@@ -89,6 +90,10 @@ async function saveArchive(a: Archive): Promise<string[]> {
           }),
         }),
       );
+      // The national team's decision about a project wins over the rules, also after a new import.
+      await tx.$executeRaw`
+        UPDATE "old_app_entries" e SET "excluded" = NOT COALESCE(p."decidedCounted", p."leftOut" IS NULL)
+        FROM "old_app_projects" p WHERE p."id" = e."projectId"`;
       const users = [...new Set(linkedTo.values())];
       for (const id of users) await refreshUser(tx, id);
       return users;
@@ -143,7 +148,7 @@ async function link(userId: string, oldId: number, method: 'AUTO' | 'MANUAL', po
     });
   });
   await issueDueCertificates([userId]);
-  const own = await prisma.oldAppEntry.aggregate({ where: { volunteerId: oldId, duplicate: false }, _sum: { points: true }, _count: true });
+  const own = await prisma.oldAppEntry.aggregate({ where: { volunteerId: oldId, duplicate: false, excluded: false }, _sum: { points: true }, _count: true });
   // No alert for a record without any project: there is nothing new to see.
   if (own._count) {
     await notifyVolunteers([userId], 'POINTS_ADDED', {
@@ -252,7 +257,7 @@ export interface OldAppItem {
 
 export async function oldAppItems(userId: string): Promise<OldAppItem[]> {
   const rows = await prisma.oldAppEntry.findMany({
-    where: { userId, duplicate: false },
+    where: { userId, duplicate: false, excluded: false },
     include: { project: { select: { name: true } } },
     orderBy: [{ happenedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
   });
@@ -358,7 +363,7 @@ function recordView(o: OldRecord, full: boolean, totals: Map<number, { points: n
 }
 
 async function totalsFor(ids: number[]) {
-  const rows = await prisma.oldAppEntry.groupBy({ by: ['volunteerId'], where: { volunteerId: { in: ids } }, _sum: { points: true }, _count: true });
+  const rows = await prisma.oldAppEntry.groupBy({ by: ['volunteerId'], where: { volunteerId: { in: ids }, excluded: false }, _sum: { points: true }, _count: true });
   return new Map(rows.map((r) => [r.volunteerId, { points: Number(r._sum.points ?? 0), projects: r._count }]));
 }
 
@@ -371,7 +376,7 @@ export async function overview(access: PortalAccess) {
     prisma.oldAppVolunteer.count({ where: { userId: { not: null } } }),
     prisma.appSetting.findUnique({ where: { key: IMPORT_KEY } }),
     access.national
-      ? prisma.oldAppEntry.findMany({ where: { needsCheck: true }, include: { project: true, volunteer: true }, orderBy: { points: 'desc' } })
+      ? prisma.oldAppEntry.findMany({ where: { needsCheck: true, excluded: false }, include: { project: true, volunteer: true }, orderBy: { points: 'desc' } })
       : [],
   ]);
   return {
@@ -440,6 +445,39 @@ export async function search(access: PortalAccess, q: string) {
   return { items: rows.map((r) => recordView(r, access.national, totals)) };
 }
 
+/**
+ * Old Volunteers whose record isn't on an account yet, most marks first. District Directors see the
+ * records of their own districts (as the old app had them), with contact details masked.
+ */
+export async function notJoined(access: PortalAccess, { q = '', withProjects = true, page = 1, pageSize = 25 }: { q?: string; withProjects?: boolean; page?: number; pageSize?: number }) {
+  if (!access.national && !access.districtIds.length) throw new ForbiddenError('Only District Directors and the national team can open this list.');
+  await requireDesk(access);
+  const districts = access.national ? null : (await prisma.district.findMany({ where: { id: { in: access.districtIds } }, select: { name: true } })).map((d) => d.name.toLowerCase());
+  const like = (s: string) => `%${s.replace(/[\\%_]/g, '\\$&')}%`;
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  const text = q.trim();
+  const where = Prisma.sql`v."userId" IS NULL AND v."erasedAt" IS NULL
+    ${districts ? Prisma.sql`AND lower(v."district") = ANY(${districts})` : Prisma.empty}
+    ${
+      text
+        ? Prisma.sql`AND (v."firstName" || ' ' || v."lastName" ILIKE ${like(text)} OR v."email" ILIKE ${like(text)} ${digits.length >= 6 ? Prisma.sql`OR v."mobile" LIKE ${like(digits)}` : Prisma.empty})`
+        : Prisma.empty
+    }
+    ${withProjects ? Prisma.sql`AND EXISTS (SELECT 1 FROM "old_app_entries" x WHERE x."volunteerId" = v."id" AND NOT x."excluded")` : Prisma.empty}`;
+  const [found, total] = await Promise.all([
+    prisma.$queryRaw<{ id: number }[]>`
+      SELECT v."id" FROM "old_app_volunteers" v
+      LEFT JOIN "old_app_entries" e ON e."volunteerId" = v."id" AND NOT e."excluded"
+      WHERE ${where} GROUP BY v."id"
+      ORDER BY COALESCE(SUM(e."points"), 0) DESC, v."id" LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+    prisma.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM "old_app_volunteers" v WHERE ${where}`,
+  ]);
+  const ids = found.map((r) => r.id);
+  const [rows, totals] = await Promise.all([prisma.oldAppVolunteer.findMany({ where: { id: { in: ids } } }), totalsFor(ids)]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return { total: total[0].n, page, pageSize, items: ids.map((id) => recordView(byId.get(id)!, access.national, totals)) };
+}
+
 type EntryRow = Prisma.OldAppEntryGetPayload<{ include: { project: true } }>;
 function entryView(e: EntryRow) {
   return {
@@ -458,6 +496,8 @@ function entryView(e: EntryRow) {
     points: Number(e.points),
     needsCheck: e.needsCheck,
     duplicate: e.duplicate,
+    /** Why this project doesn't count: TEST, FEW_PEOPLE or DECIDED (by the national team). */
+    notCounted: e.excluded ? (e.project.decidedCounted === false ? 'DECIDED' : e.project.leftOut) : null,
     corrected: e.correctedAt ? { at: e.correctedAt, reason: e.correctReason } : null,
   };
 }
@@ -571,4 +611,47 @@ export async function correctEntry(access: PortalAccess, entryId: string, points
     if (e.userId) await refreshUser(tx, e.userId);
   });
   if (e.userId) await issueDueCertificates([e.userId]);
+}
+
+type ProjectRow = Prisma.OldAppProjectGetPayload<object>;
+const counts = (p: ProjectRow) => p.decidedCounted ?? p.leftOut === null;
+
+/** Old projects somebody was in, so the national team can put one back or leave one out. */
+export async function projects(access: PortalAccess) {
+  requireNational(access);
+  const [rows, marks] = await Promise.all([
+    prisma.oldAppProject.findMany({ where: { people: { gt: 0 } }, orderBy: [{ people: 'desc' }, { id: 'asc' }] }),
+    prisma.oldAppEntry.groupBy({ by: ['projectId'], _sum: { points: true } }),
+  ]);
+  const sums = new Map(marks.map((m) => [m.projectId, Number(m._sum.points ?? 0)]));
+  return {
+    items: rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      date: p.startAt,
+      people: p.people,
+      bothPeople: p.bothPeople,
+      marks: sums.get(p.id) ?? 0,
+      counted: counts(p),
+      leftOut: p.leftOut,
+      decided: p.decidedAt ? { at: p.decidedAt, reason: p.decidedReason } : null,
+    })),
+  };
+}
+
+/** Counts an old project, or leaves it out, whatever the rules say. Totals of linked Volunteers follow at once. */
+export async function decideProject(access: PortalAccess, projectId: number, counted: boolean, reason: string) {
+  requireNational(access);
+  if (!(await prisma.oldAppProject.findUnique({ where: { id: projectId } }))) throw new NotFoundError('Old project not found.');
+  await prisma.$transaction([
+    prisma.oldAppProject.update({
+      where: { id: projectId },
+      data: { decidedCounted: counted, decidedReason: reason, decidedAt: new Date(), decidedById: access.portalUserId },
+    }),
+    prisma.oldAppEntry.updateMany({ where: { projectId }, data: { excluded: !counted } }),
+  ]);
+  if (counted) {
+    const people = await prisma.oldAppEntry.findMany({ where: { projectId, userId: { not: null } }, select: { userId: true }, distinct: ['userId'] });
+    if (people.length) await issueDueCertificates(people.map((p) => p.userId!));
+  }
 }

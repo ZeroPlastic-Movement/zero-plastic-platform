@@ -1,4 +1,4 @@
-import { archiveSummary, buildArchive, compare, countedMarks, namesAgree, oldMobile, repairedEmail, OldAppDump } from '../../services/oldAppImport';
+import { archiveSummary, buildArchive, compare, countedMarks, leftOut, namesAgree, oldMobile, repairedEmail, OldAppDump } from '../../services/oldAppImport';
 
 // The portal reads the file in the browser. Loaded at run time because it lives outside this package.
 const { readOldAppFile } = jest.requireActual<{ readOldAppFile: (sql: string) => OldAppDump }>('../../../../portal/src/lib/old-app-file');
@@ -44,7 +44,26 @@ describe('old app marks', () => {
     // First project before registration: that day counts. Sri Lankan 09:00 is 03:30 UTC.
     expect(a.volunteers[1].since?.toISOString()).toBe('2024-02-01T03:30:00.000Z');
     expect(a.volunteers[0].since?.toISOString()).toBe('2024-01-10T05:00:00.000Z');
-    expect(archiveSummary(a)).toMatchObject({ withHistory: 2, marks: 4430, oldAppMarks: 4330, noCheckOut: { entries: 1, volunteers: 1, marksAdded: 100 }, needsCheck: 1 });
+    // Two people at most in each: none of these projects counts.
+    expect(archiveSummary(a)).toMatchObject({ withHistory: 2, marks: 0, oldAppMarks: 4330, noCheckOut: { entries: 1, volunteers: 1, marksAdded: 100 }, notCounted: { projects: 3, volunteers: 2, marks: 4430 }, needsCheck: 0 });
+  });
+
+  it('leaves out test projects and projects with fewer than 4 people', () => {
+    expect(leftOut({ name: 'Beach day', people: 4 })).toBeNull();
+    expect(leftOut({ name: 'Beach day', people: 3 })).toBe('FEW_PEOPLE');
+    for (const name of ['Test Event', 'app testing', 'TEST 2']) expect(leftOut({ name, people: 50 })).toBe('TEST');
+    for (const name of ['Quiz contest', 'Latest news walk', 'Greatest clean-up']) expect(leftOut({ name, people: 50 })).toBeNull();
+
+    // People count whether they checked in or got marks by hand. A test project's date isn't "Volunteer since".
+    const a = buildArchive({
+      users: [1, 2, 3, 4].map((id) => user(id, { createdAt: '2024-06-01 00:00:00' })),
+      projects: [project(10), project(11, { name: 'Test event', startAt: '2023-01-01 09:00:00' })],
+      attendance: [1, 2].map((userId) => ({ projectId: 10, userId, state: 2 as const, marks: 100, inAt: null, outAt: null })),
+      handMarks: [...[3, 4].map((userId) => ({ projectId: 10, userId, marks: 100, note: null })), { projectId: 11, userId: 1, marks: 1000, note: null }],
+    });
+    expect(a.projects.map((p) => [p.people, p.bothPeople, p.leftOut])).toEqual([[4, 2, null], [1, 0, 'TEST']]);
+    expect(a.volunteers[0].since?.toISOString()).toBe('2024-02-01T03:30:00.000Z');
+    expect(archiveSummary(a)).toMatchObject({ marks: 400, notCounted: { projects: 1, marks: 1000 } });
   });
 });
 
