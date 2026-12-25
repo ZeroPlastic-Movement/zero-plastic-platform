@@ -5,14 +5,14 @@ import sharp from 'sharp';
 import app from '../../app';
 import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
-import { drawSharePicture, initials } from '../../services/sharePicture';
+import * as pictures from '../../services/sharePicture';
 import { signAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 type Auth = Record<string, string>;
 
-describeDb('Sharing on LinkedIn (database)', () => {
+describeDb('Sharing on social media (database)', () => {
   let clubId: string;
   let leadId: string;
 
@@ -46,8 +46,6 @@ describeDb('Sharing on LinkedIn (database)', () => {
     const s = await share(u.auth);
     expect(s.popup).toEqual({ level: 'ROOKIE', title: 'Welcome, Kasun!', body: 'Tell people you’ve joined. Your first level, Certified, starts at 500 marks.' });
     expect(s.cards.map((c: { key: string }) => c.key)).toEqual(['level']);
-    expect(s.cards[0].text).toContain('I’ve joined the Zero Plastic Movement');
-    expect(s.cards[0].text).toContain(s.profileUrl);
     await seen(u.auth, 'ROOKIE').expect(204);
     expect((await share(u.auth)).popup).toBeNull();
   });
@@ -59,8 +57,9 @@ describeDb('Sharing on LinkedIn (database)', () => {
     expect(s.popup).toMatchObject({ level: 'HERO', title: 'You’re a Hero Volunteer!', body: 'You’ve passed 1,000 marks. Let people know what you’ve done.' });
     expect(s.cards.map((c: { key: string }) => c.key)).toEqual(['level', 'hours', 'start']);
     // 20.5 hours: rounded down.
-    expect(s.cards[0].text).toContain('I’ve reached Hero level as a Volunteer with the Zero Plastic Movement: 20 hours across 1 project.');
-    expect(s.cards[2].text).toContain('since 2023');
+    const draw = jest.spyOn(pictures, 'drawSharePicture');
+    await request(app).get('/users/me/share/level/picture').set(u.auth).expect(200);
+    expect(draw.mock.calls[0][0]).toMatchObject({ look: 'HERO', headline: ['Hero', 'Volunteer'], stat: { value: '20', lines: ['hours volunteered', 'across 1 project'] } });
     await seen(u.auth, 'HERO').expect(204);
     await seen(u.auth, 'CERTIFIED').expect(204); // a late answer never lowers it
     expect((await share(u.auth)).popup).toBeNull();
@@ -117,10 +116,10 @@ describeDb('Sharing on LinkedIn (database)', () => {
 describe('Share picture', () => {
   it('works without a readable photo, with long names and with Sinhala and Tamil names', async () => {
     for (const name of ['Wickramasinghe Mudiyanselage Tharushi Dilhani Karunanayake', 'සඳුනි පෙරේරා', 'கவிதா சிவகுமார்', '🌊']) {
-      const out = await drawSharePicture({ look: 'HERO', headline: ['Hero', 'Volunteer'], stat: null, name, club: null, photo: Buffer.from('not a picture') });
+      const out = await pictures.drawSharePicture({ look: 'HERO', headline: ['Hero', 'Volunteer'], stat: null, name, club: null, photo: Buffer.from('not a picture') });
       expect((await sharp(out).metadata()).format).toBe('jpeg');
     }
-    expect(initials('Sanduni Dilhani Perera')).toBe('SP');
-    expect(initials('Kasun')).toBe('K');
+    expect(pictures.initials('Sanduni Dilhani Perera')).toBe('SP');
+    expect(pictures.initials('Kasun')).toBe('K');
   });
 });

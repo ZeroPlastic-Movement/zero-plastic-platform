@@ -587,16 +587,16 @@ who did what, kept forever.
   the Volunteer leaves the club.
 - `backend/src/utils/verified.ts` is the one place that decides who gets it. Test: `studentVerification.db.test.ts`.
 
-## Sharing a level on LinkedIn (founder, 25 Dec 2026)
+## Sharing a level on social media (founder, 25 Dec 2026)
 
 - A pop-up shows once at first sign-in and once at each new level, with a picture to share: the Volunteer's photo inside
   the "0" of the logo ("Zero frame"), one colour per level. It never comes back for a level already shown, also when marks
   go down and up again (`users.shareLevelSeen`). One popup at a time: welcome bonus, certificate, then this.
 - Under 500 marks there is no level to share. New Volunteers get "I'm a new Volunteer", others "I'm a Volunteer".
 - The same pictures are always in the profile: my level, my hours, when I started.
-- LinkedIn takes the picture from the phone's share menu but doesn't reliably take text with it. The app copies the text
-  and the Volunteer pastes it. Posting for them would need LinkedIn sign-in and a registered LinkedIn app.
-- Hours are rounded down, so a post never claims more than was recorded. Suspended Volunteers don't get the pop-up.
+- We only make the picture. The app opens the phone's share menu, and the Volunteer picks Instagram, Facebook, LinkedIn or
+  any other app and writes their own caption there. The app prepares and copies no text.
+- Hours are rounded down, so a picture never claims more than was recorded. Suspended Volunteers don't get the pop-up.
 - The API draws the pictures, so the design and wording can change without an app release (raise `DESIGN` in
   `shareService.ts`). It opens profile photos only from our own storage.
 - Code: `sharePicture.ts`, `shareService.ts`, app `share.tsx`, `ShareLevelPopup.tsx`. Test: `share.db.test.ts`.

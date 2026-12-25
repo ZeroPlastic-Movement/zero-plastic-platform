@@ -44,7 +44,7 @@ router.get('/me/positions', authenticate, positionsCtl.mine);
 // Invite a friend (gems when they finish signing up), my projects, leaderboards.
 router.get('/me/invite', authenticate, activity.myInvite);
 router.get('/me/public-profile', authenticate, activity.myPublicProfile);
-// Pictures to share on LinkedIn: my level, my hours, when I started, and the pop-up at a new level.
+// Pictures to share on social media: my level, my hours, when I started, and the pop-up at a new level.
 router.get('/me/share', authenticate, share.mine);
 router.post('/me/share/seen', authenticate, validateBody(shareSeenSchema), share.seen);
 router.get('/me/share/:card/picture', authenticate, share.picture);

@@ -4,12 +4,12 @@ import { Resvg } from '@resvg/resvg-js';
 import fontkit, { Font } from 'fontkit';
 import sharp from 'sharp';
 
-// Draws the picture a Volunteer shares on LinkedIn: their photo inside the "0" of the ZeroPlastic
+// Draws the picture a Volunteer shares on social media: their photo inside the "0" of the ZeroPlastic
 // logo, with their level in large type and one colour per level ("Zero frame", chosen 25 Dec 2026).
 // Made here and not in the app, so a change to the design needs no app release.
 
 export const PICTURE_W = 1080;
-export const PICTURE_H = 1350; // 4:5, the tallest LinkedIn shows in full on a phone
+export const PICTURE_H = 1350; // 4:5, the tallest shape most social media apps show in full on a phone
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'share');
 

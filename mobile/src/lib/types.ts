@@ -339,11 +339,10 @@ export interface MonthAward {
   note?: string | null;
 }
 
-/** One picture to share, with the text to post. `version` changes when the picture does. */
-export type ShareCard = { key: 'level' | 'hours' | 'start' | string; label: string; title: string; text: string; version: string };
+/** One picture to share. `version` changes when the picture does. */
+export type ShareCard = { key: 'level' | 'hours' | 'start' | string; label: string; title: string; version: string };
 export type ShareInfo = {
   /** Shown once at first sign-in and at each new level. */
   popup: { level: string; title: string; body: string } | null;
-  profileUrl: string;
   cards: ShareCard[];
 };
