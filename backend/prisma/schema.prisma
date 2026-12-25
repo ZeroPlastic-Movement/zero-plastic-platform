@@ -1351,10 +1351,10 @@ enum MessageStatus {
 }
 
 // A chapter's message to its own Volunteers: in the app's notification list, and as a phone
-// push once a coordinator approves it.
+// push once a coordinator approves it. No clubId: a super admin's message to every Volunteer.
 model ClubMessage {
   id           String          @id @default(uuid()) @db.Uuid
-  clubId       String          @db.Uuid
+  clubId       String?         @db.Uuid
   audience     MessageAudience
   projectId    String?         @db.Uuid
   title        String
@@ -1368,8 +1368,12 @@ model ClubMessage {
   rejectReason String?
   sentAt       DateTime?
   recipients   Int             @default(0)
+  // Messages to everyone: phones the alert was sent to, how many Google and Apple accepted, and when it finished.
+  pushPhones   Int?
+  pushAccepted Int?
+  pushDoneAt   DateTime?
 
-  club    Club     @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  club    Club?    @relation(fields: [clubId], references: [id], onDelete: Cascade)
   project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([clubId, createdAt])
@@ -2595,7 +2599,7 @@ model OldAppProject {
   // Everyone with a record in it, and how many of them checked in and out.
   people     Int @default(0)
   bothPeople Int @default(0)
-  // Why the rules leave it out: TEST or FEW_PEOPLE. Null: it counts.
+  // Why the rules leave it out: TEST. Null: it counts.
   leftOut    String?
   // The national team's own decision, which wins over the rules.
   decidedCounted Boolean?

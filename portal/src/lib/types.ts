@@ -692,7 +692,7 @@ export interface OldAppEntry {
   needsCheck: boolean;
   duplicate: boolean;
   /** Why its project doesn't count. Null: it counts. */
-  notCounted: "TEST" | "FEW_PEOPLE" | "DECIDED" | null;
+  notCounted: "TEST" | "DECIDED" | null;
   corrected: { at: string; reason: string | null } | null;
 }
 
@@ -749,7 +749,7 @@ export interface OldAppProjectRow {
   bothPeople: number;
   marks: number;
   counted: boolean;
-  leftOut: "TEST" | "FEW_PEOPLE" | null;
+  leftOut: "TEST" | null;
   decided: { at: string; reason: string | null } | null;
 }
 
@@ -1054,6 +1054,25 @@ export interface ClubMessage {
   sentAt: string | null;
   recipients: number;
   recipientsNow?: number;
+}
+
+/** A super admin's message to every Volunteer. The phone fields are null until the alerts are out. */
+export interface MovementMessage {
+  id: string;
+  title: string;
+  body: string;
+  createdBy: string | null;
+  sentAt: string;
+  recipients: number;
+  pushPhones: number | null;
+  pushAccepted: number | null;
+  pushDoneAt: string | null;
+}
+
+export interface MovementMessagesPage {
+  /** Who a new message would reach: in the app, and with a phone alert. */
+  reach: { volunteers: number; withPhone: number };
+  items: MovementMessage[];
 }
 
 export interface ClubMessagesPage {

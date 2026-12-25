@@ -498,7 +498,7 @@ function entryView(e: EntryRow) {
     points: Number(e.points),
     needsCheck: e.needsCheck,
     duplicate: e.duplicate,
-    /** Why this project doesn't count: TEST, FEW_PEOPLE or DECIDED (by the national team). */
+    /** Why this project doesn't count: TEST or DECIDED (by the national team). */
     notCounted: e.excluded ? (e.project.decidedCounted === false ? 'DECIDED' : e.project.leftOut) : null,
     corrected: e.correctedAt ? { at: e.correctedAt, reason: e.correctReason } : null,
   };
