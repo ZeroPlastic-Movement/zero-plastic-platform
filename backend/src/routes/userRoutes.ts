@@ -6,6 +6,7 @@ import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
 import * as awards from '../controllers/awardsController';
 import * as rewards from '../controllers/rewardController';
+import * as oldApp from '../controllers/oldAppController';
 import { letterRequestSchema, monthAwardsQuerySchema, nominationSchema } from '../utils/schemas';
 import { authenticate } from '../middleware/authMiddleware';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
@@ -18,6 +19,7 @@ import {
   updateTierSchema,
   founderMessageSchema,
   inviteCodeSchema,
+  oldAppAskSchema,
   myProjectsQuerySchema,
   leaderboardQuerySchema,
 } from '../utils/schemas';
@@ -34,6 +36,8 @@ router.patch('/me', authenticate, validateBody(updateProfileSchema), userControl
 router.delete('/me', authenticate, userController.deleteMe);
 // Points and levels (design journey 6). The certificate unlocks at 500 points.
 router.get('/me/points', authenticate, points.myPoints);
+// Not linked by itself: ask the club's leaders to find my history in the old app.
+router.post('/me/old-app', authenticate, validateBody(oldAppAskSchema), oldApp.ask);
 router.get('/me/positions', authenticate, positionsCtl.mine);
 // Invite a friend (gems when they finish signing up), my projects, leaderboards.
 router.get('/me/invite', authenticate, activity.myInvite);

@@ -6,6 +6,7 @@ import { attendedMinutes, pointsFor } from './participationService';
 import { ConflictError, NotFoundError } from '../utils/errors';
 import { studentVerificationNeeded } from './studentVerificationService';
 import { organiserName } from './projectAccess';
+import { myOldApp, oldAppItems } from './oldAppService';
 
 // Points, levels and the 500-point certificate (plan build step 5, design journey 6).
 // Added points come from PointsEntry rows (written when a report is approved).
@@ -47,21 +48,26 @@ function round2(n: number) {
   return Math.round(n * 100) / 100;
 }
 
-/** Added points per volunteer (REVERSED entries don't count), including manual points. */
+/** Added points per volunteer (REVERSED entries don't count), including manual points and linked old app history. */
 export async function addedTotals(userIds: string[]): Promise<Map<string, { points: number; minutes: number }>> {
   if (!userIds.length) return new Map();
-  const [rows, bonuses] = await Promise.all([
+  const [rows, bonuses, old] = await Promise.all([
     prisma.pointsEntry.groupBy({
       by: ['userId'],
       where: { userId: { in: userIds }, status: 'ADDED' },
       _sum: { points: true, minutes: true },
     }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: { userId: { in: userIds }, status: 'ADDED' }, _sum: { points: true } }),
+    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { userId: { in: userIds }, duplicate: false }, _sum: { points: true, minutes: true } }),
   ]);
   const totals = new Map(rows.map((r) => [r.userId, { points: Number(r._sum.points ?? 0), minutes: r._sum.minutes ?? 0 }]));
   for (const b of bonuses) {
     const t = totals.get(b.userId) ?? { points: 0, minutes: 0 };
     totals.set(b.userId, { points: round2(t.points + (b._sum.points ?? 0)), minutes: t.minutes });
+  }
+  for (const o of old) {
+    const t = totals.get(o.userId!) ?? { points: 0, minutes: 0 };
+    totals.set(o.userId!, { points: round2(t.points + Number(o._sum.points ?? 0)), minutes: t.minutes + (o._sum.minutes ?? 0) });
   }
   return totals;
 }
@@ -76,9 +82,9 @@ export async function issueDueCertificates(userIds: string[], now = new Date()) 
 }
 
 type HistoryItem = {
-  /** Project id, or the manual award's id. */
+  /** Project id, the manual award's id, or the old app entry's id. */
   id: string;
-  kind: 'PROJECT' | 'BONUS';
+  kind: 'PROJECT' | 'BONUS' | 'OLD_APP';
   projectId: string | null;
   /** Manual points: why they were given. */
   reason: string | null;
@@ -92,7 +98,13 @@ type HistoryItem = {
   addedAt: Date | null;
   /** Why the project was suspended (SUSPENDED items only). */
   suspendReason?: string | null;
+  /** Manual points: who gave them (portal only). */
+  addedBy?: string | null;
+  /** Old app: checked in but never out, so the project's full marks were given. */
+  noCheckOut?: boolean;
 };
+
+export const OLD_APP_CLUB = 'Old app';
 
 /** Every project with its points: Added (report approved) and Pending (report not approved yet). */
 export async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
@@ -160,8 +172,9 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       kind: 'BONUS',
       projectId: b.projectId,
       reason: b.reason,
-      title: b.project?.title ? `Extra points: ${b.project.title}` : 'Extra points',
-      date: b.createdAt,
+      title: (b.projectName ?? b.project?.title) ? `Extra points: ${b.projectName ?? b.project?.title}` : 'Extra points',
+      // The day of the work, so it sits in the right month. Older awards have no date of their own.
+      date: b.projectDate ?? b.createdAt,
       clubName: b.club.name,
       minutes: 0,
       points: b.points,
@@ -170,7 +183,28 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       ...(b.status === 'REVERSED' ? { suspendReason: b.project?.suspendReason ?? null } : {}),
     });
   }
+  for (const o of await oldAppItems(userId)) {
+    items.push({
+      id: o.id,
+      kind: 'OLD_APP',
+      projectId: null,
+      reason: null,
+      title: o.title,
+      date: o.date,
+      clubName: OLD_APP_CLUB,
+      minutes: o.minutes,
+      points: o.points,
+      status: 'ADDED',
+      addedAt: null,
+      noCheckOut: o.noCheckOut,
+    });
+  }
   return items;
+}
+
+/** First day as a Volunteer: the first record in the old app when there is one, else the sign-up here. */
+export function sinceDate(u: { createdAt: Date; volunteerSince: Date | null }) {
+  return u.volunteerSince && u.volunteerSince < u.createdAt ? u.volunteerSince : u.createdAt;
 }
 
 function monthKey(d: Date | null) {
@@ -180,9 +214,14 @@ function monthKey(d: Date | null) {
   return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Points summary plus history grouped by month (newest first; Pending before Added in each month). */
-export async function pointsOverview(userId: string, now = new Date()) {
+/**
+ * Points summary plus history grouped by month (newest first; Pending before Added in each month).
+ * `oldAppApart`: old app projects come only in `oldApp`, for screens with an "Old app history" section.
+ * App versions before 2.0.2 have no such section, so they get them in the monthly history.
+ */
+export async function pointsOverview(userId: string, now = new Date(), oldAppApart = false) {
   const items = await historyItems(userId, now);
+  const oldItems = items.filter((i) => i.kind === 'OLD_APP');
   const added = items.filter((i) => i.status === 'ADDED');
   const points = round2(added.reduce((s, i) => s + i.points, 0));
   const minutes = added.reduce((s, i) => s + i.minutes, 0);
@@ -197,7 +236,7 @@ export async function pointsOverview(userId: string, now = new Date()) {
   const cert = withdrawn ? null : issued;
 
   const byMonth = new Map<string, HistoryItem[]>();
-  for (const i of items) {
+  for (const i of oldAppApart ? items.filter((x) => x.kind !== 'OLD_APP') : items) {
     const k = monthKey(i.date);
     byMonth.set(k, [...(byMonth.get(k) ?? []), i]);
   }
@@ -211,13 +250,26 @@ export async function pointsOverview(userId: string, now = new Date()) {
       ),
     }));
 
+  const [user, mine] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, volunteerSince: true } }),
+    myOldApp(userId),
+  ]);
+
   return {
     points,
     pendingPoints,
     // Points taken back because a project was suspended (history shows them in red).
     suspendedPoints,
     hours: round2(minutes / 60),
-    projects: added.filter((i) => i.kind === 'PROJECT').length,
+    projects: added.filter((i) => i.kind !== 'BONUS').length,
+    volunteerSince: sinceDate(user),
+    // Projects and marks from the old app, already counted in the totals above.
+    oldApp: {
+      ...mine,
+      points: round2(oldItems.reduce((s, i) => s + i.points, 0)),
+      projects: oldItems.length,
+      items: oldItems.map((i) => ({ id: i.id, title: i.title, date: i.date, points: i.points, minutes: i.minutes, noCheckOut: !!i.noCheckOut })),
+    },
     ...levelFor(points),
     levels: LEVELS.map((l) => ({ ...l, reached: points >= l.min })),
     certificate: {
@@ -312,7 +364,13 @@ async function requireVolunteerInClub(access: PortalAccess, clubId: string, memb
 
 export async function portalVolunteerPoints(access: PortalAccess, clubId: string, membershipId: string, now = new Date()) {
   const userId = await requireVolunteerInClub(access, clubId, membershipId);
-  return pointsOverview(userId, now);
+  const overview = await pointsOverview(userId, now, true);
+  // Leaders also see who gave points by hand.
+  const items = overview.history.flatMap((m) => m.items).filter((i) => i.kind === 'BONUS');
+  const awards = await prisma.bonusPoints.findMany({ where: { id: { in: items.map((i) => i.id) } }, select: { id: true, createdById: true } });
+  const people = await prisma.portalUser.findMany({ where: { id: { in: awards.map((a) => a.createdById) } }, select: { id: true, name: true } });
+  for (const i of items) i.addedBy = people.find((p) => p.id === awards.find((a) => a.id === i.id)?.createdById)?.name ?? null;
+  return overview;
 }
 
 export async function portalCertificatePdf(access: PortalAccess, clubId: string, membershipId: string) {

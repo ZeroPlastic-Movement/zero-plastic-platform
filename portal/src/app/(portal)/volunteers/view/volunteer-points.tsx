@@ -60,6 +60,14 @@ export function PointsSide({
         <Stat label="Hours" value={fmt(points.hours)} />
         <Stat label="Projects" value={fmt(points.projects)} />
       </div>
+      {points.oldApp?.projects ? (
+        <p className="text-body-sm">
+          Includes {fmt(points.oldApp.points)} points from{" "}
+          {fmt(points.oldApp.projects)}{" "}
+          {points.oldApp.projects === 1 ? "project" : "projects"} in the old
+          app.
+        </p>
+      ) : null}
       {points.pendingPoints > 0 ? (
         <p className="text-body-sm">
           {fmt(points.pendingPoints)} more points pending until their project
@@ -183,7 +191,9 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
   if (points.history.length === 0) {
     return (
       <div className="py-10 text-center">
-        <p className="text-heading-sm text-contrast">No points yet</p>
+        <p className="text-heading-sm text-contrast">
+          No points in this app yet
+        </p>
         <p className="mt-1 text-body-md text-muted-foreground">
           Points show here after this Volunteer checks in at a project. The
           first goal is the certificate at {fmt(points.certificate.points)}{" "}
@@ -229,7 +239,9 @@ export function PointsHistory({ points }: { points: PointsOverview | null }) {
                         })
                       : "—"}{" "}
                     · {i.clubName} ·{" "}
-                    {i.kind === "BONUS" ? i.reason : hoursLabel(i.minutes)}
+                    {i.kind === "BONUS"
+                      ? `${i.reason}${i.addedBy ? ` · Added by ${i.addedBy}` : ""}`
+                      : hoursLabel(i.minutes)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">

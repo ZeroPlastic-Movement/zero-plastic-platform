@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { OldAppHistory } from '@/components/OldAppHistory';
 import { Banner, Button, Card, Empty, ErrorState, Icon, ListSkeleton, ProgressBar, Row, Screen, SectionLabel, Segmented, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { openPdf } from '@/lib/download';
 import { duration, monthLabel, num, shortDate } from '@/lib/format';
@@ -11,8 +12,8 @@ import { useApi } from '@/lib/useApi';
 // Points and levels (Journey 6): Levels tab and History tab.
 export default function PointsScreen() {
   const toast = useToast();
-  const [tab, setTab] = useState<'LEVELS' | 'HISTORY'>('LEVELS');
-  const { data: p, error, loading, reload, refresh, refreshing } = useApi<Points>('/users/me/points');
+  const [tab, setTab] = useState<'LEVELS' | 'HISTORY'>(useLocalSearchParams<{ tab?: string }>().tab === 'history' ? 'HISTORY' : 'LEVELS');
+  const { data: p, error, loading, reload, refresh, refreshing } = useApi<Points>('/users/me/points?oldApp=apart');
   const [downloading, setDownloading] = useState(false);
 
   return (
@@ -128,7 +129,7 @@ export default function PointsScreen() {
             </Row>
           ))}
         </>
-      ) : p.history.length === 0 ? (
+      ) : p.history.length === 0 && p.oldApp?.items.length ? null : p.history.length === 0 ? (
         <Empty
           icon="star"
           title="No points yet"
@@ -171,6 +172,7 @@ export default function PointsScreen() {
           </View>
         ))
       )}
+      {p && !error && tab === 'HISTORY' ? <OldAppHistory oldApp={p.oldApp} /> : null}
     </Screen>
   );
 }

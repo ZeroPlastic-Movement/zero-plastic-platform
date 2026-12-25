@@ -148,6 +148,15 @@ export const ACTION_LABELS: Record<string, string> = {
   'PUT /portal/projects/:projectId/attendance/:userId': 'Fixed a Volunteer attendance (hours)',
   'PUT /portal/projects/:projectId/feedback/:feedbackId': 'Highlighted feedback',
   'POST /portal/clubs/:clubId/bonus-points': 'Added manual points',
+  // Old app records
+  'POST /portal/admin/old-app/import': 'Imported (or checked) the old app file',
+  'PUT /portal/admin/old-app/live': 'Turned old app history on or off',
+  'POST /portal/volunteers/:userId/old-app/link': 'Linked an old app record to a Volunteer',
+  'POST /portal/volunteers/:userId/old-app/unlink': 'Unlinked an old app record from a Volunteer',
+  'POST /portal/volunteers/:userId/old-app/not-same': 'Said an old app record is someone else',
+  'POST /portal/old-app/requests/:requestId/reject': 'Refused an old app history request',
+  'PUT /portal/old-app/entries/:entryId': 'Corrected old app marks',
+  'POST /users/me/old-app': 'Volunteer asked for their old app history',
   'POST /portal/bonus-points/:bonusId/approve': 'Approved manual points',
   'POST /portal/bonus-points/:bonusId/reject': 'Rejected manual points',
   // Committee, Exco and board
@@ -269,6 +278,8 @@ const LOADERS: Record<string, Loader> = {
   committeeRole: (id) => prisma.projectRole.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   position: (id) => prisma.clubPosition.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   bonusPoints: (id) => prisma.bonusPoints.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  oldAppEntry: (id) => prisma.oldAppEntry.findUnique({ where: { id }, include: { project: { select: { name: true } } } }) as Promise<AnyRecord | null>,
+  oldAppRequest: (id) => prisma.oldAppRequest.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   partner: (id) => prisma.partner.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   projectPartner: (id) => prisma.projectPartner.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   gemClaim: (id) => prisma.gemClaim.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
@@ -398,6 +409,7 @@ export function targetFromUrl(path: string): Target | null {
   if (before === 'volunteers' && segs[i - 3] === 'clubs') return loaderTarget('membership', id);
   if (before === 'volunteers' || (before === 'users' && segs[i - 2] !== 'admin')) return loaderTarget('volunteer', id);
   if (before === 'users' && segs[i - 2] === 'admin') return loaderTarget('portalUser', id);
+  if (segs[1] === 'old-app') return loaderTarget(before === 'entries' ? 'oldAppEntry' : 'oldAppRequest', id);
   const type = COLLECTIONS[before];
   return type ? loaderTarget(type, id) : null;
 }

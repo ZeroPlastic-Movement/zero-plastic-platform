@@ -30,15 +30,18 @@ async function addedNotice(userId: string, points: number, reason: string, befor
 export async function awardBonus(
   access: PortalAccess,
   clubId: string,
-  input: { userId: string; points: number; reason: string; projectId?: string | null },
+  input: { userId: string; points: number; reason: string; projectId?: string | null; projectName?: string; projectDate?: Date },
 ) {
   const club = await requireCoordinatorClub(access, clubId);
   const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
   if (!member) throw new BadRequestError('Points can only be given to this chapter’s Volunteers.');
+  // What the points are for, kept with them: the picked project, or a name and date typed by hand.
+  let what = { projectName: input.projectName?.trim() ?? null, projectDate: input.projectDate ?? null };
   if (input.projectId) {
     const project = await prisma.project.findFirst({ where: { id: input.projectId, clubId, deletedAt: null } });
     if (!project) throw new BadRequestError('Pick one of this chapter’s projects.');
     if (project.status === 'SUSPENDED') throw new ConflictError('This project is suspended, so no points can be given for it.');
+    what = { projectName: project.title, projectDate: project.startAt ? sriLankaDay(project.startAt) : null };
   }
   const needsApproval = input.points > BONUS_APPROVAL_OVER && !isDistrictLevel(access, club.districtId);
   const before = (await addedTotals([input.userId])).get(input.userId)?.points ?? 0;
@@ -47,6 +50,7 @@ export async function awardBonus(
       userId: input.userId,
       clubId,
       projectId: input.projectId ?? null,
+      ...what,
       points: input.points,
       reason: input.reason.trim(),
       status: needsApproval ? 'WAITING_APPROVAL' : 'ADDED',
@@ -64,6 +68,11 @@ export async function awardBonus(
     await addedNotice(input.userId, input.points, bonus.reason, before);
   }
   return bonus;
+}
+
+/** The calendar day in Sri Lanka, as the date column stores it. */
+function sriLankaDay(d: Date) {
+  return new Date(`${new Date(d.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10)}T00:00:00Z`);
 }
 
 const listInclude = {
@@ -86,6 +95,8 @@ async function view(rows: Awaited<ReturnType<typeof prisma.bonusPoints.findMany<
     phone: r.user.phone,
     club: { id: r.club.id, name: r.club.name },
     project: r.project,
+    projectName: r.projectName ?? r.project?.title ?? null,
+    projectDate: r.projectDate,
     points: r.points,
     reason: r.reason,
     status: r.status,

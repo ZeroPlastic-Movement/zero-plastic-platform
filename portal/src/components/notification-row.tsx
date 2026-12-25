@@ -5,6 +5,7 @@ import {
   BriefcaseIcon,
   ClipboardCheckIcon,
   GemIcon,
+  HistoryIcon,
   UsersIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   VOLUNTEER_JOINED: UsersIcon,
   VOLUNTEER_WAITING: UsersIcon,
   STUDENT_ID_WAITING: UsersIcon,
+  OLD_APP_REQUEST: HistoryIcon,
 };
 
 /** "Today" is the calendar day in the viewer's time zone. */

@@ -1,3 +1,4 @@
+import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
 import { useInviteCode } from './inviteService';
 import { checkProfileComplete, giveWelcomeBonus } from './gemActivityService';
@@ -172,6 +173,8 @@ export async function updateProfile(
   if (Object.keys(profileFields).length > 0) {
     await userRepository.updateProfile(userId, profileFields);
   }
+  // A corrected number or name can be what was missing to recognise their old app record.
+  if (existing.detailsCompletedAt && (phone || rest.name)) await autoLink(userId);
   // "Complete volunteer profile" gems, once everything is filled in.
   if (existing.detailsCompletedAt) await checkProfileComplete(userId);
   return getProfile(userId);
@@ -220,6 +223,7 @@ export async function completeDetails(
   await userRepository.completeDetails(userId, details);
   await giveWelcomeBonus(userId);
   await checkProfileComplete(userId);
+  await autoLink(userId);
   logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);
 }
@@ -309,6 +313,9 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.authIdentity.deleteMany({ where: { userId } }),
     prisma.refreshToken.deleteMany({ where: { userId } }),
     prisma.pushToken.deleteMany({ where: { userId } }),
+    // Their record from the old app loses its personal details too.
+    eraseOldRecords(userId),
+    prisma.oldAppRequest.deleteMany({ where: { userId } }),
     prisma.profile.updateMany({
       where: { userId },
       data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null },

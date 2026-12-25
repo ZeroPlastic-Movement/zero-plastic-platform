@@ -19,6 +19,7 @@ export const nav = {
   exco: "Exco and board",
   meetings: "Meetings",
   retention: "Retention",
+  oldApp: "Old app records",
   blacklist: "Blacklist",
   gems: "Gems",
   pointsApprovals: "Points approvals",

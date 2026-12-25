@@ -111,12 +111,13 @@ async function pointsInYear(year: number, userIds?: string[]) {
   const only = userIds ? { userId: { in: userIds } } : {};
   const [entries, bonuses] = await Promise.all([
     prisma.pointsEntry.groupBy({ by: ['userId'], where: { ...only, status: 'ADDED', addedAt: range }, _sum: { points: true } }),
-    prisma.bonusPoints.findMany({ where: { ...only, status: 'ADDED' }, select: { userId: true, points: true, reviewedAt: true, createdAt: true } }),
+    prisma.bonusPoints.findMany({ where: { ...only, status: 'ADDED' }, select: { userId: true, points: true, projectDate: true, reviewedAt: true, createdAt: true } }),
   ]);
   const totals = new Map<string, number>();
   for (const e of entries) totals.set(e.userId, Number(e._sum.points ?? 0));
   for (const b of bonuses) {
-    const at = (b.reviewedAt ?? b.createdAt).getTime();
+    // By the day of the work, so marks added now for an old project don't lift this year's place.
+    const at = (b.projectDate ?? b.reviewedAt ?? b.createdAt).getTime();
     if (at >= range.gte.getTime() && at < range.lt.getTime()) totals.set(b.userId, (totals.get(b.userId) ?? 0) + b.points);
   }
   return totals;

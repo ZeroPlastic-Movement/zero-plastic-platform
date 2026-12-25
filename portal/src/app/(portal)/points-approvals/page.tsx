@@ -158,9 +158,14 @@ function Card({ b, children }: { b: BonusAward; children?: React.ReactNode }) {
           </p>
           <p className="text-body-sm text-muted-foreground">
             By {b.createdBy ?? "a coordinator"}, {formatDate(b.createdAt)}
-            {b.project ? ` · ${b.project.title ?? "Untitled project"}` : ""}
           </p>
-          <p className="mt-2 text-body-md text-contrast">{b.reason}</p>
+          {b.projectName || b.project ? (
+            <p className="mt-2 text-body-md-strong text-contrast">
+              {b.projectName ?? b.project?.title ?? "Untitled project"}
+              {b.projectDate ? `, ${formatDate(b.projectDate)}` : ""}
+            </p>
+          ) : null}
+          <p className="mt-1 text-body-md text-contrast">{b.reason}</p>
           {b.status === "REJECTED" && b.rejectReason ? (
             <p className="mt-2 text-body-sm text-muted-foreground">
               Not approved by {b.reviewedBy ?? "the District Director"}:{" "}

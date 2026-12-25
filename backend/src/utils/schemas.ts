@@ -651,8 +651,55 @@ export const bonusPointsSchema: ObjectSchema = Joi.object({
   userId: uuid.required(),
   points: Joi.number().integer().min(1).max(100000).required(),
   reason: Joi.string().trim().min(3).max(300).required(),
+  // What the points are for: one of the chapter's projects, or its name and date typed by hand.
   projectId: uuid.allow(null),
+  projectName: Joi.string().trim().min(3).max(160).when('projectId', { is: uuid.required(), then: Joi.forbidden(), otherwise: Joi.required() }).messages({
+    'any.required': 'Enter the project name.',
+  }),
+  projectDate: Joi.date().iso().max('now').when('projectId', { is: uuid.required(), then: Joi.forbidden(), otherwise: Joi.required() }).messages({
+    'any.required': 'Enter the project date.',
+    'date.max': 'The project date can’t be in the future.',
+  }),
 });
+
+// ---------- old app history ----------
+
+const oldId = Joi.number().integer().min(1).max(2147483647);
+const clock = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/).allow(null);
+const short = Joi.string().max(500).allow('', null);
+const mark = Joi.number().min(-100000).max(1000000).allow(null);
+
+/** The records the portal reads out of the old app's database file. Unknown fields are refused, so no passwords can come along. */
+export const oldAppDumpSchema: ObjectSchema = Joi.object({
+  users: Joi.array().max(100000).required().items(
+    Joi.object({ id: oldId.required(), firstName: short, lastName: short, email: Joi.string().max(300).allow('').required(), mobile: Joi.string().max(30).allow('').required(), countryCode: Joi.string().max(20).allow('').required(), organisation: short, district: short, createdAt: clock }),
+  ),
+  projects: Joi.array().max(20000).required().items(
+    Joi.object({ id: oldId.required(), name: short, marks: mark, startAt: clock, endAt: clock, place: short }),
+  ),
+  attendance: Joi.array().max(500000).required().items(
+    Joi.object({ projectId: oldId.required(), userId: oldId.required(), state: Joi.valid(1, 2).required(), marks: mark, inAt: clock, outAt: clock }),
+  ),
+  handMarks: Joi.array().max(500000).required().items(
+    Joi.object({ projectId: oldId.required(), userId: oldId.required(), marks: mark, note: short }),
+  ),
+});
+export const oldAppLiveSchema: ObjectSchema = Joi.object({ live: Joi.boolean().required() });
+export const oldAppSearchSchema: ObjectSchema = Joi.object({ q: Joi.string().trim().min(3).max(100).required() });
+export const oldAppLinkSchema: ObjectSchema = Joi.object({ oldId: oldId.required() });
+export const oldAppUnlinkSchema: ObjectSchema = Joi.object({ oldId: oldId.required(), reason: Joi.string().trim().min(3).max(300).required() });
+export const oldAppReasonSchema: ObjectSchema = Joi.object({ reason: Joi.string().trim().min(3).max(300).required() });
+export const oldAppCorrectSchema: ObjectSchema = Joi.object({
+  points: Joi.number().min(0).max(100000).precision(2).required(),
+  reason: Joi.string().trim().min(3).max(300).required(),
+});
+export const oldAppAskSchema: ObjectSchema = Joi.object({
+  email: Joi.string().trim().max(200).allow(''),
+  mobile: Joi.string().trim().max(30).allow(''),
+  note: Joi.string().trim().max(500).allow(''),
+})
+  .custom((v, helpers) => (v.email || v.mobile ? v : helpers.error('any.custom')))
+  .messages({ 'any.custom': 'Enter the email or the mobile number you used in the old app.' });
 
 export const rejectBonusSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(3).max(300).required(),

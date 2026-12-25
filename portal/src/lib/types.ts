@@ -543,6 +543,8 @@ export interface PointsHistoryItem {
   status: "PENDING" | "ADDED" | "SUSPENDED";
   addedAt: string | null;
   suspendReason?: string | null;
+  /** Manual points: who gave them. */
+  addedBy?: string | null;
 }
 
 export interface PointsOverview {
@@ -565,6 +567,125 @@ export interface PointsOverview {
     withdrawn?: boolean;
   };
   history: { month: string; points: number; items: PointsHistoryItem[] }[];
+  /** First record in the old app when there is one, else the sign-up here. */
+  volunteerSince?: string;
+  /** Marks from the old app, already counted in the totals above. */
+  oldApp?: { linked: boolean; points: number; projects: number };
+}
+
+// ---------- Old app history ----------
+
+export interface OldAppRecord {
+  id: number;
+  name: string;
+  email: string | null;
+  mobile: string | null;
+  organisation: string | null;
+  district: string | null;
+  since: string | null;
+  linked: boolean;
+  points: number;
+  projects: number;
+}
+
+export interface OldAppCandidate extends OldAppRecord {
+  why: {
+    email: boolean;
+    similarEmail: boolean;
+    mobile: boolean;
+    name: boolean;
+    automatic: boolean;
+  };
+}
+
+export interface OldAppEntry {
+  id: string;
+  project: string | null;
+  date: string | null;
+  place: string | null;
+  assignedMarks: number;
+  checkedIn: boolean;
+  checkedOut: boolean;
+  minutes: number;
+  attendedMarks: number;
+  handMarks: number;
+  note: string | null;
+  /** Marks by the rules; `points` is what counts (the same unless corrected). */
+  marks: number;
+  points: number;
+  needsCheck: boolean;
+  duplicate: boolean;
+  corrected: { at: string; reason: string | null } | null;
+}
+
+export interface OldAppRecordDetails extends OldAppRecord {
+  linkedAt: string | null;
+  linkMethod: "AUTO" | "MANUAL" | null;
+  linkedBy: string | null;
+  oldAppTotal: number;
+  entries: OldAppEntry[];
+}
+
+export interface OldAppRequest {
+  id: string;
+  email: string | null;
+  mobile: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+/** The "Old app history" tab on a Volunteer's profile. */
+export interface VolunteerOldApp {
+  canLink: boolean;
+  canUnlink: boolean;
+  canCorrect: boolean;
+  request: OldAppRequest | null;
+  records: OldAppRecordDetails[];
+  candidates: OldAppCandidate[];
+}
+
+export interface OldAppSummary {
+  volunteers: number;
+  projects: number;
+  entries: number;
+  withHistory: number;
+  oldAppMarks: number;
+  marks: number;
+  noCheckOut: { entries: number; volunteers: number; marksAdded: number };
+  levels: {
+    certified: number;
+    hero: number;
+    superHero: number;
+    legendary: number;
+  };
+  needsCheck: number;
+  invalidMobiles: number;
+}
+
+export interface OldAppOverview {
+  live: boolean;
+  volunteers: number;
+  linked: number;
+  lastImport: { at: string; summary: OldAppSummary } | null;
+  check: (OldAppEntry & { volunteer: { id: number; name: string } })[];
+}
+
+export interface OldAppMatch {
+  userId: string;
+  name: string | null;
+  photoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  club: string | null;
+  request: OldAppRequest | null;
+  candidates: OldAppCandidate[];
+}
+
+export interface OldAppMatches {
+  accounts: number;
+  automatic: number;
+  total: number;
+  items: OldAppMatch[];
 }
 
 // ---------- Gems (Kindness Quest) ----------
@@ -927,6 +1048,9 @@ export interface BonusAward {
   phone: string | null;
   club: { id: string; name: string };
   project: { id: string; title: string | null } | null;
+  /** What the points are for. Missing on awards from before 25 Dec 2026. */
+  projectName?: string | null;
+  projectDate?: string | null;
   points: number;
   reason: string;
   /** REVERSED: its project was suspended. */

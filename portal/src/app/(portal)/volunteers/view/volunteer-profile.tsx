@@ -36,6 +36,7 @@ import type { ClubVolunteerDetails, PointsOverview } from "@/lib/types";
 import { ALL_CLUBS } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { VolunteerGems } from "./volunteer-gems";
+import { VolunteerOldAppTab } from "./volunteer-old-app";
 import { GivePointsDialog } from "./give-points-dialog";
 import {
   MoveDialog,
@@ -55,7 +56,7 @@ const VOLUNTEER_TYPE_LABEL = {
   OTHER: "Other",
 } as const;
 
-const TABS = ["profile", "points", "gems"] as const;
+const TABS = ["profile", "points", "old-app", "gems"] as const;
 type Tab = (typeof TABS)[number];
 
 type Open =
@@ -227,12 +228,17 @@ export function VolunteerProfile() {
             <TabsList>
               <TabsTrigger value="profile">Profile</TabsTrigger>
               <TabsTrigger value="points">Points history</TabsTrigger>
+              <TabsTrigger value="old-app">Old app history</TabsTrigger>
               <TabsTrigger value="gems">Gems</TabsTrigger>
             </TabsList>
           </Tabs>
           {tab === "gems" ? (
             <div className="mt-6">
               <VolunteerGems clubId={clubId} membershipId={id} />
+            </div>
+          ) : tab === "old-app" ? (
+            <div className="mt-6">
+              <VolunteerOldAppTab userId={v.userId} name={name} onChange={load} />
             </div>
           ) : tab === "points" ? (
             <div className="mt-6">
@@ -257,6 +263,12 @@ export function VolunteerProfile() {
                 </Row>
                 {v.interestUniversity ? (
                   <Row label="Interest university">{v.interestUniversity}</Row>
+                ) : null}
+                {points?.volunteerSince ? (
+                  <Row label="Volunteer since">
+                    {formatDate(points.volunteerSince)}
+                    {points.oldApp?.linked ? " (from the old app)" : ""}
+                  </Row>
                 ) : null}
                 {v.status === "PENDING" ? (
                   <Row label="Applied">{formatDate(v.requestedAt)}</Row>

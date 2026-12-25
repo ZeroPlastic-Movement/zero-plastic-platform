@@ -23,7 +23,7 @@ function sendPdf(res: Response, file: { filename: string; pdf: Buffer }) {
 // ---------- volunteer app ----------
 
 export const myPoints = asyncHandler(async (req, res) => {
-  res.json(await points.pointsOverview(req.user!.sub));
+  res.json(await points.pointsOverview(req.user!.sub, new Date(), req.query.oldApp === 'apart'));
 });
 
 export const myCertificateSeen = asyncHandler(async (req, res) => {
