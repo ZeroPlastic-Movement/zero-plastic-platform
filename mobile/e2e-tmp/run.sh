@@ -1,3 +1,4 @@
+pip install -q pillow --break-system-packages
 mkdir -p e2e-out
 node e2e-tmp/mock.js > e2e-out/mock.log 2>&1 &
 adb install -r app-release.apk

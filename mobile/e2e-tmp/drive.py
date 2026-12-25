@@ -26,7 +26,7 @@ def tap(pat,s=40):
     sh('input tap %d %d'%q)
 def shot(n):
     open(f'{OUT}/{n}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
-    b=subprocess.run(f'convert {OUT}/{n}.png -resize 270x -quality 60 jpg:- | base64 -w0',shell=True,capture_output=True,text=True).stdout
+    b=subprocess.run(f'python3 -c "from PIL import Image;import sys;i=Image.open('{OUT}/{n}.png').convert('RGB');i.resize((400,i.height*400//i.width)).save(sys.stdout.buffer,'JPEG',quality=70)" | base64 -w0',shell=True,capture_output=True,text=True).stdout
     print(f'IMG {n} {b}',flush=True)
 def texts(): return [t for t in re.findall(r' text="([^"]+)"',dump())][:12]
 def fresh():
