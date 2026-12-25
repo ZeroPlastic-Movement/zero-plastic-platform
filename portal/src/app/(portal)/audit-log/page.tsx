@@ -87,6 +87,8 @@ const TYPE_NAMES: Record<string, string> = {
   committeeRole: "Committee role",
   position: "Exco / board",
   bonusPoints: "Manual points",
+  oldAppEntry: "Old app marks",
+  oldAppRequest: "Old app request",
   partner: "Partner",
   projectPartner: "Project partner",
   gemClaim: "Gem claim",

@@ -506,6 +506,35 @@ who did what, kept forever.
 - Only active university clubs shown in the app are offered. Hiding a club later keeps existing choices.
 - Code: `profiles.interestClubId`, `PATCH /users/me`, `GET /projects?where=INTEREST`. Test: `interestUniversity.db.test.ts`.
 
+## Old app history (25 Dec 2026)
+
+- The founder asked that Volunteers keep what they did in the previous app: their join date, their total marks as
+  the old profile showed them, and an "Old app history" section with project, date and marks. Leaders see the same
+  in the portal, to answer "my marks are missing".
+- **Marks.** Checked in and out: the old attendance marks plus any marks added by hand. Checked in, never out: the
+  project's assigned marks, or the marks added by hand if those are higher. Added by hand only: those marks. Nobody
+  gets less than the old app showed.
+- **Hours** are check-in to check-out, else the project's planned length, at most 12 a project.
+- **What they count for.** Total, level, certificate and recommendation letters. Not the yearly leaderboards or
+  Volunteer of the month, which are about this year's work.
+- **Volunteer since** is the earliest of the old registration and the first old project.
+- **Whose record it is.** The system links a record only when the verified email is the same and the mobile number or
+  a name also agrees. Mobile numbers aren't verified here, so a number alone is only a suggestion. Coordinators,
+  Advisors and above link the rest by hand, or answer a request from the app. Leaders see masked contact details; the
+  national team sees them in full. Only District Directors and above can unlink; only the national team corrects marks.
+- **Import.** The super admin picks the old database file on the "Old app records" page. The browser reads it and sends
+  only names, contacts, projects and marks (the API refuses any other field), shows totals, and saves after a second
+  click. Volunteers see nothing until "Turn on". A newer file can be imported again: links, corrections and deleted
+  accounts are kept as they are. Deleting an account also wipes its old record's personal details.
+- One old record belongs to one account. One account may have several; a project on two of them counts once.
+- Marks of more than 300 added by hand for one project are listed for the national team to check. They count meanwhile.
+- App versions before 2.0.2 show the old projects in the normal monthly history.
+- **Points given by hand** now need a project name and date (a chapter project, or typed), and leaders see who gave them.
+  The date decides the month and the leaderboard year.
+- Never commit the old file or real records. Tests use invented people.
+- Code: `old_app_*` tables, `oldAppImport.ts`, `oldAppService.ts`, portal `/old-app/`. Tests: `oldApp.db.test.ts`,
+  `oldAppImport.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

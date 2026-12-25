@@ -3,7 +3,8 @@ import { Prisma, RecommendationLetter } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
-import { addedTotals, hoursText } from './pointsService';
+import { addedTotals, hoursText, sinceDate } from './pointsService';
+import { oldAppItems } from './oldAppService';
 import { gemTotals } from './gemService';
 import { awardEligibility } from './gemActivityService';
 import { getSetting } from './settingsService';
@@ -32,7 +33,7 @@ const day = (d: Date | null) => (d ? d.toLocaleDateString('en-GB', { day: 'numer
 
 /** Verified contributions only. */
 export async function verifiedContributions(userId: string): Promise<LetterFacts> {
-  const [user, totals, entries, roles, positions, gems, membership] = await Promise.all([
+  const [user, totals, entries, roles, positions, gems, membership, old] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { profile: true } }),
     addedTotals([userId]),
     prisma.pointsEntry.findMany({ where: { userId, status: 'ADDED' }, include: { project: { select: { title: true, startAt: true } } }, orderBy: { project: { startAt: 'desc' } } }),
@@ -41,15 +42,21 @@ export async function verifiedContributions(userId: string): Promise<LetterFacts
     // "Gems for good deeds, checked by chapter leaders": not the welcome bonus.
     gemTotals([userId], { earnedOnly: true }),
     prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } }, include: { club: { select: { name: true } } } }),
+    oldAppItems(userId),
   ]);
+  // Newest first, old app projects included.
+  const projects = [
+    ...entries.map((e) => ({ title: e.project.title ?? 'Project', at: e.project.startAt })),
+    ...old.map((o) => ({ title: o.title, at: o.date })),
+  ].sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
   return {
     name: user.profile?.name?.trim() || 'Volunteer',
     chapter: membership?.club.name ?? '',
-    memberSince: day(membership?.joinedAt ?? null),
+    memberSince: day(user.volunteerSince ? sinceDate(user) : (membership?.joinedAt ?? null)),
     minutes: totals.get(userId)?.minutes ?? 0,
     points: totals.get(userId)?.points ?? 0,
-    projects: entries.map((e) => ({ title: e.project.title ?? 'Project', date: day(e.project.startAt) })),
-    projectCount: entries.length,
+    projects: projects.map((p) => ({ title: p.title, date: day(p.at) })),
+    projectCount: projects.length,
     roles: roles.map((r) => ({ title: r.title, project: r.project.title ?? 'a project' })),
     positions: positions.map((p) => ({ title: p.title, term: p.term, chapter: p.club.name })),
     gems: gems.get(userId) ?? 0,

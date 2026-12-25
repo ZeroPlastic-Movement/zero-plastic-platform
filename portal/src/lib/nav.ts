@@ -12,6 +12,7 @@ import {
   GiftIcon,
   HandshakeIcon,
   HeartPulseIcon,
+  HistoryIcon,
   HouseIcon,
   InboxIcon,
   ListChecksIcon,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   canManageChapters,
+  canSeeOldApp,
   canSeeVolunteers,
   isNational,
   projectIds,
@@ -116,6 +118,12 @@ export const NAV: NavSection[] = [
         href: "/retention/",
         icon: HeartPulseIcon,
         show: leads,
+      },
+      {
+        key: "oldApp",
+        href: "/old-app/",
+        icon: HistoryIcon,
+        show: canSeeOldApp,
       },
       { key: "blacklist", href: "/blacklist/", icon: BanIcon, show: district },
     ],

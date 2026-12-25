@@ -73,13 +73,13 @@ describeDb('Audit log (database)', () => {
   });
 
   it('records manual points and the Volunteer app, but not refused requests', async () => {
-    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 40, reason: 'Beach cleanup lead' }).expect(201);
+    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 40, reason: 'Beach cleanup lead', projectName: 'Beach cleanup', projectDate: '2026-12-01' }).expect(201);
     // A President can't add manual points: refused, so not recorded as an action.
-    expect((await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(president.auth).send({ userId: vol.id, points: 40, reason: 'x y z' })).status).toBe(403);
+    expect((await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(president.auth).send({ userId: vol.id, points: 40, reason: 'x y z', projectName: 'Beach cleanup', projectDate: '2026-12-01' })).status).toBe(403);
 
     const [bonus] = await entriesBy(coordinator.id);
     expect(bonus).toMatchObject({ label: 'Added manual points', targetType: 'bonusPoints', targetLabel: 'Amali Perera', clubName: 'UoC Club' });
-    expect(bonus.details).toMatchObject({ points: 40, reason: 'Beach cleanup lead' });
+    expect(bonus.details).toMatchObject({ points: 40, reason: 'Beach cleanup lead', projectName: 'Beach cleanup', projectDate: '2026-12-01T00:00:00.000Z' });
     expect(await entriesBy(president.id)).toHaveLength(0);
 
     await request(app).patch('/users/me').set(vol.auth).send({ bio: 'Hello' });
@@ -98,7 +98,7 @@ describeDb('Audit log (database)', () => {
   });
 
   it('cannot be changed or deleted', async () => {
-    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 5, reason: 'Helped' }).expect(201);
+    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 5, reason: 'Helped', projectName: 'Beach cleanup', projectDate: '2026-12-01' }).expect(201);
     const [row] = await entriesBy(coordinator.id);
     await expect(prisma.auditLog.update({ where: { id: row.id }, data: { actorName: 'someone else' } })).rejects.toThrow(/permanent/);
     await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow(/permanent/);
@@ -109,7 +109,7 @@ describeDb('Audit log (database)', () => {
   });
 
   it('super admin only: lists, filters, exports and checks the chain', async () => {
-    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 5, reason: 'Helped' }).expect(201);
+    await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 5, reason: 'Helped', projectName: 'Beach cleanup', projectDate: '2026-12-01' }).expect(201);
     expect((await request(app).get('/portal/admin/audit').set(coordinator.auth)).status).toBe(403);
 
     const list = await request(app).get(`/portal/admin/audit?actorId=${coordinator.id}`).set(admin.auth).expect(200);

@@ -25,7 +25,9 @@ import { api, errorMessage } from "@/lib/api";
 import type { PortalProject, ProjectPage } from "@/lib/types";
 
 const APPROVAL_OVER = 100;
-const NONE = "none";
+/** Today in the viewer's time zone, as a date input writes it. */
+const today = () => new Date().toLocaleDateString("en-CA");
+const OTHER = "other";
 
 export function GivePointsDialog({
   open,
@@ -47,7 +49,9 @@ export function GivePointsDialog({
 }) {
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
-  const [projectId, setProjectId] = useState(NONE);
+  const [projectId, setProjectId] = useState("");
+  const [projectName, setProjectName] = useState("");
+  const [projectDate, setProjectDate] = useState("");
   const [projects, setProjects] = useState<PortalProject[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -65,7 +69,13 @@ export function GivePointsDialog({
   }, [open, clubId]);
 
   const n = Number(points);
-  const valid = Number.isInteger(n) && n >= 1 && reason.trim().length >= 3;
+  const valid =
+    Number.isInteger(n) &&
+    n >= 1 &&
+    reason.trim().length >= 3 &&
+    (projectId === OTHER
+      ? projectName.trim().length >= 3 && !!projectDate && projectDate <= today()
+      : !!projectId);
   const waits = !districtLevel && n > APPROVAL_OVER;
 
   async function save() {
@@ -79,7 +89,9 @@ export function GivePointsDialog({
             userId,
             points: n,
             reason: reason.trim(),
-            projectId: projectId === NONE ? null : projectId,
+            ...(projectId === OTHER
+              ? { projectName: projectName.trim(), projectDate }
+              : { projectId }),
           },
         },
       );
@@ -90,7 +102,9 @@ export function GivePointsDialog({
       );
       setPoints("");
       setReason("");
-      setProjectId(NONE);
+      setProjectId("");
+      setProjectName("");
+      setProjectDate("");
       onDone();
     } catch (err) {
       toast.error(errorMessage(err));
@@ -105,8 +119,9 @@ export function GivePointsDialog({
         <DialogHeader>
           <DialogTitle>Give points to {name}</DialogTitle>
           <DialogDescription>
-            For work that attendance doesn&apos;t count, such as organizing,
-            design or hosting a webinar.
+            For work that attendance doesn&apos;t count, such as organizing or
+            design, and for marks missing from the old app. Check the old app
+            records or ask for proof first.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -121,13 +136,15 @@ export function GivePointsDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label>Project (optional)</Label>
+              <Label>Project</Label>
               <Select value={projectId} onValueChange={setProjectId}>
                 <SelectTrigger aria-label="Project">
-                  <SelectValue />
+                  <SelectValue placeholder="Pick a project" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>No project</SelectItem>
+                  <SelectItem value={OTHER}>
+                    Not in the list (old or outside project)
+                  </SelectItem>
                   {projects.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.title ?? "Untitled project"}
@@ -137,6 +154,29 @@ export function GivePointsDialog({
               </Select>
             </div>
           </div>
+          {projectId === OTHER ? (
+            <div className="grid gap-4 sm:grid-cols-[1fr_170px]">
+              <div className="space-y-2">
+                <Label htmlFor="bonus-project">Project name</Label>
+                <Input
+                  id="bonus-project"
+                  value={projectName}
+                  maxLength={160}
+                  onChange={(e) => setProjectName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bonus-date">Project date</Label>
+                <Input
+                  id="bonus-date"
+                  type="date"
+                  value={projectDate}
+                  max={today()}
+                  onChange={(e) => setProjectDate(e.target.value)}
+                />
+              </div>
+            </div>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="bonus-reason">Reason</Label>
             <Textarea
@@ -147,7 +187,8 @@ export function GivePointsDialog({
               onChange={(e) => setReason(e.target.value)}
             />
             <p className="text-body-sm text-muted-foreground">
-              The Volunteer sees this reason in their points history.
+              The Volunteer sees the project, date and reason in their points
+              history. Leaders also see your name.
             </p>
           </div>
           {waits ? (

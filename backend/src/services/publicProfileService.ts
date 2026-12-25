@@ -4,7 +4,7 @@ import { prisma } from '../config/prisma';
 import { env } from '../config/env';
 import { NotFoundError } from '../utils/errors';
 import { gemTotals } from './gemService';
-import { historyItems, levelFor } from './pointsService';
+import { historyItems, levelFor, sinceDate } from './pointsService';
 import { positionsForUser } from './positionService';
 
 // Shareable public profile. Every Volunteer gets a link (/v/<code>) they can forward on WhatsApp
@@ -83,6 +83,7 @@ export async function publicProfile(code: string) {
       status: true,
       deletedAt: true,
       createdAt: true,
+      volunteerSince: true,
       profile: { select: { name: true, imageUrl: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
       memberships: {
         where: { status: { in: ['ACTIVE', 'SUSPENDED'] } },
@@ -104,7 +105,7 @@ export async function publicProfile(code: string) {
   const points = round2(added.reduce((s, i) => s + i.points, 0));
   const minutes = added.reduce((s, i) => s + i.minutes, 0);
   const projects = added
-    .filter((i) => i.kind === 'PROJECT')
+    .filter((i) => i.kind !== 'BONUS')
     .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0))
     .map((i) => ({ title: i.title, date: i.date, clubName: i.clubName, hours: round2(i.minutes / 60), points: i.points }));
   const cert = await prisma.certificate.findUnique({ where: { userId: user.id }, select: { issuedAt: true } });
@@ -126,7 +127,7 @@ export async function publicProfile(code: string) {
     skills: user.profile?.skills ?? [],
     interests: user.profile?.interests ?? [],
     email: user.email,
-    volunteerSince: user.createdAt,
+    volunteerSince: sinceDate(user),
     club: m
       ? {
           name: m.club.name,
@@ -134,7 +135,8 @@ export async function publicProfile(code: string) {
           university: m.club.university,
           logoUrl: m.club.logoUrl,
           district: m.club.district.name,
-          joinedAt: m.joinedAt,
+          // Volunteers from the old app were in their club long before this app: only "Volunteer since" shows.
+          joinedAt: user.volunteerSince ? null : m.joinedAt,
         }
       : null,
     // Interest university of a Volunteer who isn't a student (not a membership).

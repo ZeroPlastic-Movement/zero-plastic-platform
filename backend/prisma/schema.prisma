@@ -217,6 +217,11 @@ model User {
   monthAwards         MonthAward[]
   chapterMonthAwards  ChapterMonthAward[]
   redemptions         RewardRedemption[]
+  // First date in the old app's records, once they are linked. Null: they started in this app (createdAt).
+  volunteerSince      DateTime?
+  oldAppRecords       OldAppVolunteer[]
+  oldAppEntries       OldAppEntry[]
+  oldAppRequests      OldAppRequest[]
 
   @@index([status])
   @@index([createdAt])
@@ -1376,6 +1381,10 @@ model BonusPoints {
   userId       String       @db.Uuid
   clubId       String       @db.Uuid
   projectId    String?      @db.Uuid
+  // What the points are for: the picked project's name and date, or typed by hand (e.g. an old-app
+  // project that is missing). Null only on points given before this was asked for.
+  projectName  String?
+  projectDate  DateTime?    @db.Date
   points       Int
   reason       String
   status       BonusStatus
@@ -2455,4 +2464,123 @@ model EvaluationReminder {
 
   @@unique([kind, subjectId])
   @@map("evaluation_reminders")
+}
+
+// ============ Old app history ============
+// A read-only copy of the previous app's Volunteers, projects and marks (see oldAppService.ts).
+// Kept apart from the live projects. Nothing shows in the app until a record is linked to an account.
+
+enum OldAppLinkMethod {
+  AUTO // same verified email, plus the same mobile number or name
+  MANUAL // linked by a Coordinator or above
+}
+
+model OldAppVolunteer {
+  // The old app's own id.
+  id           Int               @id
+  firstName    String
+  lastName     String
+  // Lower-case. Null once the person deletes their account.
+  email        String?
+  // International form (+94...). Null when the old number isn't a valid one.
+  mobile       String?
+  organisation String?
+  district     String?
+  registeredAt DateTime?
+  // First date found: registration or first project, whichever is earlier.
+  since        DateTime?
+  // Set when the person deleted their account: details are wiped and a new import leaves them so.
+  erasedAt     DateTime?
+  userId       String?           @db.Uuid
+  linkedAt     DateTime?
+  linkMethod   OldAppLinkMethod?
+  linkedById   String?           @db.Uuid
+
+  user    User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  entries OldAppEntry[]
+
+  @@index([userId])
+  @@index([email])
+  @@index([mobile])
+  @@map("old_app_volunteers")
+}
+
+model OldAppProject {
+  id      Int       @id
+  // Null: the old app deleted the project but kept the check-ins.
+  name    String?
+  startAt DateTime?
+  endAt   DateTime?
+  place   String?
+  // The marks the project was set to give.
+  marks   Decimal   @default(0) @db.Decimal(10, 2)
+
+  entries OldAppEntry[]
+
+  @@map("old_app_projects")
+}
+
+// One Volunteer's part in one old project.
+model OldAppEntry {
+  id            String    @id @default(uuid()) @db.Uuid
+  volunteerId   Int
+  projectId     Int
+  // Same as the volunteer's userId, kept here so totals are one quick query.
+  userId        String?   @db.Uuid
+  happenedAt    DateTime?
+  checkedIn     Boolean
+  checkedOut    Boolean
+  minutes       Int       @default(0)
+  // What the old app gave for attendance, and what was added by hand.
+  attendedMarks Decimal   @default(0) @db.Decimal(10, 2)
+  handMarks     Decimal   @default(0) @db.Decimal(10, 2)
+  note          String?
+  // Counted marks from the old data (rules in oldAppService.ts), and the final number after any correction.
+  marks         Decimal   @db.Decimal(10, 2)
+  points        Decimal   @db.Decimal(10, 2)
+  // Unusually large hand-added marks: a person should look at them.
+  needsCheck    Boolean   @default(false)
+  // Two old accounts of one person in the same project: only the higher one counts.
+  duplicate     Boolean   @default(false)
+  correctedAt   DateTime?
+  correctedById String?   @db.Uuid
+  correctReason String?
+
+  volunteer OldAppVolunteer @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  project   OldAppProject   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([volunteerId, projectId])
+  @@index([userId])
+  @@index([projectId])
+  @@map("old_app_entries")
+}
+
+enum OldAppRequestStatus {
+  WAITING
+  APPROVED
+  REJECTED
+}
+
+// "Find my old history" from the app (volunteerId is set once a leader links a record), and
+// suggested matches a leader said are not the same person (REJECTED with a volunteerId).
+model OldAppRequest {
+  id           String              @id @default(uuid()) @db.Uuid
+  userId       String              @db.Uuid
+  volunteerId  Int?
+  suggested    Boolean             @default(false)
+  email        String?
+  mobile       String?
+  note         String?
+  status       OldAppRequestStatus @default(WAITING)
+  reason       String?
+  reviewedById String?             @db.Uuid
+  reviewedAt   DateTime?
+  createdAt    DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status])
+  @@map("old_app_requests")
 }

@@ -74,7 +74,7 @@ describeDb('Project committee and manual points (database)', () => {
     const award = (who: Auth, points: number) =>
       request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(who).send({ userId: vol.id, points, reason: 'Designed the webinar posters', projectId });
     expect((await award(president, 20)).status).toBe(403);
-    expect((await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator).send({ userId: outsider.id, points: 5, reason: 'x x x' })).status).toBe(400);
+    expect((await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator).send({ userId: outsider.id, points: 5, reason: 'x x x', projectName: 'Beach cleanup', projectDate: '2026-12-01' })).status).toBe(400);
 
     const small = await award(coordinator, 40).expect(201);
     expect(small.body.status).toBe('ADDED');

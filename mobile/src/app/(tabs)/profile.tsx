@@ -6,7 +6,7 @@ import { universityName } from '@/components/InterestUniversityField';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
-import { num } from '@/lib/format';
+import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
 import type { Points, StudentVerification } from '@/lib/types';
@@ -54,6 +54,11 @@ export default function Profile() {
             <Tag label={verify.data.status === 'VERIFIED' ? 'Verified student' : 'Not verified'} tone={verify.data.status === 'VERIFIED' ? 'brand' : 'amber'} />
           ) : null}
         </Row>
+        {points.data?.volunteerSince ? (
+          <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: space(2) }}>
+            Volunteer since {shortDate(points.data.volunteerSince)}
+          </Txt>
+        ) : null}
         <Row gap={2} style={{ marginTop: space(4), flexWrap: 'wrap', justifyContent: 'center' }}>
           <Button kind="outline" small label="Edit profile" icon={<Icon name="edit-2" size={16} />} onPress={() => router.push('/profile-edit')} />
           <Button
@@ -141,6 +146,16 @@ export default function Profile() {
 
       <SectionLabel>Your volunteering</SectionLabel>
       <ListRow icon="star" title="Points and levels" subtitle={points.data ? `${num(points.data.points)} points · ${num(points.data.hours)} hours` : undefined} onPress={() => router.push('/points')} />
+      {points.data?.oldApp?.linked && points.data.oldApp.projects ? (
+        <ListRow
+          icon="clock"
+          title="Old app history"
+          subtitle={`${num(points.data.oldApp.points)} points · ${num(points.data.oldApp.projects)} ${points.data.oldApp.projects === 1 ? 'project' : 'projects'}`}
+          onPress={() => router.push('/points?tab=history')}
+        />
+      ) : points.data?.oldApp && !points.data.oldApp.linked && points.data.oldApp.canAsk ? (
+        <ListRow icon="search" title="Find my old app history" subtitle="Used our previous app? Get your marks and projects here" onPress={() => router.push('/old-history')} />
+      ) : null}
       <ListRow
         icon="download"
         title="Certificate"

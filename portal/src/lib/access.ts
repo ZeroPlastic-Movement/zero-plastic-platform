@@ -35,6 +35,14 @@ export function canSeeVolunteers(user: PortalUser): boolean {
   return canManageChapters(user) || clubIds(user).length > 0;
 }
 
+/** Can look up old app records: Coordinators, Advisors, District Directors and national. */
+export function canSeeOldApp(user: PortalUser): boolean {
+  return (
+    canManageChapters(user) ||
+    user.roles.some((r) => r.scope === "CLUB" && (r.isCoordinator || r.isAdvisor))
+  );
+}
+
 /** Chapter leaders create and send projects (the super admin can too, for support). */
 export function canCreateProjects(user: PortalUser): boolean {
   return user.isSuperAdmin || clubIds(user).length > 0;

@@ -10,6 +10,8 @@ export async function resetDatabase(): Promise<void> {
     'refresh_tokens',
     'profiles',
     'users',
+    'old_app_projects',
+    'old_app_volunteers',
     'founder_messages',
     'gem_awards',
     'project_reminders',

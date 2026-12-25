@@ -469,16 +469,17 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
 export async function allVolunteersSummary(access: PortalAccess) {
   const active: Prisma.UserWhereInput = allVolunteersWhere(access, { status: 'ACTIVE' });
   const counted = { status: 'ADDED' as const, user: active };
-  const [total, activeCount, noClub, entries, bonuses] = await Promise.all([
+  const [total, activeCount, noClub, entries, bonuses, old] = await Promise.all([
     prisma.user.count({ where: allVolunteersWhere(access, {}) }),
     prisma.user.count({ where: active }),
     access.national ? prisma.user.count({ where: allVolunteersWhere(access, { status: 'NO_CLUB' }) }) : null,
     prisma.pointsEntry.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
+    prisma.oldAppEntry.groupBy({ by: ['userId'], where: { user: active, duplicate: false }, _sum: { points: true } }),
   ]);
   const points = new Map<string, number>();
-  for (const row of [...entries, ...bonuses]) {
-    points.set(row.userId, (points.get(row.userId) ?? 0) + Number(row._sum.points ?? 0));
+  for (const row of [...entries, ...bonuses, ...old]) {
+    points.set(row.userId!, (points.get(row.userId!) ?? 0) + Number(row._sum.points ?? 0));
   }
   // Volunteers with no points at all are never close: the first level up is at 500.
   const closeToNextLevel = [...points.values()].filter(isCloseToNextLevel).length;

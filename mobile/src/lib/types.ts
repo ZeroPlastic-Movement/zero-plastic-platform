@@ -166,6 +166,15 @@ export type MyProjectItem = {
 
 export type Level = { key: string; name: string; min: number; reached?: boolean };
 
+export type OldApp = {
+  linked: boolean;
+  canAsk: boolean;
+  request: { status: 'WAITING' | 'APPROVED' | 'REJECTED'; reason: string | null; createdAt: string } | null;
+  points: number;
+  projects: number;
+  items: { id: string; title: string; date: string | null; points: number; minutes: number; noCheckOut: boolean }[];
+};
+
 export type Points = {
   points: number;
   pendingPoints: number;
@@ -177,6 +186,10 @@ export type Points = {
   levels: Level[];
   certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean; needsStudentVerification?: boolean };
   suspendedPoints?: number;
+  /** First record in the old app when there is one, else the sign-up here. */
+  volunteerSince?: string;
+  /** Projects and marks from the previous app, already counted in the totals. Missing on older API versions. */
+  oldApp?: OldApp;
   history: {
     month: string;
     points: number;

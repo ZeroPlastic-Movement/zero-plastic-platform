@@ -20,7 +20,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   return (
     <PublicShell title="Privacy policy for ZeroPlastic One">
-      <p className="text-body-sm text-muted-foreground">Last updated 25 December 2026 (contact email added)</p>
+      <p className="text-body-sm text-muted-foreground">Last updated 25 December 2026 (old app records added)</p>
       <p className="text-body-md">
         ZeroPlastic One is the app for Volunteers of the Zero Plastic Movement. This page explains what the app
         collects, why, who can see it, and how to delete it. It covers the ZeroPlastic One app on iPhone and
@@ -41,6 +41,11 @@ export default function PrivacyPage() {
           <li>
             <strong>Volunteering:</strong> projects you RSVP to, check-ins and check-outs, hours and points, gems,
             certificates, recommendation letters, and the photos and notes you add to good deeds.
+          </li>
+          <li>
+            <strong>Old app records:</strong> if you used the previous ZeroPlastic app, your name, email, mobile
+            number, university or organisation, projects and marks from it, so your history can be added to your
+            account.
           </li>
           <li>
             <strong>Location:</strong> your location (precise, or approximate if that&apos;s all you allow) only

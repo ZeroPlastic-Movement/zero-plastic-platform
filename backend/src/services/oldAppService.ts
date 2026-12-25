@@ -1,0 +1,574 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { COORDINATOR_ACCESS, PortalAccess, canManageClub, isCoordinatorOrAbove, isDistrictLevel } from './portalAccess';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
+import { logger } from '../utils/logger';
+import { notifyClubLeaders, notifyVolunteers } from './notificationService';
+import { issueDueCertificates } from './pointsService';
+import { Archive, OldAppDump, archiveSummary, buildArchive, compare, repairedEmail } from './oldAppImport';
+
+// Old app history (requested 25 Dec 2026). The previous app's records live in their own tables and are
+// linked to an account: by the system when the verified email and the mobile number or name agree, or by a
+// Coordinator (or above) for everyone else. Linked marks count in the Volunteer's total, level,
+// certificate and letters, never in the yearly leaderboards or Volunteer of the month.
+
+const LIVE_KEY = 'OLD_APP_LIVE';
+const IMPORT_KEY = 'OLD_APP_LAST_IMPORT';
+const CURRENT = ['ACTIVE', 'SUSPENDED'] as const;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+type Tx = Prisma.TransactionClient;
+
+export async function isLive(): Promise<boolean> {
+  return (await prisma.appSetting.findUnique({ where: { key: LIVE_KEY } }))?.value === true;
+}
+
+function requireNational(access: PortalAccess) {
+  if (!access.national) throw new ForbiddenError('Only the national team can do this.');
+}
+
+// ---------- import (super admin) ----------
+
+export async function importDump(dump: OldAppDump, save: boolean, portalUserId: string) {
+  if (!dump.users.length || !dump.projects.length) throw new BadRequestError('No Volunteers or projects were found in this file.');
+  const archive = buildArchive(dump);
+  const summary = archiveSummary(archive);
+  if (!save) return { saved: false, summary };
+  const linked = await saveArchive(archive);
+  const record = { at: new Date().toISOString(), summary };
+  await prisma.appSetting.upsert({
+    where: { key: IMPORT_KEY },
+    create: { key: IMPORT_KEY, value: record as unknown as Prisma.InputJsonValue, updatedById: portalUserId },
+    update: { value: record as unknown as Prisma.InputJsonValue, updatedById: portalUserId },
+  });
+  if (linked.length) await issueDueCertificates(linked);
+  if (await isLive()) await linkEveryone();
+  logger.info(`Old app import: ${summary.volunteers} Volunteers, ${summary.projects} projects, ${summary.entries} entries`);
+  return { saved: true, summary };
+}
+
+const CHUNK = 2000;
+async function inChunks<T>(rows: T[], fn: (part: T[]) => Promise<unknown>) {
+  for (let i = 0; i < rows.length; i += CHUNK) await fn(rows.slice(i, i + CHUNK));
+}
+
+/** Saves or refreshes the archive. Links, corrections and wiped details survive a second import. */
+async function saveArchive(a: Archive): Promise<string[]> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261225)`;
+      const linkedTo = new Map((await tx.oldAppVolunteer.findMany({ where: { userId: { not: null } }, select: { id: true, userId: true } })).map((v) => [v.id, v.userId!]));
+      const fixed = new Map(
+        (await tx.oldAppEntry.findMany({ where: { correctedAt: { not: null } } })).map((e) => [`${e.volunteerId}:${e.projectId}`, e]),
+      );
+      await inChunks(a.projects, (rows) => tx.$executeRaw`
+        INSERT INTO "old_app_projects" ("id", "name", "startAt", "endAt", "place", "marks")
+        SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS x("id" int, "name" text, "startAt" timestamp, "endAt" timestamp, "place" text, "marks" numeric)
+        ON CONFLICT ("id") DO UPDATE SET "name" = EXCLUDED."name", "startAt" = EXCLUDED."startAt", "endAt" = EXCLUDED."endAt",
+          "place" = EXCLUDED."place", "marks" = EXCLUDED."marks"`);
+      await inChunks(a.volunteers, (rows) => tx.$executeRaw`
+        INSERT INTO "old_app_volunteers" ("id", "firstName", "lastName", "email", "mobile", "organisation", "district", "registeredAt", "since")
+        SELECT * FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS x("id" int, "firstName" text, "lastName" text, "email" text, "mobile" text, "organisation" text, "district" text, "registeredAt" timestamp, "since" timestamp)
+        ON CONFLICT ("id") DO UPDATE SET "firstName" = EXCLUDED."firstName", "lastName" = EXCLUDED."lastName", "email" = EXCLUDED."email",
+          "mobile" = EXCLUDED."mobile", "organisation" = EXCLUDED."organisation", "district" = EXCLUDED."district",
+          "registeredAt" = EXCLUDED."registeredAt", "since" = EXCLUDED."since"
+        WHERE "old_app_volunteers"."erasedAt" IS NULL`);
+      await inChunks(a.volunteers.map((v) => v.id), (ids) => tx.oldAppEntry.deleteMany({ where: { volunteerId: { in: ids } } }));
+      await inChunks(a.entries, (rows) =>
+        tx.oldAppEntry.createMany({
+          data: rows.map((e) => {
+            const f = fixed.get(`${e.volunteerId}:${e.projectId}`);
+            return {
+              ...e,
+              userId: linkedTo.get(e.volunteerId) ?? null,
+              points: f ? f.points : e.marks,
+              ...(f ? { needsCheck: false, correctedAt: f.correctedAt, correctedById: f.correctedById, correctReason: f.correctReason } : {}),
+            };
+          }),
+        }),
+      );
+      const users = [...new Set(linkedTo.values())];
+      for (const id of users) await refreshUser(tx, id);
+      return users;
+    },
+    { timeout: 180_000, maxWait: 20_000 },
+  );
+}
+
+/** After any change to a Volunteer's links: who owns each entry, which double entries don't count, and their first date. */
+async function refreshUser(tx: Tx, userId: string) {
+  const records = await tx.oldAppVolunteer.findMany({ where: { userId }, select: { id: true, since: true } });
+  const ids = records.map((r) => r.id);
+  await tx.oldAppEntry.updateMany({ where: { userId, volunteerId: { notIn: ids } }, data: { userId: null, duplicate: false } });
+  await tx.oldAppEntry.updateMany({ where: { volunteerId: { in: ids } }, data: { userId, duplicate: false } });
+  if (ids.length > 1) {
+    const entries = await tx.oldAppEntry.findMany({ where: { userId }, select: { id: true, projectId: true }, orderBy: [{ points: 'desc' }, { id: 'asc' }] });
+    const seen = new Set<number>();
+    const extra = entries.filter((e) => (seen.has(e.projectId) ? true : (seen.add(e.projectId), false))).map((e) => e.id);
+    if (extra.length) await tx.oldAppEntry.updateMany({ where: { id: { in: extra } }, data: { duplicate: true } });
+  }
+  const since = records.map((r) => r.since).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+  await tx.user.update({ where: { id: userId }, data: { volunteerSince: since } });
+}
+
+// ---------- linking ----------
+
+const accountSelect = {
+  id: true,
+  email: true,
+  phone: true,
+  createdAt: true,
+  profile: { select: { name: true, imageUrl: true } },
+} satisfies Prisma.UserSelect;
+type Account = Prisma.UserGetPayload<{ select: typeof accountSelect }>;
+type OldRecord = Prisma.OldAppVolunteerGetPayload<object>;
+
+const asAccount = (u: Account) => ({ email: u.email, phone: u.phone, name: u.profile?.name ?? null });
+const LIVE_ACCOUNT = { deletedAt: null, status: { not: 'BANNED' }, detailsCompletedAt: { not: null } } satisfies Prisma.UserWhereInput;
+
+async function link(userId: string, oldId: number, method: 'AUTO' | 'MANUAL', portalUserId: string | null) {
+  await prisma.$transaction(async (tx) => {
+    // Only a free record can be linked, even when two people try at the same moment.
+    const got = await tx.oldAppVolunteer.updateMany({
+      where: { id: oldId, userId: null, erasedAt: null },
+      data: { userId, linkedAt: new Date(), linkMethod: method, linkedById: portalUserId },
+    });
+    if (!got.count) throw new ConflictError('This old record is already linked to an account.');
+    await refreshUser(tx, userId);
+    await tx.oldAppRequest.updateMany({
+      where: { userId, status: 'WAITING' },
+      data: { status: 'APPROVED', volunteerId: oldId, reviewedById: portalUserId, reviewedAt: new Date() },
+    });
+  });
+  await issueDueCertificates([userId]);
+  const own = await prisma.oldAppEntry.aggregate({ where: { volunteerId: oldId, duplicate: false }, _sum: { points: true }, _count: true });
+  // No alert for a record without any project: there is nothing new to see.
+  if (own._count) {
+    await notifyVolunteers([userId], 'POINTS_ADDED', {
+      title: 'Your old app history is here',
+      body: `${Number(own._sum.points ?? 0).toLocaleString('en-US')} points from ${own._count} ${own._count === 1 ? 'project' : 'projects'} in the old app are now in your profile.`,
+      link: 'points',
+    });
+  }
+}
+
+/** Links an account to its old record when the email, and the mobile number or name, agree. Never breaks the caller. */
+export async function autoLink(userId: string): Promise<void> {
+  try {
+    if (!(await isLive())) return;
+    const user = await prisma.user.findFirst({ where: { id: userId, ...LIVE_ACCOUNT }, select: accountSelect });
+    if (!user?.email) return;
+    const old = await prisma.oldAppVolunteer.findMany({ where: { email: user.email.toLowerCase(), userId: null, erasedAt: null } });
+    for (const o of old) {
+      if (compare(asAccount(user), o).automatic && !(await unlinkedByLeader(userId, o.id))) await link(userId, o.id, 'AUTO', null);
+    }
+  } catch (err) {
+    logger.error(`Old app auto-link failed for ${userId}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+/** A leader said this record isn't theirs (or unlinked it): the system never links it again by itself. */
+async function unlinkedByLeader(userId: string, volunteerId: number) {
+  return !!(await prisma.oldAppRequest.findFirst({ where: { userId, volunteerId, status: 'REJECTED' }, select: { id: true } }));
+}
+
+interface Candidate {
+  old: OldRecord;
+  why: ReturnType<typeof compare>;
+}
+
+/** Free old records that may belong to these accounts, strongest first. */
+async function candidatesFor(users: Account[]): Promise<Map<string, Candidate[]>> {
+  const out = new Map<string, Candidate[]>();
+  if (!users.length) return out;
+  const [free, refused] = await Promise.all([
+    prisma.oldAppVolunteer.findMany({ where: { userId: null, erasedAt: null } }),
+    prisma.oldAppRequest.findMany({ where: { status: 'REJECTED', volunteerId: { not: null } }, select: { userId: true, volunteerId: true } }),
+  ]);
+  const no = new Set(refused.map((r) => `${r.userId}:${r.volunteerId}`));
+  const byEmail = new Map<string, OldRecord[]>();
+  const byMobile = new Map<string, OldRecord[]>();
+  const put = (m: Map<string, OldRecord[]>, k: string | null, v: OldRecord) => {
+    if (k) m.set(k, [...(m.get(k) ?? []), v]);
+  };
+  for (const o of free) {
+    put(byEmail, o.email ? repairedEmail(o.email) : null, o);
+    put(byMobile, o.mobile, o);
+  }
+  for (const u of users) {
+    const found = new Set([...(u.email ? (byEmail.get(u.email.toLowerCase()) ?? []) : []), ...(u.phone ? (byMobile.get(u.phone) ?? []) : [])]);
+    const list = [...found]
+      .filter((o) => !no.has(`${u.id}:${o.id}`))
+      .map((old) => ({ old, why: compare(asAccount(u), old) }))
+      .sort((a, b) => score(b.why) - score(a.why));
+    if (list.length) out.set(u.id, list);
+  }
+  return out;
+}
+const score = (w: Candidate['why']) => (w.email ? 4 : 0) + (w.mobile ? 3 : 0) + (w.name ? 2 : 0) + (w.similarEmail ? 1 : 0);
+
+/** Every sure match, for the switch-on and after a new import. */
+async function linkEveryone() {
+  const users = await prisma.user.findMany({ where: LIVE_ACCOUNT, select: accountSelect });
+  const found = await candidatesFor(users);
+  let linked = 0;
+  for (const [userId, list] of found) {
+    for (const c of list.filter((x) => x.why.automatic)) {
+      try {
+        await link(userId, c.old.id, 'AUTO', null);
+        linked++;
+      } catch (err) {
+        logger.error(`Old app link failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+  logger.info(`Old app: ${linked} accounts linked automatically`);
+  return linked;
+}
+
+export async function setLive(live: boolean, portalUserId: string) {
+  if (live && !(await prisma.oldAppVolunteer.count())) throw new BadRequestError('Import the old app’s file first.');
+  await prisma.appSetting.upsert({
+    where: { key: LIVE_KEY },
+    create: { key: LIVE_KEY, value: live, updatedById: portalUserId },
+    update: { value: live, updatedById: portalUserId },
+  });
+  return { live, linked: live ? await linkEveryone() : 0 };
+}
+
+// ---------- the Volunteer's own history ----------
+
+export interface OldAppItem {
+  id: string;
+  title: string;
+  date: Date | null;
+  points: number;
+  minutes: number;
+  /** Checked in but never out: the project's full marks were given. */
+  noCheckOut: boolean;
+}
+
+export async function oldAppItems(userId: string): Promise<OldAppItem[]> {
+  const rows = await prisma.oldAppEntry.findMany({
+    where: { userId, duplicate: false },
+    include: { project: { select: { name: true } } },
+    orderBy: [{ happenedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }],
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.project.name ?? 'Old app project (name not kept)',
+    date: r.happenedAt,
+    points: Number(r.points),
+    minutes: r.minutes,
+    noCheckOut: r.checkedIn && !r.checkedOut,
+  }));
+}
+
+/** For the app: is the old history on, is mine linked, and is my request waiting. */
+export async function myOldApp(userId: string) {
+  const [live, linked, request] = await Promise.all([
+    isLive(),
+    prisma.oldAppVolunteer.count({ where: { userId } }),
+    prisma.oldAppRequest.findFirst({ where: { userId, suggested: false }, orderBy: { createdAt: 'desc' } }),
+  ]);
+  return {
+    linked: linked > 0,
+    canAsk: live && request?.status !== 'WAITING',
+    request: request ? { status: request.status, reason: request.reason, createdAt: request.createdAt } : null,
+  };
+}
+
+export async function askForHistory(userId: string, input: { email?: string; mobile?: string; note?: string }) {
+  if (!(await isLive())) throw new ConflictError('Old app history isn’t ready yet. Please try again later.');
+  if (await prisma.oldAppRequest.findFirst({ where: { userId, status: 'WAITING' } })) throw new ConflictError('Your request is already with your leaders.');
+  await prisma.oldAppRequest.create({
+    data: { userId, email: input.email?.trim().toLowerCase() || null, mobile: input.mobile?.trim() || null, note: input.note?.trim() || null },
+  });
+  const m = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } }, select: { clubId: true, user: { select: { profile: { select: { name: true } } } } } });
+  if (m) {
+    await notifyClubLeaders(m.clubId, 'OLD_APP_REQUEST', {
+      title: 'Find old app history',
+      body: `${m.user.profile?.name ?? 'A Volunteer'} asks for their history from the old app.`,
+      link: '/old-app/',
+    });
+  }
+  return myOldApp(userId);
+}
+
+/** Account deleted: the old record's personal details go too, and it can't be linked again. */
+export function eraseOldRecords(userId: string) {
+  return prisma.oldAppVolunteer.updateMany({
+    where: { userId },
+    data: { firstName: 'Deleted', lastName: 'Volunteer', email: null, mobile: null, erasedAt: new Date() },
+  });
+}
+
+// ---------- portal ----------
+
+/** Clubs where this person is the Coordinator or above. Null: every club. */
+async function coordinatorClubs(access: PortalAccess): Promise<string[] | null> {
+  if (access.national) return null;
+  const [roles, inDistricts] = await Promise.all([
+    prisma.portalRole.findMany({ where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: { not: null }, ...COORDINATOR_ACCESS }, select: { scopeId: true } }),
+    access.districtIds.length ? prisma.club.findMany({ where: { districtId: { in: access.districtIds }, deletedAt: null }, select: { id: true } }) : [],
+  ]);
+  return [...new Set([...roles.map((r) => r.scopeId!), ...inDistricts.map((c) => c.id)])];
+}
+
+async function requireDesk(access: PortalAccess) {
+  const clubs = await coordinatorClubs(access);
+  if (clubs && !clubs.length) throw new ForbiddenError('Only Coordinators, District Directors and the national team can open old app records.');
+  if (clubs && !(await isLive())) throw new ForbiddenError('Old app records aren’t open yet.');
+  return clubs;
+}
+
+/** The account, if the caller may see it; `manage` when they may also link records. */
+async function loadAccount(access: PortalAccess, userId: string) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
+    select: { ...accountSelect, memberships: { where: { status: { in: [...CURRENT] } }, select: { club: { select: { id: true, name: true, districtId: true } } }, take: 1 } },
+  });
+  if (!user) throw new NotFoundError('Volunteer not found.');
+  const club = user.memberships[0]?.club ?? null;
+  if (!access.national && !(club && canManageClub(access, club))) throw new ForbiddenError('This Volunteer isn’t in one of your clubs.');
+  const manage = access.national || ((await isLive()) && !!club && (await isCoordinatorOrAbove(access, club)));
+  const district = access.national || (!!club && isDistrictLevel(access, club.districtId));
+  return { user, club, manage, district };
+}
+
+const maskEmail = (e: string | null) => e && e.replace(/^(.{2})[^@]*/, '$1•••');
+const maskMobile = (m: string | null) => m && `••• ${m.slice(-3)}`;
+
+function recordView(o: OldRecord, full: boolean, totals: Map<number, { points: number; projects: number }>) {
+  const t = totals.get(o.id) ?? { points: 0, projects: 0 };
+  return {
+    id: o.id,
+    name: `${o.firstName} ${o.lastName}`.trim(),
+    // Leaders see enough to compare, not the whole contact list. The national team sees all of it.
+    email: full ? o.email : maskEmail(o.email),
+    mobile: full ? o.mobile : maskMobile(o.mobile),
+    organisation: o.organisation,
+    district: o.district,
+    since: o.since,
+    linked: !!o.userId,
+    ...t,
+  };
+}
+
+async function totalsFor(ids: number[]) {
+  const rows = await prisma.oldAppEntry.groupBy({ by: ['volunteerId'], where: { volunteerId: { in: ids } }, _sum: { points: true }, _count: true });
+  return new Map(rows.map((r) => [r.volunteerId, { points: Number(r._sum.points ?? 0), projects: r._count }]));
+}
+
+/** Top of the "Old app records" page. */
+export async function overview(access: PortalAccess) {
+  await requireDesk(access);
+  const [live, volunteers, linked, last, check] = await Promise.all([
+    isLive(),
+    prisma.oldAppVolunteer.count(),
+    prisma.oldAppVolunteer.count({ where: { userId: { not: null } } }),
+    prisma.appSetting.findUnique({ where: { key: IMPORT_KEY } }),
+    access.national
+      ? prisma.oldAppEntry.findMany({ where: { needsCheck: true }, include: { project: true, volunteer: true }, orderBy: { points: 'desc' } })
+      : [],
+  ]);
+  return {
+    live,
+    volunteers,
+    linked,
+    lastImport: access.national ? (last?.value ?? null) : null,
+    check: check.map((e) => ({ ...entryView(e), volunteer: { id: e.volunteerId, name: `${e.volunteer.firstName} ${e.volunteer.lastName}`.trim() } })),
+  };
+}
+
+/** Requests from the app and likely matches, for the caller's clubs. Before the switch-on it is a preview for the national team. */
+export async function matches(access: PortalAccess) {
+  const clubs = await requireDesk(access);
+  const scope: Prisma.UserWhereInput = clubs ? { memberships: { some: { clubId: { in: clubs }, status: { in: [...CURRENT] } } } } : {};
+  const [users, requests] = await Promise.all([
+    prisma.user.findMany({
+      where: { ...LIVE_ACCOUNT, ...scope },
+      select: { ...accountSelect, memberships: { where: { status: { in: [...CURRENT] } }, select: { club: { select: { name: true } } }, take: 1 } },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.oldAppRequest.findMany({ where: { status: 'WAITING', user: { deletedAt: null, ...scope } }, orderBy: { createdAt: 'asc' } }),
+  ]);
+  const found = await candidatesFor(users);
+  const asked = new Map(requests.map((r) => [r.userId, r]));
+  const live = await isLive();
+  const automatic = [...found].filter(([, l]) => l.some((c) => c.why.automatic)).length;
+  // Once live, sure matches are linked by the system; what is left needs a person.
+  const rows = users.filter((u) => asked.has(u.id) || found.get(u.id)?.some((c) => live || !c.why.automatic));
+  const totals = await totalsFor(rows.flatMap((u) => (found.get(u.id) ?? []).map((c) => c.old.id)));
+  const items = rows.map((u) => {
+    const r = asked.get(u.id);
+    return {
+      userId: u.id,
+      name: u.profile?.name ?? null,
+      photoUrl: u.profile?.imageUrl ?? null,
+      email: u.email,
+      phone: u.phone,
+      club: u.memberships[0]?.club.name ?? null,
+      request: r ? { id: r.id, email: r.email, mobile: r.mobile, note: r.note, createdAt: r.createdAt } : null,
+      candidates: (found.get(u.id) ?? []).slice(0, 5).map((c) => ({ ...recordView(c.old, access.national, totals), why: c.why })),
+    };
+  });
+  // People who asked come first.
+  items.sort((a, b) => Number(!!b.request) - Number(!!a.request));
+  return { accounts: users.length, automatic, total: items.length, items: items.slice(0, 200) };
+}
+
+export async function search(access: PortalAccess, q: string) {
+  await requireDesk(access);
+  const words = q.trim().split(/\s+/).slice(0, 5);
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  const rows = await prisma.oldAppVolunteer.findMany({
+    where: {
+      erasedAt: null,
+      OR: [
+        { AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }] })) },
+        { email: { contains: q.trim().toLowerCase() } },
+        ...(digits.length >= 6 ? [{ mobile: { contains: digits } }] : []),
+      ],
+    },
+    orderBy: [{ firstName: 'asc' }, { id: 'asc' }],
+    take: 30,
+  });
+  const totals = await totalsFor(rows.map((r) => r.id));
+  return { items: rows.map((r) => recordView(r, access.national, totals)) };
+}
+
+type EntryRow = Prisma.OldAppEntryGetPayload<{ include: { project: true } }>;
+function entryView(e: EntryRow) {
+  return {
+    id: e.id,
+    project: e.project.name,
+    date: e.happenedAt,
+    place: e.project.place,
+    assignedMarks: Number(e.project.marks),
+    checkedIn: e.checkedIn,
+    checkedOut: e.checkedOut,
+    minutes: e.minutes,
+    attendedMarks: Number(e.attendedMarks),
+    handMarks: Number(e.handMarks),
+    note: e.note,
+    marks: Number(e.marks),
+    points: Number(e.points),
+    needsCheck: e.needsCheck,
+    duplicate: e.duplicate,
+    corrected: e.correctedAt ? { at: e.correctedAt, reason: e.correctReason } : null,
+  };
+}
+
+async function recordDetails(records: OldRecord[], full: boolean) {
+  const ids = records.map((r) => r.id);
+  const [entries, totals, people] = await Promise.all([
+    prisma.oldAppEntry.findMany({ where: { volunteerId: { in: ids } }, include: { project: true }, orderBy: [{ happenedAt: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }] }),
+    totalsFor(ids),
+    prisma.portalUser.findMany({ where: { id: { in: records.map((r) => r.linkedById).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
+  ]);
+  return records.map((r) => ({
+    ...recordView(r, full, totals),
+    linkedAt: r.linkedAt,
+    linkMethod: r.linkMethod,
+    linkedBy: people.find((p) => p.id === r.linkedById)?.name ?? null,
+    // The number the old app showed, to compare with what the Volunteer remembers.
+    oldAppTotal: round2(entries.filter((e) => e.volunteerId === r.id).reduce((s, e) => s + Number(e.attendedMarks) + Number(e.handMarks), 0)),
+    entries: entries.filter((e) => e.volunteerId === r.id).map(entryView),
+  }));
+}
+
+/** One old record with its projects, before linking it. */
+export async function record(access: PortalAccess, oldId: number) {
+  await requireDesk(access);
+  const old = await prisma.oldAppVolunteer.findFirst({ where: { id: oldId, erasedAt: null } });
+  if (!old) throw new NotFoundError('Old record not found.');
+  return (await recordDetails([old], access.national))[0];
+}
+
+/** The old app tab on a Volunteer's portal profile. */
+export async function volunteerOldApp(access: PortalAccess, userId: string) {
+  const { user, manage, district } = await loadAccount(access, userId);
+  const [records, request, found] = await Promise.all([
+    prisma.oldAppVolunteer.findMany({ where: { userId }, orderBy: { id: 'asc' } }),
+    prisma.oldAppRequest.findFirst({ where: { userId, status: 'WAITING' } }),
+    manage ? candidatesFor([user]) : null,
+  ]);
+  const candidates = found?.get(userId) ?? [];
+  const totals = await totalsFor(candidates.map((c) => c.old.id));
+  return {
+    canLink: manage,
+    canUnlink: district,
+    canCorrect: access.national,
+    request: request ? { id: request.id, email: request.email, mobile: request.mobile, note: request.note, createdAt: request.createdAt } : null,
+    records: await recordDetails(records, access.national),
+    candidates: candidates.map((c) => ({ ...recordView(c.old, access.national, totals), why: c.why })),
+  };
+}
+
+async function requireLinker(access: PortalAccess, userId: string) {
+  const a = await loadAccount(access, userId);
+  if (!a.manage) throw new ForbiddenError('Only the club’s Coordinator, its Advisor or the District Director can do this.');
+  return a;
+}
+
+export async function linkByHand(access: PortalAccess, userId: string, oldId: number) {
+  await requireLinker(access, userId);
+  if (!(await prisma.oldAppVolunteer.findFirst({ where: { id: oldId, erasedAt: null } }))) throw new NotFoundError('Old record not found.');
+  await link(userId, oldId, 'MANUAL', access.portalUserId);
+  // An earlier "not the same person" no longer holds.
+  await prisma.oldAppRequest.deleteMany({ where: { userId, volunteerId: oldId, suggested: true } });
+  return volunteerOldApp(access, userId);
+}
+
+/** Wrong person, or added by mistake. The points and history go; the record is free again. */
+export async function unlink(access: PortalAccess, userId: string, oldId: number, reason: string) {
+  const { district } = await loadAccount(access, userId);
+  if (!district) throw new ForbiddenError('Only the District Director or the national team can unlink old records.');
+  await prisma.$transaction(async (tx) => {
+    const done = await tx.oldAppVolunteer.updateMany({ where: { id: oldId, userId }, data: { userId: null, linkedAt: null, linkMethod: null, linkedById: null } });
+    if (!done.count) throw new NotFoundError('This old record isn’t linked to this Volunteer.');
+    await refreshUser(tx, userId);
+    await tx.oldAppRequest.create({ data: { userId, volunteerId: oldId, suggested: true, status: 'REJECTED', reason, reviewedById: access.portalUserId, reviewedAt: new Date() } });
+  });
+  await notifyVolunteers([userId], 'POINTS_ADDED', { title: 'Old app history removed', body: `Reason: ${reason}`, link: 'points' });
+  return volunteerOldApp(access, userId);
+}
+
+/** A suggested match that isn't the same person: it isn't suggested again. */
+export async function notSamePerson(access: PortalAccess, userId: string, oldId: number) {
+  await requireLinker(access, userId);
+  if (!(await prisma.oldAppVolunteer.findUnique({ where: { id: oldId } }))) throw new NotFoundError('Old record not found.');
+  await prisma.oldAppRequest.create({
+    data: { userId, volunteerId: oldId, suggested: true, status: 'REJECTED', reviewedById: access.portalUserId, reviewedAt: new Date() },
+  });
+}
+
+export async function rejectRequest(access: PortalAccess, requestId: string, reason: string) {
+  const r = await prisma.oldAppRequest.findUnique({ where: { id: requestId } });
+  if (!r) throw new NotFoundError('Request not found.');
+  await requireLinker(access, r.userId);
+  const done = await prisma.oldAppRequest.updateMany({
+    where: { id: requestId, status: 'WAITING' },
+    data: { status: 'REJECTED', reason, reviewedById: access.portalUserId, reviewedAt: new Date() },
+  });
+  if (!done.count) throw new ConflictError('This request was already answered.');
+  await notifyVolunteers([r.userId], 'POINTS_ADDED', { title: 'About your old app history', body: reason, link: 'points' });
+}
+
+/** Sets the final marks of one old entry (or confirms them as they are). The original numbers are kept. */
+export async function correctEntry(access: PortalAccess, entryId: string, points: number, reason: string) {
+  requireNational(access);
+  const e = await prisma.oldAppEntry.findUnique({ where: { id: entryId } });
+  if (!e) throw new NotFoundError('Old app entry not found.');
+  await prisma.$transaction(async (tx) => {
+    await tx.oldAppEntry.update({
+      where: { id: entryId },
+      data: { points, needsCheck: false, correctedAt: new Date(), correctedById: access.portalUserId, correctReason: reason },
+    });
+    if (e.userId) await refreshUser(tx, e.userId);
+  });
+  if (e.userId) await issueDueCertificates([e.userId]);
+}

@@ -19,6 +19,7 @@ import * as positions from '../controllers/positionController';
 import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
 import * as founderInbox from '../controllers/founderInboxController';
+import * as oldApp from '../controllers/oldAppController';
 import * as auditLog from '../controllers/auditController';
 import excellenceRoutes from './excellenceRoutes';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
@@ -34,6 +35,12 @@ import {
   committeeRoleSchema,
   updateCommitteeRoleSchema,
   bonusPointsSchema,
+  oldAppCorrectSchema,
+  oldAppLinkSchema,
+  oldAppLiveSchema,
+  oldAppReasonSchema,
+  oldAppSearchSchema,
+  oldAppUnlinkSchema,
   rejectBonusSchema,
   positionsQuerySchema,
   appointPositionSchema,
@@ -139,6 +146,8 @@ router.param('positionId', requireUuidParam);
 router.param('bonusId', requireUuidParam);
 router.param('partnerId', requireUuidParam);
 router.param('linkId', requireUuidParam);
+router.param('requestId', requireUuidParam);
+router.param('entryId', requireUuidParam);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -180,6 +189,9 @@ router.patch('/admin/rewards/:rewardId', validateBody(rewardUpdateSchema), rewar
 router.get('/admin/redemptions', validateQuery(redemptionsQuerySchema), rewards.redemptions);
 router.post('/admin/redemptions/:redemptionId/use', rewards.markUsed);
 router.post('/admin/redemptions/:redemptionId/cancel', validateBody(cancelRedemptionSchema), rewards.cancel);
+// Old app history (super admin): import the old database's records, then switch linking on.
+router.post('/admin/old-app/import', express.raw({ type: 'application/vnd.zp-old-app', limit: '25mb' }), oldApp.importDump);
+router.put('/admin/old-app/live', validateBody(oldAppLiveSchema), oldApp.setLive);
 // Award rules (super admin): what a recommendation letter needs.
 router.get('/admin/settings', awards.getSettings);
 router.put('/admin/settings', validateBody(settingsSchema), awards.putSettings);
@@ -362,6 +374,19 @@ router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonu
 router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
 router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
 router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);
+
+// Old app history: Coordinators and above find old records and link them to a Volunteer; District
+// Directors unlink; the national team corrects marks.
+router.get('/old-app', authenticatePortal, oldApp.overview);
+router.get('/old-app/matches', authenticatePortal, oldApp.matches);
+router.get('/old-app/volunteers', authenticatePortal, validateQuery(oldAppSearchSchema), oldApp.search);
+router.get('/old-app/volunteers/:oldId', authenticatePortal, oldApp.record);
+router.post('/old-app/requests/:requestId/reject', authenticatePortal, validateBody(oldAppReasonSchema), oldApp.rejectRequest);
+router.put('/old-app/entries/:entryId', authenticatePortal, validateBody(oldAppCorrectSchema), oldApp.correctEntry);
+router.get('/volunteers/:userId/old-app', authenticatePortal, oldApp.volunteer);
+router.post('/volunteers/:userId/old-app/link', authenticatePortal, validateBody(oldAppLinkSchema), oldApp.link);
+router.post('/volunteers/:userId/old-app/unlink', authenticatePortal, validateBody(oldAppUnlinkSchema), oldApp.unlink);
+router.post('/volunteers/:userId/old-app/not-same', authenticatePortal, validateBody(oldAppLinkSchema), oldApp.notSame);
 
 // Partner registry (President+ registers and edits, the District Director approves) and project partners.
 router.get('/partners', authenticatePortal, validateQuery(listPartnersQuerySchema), partners.list);
