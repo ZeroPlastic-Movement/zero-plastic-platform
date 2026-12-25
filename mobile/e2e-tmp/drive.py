@@ -70,6 +70,8 @@ def s_nav():
     for i in range(3):
         a=find('(?i)^(while using the app|allow|don.t allow)$',dump())
         if a: sh('input tap %d %d'%a); time.sleep(1)
+    shot('home-first')
+    q=wait('^Colombo District Club$|open your profile',10); print('   name area',q); q and sh('input tap 600 %d'%q[1]); time.sleep(3); shot('name-tap'); t=texts(); print('   after name tap',t,flush=True); r=r and any('Log out' in x or 'Edit' in x or 'Profile' in x for x in t)
     for mode in ['threebutton','gestural']:
         sh(f'cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.{mode}'); time.sleep(6)
         for page in ['home','founder','notifications']:

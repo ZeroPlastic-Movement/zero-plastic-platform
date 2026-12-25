@@ -12,8 +12,8 @@ http.createServer((q,r)=>{let b='';q.on('data',d=>b+=d).on('end',()=>{
  if(u.pathname==='/auth/email/request-code')return j({resendAfterSeconds:60});
  if(u.pathname==='/auth/email/verify')return j({tokens:{accessToken:JSON.parse(b).email[0],refreshToken:'r'},isNewUser:true,needsDetails:true});
  const act=(q.headers.authorization||'').endsWith(' b');
- if(act&&u.pathname==='/users/me')return j({id:'u2',email:'b@example.com',name:'Test Volunteer',detailsCompleted:true,profile:{fullName:'Test Volunteer',volunteerType:'PROFESSIONAL'}});
- if(act&&u.pathname==='/clubs/me/state')return j({state:'ACTIVE',club:{id:'c',name:'Colombo District Club',type:'DISTRICT'}});
+ if(act&&u.pathname==='/users/me')return j({id:'u2',email:'b@example.com',name:'Test Volunteer',detailsCompleted:true,profile:{name:'Test Volunteer',volunteerType:'PROFESSIONAL'}});
+ if(act&&u.pathname==='/clubs/me/state')return j({state:'ACTIVE',current:{clubName:'Colombo District Club'},club:{id:'c',name:'Colombo District Club',type:'DISTRICT'}});
  if(u.pathname==='/users/me')return j({id:'u1',email:'a@example.com',name:null,detailsCompleted:false});
  if(u.pathname==='/clubs/me/state')return j({state:'NONE'});
  j({error:{message:'nope'}},404)})}).listen(9000,'0.0.0.0');
