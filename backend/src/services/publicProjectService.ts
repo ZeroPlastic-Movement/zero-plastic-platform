@@ -57,7 +57,7 @@ export async function publicProjects(now = new Date(), sharedId?: string) {
     from: new Date(now.getTime() - PAST_DAYS * DAY_MS),
     to: new Date(now.getTime() + NEXT_DAYS * DAY_MS),
     projects,
-    // Store links for "install the app to join and earn points"; null until set on the server.
+    // Store links for "install the app to join and earn points"; null = the portal uses its built-in store links.
     appLinks: { ios: process.env.APP_STORE_URL || null, android: process.env.PLAY_STORE_URL || null },
   };
 }

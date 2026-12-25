@@ -17,6 +17,7 @@ import {
   StarIcon,
   TrophyIcon,
 } from "lucide-react";
+import { AppLinks } from "@/components/app-links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -336,7 +337,8 @@ function ProfileBody({ p }: { p: PublicProfile }) {
         <p className="text-body-sm">
           Join a clean-up near you with the ZeroPlastic One app and earn volunteer points for every hour.
         </p>
-        <Button asChild size="sm">
+        <AppLinks className="justify-center" />
+        <Button asChild size="sm" variant="outline">
           <Link href="/explore/">Find a project</Link>
         </Button>
       </section>
