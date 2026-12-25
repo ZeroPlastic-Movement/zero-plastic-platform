@@ -275,6 +275,7 @@ export function ClaimReview() {
               <VolunteerAvatar
                 name={c.volunteer.name}
                 photoUrl={c.volunteer.photoUrl}
+                verified={c.volunteer.verified}
                 size={44}
               />
               <div className="min-w-0">

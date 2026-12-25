@@ -359,6 +359,7 @@ export function AllVolunteers({
                       <VolunteerAvatar
                         name={v.name}
                         photoUrl={v.photoUrl}
+                        verified={v.verified}
                         size={36}
                       />
                       <div className="max-w-[220px] min-w-0">

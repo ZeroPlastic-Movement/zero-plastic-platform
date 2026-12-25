@@ -1,5 +1,6 @@
 import { GemClaim, GemRejectReason, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -215,7 +216,7 @@ export async function clubGems(
   const club = await requireManagedClub(access, clubId);
   const members = await prisma.clubMembership.findMany({
     where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-    include: { user: { select: { id: true, email: true, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { user: { select: { id: true, email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
   });
   const userIds = members.map((m) => m.userId);
   const [totals, claimStats, lastClaims, approved, waiting] = await Promise.all([
@@ -226,7 +227,7 @@ export async function clubGems(
     prisma.gemClaim.findMany({
       where: { clubId, status: 'WAITING' },
       orderBy: { createdAt: 'asc' },
-      include: { user: { select: { email: true, profile: { select: { name: true, imageUrl: true } } } } },
+      include: { user: { select: { email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     }),
   ]);
   const approvedBy = new Map(claimStats.map((r) => [r.userId, r._count._all]));
@@ -240,6 +241,7 @@ export async function clubGems(
       status: m.status,
       name: volunteerName(m.user),
       photoUrl: m.user.profile?.imageUrl ?? null,
+      verified: isVerified(m.user),
       gems: totals.get(m.userId) ?? 0,
       claimsApproved: approvedBy.get(m.userId) ?? 0,
       lastClaimAt,
@@ -273,7 +275,7 @@ export async function clubGems(
       createdAt: c.createdAt,
       photoCount: c.photoUrls.length,
       resubmitted: !!c.resubmittedFromId,
-      volunteer: { name: volunteerName(c.user), photoUrl: c.user.profile?.imageUrl ?? null },
+      volunteer: { name: volunteerName(c.user), photoUrl: c.user.profile?.imageUrl ?? null, verified: isVerified(c.user) },
     })),
     items: holders.slice((query.page - 1) * query.pageSize, query.page * query.pageSize),
     total: holders.length,
@@ -286,7 +288,7 @@ export async function clubGems(
 export async function getClaim(access: PortalAccess, claimId: string, now = new Date()) {
   const claim = await loadClaim(access, claimId);
   const [user, membership, totals, edits, next, earlier] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } }),
+    prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } }),
     prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }),
     gemTotals([claim.userId], { earnedOnly: true }),
     prisma.gemEdit.findMany({ where: { claimId }, orderBy: { createdAt: 'desc' } }),
@@ -309,6 +311,7 @@ export async function getClaim(access: PortalAccess, claimId: string, now = new 
       email: user.email,
       phone: user.phone,
       photoUrl: user.profile?.imageUrl ?? null,
+      verified: isVerified(user),
       totalGems: totals.get(claim.userId) ?? 0,
     },
     reviewedBy: claim.reviewedById ? (nameOf.get(claim.reviewedById) ?? null) : null,

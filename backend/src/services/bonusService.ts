@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isDistrictLevel, requireCoordinatorClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyDistrictTeam, notifyPortalUsers, notifyVolunteers } from './notificationService';
@@ -76,7 +77,7 @@ function sriLankaDay(d: Date) {
 }
 
 const listInclude = {
-  user: { select: { email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } },
+  user: { select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
   club: { select: { id: true, name: true, districtId: true } },
   project: { select: { id: true, title: true } },
 } as const;
@@ -92,6 +93,7 @@ async function view(rows: Awaited<ReturnType<typeof prisma.bonusPoints.findMany<
     userId: r.userId,
     name: r.user.profile?.name ?? null,
     photoUrl: r.user.profile?.imageUrl ?? null,
+    verified: isVerified(r.user),
     phone: r.user.phone,
     club: { id: r.club.id, name: r.club.name },
     project: r.project,

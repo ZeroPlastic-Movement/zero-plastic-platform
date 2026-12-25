@@ -1,3 +1,4 @@
+import { isVerified } from '../utils/verified';
 import { randomInt } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -91,6 +92,7 @@ export async function publicProfile(code: string) {
         take: 1,
         select: {
           joinedAt: true,
+          verifyStatus: true,
           club: { select: { name: true, type: true, university: true, logoUrl: true, district: { select: { name: true } } } },
         },
       },
@@ -119,6 +121,7 @@ export async function publicProfile(code: string) {
     url: shareUrl(code),
     name: user.profile?.name?.trim() || 'Volunteer',
     photoUrl: user.profile?.imageUrl ?? null,
+    verified: isVerified(user),
     // Title under the name: their current position, else what kind of Volunteer they are.
     title: current[0] ? `${current[0].title}, ${current[0].clubName}` : 'Volunteer',
     volunteerType: user.profile?.volunteerType ? TYPE_LABEL[user.profile.volunteerType] : null,

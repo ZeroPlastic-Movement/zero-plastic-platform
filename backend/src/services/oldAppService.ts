@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified } from '../utils/verified';
 import { COORDINATOR_ACCESS, PortalAccess, canManageClub, isCoordinatorOrAbove, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -395,7 +396,7 @@ export async function matches(access: PortalAccess) {
   const [users, requests] = await Promise.all([
     prisma.user.findMany({
       where: { ...LIVE_ACCOUNT, ...scope },
-      select: { ...accountSelect, memberships: { where: { status: { in: [...CURRENT] } }, select: { club: { select: { name: true } } }, take: 1 } },
+      select: { ...accountSelect, memberships: { where: { status: { in: [...CURRENT] } }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.oldAppRequest.findMany({ where: { status: 'WAITING', user: { deletedAt: null, ...scope } }, orderBy: { createdAt: 'asc' } }),
@@ -413,6 +414,7 @@ export async function matches(access: PortalAccess) {
       userId: u.id,
       name: u.profile?.name ?? null,
       photoUrl: u.profile?.imageUrl ?? null,
+      verified: isVerified(u),
       email: u.email,
       phone: u.phone,
       club: u.memberships[0]?.club.name ?? null,

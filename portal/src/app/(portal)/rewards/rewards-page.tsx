@@ -58,7 +58,7 @@ interface Redemption {
   usedAt: string | null;
   cancelReason: string | null;
   reward: { id: string; title: string; partner: { name: string } | null };
-  volunteer: { name: string; photoUrl: string | null; email: string | null };
+  volunteer: { name: string; photoUrl: string | null; email: string | null; verified?: boolean };
 }
 interface PartnerOption {
   id: string;
@@ -485,6 +485,7 @@ function Codes() {
                 <VolunteerAvatar
                   name={r.volunteer.name}
                   photoUrl={r.volunteer.photoUrl}
+                  verified={r.volunteer.verified}
                 />
                 <div className="min-w-[200px] flex-1">
                   <p className="text-label-lg text-contrast">

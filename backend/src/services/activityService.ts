@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { historyItems } from './pointsService';
 import { competitionAwards } from './gemActivityService';
 
@@ -142,7 +143,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
     select: {
       id: true,
       profile: { select: { name: true, imageUrl: true } },
-      memberships: { where: { status: 'ACTIVE' }, select: { club: { select: { name: true } } }, take: 1 },
+      memberships: { where: { status: 'ACTIVE' }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 },
     },
   });
   const sorted = users
@@ -157,6 +158,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
       userId: r.u.id,
       name: r.u.profile?.name ?? 'Volunteer',
       imageUrl: r.u.profile?.imageUrl ?? null,
+      verified: isVerified(r.u),
       chapter: r.u.memberships[0]?.club.name ?? null,
       value: r.value,
       isMe: r.u.id === userId,
@@ -190,7 +192,7 @@ export async function leaderboards(userId: string, year = currentYear()) {
       photoUrls: true,
       happenedOn: true,
       club: { select: { name: true } },
-      user: { select: { id: true, profile: { select: { name: true, imageUrl: true } } } },
+      user: { select: { id: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
     },
   });
   return {
@@ -206,7 +208,7 @@ export async function leaderboards(userId: string, year = currentYear()) {
       photoUrl: c.photoUrls[0] ?? null,
       happenedOn: c.happenedOn,
       chapter: c.club.name,
-      volunteer: { name: c.user.profile?.name ?? 'Volunteer', imageUrl: c.user.profile?.imageUrl ?? null, isMe: c.user.id === userId },
+      volunteer: { name: c.user.profile?.name ?? 'Volunteer', imageUrl: c.user.profile?.imageUrl ?? null, verified: isVerified(c.user), isMe: c.user.id === userId },
     })),
   };
 }

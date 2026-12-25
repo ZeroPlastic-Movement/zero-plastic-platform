@@ -104,6 +104,7 @@ export function QuickViewDialog({
                 <VolunteerAvatar
                   name={v.name}
                   photoUrl={v.photoUrl}
+                  verified={v.verified}
                   size={48}
                 />
                 <div className="min-w-0 text-left">

@@ -502,7 +502,7 @@ export default function ProjectScreen() {
               <SectionLabel>Organising team</SectionLabel>
               {p.committee.map((m) => (
                 <Row key={m.id} gap={3} style={{ paddingVertical: space(2) }}>
-                  <Avatar uri={m.photoUrl} name={m.name} size={40} />
+                  <Avatar uri={m.photoUrl} verified={m.verified} name={m.name} size={40} />
                   <View style={{ flex: 1 }}>
                     <Txt v="bodyLgStrong" color={colors.contrast}>
                       {m.name}

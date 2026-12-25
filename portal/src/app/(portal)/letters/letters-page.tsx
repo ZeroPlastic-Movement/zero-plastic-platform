@@ -36,7 +36,7 @@ interface LetterItem {
   createdAt: string;
   pdfReady: boolean;
   canReview: boolean;
-  volunteer?: { name: string; email: string | null; photoUrl: string | null };
+  volunteer?: { name: string; email: string | null; photoUrl: string | null; verified?: boolean };
 }
 
 interface LetterDetail extends LetterItem {
@@ -141,6 +141,7 @@ export function LettersPage() {
                 <VolunteerAvatar
                   name={l.volunteer?.name ?? "Volunteer"}
                   photoUrl={l.volunteer?.photoUrl ?? null}
+                  verified={l.volunteer?.verified}
                   size={36}
                 />
                 <div className="min-w-0 flex-1">

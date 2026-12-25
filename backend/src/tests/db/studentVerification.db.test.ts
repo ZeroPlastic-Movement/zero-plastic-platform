@@ -117,6 +117,32 @@ describeDb('Verified student profiles (database)', () => {
     expect((await request(app).get('/clubs/me/student-verification').set(s.auth)).body.required).toBe(true);
   });
 
+  it('the verified tick follows the student check, never the sign-in email', async () => {
+    const s = await student('s@example.org');
+    const d = await student('d@example.org', district.id);
+    const member = `/portal/clubs/${uni.id}/volunteers/${s.membershipId}`;
+    const tick = async (auth: Auth) => (await request(app).get('/users/me').set(auth).expect(200)).body.verified;
+    const rows = async () =>
+      Object.fromEntries((await request(app).get('/portal/volunteers').set(dd).expect(200)).body.items.map((i: { userId: string; verified: boolean }) => [i.userId, i.verified]));
+    expect(await tick(s.auth)).toBe(false);
+
+    await request(app).post(`${member}/verify-student`).set(leader).send({ note: 'Checked student card' }).expect(204);
+    expect(await tick(s.auth)).toBe(true);
+    expect(await tick(d.auth)).toBe(false);
+    expect(await rows()).toEqual({ [s.id]: true, [d.id]: false });
+    const list = await request(app).get(`/portal/clubs/${uni.id}/volunteers`).set(leader).expect(200);
+    expect(list.body.items[0].verified).toBe(true);
+    const { code } = (await request(app).get('/users/me/public-profile').set(s.auth).expect(200)).body;
+    expect((await request(app).get(`/public/volunteers/${code}`).expect(200)).body.verified).toBe(true);
+
+    // Taken back, or no longer in the university club: no tick.
+    await request(app).post(`${member}/unverify-student`).set(leader).send({ reason: 'Wrong person' }).expect(204);
+    expect(await tick(s.auth)).toBe(false);
+    await prisma.clubMembership.update({ where: { id: s.membershipId }, data: { verifyStatus: 'VERIFIED', status: 'REMOVED' } });
+    expect(await tick(s.auth)).toBe(false);
+    expect((await request(app).get(`/public/volunteers/${code}`).expect(200)).body.verified).toBe(false);
+  });
+
   it('leaders can mark any Volunteer verified with a comment, without a student ID', async () => {
     const s = await student('s@example.org');
     await request(app).post(`/portal/clubs/${uni.id}/volunteers/${s.membershipId}/verify-student`).set(leader).send({ note: 'Known to the Exco, profile photo matches' }).expect(204);

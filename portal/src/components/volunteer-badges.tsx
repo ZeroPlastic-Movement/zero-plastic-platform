@@ -1,3 +1,5 @@
+import { BadgeCheckIcon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import type { StudentVerifyStatus, VolunteerStatus } from "@/lib/types";
 
@@ -36,37 +38,60 @@ export function StudentVerifyBadge({ status }: { status: StudentVerifyStatus }) 
   return <Badge data-tone={s.tone}>{s.label}</Badge>;
 }
 
+/** Blue tick for the corner of a profile picture. The parent must be `relative`. */
+export function VerifiedTick({ size }: { size: number }) {
+  return (
+    <span
+      title="Verified Volunteer"
+      className="absolute -right-0.5 -bottom-0.5"
+    >
+      <BadgeCheckIcon
+        aria-hidden
+        className="fill-info text-background"
+        style={{ width: size, height: size }}
+      />
+      <span className="sr-only">Verified Volunteer</span>
+    </span>
+  );
+}
+
 export function VolunteerAvatar({
   name,
   photoUrl,
+  verified,
   size = 40,
 }: {
   name: string | null;
   photoUrl: string | null;
+  verified?: boolean;
   size?: number;
 }) {
-  const text = initialsOf(name);
-  if (photoUrl) {
-    return (
-      // Volunteer photos come from the media bucket; plain img keeps the static export simple.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={photoUrl}
-        alt=""
-        width={size}
-        height={size}
-        className="shrink-0 rounded-full object-cover"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
   return (
     <span
-      aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-full bg-muted text-body-sm-strong text-contrast"
+      className="relative inline-flex shrink-0"
       style={{ width: size, height: size }}
     >
-      {text}
+      {photoUrl ? (
+        // Volunteer photos come from the media bucket; plain img keeps the static export simple.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photoUrl}
+          alt=""
+          width={size}
+          height={size}
+          className="size-full rounded-full object-cover"
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="flex size-full items-center justify-center rounded-full bg-muted text-body-sm-strong text-contrast"
+        >
+          {initialsOf(name)}
+        </span>
+      )}
+      {verified ? (
+        <VerifiedTick size={Math.max(16, Math.round(size * 0.36))} />
+      ) : null}
     </span>
   );
 }

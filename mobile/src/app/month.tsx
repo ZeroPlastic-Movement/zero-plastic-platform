@@ -8,7 +8,7 @@ import { colors, space } from '@/lib/theme';
 import type { ChapterVolunteer, MonthAward } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
-type Nomination = { month: string; nomination: { nomineeId: string; name: string | null; photoUrl: string | null; reason: string } | null };
+type Nomination = { month: string; nomination: { nomineeId: string; name: string | null; photoUrl: string | null; verified?: boolean; reason: string } | null };
 type Awards = { awards: MonthAward[]; chapterAwards: MonthAward[]; myChapterAwards: MonthAward[] };
 
 // Volunteer of the Month: nominate someone in your chapter (one nomination a month, can be
@@ -66,7 +66,7 @@ export default function Month() {
           </Txt>
           {n.nomination ? (
             <Row gap={3} style={{ marginTop: space(3) }}>
-              <Avatar uri={n.nomination.photoUrl} name={n.nomination.name} size={44} />
+              <Avatar uri={n.nomination.photoUrl} verified={n.nomination.verified} name={n.nomination.name} size={44} />
               <View style={{ flex: 1 }}>
                 <Txt v="bodyLgStrong" color={colors.contrast}>
                   {n.nomination.name}
@@ -118,7 +118,7 @@ export default function Month() {
 function Winner({ w, place }: { w: MonthAward; place?: string }) {
   return (
     <Row gap={3} style={{ paddingVertical: space(2), borderBottomWidth: 1, borderBottomColor: colors.border }}>
-      <Avatar uri={w.photoUrl} name={w.name} size={40} />
+      <Avatar uri={w.photoUrl} verified={w.verified} name={w.name} size={40} />
       <View style={{ flex: 1 }}>
         <Txt v="bodyLgStrong" color={colors.contrast}>
           {w.name}

@@ -6,7 +6,7 @@ import { num, shortDate } from '@/lib/format';
 import { colors, radius, space } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 
-type Entry = { rank: number; userId: string; name: string; imageUrl: string | null; chapter: string | null; value: number; isMe: boolean };
+type Entry = { rank: number; userId: string; name: string; imageUrl: string | null; verified?: boolean; chapter: string | null; value: number; isMe: boolean };
 type Board = { top: Entry[]; me: { rank: number; value: number } | null; total: number };
 type Deed = { id: string; title: string; gems: number; photoUrl: string | null; happenedOn: string; chapter: string | null; volunteer: { name: string; imageUrl: string | null; isMe: boolean } };
 type Boards = { year: number; chapter: (Board & { id: string; name: string }) | null; network: Board; gemEarners: Board; topGemActivities: Deed[] };
@@ -77,7 +77,7 @@ export default function Leaderboards() {
               <Txt v="bodyLgStrong" color={t.rank <= 3 ? colors.brandDark : colors.contrast} style={{ width: 28 }}>
                 {t.rank}
               </Txt>
-              <Avatar uri={t.imageUrl} name={t.name} size={40} />
+              <Avatar uri={t.imageUrl} verified={t.verified} name={t.name} size={40} />
               <View style={{ flex: 1 }}>
                 <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} lines={2}>
                   {t.isMe ? `${t.name} (you)` : t.name}

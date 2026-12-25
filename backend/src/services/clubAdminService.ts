@@ -1,3 +1,4 @@
+import { verifiedIds } from '../utils/verified';
 import { districtClubName } from '../utils/sriLanka';
 import { ClubType, MembershipStatus, Prisma, StudentVerifyStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -439,7 +440,8 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
     }),
     prisma.user.count({ where }),
   ]);
-  const totals = await addedTotals(users.map((u) => u.id));
+  const ids = users.map((u) => u.id);
+  const [totals, verified] = await Promise.all([addedTotals(ids), verifiedIds(ids)]);
   return {
     items: users.map((u) => {
       const membership = u.memberships[0] ?? null;
@@ -448,6 +450,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         userId: u.id,
         name: u.profile?.name ?? null,
         photoUrl: u.profile?.imageUrl ?? null,
+        verified: verified.has(u.id),
         email: u.email,
         phone: u.phone,
         registeredAt: u.createdAt,
@@ -514,6 +517,8 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     status: m.status,
     name: m.user.profile?.name ?? null,
     photoUrl: m.user.profile?.imageUrl ?? null,
+    // Tick on the picture: only while they are in this club.
+    verified: CURRENT.includes(m.status) && m.verifyStatus === 'VERIFIED',
     // Leaders see phone and email (design: Volunteer profile).
     email: m.user.email,
     phone: m.user.phone,

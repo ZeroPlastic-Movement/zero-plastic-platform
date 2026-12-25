@@ -1,3 +1,4 @@
+import { isVerified } from '../utils/verified';
 import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
 import { useInviteCode } from './inviteService';
@@ -14,6 +15,8 @@ export interface UserProfileDto {
   phone: string | null;
   status: UserStatus;
   detailsCompleted: boolean;
+  /** Verified tick on the profile picture. */
+  verified: boolean;
   profile: {
     name: string | null;
     nameLocked: boolean;
@@ -79,6 +82,7 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
     phone: user.phone,
     status: user.status,
     detailsCompleted: Boolean(user.detailsCompletedAt),
+    verified: isVerified(user),
     profile: user.profile
       ? {
           name: user.profile.name,

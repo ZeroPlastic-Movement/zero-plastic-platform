@@ -9,7 +9,7 @@ import type { ClubDetails } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 type Leader = ClubDetails['leaders'][number];
-type Board = { top: { rank: number; name: string; imageUrl: string | null; value: number; isMe: boolean }[]; me: { rank: number; value: number } | null };
+type Board = { top: { rank: number; name: string; imageUrl: string | null; verified?: boolean; value: number; isMe: boolean }[]; me: { rank: number; value: number } | null };
 
 // Club tab (Journey 8): club info, stats and leaders to contact. Nothing about the Volunteer.
 export default function Club() {
@@ -91,7 +91,7 @@ export default function Club() {
                 <Txt v="bodyLgStrong" color={colors.contrast} style={{ width: 24 }}>
                   {t.rank}
                 </Txt>
-                <Avatar uri={t.imageUrl} name={t.name} size={36} />
+                <Avatar uri={t.imageUrl} verified={t.verified} name={t.name} size={36} />
                 <Txt v={t.isMe ? 'bodyLgStrong' : 'bodyLg'} color={colors.contrast} style={{ flex: 1 }} lines={2}>
                   {t.isMe ? `${t.name} (you)` : t.name}
                 </Txt>
