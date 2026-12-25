@@ -227,14 +227,27 @@ export function Button({
   );
 }
 
-export function LinkText({ label, onPress, icon = 'chevron-right' }: { label: string; onPress: () => void; icon?: IconName | null }) {
+/** `busy`: shows a spinner in place of the icon and ignores taps. */
+export function LinkText({
+  label,
+  onPress,
+  icon = 'chevron-right',
+  busy,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  icon?: IconName | null;
+  busy?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <Pressable accessibilityRole="link" onPress={onPress} hitSlop={8}>
+    <Pressable accessibilityRole="link" accessibilityState={{ busy: !!busy }} disabled={busy} onPress={onPress} hitSlop={8} style={style}>
       <Row gap={1}>
         <Txt v="bodyMdStrong" color={colors.link} style={{ flexShrink: 1 }}>
           {label}
         </Txt>
-        {icon && <Icon name={icon} size={16} color={colors.link} />}
+        {busy ? <ActivityIndicator size="small" color={colors.link} /> : icon ? <Icon name={icon} size={16} color={colors.link} /> : null}
       </Row>
     </Pressable>
   );
@@ -447,12 +460,27 @@ export function Tag({ label, tone = 'brand' }: { label: string; tone?: TagTone }
   );
 }
 
-export function Banner({ tone = 'info', title, body, icon }: { tone?: 'info' | 'success' | 'warning' | 'error'; title: string; body?: string | null; icon?: IconName }) {
+/** `onPress` opens what the message is about; `onClose` adds a cross that takes the message away. */
+export function Banner({
+  tone = 'info',
+  title,
+  body,
+  icon,
+  onPress,
+  onClose,
+}: {
+  tone?: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  body?: string | null;
+  icon?: IconName;
+  onPress?: () => void;
+  onClose?: () => void;
+}) {
   const bg = { info: colors.infoLight, success: colors.successLight, warning: colors.warningLight, error: colors.errorLight }[tone];
   const fg = { info: colors.info, success: colors.success, warning: colors.warning, error: colors.error }[tone];
   const ic: IconName = icon ?? ({ info: 'info', success: 'check-circle', warning: 'alert-triangle', error: 'alert-circle' } as const)[tone];
-  return (
-    <View style={[s.banner, { backgroundColor: bg }]}>
+  const content = (
+    <>
       <Icon name={ic} size={20} color={fg} />
       <View style={{ flex: 1 }}>
         <Txt v="bodyMdStrong" color={fg}>
@@ -464,6 +492,23 @@ export function Banner({ tone = 'info', title, body, icon }: { tone?: 'info' | '
           </Txt>
         ) : null}
       </View>
+    </>
+  );
+  // The message and the cross sit side by side, so each gets its own taps.
+  return (
+    <View style={[s.banner, { backgroundColor: bg }]}>
+      {onPress ? (
+        <Pressable accessibilityRole="button" onPress={onPress} style={s.bannerContent}>
+          {content}
+        </Pressable>
+      ) : (
+        content
+      )}
+      {onClose && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Close message" onPress={onClose} hitSlop={12} style={s.bannerClose}>
+          <Icon name="x" size={20} color={fg} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -738,6 +783,8 @@ const s = StyleSheet.create({
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.white },
   tag: { alignSelf: 'flex-start', paddingHorizontal: space(2), paddingVertical: 5, borderRadius: radius.sm },
   banner: { flexDirection: 'row', gap: space(3), padding: space(4), borderRadius: radius.md, alignItems: 'flex-start' },
+  bannerContent: { flex: 1, flexDirection: 'row', gap: space(3) },
+  bannerClose: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', paddingVertical: space(12), paddingHorizontal: space(6) },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', marginBottom: space(4) },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(4), borderBottomWidth: 1, borderBottomColor: colors.border },

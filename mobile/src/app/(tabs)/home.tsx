@@ -42,6 +42,7 @@ export default function Home() {
   const upcoming = useApi<Project[]>('/projects', { when: 'UPCOMING' });
   const mine = useApi<{ items: MyProjectItem[] }>('/users/me/projects', { when: 'UPCOMING' });
   const notes = useApi<{ items: Notification[]; unread: number }>('/notifications');
+  const [closedNotes, setClosedNotes] = useState<string[]>([]);
   const [certClosed, setCertClosed] = useState(false);
   const [welcomeClosed, setWelcomeClosed] = useState(false);
   const welcome = !welcomeClosed && gems.data?.welcomeBonus?.showPopup ? gems.data.welcomeBonus : null;
@@ -64,7 +65,15 @@ export default function Home() {
     (p) => p.rsvp === 'GOING' && p.status !== 'CANCELLED' && p.status !== 'SUSPENDED' && (isToday(p.startAt) || (p.attendance?.checkedInAt && !p.attendance.checkedOutAt)),
   );
   const checkedIn = today?.attendance?.checkedInAt && !today.attendance.checkedOutAt ? today.attendance.checkedInAt : null;
-  const pointsNote = (notes.data?.items ?? []).find((n) => n.type === 'POINTS_ADDED' && !n.read);
+  const pointsNote = (notes.data?.items ?? []).find((n) => n.type === 'POINTS_ADDED' && !n.read && !closedNotes.includes(n.id));
+  const openHistory = () => router.push('/points?tab=history');
+
+  // Goes away at once; the API remembers it as read, so it stays away on the next open too.
+  function closePointsNote(id: string) {
+    setClosedNotes((ids) => [...ids, id]);
+    notes.setData((d) => (d ? { ...d, unread: Math.max(0, d.unread - 1), items: d.items.map((n) => (n.id === id ? { ...n, read: true } : n)) } : d));
+    void api(`/notifications/${id}/read`, { method: 'POST' }).catch(() => {});
+  }
 
   async function downloadCertificate() {
     // University club Volunteers verify their student profile before downloading.
@@ -143,24 +152,30 @@ export default function Home() {
         )}
 
         {pointsNote && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={async () => {
-              await api(`/notifications/${pointsNote.id}/read`, { method: 'POST' }).catch(() => {});
-              router.push('/points');
-            }}
-            style={{ marginBottom: space(4) }}
-          >
-            <Banner tone="success" title={pointsNote.title} body={pointsNote.body ?? 'Tap to see your points history.'} />
-          </Pressable>
+          <View style={{ marginBottom: space(4) }}>
+            <Banner
+              tone="success"
+              title={pointsNote.title}
+              body={pointsNote.body ?? 'Tap to see your points history.'}
+              onPress={() => {
+                closePointsNote(pointsNote.id);
+                openHistory();
+              }}
+              onClose={() => closePointsNote(pointsNote.id)}
+            />
+          </View>
         )}
 
         {/* Points card */}
         {points.loading ? (
           <Skeleton h={168} r={radius.lg} />
         ) : p ? (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/points')}>
-            <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.pointsCard}>
+          // The gradient is only a background, and the links are not inside another button, so every tap reaches its own target.
+          <View style={s.pointsCard}>
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <LinearGradient colors={[colors.gradientStart, colors.gradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} />
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/points')}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Txt v="labelCard" color={colors.contrast}>
                   POINTS
@@ -187,12 +202,12 @@ export default function Home() {
                   +{num(p.pendingPoints)} pending until reports are reviewed
                 </Txt>
               )}
-              <Row style={{ marginTop: space(3), justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                <LinkText label="Your points history" onPress={() => router.push('/points')} />
-                {p.certificate.unlocked && <LinkText label="Certificate" icon="download" onPress={downloadCertificate} />}
-              </Row>
-            </LinearGradient>
-          </Pressable>
+            </Pressable>
+            <Row style={{ marginTop: space(1), justifyContent: 'space-between', flexWrap: 'wrap' }}>
+              <LinkText label="Your points history" onPress={openHistory} style={s.cardLink} />
+              {p.certificate.unlocked && <LinkText label="Certificate" icon="download" busy={downloading} onPress={downloadCertificate} style={s.cardLink} />}
+            </Row>
+          </View>
         ) : null}
 
         <Row gap={3} style={{ marginTop: space(3), alignItems: 'stretch' }}>
@@ -314,5 +329,6 @@ const s = StyleSheet.create({
     borderRadius: radius.lg,
     marginBottom: space(4),
   },
-  pointsCard: { borderRadius: radius.lg, padding: space(4) },
+  pointsCard: { borderRadius: radius.lg, overflow: 'hidden', paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(1) },
+  cardLink: { minHeight: 44, justifyContent: 'center' },
 });
