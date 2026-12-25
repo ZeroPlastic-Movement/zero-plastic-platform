@@ -3,7 +3,9 @@ P='lk.zeroplastic'; OUT=sys.argv[1]; os.makedirs(OUT,exist_ok=True)
 def adb(*a,t=60): return subprocess.run(['adb',*a],capture_output=True,text=True,timeout=t).stdout
 def sh(c): return adb('shell',c)
 def dump():
-    sh('uiautomator dump /sdcard/u.xml'); return adb('exec-out','cat','/sdcard/u.xml')
+    r=sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1')
+    if 'dumped' not in r: print('   dump:',r.strip()[:150],flush=True)
+    return sh('cat /sdcard/u.xml 2>/dev/null')
 def find(pat,x):
     for m in re.finditer(r'<node [^>]*>',x):
         n=m.group(0); t=re.search(r' text="([^"]*)"',n).group(1); d=re.search(r'content-desc="([^"]*)"',n).group(1)
@@ -24,16 +26,19 @@ def tap(pat,s=40):
     sh('input tap %d %d'%q)
 def shot(n):
     open(f'{OUT}/{n}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout)
+    b=subprocess.run(f'convert {OUT}/{n}.png -resize 270x -quality 60 jpg:- | base64 -w0',shell=True,capture_output=True,text=True).stdout
+    print(f'IMG {n} {b}',flush=True)
 def texts(): return [t for t in re.findall(r' text="([^"]+)"',dump())][:12]
 def fresh():
     sh(f'am force-stop {P}; pm clear {P}; am force-stop com.android.chrome'); time.sleep(1)
     sh(f'monkey -p {P} -c android.intent.category.LAUNCHER 1'); 
 def to_signin():
     fresh()
-    for _ in range(6):
-        if wait('Continue with Google',6): return
-        q=find('(?i)^(get started|sign in.*|continue|join.*|log in.*|next)$',dump())
-        if q: sh('input tap %d %d'%q)
+    for _ in range(4):
+        q=wait('^Get started$|Continue with Google',30)
+        if find('Continue with Google',dump()): return
+        if q: sh('input tap %d %d'%q); time.sleep(2)
+        if wait('Continue with Google',8): return
     raise Exception('no sign-in: '+str(texts()))
 def google(cold,link):
     to_signin(); tap('Continue with Google'); wait('Mock Google',40) or None
@@ -55,7 +60,7 @@ def s_email():
 def s_unknown():
     fresh(); wait('.',10); time.sleep(5); sh(f"am start -a android.intent.action.VIEW -d 'zeroplastic:///nothing-here' {P}"); time.sleep(4); return not find('Unmatched',dump())
 bad=0
-for n in ['warm','cold','deny','back','recents','email','unknown']:
+for n in sys.argv[2:] or ['warm','cold','deny','back','recents','email','unknown']:
     t0=time.time()
     try: ok=bool(globals()['s_'+n]()); extra=texts()
     except Exception as e: ok=False; extra=repr(e)[:400]
