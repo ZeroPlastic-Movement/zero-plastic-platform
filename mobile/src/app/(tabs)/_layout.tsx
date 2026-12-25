@@ -12,7 +12,7 @@ export default function TabsLayout() {
   const { status, me, club } = useSession();
   const insets = useSafeAreaInsets();
   // Keeps the labels above the phone's own navigation buttons or swipe bar.
-  const below = Math.max(insets.bottom, 8);
+  const below = Math.max(insets.bottom + 4, 8);
   useEffect(() => {
     if (status === 'signedIn') void registerPush();
   }, [status]);
