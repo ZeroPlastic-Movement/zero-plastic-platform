@@ -154,13 +154,13 @@ export default function PointsScreen() {
             )}
           </Card>
           <SectionLabel>Levels</SectionLabel>
-          {p.levels.map((l) => (
+          {p.levels.map((l, i) => (
             <Row key={l.key} gap={3} style={{ paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border }}>
               <Icon name={l.reached ? 'check-circle' : 'circle'} size={20} color={l.reached ? colors.success : colors.mutedForeground} />
               <Txt v="bodyLgStrong" color={colors.contrast} style={{ flex: 1 }}>
                 {l.name}
               </Txt>
-              <Txt v="bodyMd">{l.min === 0 ? 'Start' : `${num(l.min)}${l.key === 'LEGENDARY' ? '+' : ''} marks`}</Txt>
+              <Txt v="bodyMd">{l.min === 0 ? 'Start' : `${num(l.min)}${i === p.levels.length - 1 ? '+' : ''} marks`}</Txt>
             </Row>
           ))}
         </>

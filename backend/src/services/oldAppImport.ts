@@ -220,7 +220,7 @@ export function archiveSummary(a: Archive) {
     // Test projects. (Those nobody was in aren't listed.)
     notCounted: { projects: new Set(dropped.map((e) => e.projectId)).size, volunteers: new Set(dropped.map((e) => e.volunteerId)).size, marks: sum(dropped.map((e) => e.marks)) },
     noCheckOut: { entries: noOut.length, volunteers: new Set(noOut.map((e) => e.volunteerId)).size, marksAdded: sum(noOut.map((e) => e.marks - e.handMarks)) },
-    levels: { certified: over(500), hero: over(1000), superHero: over(2000), legendary: over(3000) },
+    levels: { certified: over(500), hero: over(1000), superHero: over(2000), legendary: over(3000), titan: over(5000), platinum: over(7000) },
     needsCheck: counted.filter((e) => e.needsCheck).length,
     invalidMobiles: a.volunteers.filter((v) => !v.mobile).length,
   };
