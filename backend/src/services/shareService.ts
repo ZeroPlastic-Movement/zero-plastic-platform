@@ -8,21 +8,18 @@ import { publicCodeFor, shareUrl } from './publicProfileService';
 import { drawSharePicture, PictureInput } from './sharePicture';
 
 // Social media sharing (founder, 25 Dec 2026): a pop-up at first sign-in and at each new level with a
-// picture to post on LinkedIn, and the same pictures in the profile at any time.
-// LinkedIn takes the picture from the phone's share menu but doesn't reliably take the text with it,
-// so the app copies the text and the Volunteer pastes it.
+// picture to share, and the same pictures in the profile at any time.
+// We only make the picture. Volunteers pick the app (Instagram, Facebook, LinkedIn...) and write their own caption.
 
 /** Change this when the design changes, so phones fetch the pictures again. */
 const DESIGN = 1;
 const NEW_FOR_DAYS = 60;
 const DAY = 24 * 60 * 60 * 1000;
-const TAGS = '#ZeroPlastic #Volunteering';
 
 interface Card {
   key: 'level' | 'hours' | 'start';
   label: string;
   title: string;
-  text: string;
   picture: Omit<PictureInput, 'photo'>;
 }
 
@@ -43,8 +40,7 @@ async function load(userId: string, now: Date) {
   const name = user.profile?.name?.trim() || 'Volunteer';
   const club = user.memberships[0]?.club.name ?? null;
   const url = shareUrl(code);
-  const ending = (line: string) => `${line} If you’d like to join us, send me a message.\n\nSee my volunteering: ${url}\n\n${TAGS}`;
-  // Whole hours, rounded down: a post never claims more than was recorded.
+  // Whole hours, rounded down: a picture never claims more than was recorded.
   const hours = Math.floor(p.hours);
   const totals = hours >= 1 && p.projects >= 1 ? `${count(hours, 'hour', 'hours')} across ${count(p.projects, 'project', 'projects')}` : null;
   const stat = totals
@@ -52,7 +48,6 @@ async function load(userId: string, now: Date) {
     : null;
   const hasLevel = p.level.min > 0;
   const isNew = !hasLevel && p.projects === 0 && now.getTime() - p.volunteerSince.getTime() < NEW_FOR_DAYS * DAY;
-  const thanks = 'Thank you to everyone who turned up alongside me.';
 
   const cards: Card[] = [
     hasLevel
@@ -60,16 +55,12 @@ async function load(userId: string, now: Date) {
           key: 'level',
           label: 'My level',
           title: 'Share my level',
-          text: `I’ve reached ${p.level.name} level as a Volunteer with the Zero Plastic Movement${totals ? `: ${totals}` : ''}.\n\n${ending(thanks)}`,
           picture: { look: p.level.key, headline: [p.level.name, 'Volunteer'], stat, name, club },
         }
       : {
           key: 'level',
           label: 'I’m a Volunteer',
           title: 'Share that I volunteer',
-          text: isNew
-            ? `I’ve joined the Zero Plastic Movement as a Volunteer.\n\n${ending('I’m looking forward to my first project.')}`
-            : `I’m a Volunteer with the Zero Plastic Movement${totals ? `: ${totals} so far` : ''}.\n\n${ending('We’re working towards a world without plastic pollution.')}`,
           picture: { look: 'NONE', headline: [isNew ? 'I’m a new' : 'I’m a', 'Volunteer'], stat, name, club },
         },
   ];
@@ -80,7 +71,6 @@ async function load(userId: string, now: Date) {
       key: 'hours',
       label: 'My hours',
       title: 'Share my hours',
-      text: `I’ve volunteered ${totals} with the Zero Plastic Movement.\n\n${ending(thanks)}`,
       picture: {
         look: 'NONE',
         headline: [count(hours, 'hour', 'hours'), 'volunteered'],
@@ -95,7 +85,6 @@ async function load(userId: string, now: Date) {
       key: 'start',
       label: 'My start',
       title: 'Share when I started',
-      text: `I’ve been a Volunteer with the Zero Plastic Movement since ${since}${totals ? `: ${totals}` : ''}.\n\n${ending(thanks)}`,
       picture: { look: 'START', headline: ['Volunteer', `since ${since}`], stat, name, club },
     });
   }
@@ -119,12 +108,11 @@ export async function myShare(userId: string, now = new Date()) {
   const d = await load(userId, now);
   return {
     popup: d.popup,
-    profileUrl: d.url,
+    profileUrl: d.url, // only the 2.0.2 test build 36 reads this; remove once 2.0.2 is out
     cards: d.cards.map((c) => ({
       key: c.key,
       label: c.label,
       title: c.title,
-      text: c.text,
       // Changes when anything on the picture changes, so the app knows when to fetch it again.
       version: createHash('sha256').update(JSON.stringify([DESIGN, c.picture, d.photoUrl])).digest('hex').slice(0, 16),
     })),

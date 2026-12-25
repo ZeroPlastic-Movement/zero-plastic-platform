@@ -51,7 +51,7 @@ export function ShareLevelPopup({ share, fallback, onClose }: { share: ShareInfo
             </Txt>
           </ScrollView>
           <View style={{ gap: space(1), paddingHorizontal: space(5), paddingTop: space(4) }}>
-            <Button label="Share on LinkedIn" icon={<Icon name="linkedin" size={18} color={colors.primaryForeground} />} onPress={() => onClose(popup.level, true)} />
+            <Button label="Share my picture" icon={<Icon name="share-2" size={18} color={colors.primaryForeground} />} onPress={() => onClose(popup.level, true)} />
             <Button kind="ghost" label="Not now" onPress={() => onClose(popup.level, false)} />
           </View>
         </View>

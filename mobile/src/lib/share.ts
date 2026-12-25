@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useState } from 'react';
@@ -61,12 +60,8 @@ export function useSharePicture(card: ShareCard | undefined) {
   return { uri: state.uri, failed: state.failed, retry };
 }
 
-/**
- * Copies the text, then opens the phone's share menu with the picture. LinkedIn takes the picture
- * from there but doesn't reliably take text with it, so the Volunteer pastes the text.
- */
-export async function sharePicture(uri: string, text: string): Promise<void> {
-  await Clipboard.setStringAsync(text);
+/** Opens the phone's share menu with the picture. The Volunteer picks the app and writes the caption there. */
+export async function sharePicture(uri: string): Promise<void> {
   if (Platform.OS === 'web') {
     globalThis.open?.(uri, '_blank');
     return;
