@@ -39,6 +39,7 @@ import type {
 } from "@/lib/types";
 import { ALL_CLUBS } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
+import { FeedCard } from "./feed-card";
 import { VolunteerGems } from "./volunteer-gems";
 import { VolunteerOldAppTab } from "./volunteer-old-app";
 import { GivePointsDialog } from "./give-points-dialog";
@@ -427,6 +428,16 @@ export function VolunteerProfile() {
                 </>
               )}
             </aside>
+          ) : null}
+          {inChapter ? (
+            <FeedCard
+              clubId={clubId}
+              membershipId={id}
+              name={name}
+              feed={v.feed}
+              canChange={v.canAwardPoints}
+              onChange={(feed) => setV({ ...v, feed })}
+            />
           ) : null}
           {v.canAwardPoints && v.status === "ACTIVE" ? (
             <aside className="h-fit space-y-2 rounded-md border bg-card p-4">

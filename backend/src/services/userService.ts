@@ -320,6 +320,8 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     // Their record from the old app loses its personal details too.
     eraseOldRecords(userId),
     prisma.oldAppRequest.deleteMany({ where: { userId } }),
+    prisma.feedThanks.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } }),
+    prisma.feedBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } }),
     prisma.profile.updateMany({
       where: { userId },
       data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null },

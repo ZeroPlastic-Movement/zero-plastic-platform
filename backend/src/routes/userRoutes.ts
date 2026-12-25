@@ -5,6 +5,7 @@ import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
 import * as awards from '../controllers/awardsController';
+import * as feed from '../controllers/feedController';
 import * as share from '../controllers/shareController';
 import * as rewards from '../controllers/rewardController';
 import * as oldApp from '../controllers/oldAppController';
@@ -24,6 +25,11 @@ import {
   shareSeenSchema,
   myProjectsQuerySchema,
   leaderboardQuerySchema,
+  feedQuerySchema,
+  feedReportSchema,
+  feedSearchSchema,
+  feedSettingsSchema,
+  feedThanksSchema,
 } from '../utils/schemas';
 
 // Volunteer admin actions are done from the web portal (separate login), by the super admin
@@ -51,6 +57,16 @@ router.get('/me/share/:card/picture', authenticate, share.picture);
 router.post('/me/invite-code', authenticate, validateBody(inviteCodeSchema), activity.useInviteCode);
 router.get('/me/projects', authenticate, validateQuery(myProjectsQuerySchema), activity.myProjects);
 router.get('/me/leaderboards', authenticate, validateQuery(leaderboardQuerySchema), activity.leaderboards);
+// Feed: Volunteers I've met at projects, never their phone, email or birthday.
+router.param('personId', requireUuidParam);
+router.get('/me/feed', authenticate, validateQuery(feedQuerySchema), feed.feed);
+router.get('/me/feed/search', authenticate, validateQuery(feedSearchSchema), feed.search);
+router.get('/me/feed/settings', authenticate, feed.settings);
+router.put('/me/feed/settings', authenticate, validateBody(feedSettingsSchema), feed.changeSettings);
+router.get('/me/feed/people/:personId', authenticate, feed.person);
+router.post('/me/feed/people/:personId/thanks', authenticate, validateBody(feedThanksSchema), feed.sayThanks);
+router.post('/me/feed/people/:personId/report', authenticate, validateBody(feedReportSchema), feed.report);
+router.delete('/me/feed/blocks/:personId', authenticate, feed.unblock);
 // Complaints and suggestions to the founder (only the founder can read them).
 router.get('/me/founder-messages', authenticate, founderInbox.mine);
 router.post('/me/founder-messages', authenticate, validateBody(founderMessageSchema), founderInbox.send);

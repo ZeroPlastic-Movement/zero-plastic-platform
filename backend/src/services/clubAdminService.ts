@@ -14,6 +14,7 @@ import { getClubDetails } from './clubService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
+import { feedStatus } from './feedService';
 import { notifyVolunteers } from './notificationService';
 import { positionsForUser } from './positionService';
 import { cleanDomains } from './studentVerificationService';
@@ -561,6 +562,8 @@ export async function getClubVolunteer(access: PortalAccess, clubId: string, mem
     canBlacklist: access.national || isDistrictLevel(access, club.districtId),
     // Manual points: coordinator and above, not the President.
     canAwardPoints: await isCoordinatorOrAbove(access, club),
+    // Shown in the app's Feed or not; the same people may change it.
+    feed: await feedStatus(m.userId),
     club: { id: club.id, name: club.name, type: club.type, districtId: club.districtId, status: club.status },
   };
 }

@@ -20,7 +20,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   return (
     <PublicShell title="Privacy policy for ZeroPlastic One">
-      <p className="text-body-sm text-muted-foreground">Last updated 25 December 2026 (old app records added)</p>
+      <p className="text-body-sm text-muted-foreground">Last updated 25 December 2026 (the Feed added)</p>
       <p className="text-body-md">
         ZeroPlastic One is the app for Volunteers of the Zero Plastic Movement. This page explains what the app
         collects, why, who can see it, and how to delete it. It covers the ZeroPlastic One app on iPhone and
@@ -46,6 +46,9 @@ export default function PrivacyPage() {
             <strong>Old app records:</strong> if you used the previous ZeroPlastic app, your name, email, mobile
             number, university or organisation, projects and marks from it, so your history can be added to your
             account.
+          </li>
+          <li>
+            <strong>Feed:</strong> the thanks you send, whether you show in the Feed, and anyone you report or block.
           </li>
           <li>
             <strong>Location:</strong> your location (precise, or approximate if that&apos;s all you allow) only
@@ -83,6 +86,17 @@ export default function PrivacyPage() {
             public profile link shows only what&apos;s on it, and only if you share it.
           </li>
           <li>
+            The Feed shows you to Volunteers you&apos;ve met: people who checked in to the same in-person project, as
+            soon as both have checked in, or served on the same project committee. They see your photo, name, level, marks and the projects you took part in,
+            how many people they know are going to a project (never who), and when you reach a new level. Your phone
+            number, email and birthday are never shown in the Feed. You can switch it off at any time in the app,
+            under Profile, Feed settings. Your club&apos;s coordinators can also hide a profile.
+          </li>
+          <li>
+            If you report a profile, only the national team&apos;s administrators read the report. The person you
+            report or block isn&apos;t told.
+          </li>
+          <li>
             Service providers that host the app for us (cloud servers, file storage, email, and Google and Apple for
             sign-in and push alerts). They process data only to provide that service.
           </li>
@@ -111,7 +125,8 @@ export default function PrivacyPage() {
       <Section title="Children">
         <p>
           Volunteers under 18 should use the app with a parent or guardian&apos;s permission, and club leaders
-          supervise projects.
+          supervise projects. Volunteers under 18 are hidden in the Feed until they switch it on themselves, which
+          they should do only with a parent or guardian&apos;s permission.
         </p>
       </Section>
 

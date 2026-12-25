@@ -63,6 +63,7 @@ export const VOLUNTEER_ALERTS = {
   PROJECT_SUSPENDED: { group: 'Projects', label: 'Suspended projects', hint: 'Always on: a project you took part in is suspended (or the suspension is lifted) and your points change', locked: true },
   POINTS_ADDED: { group: 'Points and levels', label: 'Points added', hint: 'When your points are approved' },
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
+  FEED_THANKS: { group: 'Feed', label: 'Thanks from Volunteers', hint: 'When someone you met at a project says thanks or well done' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
   INVITE_GEMS: { group: 'Gems', label: 'Friends you invited', hint: 'When a friend joins with your invite code' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club verifies your student profile, or moves you' },
