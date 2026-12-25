@@ -42,6 +42,11 @@ export const completeDetailsSchema: ObjectSchema = Joi.object({
   inviteCode: Joi.string().trim().uppercase().alphanum().min(6).max(12),
 });
 
+/** The level the share pop-up was shown for. */
+export const shareSeenSchema: ObjectSchema = Joi.object({
+  level: Joi.string().trim().max(40).required(),
+});
+
 export const inviteCodeSchema: ObjectSchema = Joi.object({
   code: Joi.string().trim().uppercase().alphanum().min(6).max(12).required(),
 });

@@ -183,6 +183,8 @@ model User {
   invitedAt           DateTime?
   // Public profile link (/v/<code>) a Volunteer can share. Made the first time it is asked for.
   publicCode          String?    @unique
+  // Marks where the highest level already shown in the share pop-up starts (0: before any level). Null: not shown yet.
+  shareLevelSeen      Int?
 
   userRoles           UserRole[]
   refreshTokens       RefreshToken[]

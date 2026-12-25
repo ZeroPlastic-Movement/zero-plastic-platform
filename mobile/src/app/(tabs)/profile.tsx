@@ -3,13 +3,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
 import { universityName } from '@/components/InterestUniversityField';
+import { ShareCards } from '@/components/ShareCards';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
 import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
-import type { Points, StudentVerification } from '@/lib/types';
+import type { Points, ShareInfo, StudentVerification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
@@ -31,6 +32,7 @@ export default function Profile() {
   const positions = useApi<Positions>('/users/me/positions');
   const invite = useApi<Invite>('/users/me/invite');
   const publicLink = useApi<PublicLink>('/users/me/public-profile');
+  const share = useApi<ShareInfo>('/users/me/share');
   const verify = useApi<StudentVerification>('/clubs/me/student-verification');
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
@@ -79,6 +81,8 @@ export default function Profile() {
           <Banner tone="error" title="Your account is suspended" body="Your club’s leaders paused your account. You can look around, but project and gem actions are off. Contact your leaders." />
         </View>
       )}
+
+      {share.data ? <ShareCards share={share.data} /> : null}
 
       <SectionLabel>Club</SectionLabel>
       <Card tone="white">

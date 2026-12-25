@@ -19,12 +19,14 @@
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@prisma/client": "^6.19.3",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/bcrypt": "^6.0.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "fontkit": "^1.9.0",
     "google-auth-library": "^11.4.1",
     "helmet": "^7.1.0",
     "joi": "^18.2.3",
@@ -35,6 +37,7 @@
     "nodemailer": "^10.6.8",
     "pdfkit": "^0.15.2",
     "prisma": "^6.19.3",
+    "sharp": "^0.35.6",
     "winston": "^3.19.0"
   },
   "devDependencies": {

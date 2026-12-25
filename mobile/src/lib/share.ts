@@ -1,0 +1,76 @@
+import * as Clipboard from 'expo-clipboard';
+import { Directory, File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+import { API_URL, ApiError, freshAccessToken } from './api';
+import type { ShareCard } from './types';
+
+const running = new Map<string, Promise<string>>();
+
+/** The picture as a file on the phone. Kept until its version changes. */
+function pictureUri(card: ShareCard): Promise<string> {
+  const id = `${card.key}-${card.version}`;
+  const known = running.get(id);
+  if (known) return known;
+  const job = fetchPicture(card).catch((e) => {
+    running.delete(id);
+    throw e;
+  });
+  running.set(id, job);
+  return job;
+}
+
+async function fetchPicture(card: ShareCard): Promise<string> {
+  const url = `${API_URL}/users/me/share/${card.key}/picture`;
+  if (Platform.OS !== 'web') {
+    const dir = new Directory(Paths.cache, 'share', card.version);
+    // The name people see if they save or send the file.
+    const file = new File(dir, `ZeroPlastic-${card.key}.jpg`);
+    if (file.exists && file.size) return file.uri;
+    if (!dir.exists) dir.create({ intermediates: true });
+    const token = await freshAccessToken();
+    return (await File.downloadFileAsync(url, file, { headers: token ? { Authorization: `Bearer ${token}` } : {}, idempotent: true })).uri;
+  }
+  const token = await freshAccessToken();
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new ApiError('We couldn’t load the picture. Please try again.', res.status);
+  return URL.createObjectURL(await res.blob());
+}
+
+/** Loads the picture of a card. `card` may be undefined while the list is loading. */
+export function useSharePicture(card: ShareCard | undefined) {
+  const id = card ? `${card.key}-${card.version}` : null;
+  const [state, setState] = useState<{ id: string | null; uri: string | null; failed: boolean }>({ id, uri: null, failed: false });
+  if (state.id !== id) setState({ id, uri: null, failed: false });
+
+  const load = useCallback(() => {
+    if (!card) return;
+    pictureUri(card).then(
+      (uri) => setState((s) => (s.id === id ? { id, uri, failed: false } : s)),
+      () => setState((s) => (s.id === id ? { id, uri: null, failed: true } : s)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  useEffect(load, [load]);
+
+  const retry = () => {
+    setState({ id, uri: null, failed: false });
+    load();
+  };
+  return { uri: state.uri, failed: state.failed, retry };
+}
+
+/**
+ * Copies the text, then opens the phone's share menu with the picture. LinkedIn takes the picture
+ * from there but doesn't reliably take text with it, so the Volunteer pastes the text.
+ */
+export async function sharePicture(uri: string, text: string): Promise<void> {
+  await Clipboard.setStringAsync(text);
+  if (Platform.OS === 'web') {
+    globalThis.open?.(uri, '_blank');
+    return;
+  }
+  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing isn’t available on this phone.');
+  await Sharing.shareAsync(uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: 'Share your picture' });
+}
