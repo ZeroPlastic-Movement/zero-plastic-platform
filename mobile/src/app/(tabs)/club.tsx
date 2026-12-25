@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Avatar, Banner, Button, Card, ErrorState, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Tag, TopBar, Txt } from '@/components/ui';
+import { Avatar, Banner, Button, Card, ErrorState, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Tag, Txt } from '@/components/ui';
 import { num } from '@/lib/format';
 import { colors, radius, space } from '@/lib/theme';
 import type { ClubDetails } from '@/lib/types';
@@ -11,7 +11,7 @@ import { useApi } from '@/lib/useApi';
 type Leader = ClubDetails['leaders'][number];
 type Board = { top: { rank: number; name: string; imageUrl: string | null; verified?: boolean; value: number; isMe: boolean }[]; me: { rank: number; value: number } | null };
 
-// My club (Journey 8), opened from Home: club info, stats and leaders to contact. Nothing about the Volunteer.
+// Club tab (Journey 8): club info, stats and leaders to contact. Nothing about the Volunteer.
 export default function Club() {
   const { data: c, error, loading, reload, refresh, refreshing } = useApi<ClubDetails>('/clubs/me');
   const boards = useApi<{ year: number; chapter: Board | null }>('/users/me/leaderboards');
@@ -20,23 +20,18 @@ export default function Club() {
   if (loading)
     return (
       <Screen>
-        <TopBar title="My club" />
         <ListSkeleton rows={4} h={120} />
       </Screen>
     );
   if (error || !c)
     return (
       <Screen>
-        <TopBar title="My club" />
         <ErrorState message={error?.message ?? 'Club not found'} onRetry={reload} />
       </Screen>
     );
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing} padded={false}>
-      <View style={{ paddingHorizontal: space(4) }}>
-        <TopBar title="My club" />
-      </View>
       {c.coverUrl ? (
         <Image source={{ uri: c.coverUrl }} style={{ height: 160, width: '100%' }} contentFit="cover" />
       ) : (

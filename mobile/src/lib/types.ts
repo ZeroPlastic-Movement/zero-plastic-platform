@@ -346,34 +346,3 @@ export type ShareInfo = {
   popup: { level: string; title: string; body: string } | null;
   cards: ShareCard[];
 };
-
-// ---------- Feed ----------
-/** A Volunteer you've met. Never carries a phone, email or birthday. */
-export type FeedPerson = { id: string; name: string; imageUrl: string | null; verified: boolean; level: string; marks: number };
-export type FeedGroup = { key: string; title: string; date: string | null; people: number; isNew: boolean };
-export type FeedNewsItem = {
-  id: string;
-  type: 'THANKS' | 'WELL_DONE' | 'LEVEL' | 'GOING';
-  person: { id: string; name: string; imageUrl: string | null; verified: boolean } | null;
-  bold: string;
-  text: string;
-  detail: string | null;
-  projectId: string | null;
-  action: { kind: 'THANKS' | 'WELL_DONE' | 'PROJECT'; label: string; doneLabel: string; done: boolean } | null;
-};
-export type Feed = {
-  total: number;
-  groups: FeedGroup[];
-  people: (FeedPerson & { group: string; committeeWithYou: boolean })[];
-  nextOffset: number | null;
-  news: { title: string; items: FeedNewsItem[] } | null;
-};
-export type FeedSearch = { total: number; found: number; items: (FeedPerson & { project: string; date: string | null })[] };
-export type FeedProfile = FeedPerson & {
-  metAt: number;
-  committeeWithYou: boolean;
-  projectCount: number;
-  projects: { key: string; title: string; date: string | null; youWereThere: boolean }[];
-  thanks: { label: string; sent: boolean };
-};
-export type FeedSettings = { show: boolean; lockedByStaff: boolean; startsHidden: boolean; blocked: { id: string; name: string }[] };

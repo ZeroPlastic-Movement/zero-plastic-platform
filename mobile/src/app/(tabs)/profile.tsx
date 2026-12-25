@@ -183,7 +183,6 @@ export default function Profile() {
       <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement" onPress={() => router.push('/leaderboards')} />
       <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />
       <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask your leaders for a signed letter" onPress={() => router.push('/letters')} />
-      <ListRow icon="users" title="Feed settings" subtitle="Choose if Volunteers you’ve met can see you" onPress={() => router.push('/feed-settings')} />
       <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
 
       {invite.data && (

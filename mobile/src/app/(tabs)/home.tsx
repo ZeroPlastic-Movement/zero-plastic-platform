@@ -268,30 +268,6 @@ export default function Home() {
           </Card>
         </Row>
 
-        {club?.current ? (
-          <View style={{ marginTop: space(3) }}>
-            <Card tone="white" onPress={() => router.push('/club')}>
-              <Row gap={3}>
-                <View style={s.clubIcon}>
-                  <Icon name={club.current.clubType === 'UNIVERSITY' ? 'book-open' : 'map'} size={24} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Txt v="labelCard" color={colors.contrast}>
-                    MY CLUB
-                  </Txt>
-                  <Txt v="bodyLgStrong" color={colors.contrast} style={{ marginTop: space(2) }}>
-                    {club.current.clubName}
-                  </Txt>
-                  <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: 2 }}>
-                    Leaders, stats and contacts
-                  </Txt>
-                </View>
-                <Icon name="chevron-right" size={20} color={colors.mutedForeground} />
-              </Row>
-            </Card>
-          </View>
-        ) : null}
-
         <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>{me?.profile?.interestClub ? 'Upcoming for you' : 'Upcoming in your club'}</SectionLabel>
       </View>
 
@@ -372,6 +348,5 @@ const s = StyleSheet.create({
     marginBottom: space(4),
   },
   pointsCard: { borderRadius: radius.lg, overflow: 'hidden', paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(1) },
-  clubIcon: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   cardLink: { minHeight: 44, justifyContent: 'center' },
 });

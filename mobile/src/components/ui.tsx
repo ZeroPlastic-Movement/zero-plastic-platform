@@ -428,11 +428,10 @@ export function SelectCard({
   );
 }
 
-export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
+export function Switch({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityLabel={label}
       accessibilityState={{ checked: on, disabled }}
       disabled={disabled}
       onPress={() => onChange(!on)}
