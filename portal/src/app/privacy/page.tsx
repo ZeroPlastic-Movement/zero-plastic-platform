@@ -20,7 +20,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   return (
     <PublicShell title="Privacy policy for ZeroPlastic One">
-      <p className="text-body-sm text-muted-foreground">Last updated 24 December 2026 (location details clarified)</p>
+      <p className="text-body-sm text-muted-foreground">Last updated 25 December 2026 (contact email added)</p>
       <p className="text-body-md">
         ZeroPlastic One is the app for Volunteers of the Zero Plastic Movement. This page explains what the app
         collects, why, who can see it, and how to delete it. It covers the ZeroPlastic One app on iPhone and
@@ -112,8 +112,12 @@ export default function PrivacyPage() {
 
       <Section title="Changes and contact">
         <p>
-          We&apos;ll update this page when the app changes what it collects. For questions about your data, use Tell
-          the Founder in the app, or contact the Zero Plastic Movement through zeroplasticmovement.org.
+          We&apos;ll update this page when the app changes what it collects. For questions about your data
+          or this policy, email the Zero Plastic Movement at{" "}
+          <a href="mailto:info@zeroplastic.lk" className="text-link hover:underline">
+            info@zeroplastic.lk
+          </a>
+          , or use Tell the Founder in the app.
         </p>
       </Section>
     </PublicShell>
