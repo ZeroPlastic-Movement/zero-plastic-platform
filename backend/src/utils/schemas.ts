@@ -977,3 +977,33 @@ export const verifyStudentSchema: ObjectSchema = Joi.object({
   note: Joi.string().trim().min(2).max(500).required(),
   studentId: studentIdField,
 });
+
+// ---------- Volunteer Feed ----------
+
+export const feedQuerySchema: ObjectSchema = Joi.object({
+  offset: Joi.number().integer().min(0).max(100000).default(0),
+  limit: Joi.number().integer().min(1).max(100).default(40),
+});
+
+export const feedSearchSchema: ObjectSchema = Joi.object({
+  q: Joi.string().trim().min(1).max(80).required(),
+});
+
+export const feedSettingsSchema: ObjectSchema = Joi.object({
+  show: Joi.boolean().required(),
+});
+
+export const feedThanksSchema: ObjectSchema = Joi.object({
+  kind: Joi.string().valid('THANKS', 'WELL_DONE').default('THANKS'),
+});
+
+export const feedReportSchema: ObjectSchema = Joi.object({
+  reason: Joi.string().trim().min(2).max(500).required(),
+  block: Joi.boolean().default(false),
+});
+
+// Staff hide a Volunteer with a reason, or let them show again.
+export const feedVisibilitySchema: ObjectSchema = Joi.object({
+  show: Joi.boolean().required(),
+  reason: Joi.string().trim().min(3).max(300).when('show', { is: false, then: Joi.required(), otherwise: Joi.forbidden() }),
+});

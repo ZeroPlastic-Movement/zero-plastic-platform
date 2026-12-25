@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as clubService from '../services/clubService';
+import * as feed from '../services/feedService';
 import * as clubAdmin from '../services/clubAdminService';
 import { loadPortalAccess } from '../services/portalAccess';
 import * as studentVerify from '../services/studentVerificationService';
@@ -113,6 +114,10 @@ export const portalAllVolunteersSummary = asyncHandler(async (req, res) => {
 
 export const portalGetVolunteer = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.getClubVolunteer(await access(req), req.params.clubId, req.params.membershipId));
+});
+
+export const setFeedVisibility = asyncHandler(async (req, res) => {
+  res.json(await feed.setFeedVisibility(await access(req), req.params.clubId, req.params.membershipId, req.body));
 });
 
 type MembershipAction = (a: Awaited<ReturnType<typeof loadPortalAccess>>, clubId: string, id: string, body: Record<string, string>) => Promise<void>;

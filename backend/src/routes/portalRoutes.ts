@@ -129,6 +129,7 @@ import {
   founderInboxQuerySchema,
   founderMessageUpdateSchema,
   auditQuerySchema,
+  feedVisibilitySchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -253,6 +254,8 @@ router.post(`${member}/unverify-student`, authenticatePortal, validateBody(rejec
 router.post(`${member}/suspend`, authenticatePortal, validateBody(optionalReasonSchema), clubs.suspend);
 router.post(`${member}/activate`, authenticatePortal, clubs.activate);
 router.post(`${member}/remove`, authenticatePortal, validateBody(optionalReasonSchema), clubs.remove);
+// Hide a Volunteer from the app's Feed with a reason, or let them show again (Coordinator and above).
+router.put(`${member}/feed`, authenticatePortal, validateBody(feedVisibilitySchema), clubs.setFeedVisibility);
 router.post(`${member}/move`, authenticatePortal, validateBody(moveVolunteerSchema), clubs.move);
 
 router.get('/clubs/:clubId/leaders', authenticatePortal, clubs.portalListLeaders);

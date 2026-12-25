@@ -88,7 +88,7 @@ export function ChapterFields({
           maxLength={2000}
           rows={3}
           onChange={(e) => set({ about: e.target.value })}
-          placeholder="What does this chapter do? Shown on the My Club tab."
+          placeholder="What does this chapter do? Shown on the My club page."
         />
       </div>
 

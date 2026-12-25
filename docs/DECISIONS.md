@@ -610,6 +610,34 @@ who did what, kept forever.
 - The apps and the portal take the list of levels from the API, so app versions already in the stores show them too.
 - Code: `LEVELS` in `pointsService.ts`. Test: `points.db.test.ts`.
 
+## Volunteer Feed (founder, 25 Dec 2026)
+
+- The app's Feed tab, "Your known network", takes the place of the Club tab. The club page opens from the "My club" card
+  on Home (same route, `/club`, so links in alerts still work).
+- **Who shows:** only people the Volunteer has met. Both checked in to the same in-person project (a leader's attendance
+  fix counts, a no-show doesn't), or both served on the same project's committee (from the project's start). The same
+  club or university is not enough. Suspended, cancelled and deleted projects don't count.
+- They see each other **as soon as both have checked in**. No check-out and no project report is needed (founder,
+  25 Dec 2026, replacing the first plan to wait for the report).
+- **Online projects never count here**, not even for their committee, and aren't listed on Feed profiles (founder, 25 Dec
+  2026). Every project from the old app counts when both records are linked, online ones included.
+- A profile lists a project that is still running only to people who are there too, so the Feed never tells others where
+  someone is right now.
+- Newest project first. Each person shows once, under the latest project the two share.
+- **What shows:** photo, name, verified tick, level, marks and projects. Never phone, email or birthday, and no link to the
+  public profile page, which shows the email. The API checks on every request that the two have met.
+- **Hiding:** the Volunteer's own switch (Profile, Feed settings), and Coordinator and above in the portal with a reason.
+  Staff's choice wins. Under 18s, and accounts without a birthday, start hidden until they switch it on themselves.
+  Someone who is hidden can look at the Feed but can't send thanks.
+- **News** on top, up to 7 days old: thanks received, new levels, and "6 people you know are going to ..." (a count from
+  2 people up, never names). Built from the `LEVEL_UP` alerts and RSVPs, so nothing extra is stored.
+- **Say thanks / well done:** one tap, no text, so there is nothing to moderate. Once per shared project or level, with a
+  phone alert (`FEED_THANKS`) the Volunteer can switch off.
+- **Report this profile** goes to the Founder inbox. The Volunteer can also block: the two stop seeing each other, and it
+  can be undone in Feed settings. App stores ask for both when people see each other's photos.
+- Code: `feedService.ts`, app `(tabs)/feed.tsx`, `person/[id].tsx`, `feed-search.tsx`, `feed-settings.tsx`, portal
+  `feed-card.tsx`. Test: `feed.db.test.ts`. The privacy page describes all of this: keep them in step.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

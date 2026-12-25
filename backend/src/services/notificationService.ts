@@ -63,6 +63,7 @@ export const VOLUNTEER_ALERTS = {
   PROJECT_SUSPENDED: { group: 'Projects', label: 'Suspended projects', hint: 'Always on: a project you took part in is suspended (or the suspension is lifted) and your points change', locked: true },
   POINTS_ADDED: { group: 'Points and levels', label: 'Points added', hint: 'When your points are approved' },
   LEVEL_UP: { group: 'Points and levels', label: 'Level up and certificate', hint: 'When you reach a new level' },
+  FEED_THANKS: { group: 'Feed', label: 'Thanks from Volunteers', hint: 'When someone you met at a project says thanks or well done' },
   GEM_CLAIM_UPDATE: { group: 'Gems', label: 'Claim updates', hint: 'Approved, not approved, or gems changed' },
   INVITE_GEMS: { group: 'Gems', label: 'Friends you invited', hint: 'When a friend joins with your invite code' },
   MEMBERSHIP_UPDATE: { group: 'Club', label: 'Membership updates', hint: 'When your club verifies your student profile, or moves you' },
@@ -315,12 +316,13 @@ async function setOff(kind: 'club' | 'district', id: string, type: string, on: b
   else await prisma.district.update({ where: { id }, data });
 }
 
-export async function getMySettings(userId: string) {
+/** `feed`: asked by app 2.1.0 and later. Older versions have no Feed, so they don't get its switch. */
+export async function getMySettings(userId: string, feed = false) {
   const u = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { pushOff: true } });
-  return { alerts: switches(VOLUNTEER_ALERTS, u.pushOff) };
+  return { alerts: switches(VOLUNTEER_ALERTS, u.pushOff).filter((a) => feed || a.type !== 'FEED_THANKS') };
 }
 
-export async function setMySetting(userId: string, type: string, on: boolean) {
+export async function setMySetting(userId: string, type: string, on: boolean, feed = false) {
   if (!(type in VOLUNTEER_ALERTS)) throw new BadRequestError('This alert doesn’t exist.');
   if ('locked' in VOLUNTEER_ALERTS[type as VolunteerAlert]) throw new BadRequestError('Cancellations are always on.');
   const u = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { pushOff: true } });
@@ -328,7 +330,7 @@ export async function setMySetting(userId: string, type: string, on: boolean) {
   if (on) off.delete(type);
   else off.add(type);
   await prisma.user.update({ where: { id: userId }, data: { pushOff: [...off] } });
-  return getMySettings(userId);
+  return getMySettings(userId, feed);
 }
 
 export async function savePushToken(userId: string, token: string, platform: string) {

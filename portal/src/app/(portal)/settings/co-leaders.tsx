@@ -83,7 +83,7 @@ export function CoLeaders({ clubId }: { clubId: string }) {
           </h2>
           <p className="mt-1 text-body-md text-muted-foreground">
             Co-leaders help run the club in the portal. Volunteers see them on
-            their My Club tab.
+            their My club page.
           </p>
         </div>
         {data.canManage ? (

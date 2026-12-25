@@ -93,7 +93,7 @@ export function ClubProfileForm({
       onSaved(res);
       setTouched({});
       toast.success(
-        "Club profile saved. Volunteers see the new details on their My Club tab.",
+        "Club profile saved. Volunteers see the new details on their My club page.",
         { duration: 4000 },
       );
     } catch (err) {

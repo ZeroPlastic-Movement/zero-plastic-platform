@@ -114,6 +114,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/clubs/:clubId/volunteers/:membershipId/suspend': 'Suspended a Volunteer',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/activate': 'Re-activated a Volunteer',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/remove': 'Removed a Volunteer from a chapter',
+  'PUT /portal/clubs/:clubId/volunteers/:membershipId/feed': 'Changed if a Volunteer shows in the Feed',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/move': 'Moved a Volunteer to another chapter',
   'POST /portal/volunteers/:userId/blacklist': 'Blacklisted a Volunteer',
   'POST /portal/volunteers/:userId/unblacklist': 'Lifted a blacklist',
@@ -201,6 +202,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'DELETE /users/me': 'Volunteer deleted their account',
   'POST /users/me/details': 'Volunteer completed their details',
   'POST /users/me/invite-code': 'Volunteer used an invite code',
+  'PUT /users/me/feed/settings': 'Volunteer changed if they show in the Feed',
+  'POST /users/me/feed/people/:personId/report': 'Volunteer reported a profile in the Feed',
+  'DELETE /users/me/feed/blocks/:personId': 'Volunteer unblocked someone in the Feed',
   'POST /users/me/founder-messages': 'Volunteer wrote to the founder',
   'POST /users/me/letters': 'Volunteer asked for a recommendation letter',
   'PUT /users/me/nomination': 'Volunteer nominated someone for Volunteer of the month',
@@ -223,6 +227,8 @@ const SKIP: RegExp[] = [
   /^\/(portal\/)?media(\/|$)/,
   /^\/auth\//,
   /^\/users\/me\/certificate\/seen$/,
+  // One-tap thanks: kept in their own table, and too many to be useful here.
+  /^\/users\/me\/feed\/people\/[^/]+\/thanks$/,
 ];
 
 export function shouldSkip(path: string): boolean {

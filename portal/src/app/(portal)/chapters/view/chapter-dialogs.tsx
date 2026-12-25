@@ -110,7 +110,7 @@ function EditChapterForm({
           Edit chapter details
         </DialogTitle>
         <DialogDescription>
-          Volunteers see the new details on their My Club tab.
+          Volunteers see the new details on their My club page.
         </DialogDescription>
       </DialogHeader>
       <FormError message={error} />

@@ -179,6 +179,15 @@ export interface AllVolunteersSummary {
   closeToNextLevel: number;
 }
 
+export interface FeedStatus {
+  shows: boolean;
+  hiddenByStaff: { at: string; by: string | null; reason: string | null } | null;
+  /** The Volunteer's own switch in the app; null when they never touched it. */
+  ownChoice: boolean | null;
+  /** Under 18, or no birthday given: hidden until they switch it on. */
+  startsHidden: boolean;
+}
+
 export interface ClubVolunteerDetails extends ClubVolunteer {
   /** A university club that a Volunteer who isn't a student follows. */
   interestUniversity?: string | null;
@@ -188,6 +197,8 @@ export interface ClubVolunteerDetails extends ClubVolunteer {
     projects: VolunteerProjectRole[];
   };
   canAwardPoints: boolean;
+  /** Whether they show in the app's Feed. Coordinators and above can hide them. */
+  feed: FeedStatus;
   blacklisted: boolean;
   blacklistReason: string | null;
   canBlacklist: boolean;
