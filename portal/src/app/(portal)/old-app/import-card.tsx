@@ -215,6 +215,8 @@ function Totals({ s }: { s: OldAppSummary }) {
     ["1,000 or more", fmt(s.levels.hero)],
     ["2,000 or more", fmt(s.levels.superHero)],
     ["3,000 or more", fmt(s.levels.legendary)],
+    ...(s.levels.titan === undefined ? [] : ([["5,000 or more", fmt(s.levels.titan)]] as [string, string][])),
+    ...(s.levels.platinum === undefined ? [] : ([["7,000 or more", fmt(s.levels.platinum)]] as [string, string][])),
     ["Marks to check by a person", fmt(s.needsCheck)],
   ];
   return (

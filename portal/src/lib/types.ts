@@ -736,6 +736,9 @@ export interface OldAppSummary {
     hero: number;
     superHero: number;
     legendary: number;
+    /** Missing on imports checked before these levels existed. */
+    titan?: number;
+    platinum?: number;
   };
   needsCheck: number;
   invalidMobiles: number;

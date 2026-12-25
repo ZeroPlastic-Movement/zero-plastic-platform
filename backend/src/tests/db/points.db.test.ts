@@ -16,7 +16,11 @@ describe('levelFor', () => {
     expect(levelFor(250)).toMatchObject({ level: { key: 'ROOKIE' }, progressPercent: 50 });
     expect(levelFor(500)).toMatchObject({ level: { key: 'CERTIFIED' }, nextLevel: { key: 'HERO', pointsToGo: 500 } });
     expect(levelFor(1999.5)).toMatchObject({ level: { key: 'HERO' }, nextLevel: { key: 'SUPER_HERO', pointsToGo: 0.5 } });
-    expect(levelFor(5000)).toMatchObject({ level: { key: 'LEGENDARY' }, nextLevel: null, progressPercent: 100 });
+    expect(levelFor(3000)).toMatchObject({ level: { key: 'LEGENDARY' }, nextLevel: { key: 'TITAN', pointsToGo: 2000 }, progressPercent: 0 });
+    expect(levelFor(4999.5)).toMatchObject({ level: { key: 'LEGENDARY' }, nextLevel: { key: 'TITAN', pointsToGo: 0.5 } });
+    expect(levelFor(5000)).toMatchObject({ level: { key: 'TITAN' }, nextLevel: { key: 'PLATINUM', pointsToGo: 2000 } });
+    expect(levelFor(6999.5)).toMatchObject({ level: { key: 'TITAN' }, nextLevel: { key: 'PLATINUM', pointsToGo: 0.5 } });
+    expect(levelFor(7000)).toMatchObject({ level: { key: 'PLATINUM' }, nextLevel: null, progressPercent: 100 });
   });
 });
 
