@@ -67,6 +67,23 @@ try {
   if (Array.isArray(list)) for (const p of list) log(`  ${p.name ?? p.title}, starts ${p.startsAt ?? p.startAt ?? p.date}`);
 } catch (e) { log(`Live public projects: ${e.message}`); }
 
+// From 2.1.0 the Feed needs people the reviewer has met, so they sign in with the review account instead.
+// Repo secret REVIEW_ACCOUNT = "<email> <6-digit code>".
+const hasFeed = VERSION.split('.').map(Number).reduce((n, x) => n * 1000 + x, 0) >= 2001000;
+const [reviewName, reviewCode] = (process.env.REVIEW_ACCOUNT || '').trim().split(/\s+/);
+const useAccount = hasFeed && !!reviewName && /^\d{6}$/.test(reviewCode ?? '');
+// Never log the account or its code: this repo's logs are public.
+if (hasFeed) {
+  let state = 'REVIEW_ACCOUNT is missing or not "<email> <6-digit code>"';
+  if (useAccount) {
+    try {
+      const res = await fetch('https://api.zeroplasticmovement.org/auth/email/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: reviewName, code: reviewCode }) });
+      state = res.ok ? 'signs in on the live server' : `is refused by the live server (${res.status})`;
+    } catch { state = 'could not be tried on the live server'; }
+  }
+  log(`Review account: ${state}`);
+}
+
 const versions = await asc('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10`);
 for (const v of versions.data) log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
 
@@ -180,11 +197,6 @@ if (!attached) missing.push('build');
 
 // Notes for Apple's reviewer. Anyone can create an account (Sign in with Apple, Google or an email code),
 // so no demo account is needed.
-// From 2.1.0 the Feed needs people the reviewer has met, so they sign in with the review account instead.
-// Repo secret REVIEW_ACCOUNT = "<email> <6-digit code>".
-const hasFeed = VERSION.split('.').map(Number).reduce((n, x) => n * 1000 + x, 0) >= 2001000;
-const [reviewName, reviewCode] = (process.env.REVIEW_ACCOUNT || '').trim().split(/\s+/);
-const useAccount = hasFeed && !!reviewName && /^\d{6}$/.test(reviewCode ?? '');
 if (hasFeed && !useAccount) missing.push('repo secret REVIEW_ACCOUNT (the review account email, a space, then its 6-digit code)');
 const FEED_NOTES = [
   'Sign in: tap Get started, then Continue with email. Enter the account email above, then the 6-digit code given as the password. No email is sent.',
