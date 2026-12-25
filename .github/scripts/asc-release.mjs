@@ -52,6 +52,10 @@ const infos = await asc('GET', `/v1/apps/${APP_ID}/appInfos`);
 for (const info of infos.data) {
   const names = await asc('GET', `/v1/appInfos/${info.id}/appInfoLocalizations`);
   for (const n of names.data) log(`Store name (${info.attributes.state ?? info.attributes.appStoreState}) ${n.attributes.locale}: "${n.attributes.name}", subtitle "${n.attributes.subtitle ?? ''}"`);
+  try {
+    const age = (await asc('GET', `/v1/appInfos/${info.id}/ageRatingDeclaration`)).data?.attributes ?? {};
+    log(`Age rating (${info.attributes.state ?? info.attributes.appStoreState}): ${info.attributes.appStoreAgeRating}; answers that are not "no": ${JSON.stringify(Object.fromEntries(Object.entries(age).filter(([, v]) => v && v !== 'NONE')))}; not answered: ${Object.entries(age).filter(([, v]) => v === null).map(([k]) => k).join(', ') || 'none'}; all fields: ${Object.keys(age).join(', ')}`);
+  } catch (e) { log(`Age rating: ${e.message.slice(0, 200)}`); }
 }
 
 // What Apple's reviewer finds in the app: the projects open to everyone right now.
@@ -176,7 +180,23 @@ if (!attached) missing.push('build');
 
 // Notes for Apple's reviewer. Anyone can create an account (Sign in with Apple, Google or an email code),
 // so no demo account is needed.
-const REVIEW_NOTES = process.env.REVIEW_NOTES || [
+// From 2.1.0 the Feed needs people the reviewer has met, so they sign in with the review account instead.
+// Repo secret REVIEW_ACCOUNT = "<email> <6-digit code>".
+const hasFeed = VERSION.split('.').map(Number).reduce((n, x) => n * 1000 + x, 0) >= 2001000;
+const [reviewName, reviewCode] = (process.env.REVIEW_ACCOUNT || '').trim().split(/\s+/);
+const useAccount = hasFeed && !!reviewName && /^\d{6}$/.test(reviewCode ?? '');
+if (hasFeed && !useAccount) missing.push('repo secret REVIEW_ACCOUNT (the review account email, a space, then its 6-digit code)');
+const FEED_NOTES = [
+  'Sign in: tap Get started, then Continue with email. Enter the account email above, then the 6-digit code given as the password. No email is sent.',
+  'The Feed tab shows only Volunteers this person has met: both checked in to the same in-person project. This account has met sample Volunteers (names end in "Demo").',
+  'User content in the Feed is limited to a profile photo and name. There are no posts, comments or chat; "Say thanks" sends a fixed message.',
+  'Report and block: open a person in the Feed > Report this profile > Block them too. Reports go to our national team, who can hide a profile or suspend an account. Unblock: Profile > Feed settings.',
+  'Hide yourself: Profile > Feed settings. Volunteers under 18 start hidden. Offensive words in names and bios are refused.',
+  'Terms and Privacy policy: on the sign-in screen, before the Feed opens the first time, and in Profile.',
+  'Check-in only works at a project location in Sri Lanka during the project, so it cannot be tried remotely.',
+  'Account deletion: Profile > Delete my account (please use an account of your own for this, not the one above).',
+].join('\n');
+const REVIEW_NOTES = process.env.REVIEW_NOTES || (hasFeed && FEED_NOTES) || [
   'No demo account is needed: anyone can create a free Volunteer account in the app.',
   'Tap Get started, then use Sign in with Apple (or Continue with email: a 6-digit code is emailed to any address you can read).',
   'Fill in your details, pick "District club", then "Colombo District Club": it has sample projects (names start with "Demo:") so you can open a project, RSVP, see points, gems and rewards.',
@@ -188,8 +208,8 @@ try {
   const a = rd.data?.attributes ?? {};
   log(`Review details: contact ${a.contactFirstName ?? '?'} ${a.contactLastName ?? ''}, demo account required ${a.demoAccountRequired}, notes ${a.notes ? 'set' : 'empty'}`);
   if (MODE !== 'check' && rd.data) {
-    await asc('PATCH', `/v1/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: { demoAccountRequired: false, demoAccountName: null, demoAccountPassword: null, notes: REVIEW_NOTES } } });
-    log('Review details: no demo account needed, notes set');
+    await asc('PATCH', `/v1/appStoreReviewDetails/${rd.data.id}`, { data: { type: 'appStoreReviewDetails', id: rd.data.id, attributes: { demoAccountRequired: useAccount, demoAccountName: useAccount ? reviewName : null, demoAccountPassword: useAccount ? reviewCode : null, notes: REVIEW_NOTES } } });
+    log(`Review details: ${useAccount ? 'review account set' : 'no demo account needed'}, notes set`);
   }
 } catch (e) { log(`Review details: ${e.message.slice(0, 300)}`); }
 

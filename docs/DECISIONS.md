@@ -637,6 +637,9 @@ who did what, kept forever.
   can be undone in Feed settings. App stores ask for both when people see each other's photos.
 - Code: `feedService.ts`, app `(tabs)/feed.tsx`, `person/[id].tsx`, `feed-search.tsx`, `feed-settings.tsx`, portal
   `feed-card.tsx`. Test: `feed.db.test.ts`. The privacy page describes all of this: keep them in step.
+- **For the app stores:** Terms of use on the portal (`/terms/`), linked from sign-in, Profile and the first time the Feed
+  opens (tap to agree). The clearest offensive words are refused in names and bios (`cleanText.ts`). Feed searches are left
+  out of the server log. Demo data puts the store review account in a finished sample project, so reviewers see people.
 
 ## How changes are made
 

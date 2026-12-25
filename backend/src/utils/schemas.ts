@@ -1,4 +1,5 @@
 import Joi, { ObjectSchema } from 'joi';
+import { cleanText } from './cleanText';
 
 const TIERS = ['ROOKIE', 'CONTRIBUTOR', 'HERO', 'CHAMPION'];
 const STATUSES = ['ACTIVE', 'SUSPENDED', 'BANNED'];
@@ -14,8 +15,8 @@ const volunteerType = Joi.string().valid('UNIVERSITY_STUDENT', 'PROFESSIONAL', '
 const companyName = Joi.string().trim().min(2).max(120).when('volunteerType', { is: 'CORPORATE', then: Joi.required() });
 
 export const updateProfileSchema: ObjectSchema = Joi.object({
-  name: Joi.string().trim().min(1).max(120),
-  bio: Joi.string().trim().max(1000).allow(''),
+  name: Joi.string().trim().min(1).max(120).custom(cleanText),
+  bio: Joi.string().trim().max(1000).allow('').custom(cleanText),
   imageUrl: Joi.string().uri().max(2048),
   phone,
   phoneCountry: Joi.string().trim().uppercase().length(2),
@@ -28,7 +29,7 @@ export const updateProfileSchema: ObjectSchema = Joi.object({
 }).min(1);
 
 export const completeDetailsSchema: ObjectSchema = Joi.object({
-  name: Joi.string().trim().min(2).max(120).required(),
+  name: Joi.string().trim().min(2).max(120).custom(cleanText).required(),
   volunteerType,
   companyName,
   phone: phone.required(),
