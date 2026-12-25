@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { awardEligibility, competitionAwards } from './gemActivityService';
@@ -47,11 +48,11 @@ export async function myNomination(userId: string, now = new Date()) {
   const month = monthKey(now);
   const n = await prisma.monthNomination.findUnique({
     where: { month_nominatorId: { month, nominatorId: userId } },
-    include: { nominee: { select: { profile: { select: { name: true, imageUrl: true } } } } },
+    include: { nominee: { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
   });
   return {
     month,
-    nomination: n ? { nomineeId: n.nomineeId, name: n.nominee.profile?.name ?? null, photoUrl: n.nominee.profile?.imageUrl ?? null, reason: n.reason } : null,
+    nomination: n ? { nomineeId: n.nomineeId, name: n.nominee.profile?.name ?? null, photoUrl: n.nominee.profile?.imageUrl ?? null, verified: isVerified(n.nominee), reason: n.reason } : null,
   };
 }
 
@@ -65,10 +66,10 @@ export async function chapterVolunteers(userId: string, q?: string) {
       userId: { not: userId },
       ...(q ? { user: { profile: { name: { contains: q, mode: 'insensitive' as const } } } } : {}),
     },
-    include: { user: { select: { profile: { select: { name: true, imageUrl: true } } } } },
+    include: { user: { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     take: 50,
   });
-  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: r.user.profile?.imageUrl ?? null }));
+  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: r.user.profile?.imageUrl ?? null, verified: isVerified(r.user) }));
 }
 
 /** Nominate someone in my chapter for this month. One nomination a month; it can be changed. */
@@ -112,7 +113,7 @@ async function rank(clubWhere: Prisma.ClubWhereInput, month: string) {
   const range = monthRange(month);
   const members = await prisma.clubMembership.findMany({
     where: { status: 'ACTIVE', club: clubWhere, user: { status: { not: 'BANNED' }, deletedAt: null } },
-    include: { club: { select: { name: true } }, user: { select: { profile: { select: { name: true, imageUrl: true } } } } },
+    include: { club: { select: { name: true } }, user: { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
   });
   const ids = members.map((m) => m.userId);
   if (!ids.length) return [];
@@ -172,6 +173,7 @@ async function rank(clubWhere: Prisma.ClubWhereInput, month: string) {
         userId: m.userId,
         name: m.user.profile?.name ?? 'Volunteer',
         photoUrl: m.user.profile?.imageUrl ?? null,
+        verified: isVerified(m.user),
         chapter: m.club.name,
         score: Math.round(score),
         parts: { ...p, hours: Math.round(p.hours * 10) / 10, reliability: p.reliability === null ? null : Math.round(p.reliability * 100) },
@@ -247,15 +249,15 @@ export async function chapterMonth(access: PortalAccess, clubId: string, month: 
 }
 
 async function awardPerson(userId: string) {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { profile: { select: { name: true, imageUrl: true } } } });
-  return { userId, name: u?.profile?.name ?? 'Volunteer', photoUrl: u?.profile?.imageUrl ?? null };
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } });
+  return { userId, name: u?.profile?.name ?? 'Volunteer', photoUrl: u?.profile?.imageUrl ?? null, verified: isVerified(u) };
 }
 
 /** Recent chapter winners (portal history and the app). */
 export async function listChapterAwards(filter: { clubId?: string; month?: string; userId?: string }) {
   const rows = await prisma.chapterMonthAward.findMany({
     where: { ...(filter.clubId ? { clubId: filter.clubId } : {}), ...(filter.month ? { month: filter.month } : {}), ...(filter.userId ? { userId: filter.userId } : {}) },
-    include: { club: { select: { name: true } }, user: { select: { profile: { select: { name: true, imageUrl: true } } } } },
+    include: { club: { select: { name: true } }, user: { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     orderBy: [{ month: 'desc' }],
     take: 60,
   });
@@ -266,6 +268,7 @@ export async function listChapterAwards(filter: { clubId?: string; month?: strin
     userId: a.userId,
     name: a.user.profile?.name ?? 'Volunteer',
     photoUrl: a.user.profile?.imageUrl ?? null,
+    verified: isVerified(a.user),
     score: a.score,
   }));
 }
@@ -286,7 +289,7 @@ export async function settleAllChapters(now = new Date()) {
 
 // ---------- awards ----------
 
-function awardView(a: Prisma.MonthAwardGetPayload<{ include: { user: { select: { profile: { select: { name: true; imageUrl: true } } } }; district: { select: { name: true } } } }>) {
+function awardView(a: Prisma.MonthAwardGetPayload<{ include: { user: { select: { memberships: typeof verifiedMemberships; profile: { select: { name: true; imageUrl: true } } } }; district: { select: { name: true } } } }>) {
   return {
     id: a.id,
     month: a.month,
@@ -294,11 +297,12 @@ function awardView(a: Prisma.MonthAwardGetPayload<{ include: { user: { select: {
     userId: a.userId,
     name: a.user.profile?.name ?? 'Volunteer',
     photoUrl: a.user.profile?.imageUrl ?? null,
+    verified: isVerified(a.user),
     note: a.note,
     createdAt: a.createdAt,
   };
 }
-const awardInclude = { user: { select: { profile: { select: { name: true, imageUrl: true } } } }, district: { select: { name: true } } } as const;
+const awardInclude = { user: { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } }, district: { select: { name: true } } } as const;
 
 /** The District Director picks the Volunteer of the month from the candidates. */
 export async function chooseWinner(access: PortalAccess, input: { month: string; districtId: string; userId: string; note?: string }, now = new Date()) {

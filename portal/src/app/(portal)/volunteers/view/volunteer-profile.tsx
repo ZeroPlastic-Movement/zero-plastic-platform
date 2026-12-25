@@ -207,7 +207,7 @@ export function VolunteerProfile() {
       <Breadcrumb parent="Volunteers" href={listHref} current={name} />
 
       <header className="flex flex-wrap items-center gap-4">
-        <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} size={72} />
+        <VolunteerAvatar name={v.name} photoUrl={v.photoUrl} verified={v.verified} size={72} />
         <div className="space-y-2">
           <h1 className="text-display-md text-contrast">{name}</h1>
           <div className="flex flex-wrap items-center gap-3">

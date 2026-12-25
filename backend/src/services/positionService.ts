@@ -1,6 +1,7 @@
 import { projectRolesForUser } from './committeeService';
 import { PositionKind, PositionStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isCoordinatorOrAbove, requireCoordinatorClub, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { notifyVolunteers } from './notificationService';
@@ -18,7 +19,7 @@ export function currentTerm(now = new Date()) {
   return new Date(now.getTime() + 330 * 60 * 1000).getUTCFullYear();
 }
 
-const withUser = { user: { include: { profile: true } } } as const;
+const withUser = { user: { include: { memberships: verifiedMemberships, profile: true } } } as const;
 type PositionWithUser = Prisma.ClubPositionGetPayload<{ include: typeof withUser }>;
 
 function view(p: PositionWithUser) {
@@ -36,6 +37,7 @@ function view(p: PositionWithUser) {
     createdAt: p.createdAt,
     name: p.user.profile?.name ?? null,
     photoUrl: p.user.profile?.imageUrl ?? null,
+    verified: isVerified(p.user),
     phone: p.user.phone,
     email: p.user.email,
   };

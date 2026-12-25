@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VerifiedTick } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
 
 type PublicProfile = {
@@ -27,6 +28,7 @@ type PublicProfile = {
   url: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
   title: string;
   volunteerType: string | null;
   interestUniversity?: { name: string; logoUrl: string | null } | null;
@@ -158,22 +160,26 @@ function ProfileBody({ p }: { p: PublicProfile }) {
       <section className="overflow-hidden rounded-lg border bg-card">
         <div className="h-20 bg-sidebar" />
         <div className="-mt-12 flex flex-col items-center px-6 pb-6 text-center">
-          {p.photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={p.photoUrl}
-              alt={p.name}
-              className="size-24 rounded-full border-4 border-card object-cover"
-            />
-          ) : (
-            <div className="flex size-24 items-center justify-center rounded-full border-4 border-card bg-primary text-heading-md text-primary-foreground">
-              {initials(p.name) || "V"}
-            </div>
-          )}
+          <div className="relative">
+            {p.photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={p.photoUrl}
+                alt={p.name}
+                className="size-24 rounded-full border-4 border-card object-cover"
+              />
+            ) : (
+              <div className="flex size-24 items-center justify-center rounded-full border-4 border-card bg-primary text-heading-md text-primary-foreground">
+                {initials(p.name) || "V"}
+              </div>
+            )}
+            {p.verified ? <VerifiedTick size={32} /> : null}
+          </div>
           <h1 className="mt-3 text-heading-lg text-contrast">{p.name}</h1>
           <p className="text-body-md text-muted-foreground">{p.title}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             <Badge data-tone="navy">{p.stats.level}</Badge>
+            {p.verified ? <Badge data-tone="brand">Verified student</Badge> : null}
             {p.stats.certificate ? <Badge data-tone="brand">Certified Volunteer</Badge> : null}
             {p.volunteerType ? (
               <Badge data-tone="outlined">

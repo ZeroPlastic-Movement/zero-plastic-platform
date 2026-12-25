@@ -8,6 +8,8 @@ export type Me = {
   phone: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'BANNED';
   detailsCompleted: boolean;
+  /** Verified tick on the profile picture. Missing until the API is updated. */
+  verified?: boolean;
   profile: {
     name: string | null;
     nameLocked: boolean;
@@ -95,7 +97,7 @@ export type Project = {
   transportNote: string | null;
   rsvpClosed: boolean;
   partners: { id: string; name: string; logoUrl: string | null; contribution: string | null }[];
-  committee: { id: string; title: string; name: string; photoUrl: string | null; contactPhone: string | null }[];
+  committee: { id: string; title: string; name: string; photoUrl: string | null; verified?: boolean; contactPhone: string | null }[];
   /** null for national projects (run by the national team, not one club). */
   club: { id: string; name: string; type: ClubType } | null;
   district: District | null;
@@ -322,6 +324,7 @@ export interface ChapterVolunteer {
   userId: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
 }
 
 export interface MonthAward {
@@ -332,5 +335,6 @@ export interface MonthAward {
   userId: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
   note?: string | null;
 }

@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess } from './portalAccess';
 import { canSeeProject, scopeInclude, organiserName } from './projectAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
@@ -10,7 +12,7 @@ import { notifyVolunteers } from './notificationService';
 
 export const committeeInclude = {
   orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }],
-  include: { user: { select: { phone: true, profile: { select: { name: true, imageUrl: true } } } } },
+  include: { user: { select: { phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
 };
 
 export function committeeView(r: {
@@ -18,7 +20,7 @@ export function committeeView(r: {
   userId: string;
   title: string;
   contactPhone: string | null;
-  user: { phone: string | null; profile: { name: string | null; imageUrl: string | null } | null };
+  user: Prisma.UserGetPayload<{ select: { phone: true; memberships: typeof verifiedMemberships; profile: { select: { name: true; imageUrl: true } } } }>;
 }) {
   return {
     id: r.id,
@@ -26,6 +28,7 @@ export function committeeView(r: {
     title: r.title,
     name: r.user.profile?.name ?? null,
     photoUrl: r.user.profile?.imageUrl ?? null,
+    verified: isVerified(r.user),
     contactPhone: r.contactPhone ?? r.user.phone,
   };
 }

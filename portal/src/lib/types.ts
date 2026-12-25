@@ -109,6 +109,8 @@ export interface ClubVolunteer {
   status: VolunteerStatus;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   email: string | null;
   phone: string | null;
   joinedAt: string | null;
@@ -149,6 +151,8 @@ export interface VolunteerWithClub {
   userId: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   email: string | null;
   phone: string | null;
   registeredAt: string;
@@ -337,6 +341,8 @@ export interface ProjectVolunteerRow {
   email: string | null;
   phone: string | null;
   imageUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   rsvp: "GOING" | "CANT_GO";
   cantGoReason: string | null;
   answers?: {
@@ -468,6 +474,7 @@ export interface ReportMarks {
     userId: string;
     name: string;
     imageUrl: string | null;
+    verified?: boolean;
     title: string;
     participation: number;
     rating: number | null;
@@ -758,6 +765,8 @@ export interface OldAppMatch {
   userId: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   email: string | null;
   phone: string | null;
   club: string | null;
@@ -812,6 +821,8 @@ export interface GemClaimDetails extends GemClaim {
     email: string | null;
     phone: string | null;
     photoUrl: string | null;
+    /** Verified tick on the picture. */
+    verified?: boolean;
     totalGems: number;
   };
   reviewedBy: string | null;
@@ -840,6 +851,8 @@ export interface GemHolder {
   status: VolunteerStatus;
   name: string;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   gems: number;
   claimsApproved: number;
   lastClaimAt: string | null;
@@ -863,7 +876,7 @@ export interface ClubGemsPage {
     createdAt: string;
     photoCount: number;
     resubmitted: boolean;
-    volunteer: { name: string; photoUrl: string | null };
+    volunteer: { name: string; photoUrl: string | null; verified?: boolean };
   }[];
   items: GemHolder[];
   total: number;
@@ -958,6 +971,8 @@ export interface ClubDashboard {
   activity: {
     name: string;
     photoUrl: string | null;
+    /** Verified tick on the picture. */
+    verified?: boolean;
     at: string;
     text: string;
   }[];
@@ -1078,6 +1093,8 @@ export interface ClubPosition {
   createdAt: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   phone: string | null;
   email: string | null;
 }
@@ -1095,6 +1112,8 @@ export interface BlacklistEntry {
   userId: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   email: string | null;
   phone: string | null;
   reason: string | null;
@@ -1111,6 +1130,8 @@ export interface CommitteeRole {
   title: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   contactPhone: string | null;
 }
 
@@ -1129,6 +1150,8 @@ export interface BonusAward {
   userId: string;
   name: string | null;
   photoUrl: string | null;
+  /** Verified tick on the picture. */
+  verified?: boolean;
   phone: string | null;
   club: { id: string; name: string };
   project: { id: string; title: string | null } | null;

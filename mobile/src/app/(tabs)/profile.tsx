@@ -42,7 +42,7 @@ export default function Profile() {
   return (
     <Screen onRefresh={() => void reload()}>
       <View style={{ alignItems: 'center', paddingTop: space(6) }}>
-        <Avatar uri={profile?.imageUrl} name={profile?.name} size={96} />
+        <Avatar uri={profile?.imageUrl} verified={me?.verified} name={profile?.name} size={96} />
         <H v="headingLg" style={{ marginTop: space(3), textAlign: 'center' }}>
           {profile?.name ?? 'Volunteer'}
         </H>

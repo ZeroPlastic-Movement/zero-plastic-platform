@@ -1,6 +1,7 @@
 import { randomInt } from 'crypto';
 import { Prisma, RedemptionStatus, RewardStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { gemTotals } from './gemService';
 import { notifyVolunteers } from './notificationService';
 import { PortalAccess } from './portalAccess';
@@ -110,7 +111,7 @@ export async function redeem(userId: string, rewardId: string, now = new Date())
 
 const redemptionInclude = {
   reward: { include: rewardInclude },
-  user: { select: { email: true, profile: { select: { name: true, imageUrl: true } } } },
+  user: { select: { email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
 } as const;
 type RedemptionRow = Prisma.RewardRedemptionGetPayload<{ include: typeof redemptionInclude }>;
 
@@ -125,7 +126,7 @@ function toRedemption(x: RedemptionRow) {
     cancelledAt: x.cancelledAt,
     cancelReason: x.cancelReason,
     reward: rewardView(x.reward),
-    volunteer: { name: x.user.profile?.name ?? 'Volunteer', photoUrl: x.user.profile?.imageUrl ?? null, email: x.user.email },
+    volunteer: { name: x.user.profile?.name ?? 'Volunteer', photoUrl: x.user.profile?.imageUrl ?? null, verified: isVerified(x.user), email: x.user.email },
   };
 }
 

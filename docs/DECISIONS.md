@@ -572,6 +572,15 @@ who did what, kept forever.
 - App versions up to 2.0.2 get the project's full marks in `fixedPoints`, so they show the right number.
 - Code: `markingPolicy.ts`, `marksService.ts`, portal `/reports/marks/`, app `points.tsx`. Tests: `newMarks.db.test.ts`.
 
+## Verified tick on profile pictures (requested 25 Dec 2026)
+
+- A blue tick on the corner of a Volunteer's picture shows that their profile was really checked. It appears
+  wherever the picture does: the app, the public profile and the portal.
+- Today it means a verified student profile in the Volunteer's current university club (university email code, or
+  a leader's check). A confirmed sign-in email alone never gives it. It goes when leaders take the check back or
+  the Volunteer leaves the club.
+- `backend/src/utils/verified.ts` is the one place that decides who gets it. Test: `studentVerification.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

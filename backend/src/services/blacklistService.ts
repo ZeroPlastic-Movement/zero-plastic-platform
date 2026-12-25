@@ -1,4 +1,5 @@
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isDistrictLevel } from './portalAccess';
 import { ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { cancelUpcomingRsvps } from './participationService';
@@ -73,7 +74,7 @@ export async function listBlacklist(access: PortalAccess) {
       deletedAt: null,
       ...(access.national ? {} : { blacklistDistrictId: { in: access.districtIds } }),
     },
-    include: { profile: true },
+    include: { memberships: verifiedMemberships, profile: true },
     orderBy: { blacklistedAt: 'desc' },
   });
   const by = await prisma.portalUser.findMany({
@@ -88,6 +89,7 @@ export async function listBlacklist(access: PortalAccess) {
     userId: u.id,
     name: u.profile?.name ?? null,
     photoUrl: u.profile?.imageUrl ?? null,
+    verified: isVerified(u),
     email: u.email,
     phone: u.phone,
     reason: u.blacklistReason,

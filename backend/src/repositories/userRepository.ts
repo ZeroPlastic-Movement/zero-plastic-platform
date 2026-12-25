@@ -1,3 +1,4 @@
+import { verifiedMemberships } from '../utils/verified';
 import { Prisma, UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
@@ -17,6 +18,7 @@ export async function findUserWithProfile(userId: string) {
   return prisma.user.findFirst({
     where: { id: userId, ...NOT_DELETED },
     include: {
+      memberships: verifiedMemberships,
       profile: {
         include: {
           achievements: { include: { achievement: true } },

@@ -151,7 +151,7 @@ function Card({ b, children }: { b: BonusAward; children?: React.ReactNode }) {
   return (
     <li className="rounded-md border bg-card p-5">
       <div className="flex items-start gap-4">
-        <VolunteerAvatar name={b.name} photoUrl={b.photoUrl} size={40} />
+        <VolunteerAvatar name={b.name} photoUrl={b.photoUrl} verified={b.verified} size={40} />
         <div className="min-w-0 flex-1">
           <p className="text-body-md-strong text-contrast">
             {b.name ?? "Volunteer"} · {b.club.name}

@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
 import { pointsFor } from './participationService';
 import { MAX_STARS, contributionMarks, hasContributionMarks, policyOf } from './markingPolicy';
+import { verifiedIds } from '../utils/verified';
 import { BadRequestError, ConflictError, ForbiddenError } from '../utils/errors';
 
 // Marks for projects under marking policy 2 (founder, 25 Dec 2026): participation marks (1 a minute) for
@@ -234,6 +235,7 @@ export async function marksView(access: PortalAccess, project: MarksProject, row
   const earned = confirmed ? entries.map((e) => ({ userId: e.userId, minutes: e.minutes, points: Number(e.participation ?? 0) })) : time;
   const actors = await prisma.portalUser.findMany({ where: { id: { in: [...new Set(events.flatMap((e) => e.actorId ?? []))] } }, select: { id: true, name: true } });
   const attended = earned.filter((e) => e.points > 0);
+  const verified = await verifiedIds(people.map((p) => p.userId));
   return {
     marksPerStar: policyOf(project).marksPerStar!,
     maxStars: MAX_STARS,
@@ -252,7 +254,7 @@ export async function marksView(access: PortalAccess, project: MarksProject, row
     committee: people.map((p) => {
       const t = earned.find((e) => e.userId === p.userId);
       const r = rating.get(p.userId) ?? null;
-      return { ...p, participation: t?.points ?? 0, rating: r, contribution: stars && r ? contributionMarks(project, stars, r) : 0 };
+      return { ...p, verified: verified.has(p.userId), participation: t?.points ?? 0, rating: r, contribution: stars && r ? contributionMarks(project, stars, r) : 0 };
     }),
     history: events.map((e) => ({ type: e.type, at: e.createdAt, by: actors.find((a) => a.id === e.actorId)?.name ?? null, data: e.data })),
   };

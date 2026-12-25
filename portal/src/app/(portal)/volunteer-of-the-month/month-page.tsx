@@ -48,6 +48,7 @@ export interface Candidate {
   userId: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
   chapter: string;
   score: number;
   parts: Parts;
@@ -62,6 +63,7 @@ interface Award {
   userId: string;
   name: string;
   photoUrl: string | null;
+  verified?: boolean;
   note: string | null;
 }
 interface District {
@@ -203,7 +205,7 @@ export function DistrictMonth() {
       {winner ? (
         <section className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5">
           <TrophyIcon className="size-8 text-primary" />
-          <VolunteerAvatar name={winner.name} photoUrl={winner.photoUrl} />
+          <VolunteerAvatar name={winner.name} photoUrl={winner.photoUrl} verified={winner.verified} />
           <div className="min-w-0 flex-1">
             <p className="text-label-md text-subtle">
               {monthLabel(month)} · {winner.district.name}
@@ -248,7 +250,7 @@ export function DistrictMonth() {
                 className="flex flex-wrap items-center gap-4 px-5 py-3"
               >
                 <span className="w-6 text-label-md text-subtle">{i + 1}</span>
-                <VolunteerAvatar name={c.name} photoUrl={c.photoUrl} />
+                <VolunteerAvatar name={c.name} photoUrl={c.photoUrl} verified={c.verified} />
                 <div className="min-w-[180px] flex-1">
                   <p className="text-label-lg text-contrast">{c.name}</p>
                   <p className="text-body-sm text-subtle">
@@ -291,6 +293,7 @@ export function DistrictMonth() {
                 <VolunteerAvatar
                   name={a.name}
                   photoUrl={a.photoUrl}
+                  verified={a.verified}
                   size={32}
                 />
                 <span className="flex-1 text-label-md text-contrast">

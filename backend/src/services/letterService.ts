@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { Prisma, RecommendationLetter } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { addedTotals, hoursText, sinceDate } from './pointsService';
@@ -154,7 +155,7 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
   if (query.clubId) await requireManagedClub(access, query.clubId);
   const rows = await prisma.recommendationLetter.findMany({
     where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.status ? { status: query.status } : {}) },
-    include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
     take: 200,
   });
@@ -163,7 +164,7 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
     items: rows.map((r) => ({
       ...letterView(r),
       clubId: r.clubId,
-      volunteer: { userId: r.userId, name: r.user.profile?.name ?? r.user.email ?? 'Volunteer', email: r.user.email, phone: r.user.phone, photoUrl: r.user.profile?.imageUrl ?? null },
+      volunteer: { userId: r.userId, name: r.user.profile?.name ?? r.user.email ?? 'Volunteer', email: r.user.email, phone: r.user.phone, photoUrl: r.user.profile?.imageUrl ?? null, verified: isVerified(r.user) },
       canReview: r.status === 'WAITING' && canSign(access, r.clubId),
     })),
   };

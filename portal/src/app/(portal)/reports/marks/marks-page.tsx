@@ -305,7 +305,12 @@ function contribution(marks: ReportMarks, stars: number, rating: number) {
 function Person({ m }: { m: Member }) {
   return (
     <div className="flex items-center gap-3">
-      <VolunteerAvatar name={m.name} photoUrl={m.imageUrl} size={36} />
+      <VolunteerAvatar
+        name={m.name}
+        photoUrl={m.imageUrl}
+        verified={m.verified}
+        size={36}
+      />
       <div>
         <p className="text-body-md-strong text-contrast">{m.name}</p>
         <p className="text-body-sm text-muted-foreground">{m.title}</p>

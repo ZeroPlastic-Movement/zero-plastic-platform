@@ -1,5 +1,6 @@
 import { Prisma, Project } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { attendedMinutes } from './participationService';
@@ -218,7 +219,7 @@ const count = <T>(list: T[], v: T) => list.filter((x) => x === v).length;
 
 /** "Volunteer activity": the 5 latest RSVPs, check-ins, gems granted, certificates and joins in the month. */
 async function clubActivity(clubId: string, month: Month) {
-  const name = { select: { profile: { select: { name: true, imageUrl: true } } } };
+  const name = { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } as const;
   const [rsvps, checkIns, gems, joins] = await Promise.all([
     prisma.rsvp.findMany({
       where: { status: 'GOING', updatedAt: inMonth(month), project: { clubId, status: 'APPROVED' } },
@@ -251,8 +252,8 @@ async function clubActivity(clubId: string, month: Month) {
     orderBy: { issuedAt: 'desc' },
     take: 5,
   });
-  type U = { profile: { name: string | null; imageUrl: string | null } | null };
-  const who = (u: U) => ({ name: u.profile?.name ?? 'Volunteer', photoUrl: u.profile?.imageUrl ?? null });
+  type U = Prisma.UserGetPayload<typeof name>;
+  const who = (u: U) => ({ name: u.profile?.name ?? 'Volunteer', photoUrl: u.profile?.imageUrl ?? null, verified: isVerified(u) });
   const items = [
     ...rsvps.map((r) => ({ ...who(r.user), at: r.updatedAt, text: `RSVP'd to ${r.project.title ?? 'a project'}` })),
     ...checkIns.map((a) => ({ ...who(a.user), at: a.checkedInAt, text: `Checked in to ${a.project.title ?? 'a project'}` })),

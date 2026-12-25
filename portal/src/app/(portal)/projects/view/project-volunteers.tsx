@@ -226,6 +226,7 @@ export function ProjectVolunteers({
                       <VolunteerAvatar
                         name={v.name}
                         photoUrl={v.imageUrl}
+                        verified={v.verified}
                         size={36}
                       />
                       <div className="min-w-0">

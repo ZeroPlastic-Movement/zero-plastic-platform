@@ -87,7 +87,7 @@ export function CommitteeCard({
         <ul className="mt-3 divide-y">
           {committee.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-3">
-              <VolunteerAvatar name={r.name} photoUrl={r.photoUrl} size={36} />
+              <VolunteerAvatar name={r.name} photoUrl={r.photoUrl} verified={r.verified} size={36} />
               <div className="min-w-0 flex-1">
                 <p className="text-body-md-strong text-contrast">{r.title}</p>
                 <p className="text-body-sm text-muted-foreground">
