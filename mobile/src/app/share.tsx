@@ -8,7 +8,7 @@ import { colors, radius, space } from '@/lib/theme';
 import type { ShareInfo } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
-const PICTURE_W = 240;
+const PICTURE_W = 216;
 
 // Share a picture (level, hours, start) on LinkedIn: check the text, then post from LinkedIn.
 export default function ShareScreen() {
@@ -38,6 +38,10 @@ export default function ShareScreen() {
       footer={
         card && !picture.failed ? (
           <BottomBar>
+            {/* Always in view: without this step the post has no text. */}
+            <Txt center style={{ marginBottom: space(3) }}>
+              We copy your text. Choose LinkedIn, then press and hold in your post and tap Paste.
+            </Txt>
             <Button label="Share on LinkedIn" icon={<Icon name="linkedin" size={18} color={colors.primaryForeground} />} loading={busy} disabled={!picture.uri} onPress={send} />
             <Button kind="ghost" label="Save, or share in another app" disabled={!picture.uri || busy} onPress={send} style={{ marginTop: space(1) }} />
           </BottomBar>
@@ -61,7 +65,6 @@ export default function ShareScreen() {
           {card ? (
             <>
               <Field label="Your post" value={text} onChangeText={setEdited} multiline scrollEnabled maxLength={3000} hint="You can change this text." style={{ height: 210 }} />
-              <Txt>We copy this text for you. Choose LinkedIn in the menu, then press and hold in your post and tap Paste.</Txt>
               <Button
                 kind="ghost"
                 small
