@@ -44,15 +44,14 @@ describe('old app marks', () => {
     // First project before registration: that day counts. Sri Lankan 09:00 is 03:30 UTC.
     expect(a.volunteers[1].since?.toISOString()).toBe('2024-02-01T03:30:00.000Z');
     expect(a.volunteers[0].since?.toISOString()).toBe('2024-01-10T05:00:00.000Z');
-    // Two people at most in each: none of these projects counts.
-    expect(archiveSummary(a)).toMatchObject({ withHistory: 2, marks: 0, oldAppMarks: 4330, noCheckOut: { entries: 1, volunteers: 1, marksAdded: 100 }, notCounted: { projects: 3, volunteers: 2, marks: 4430 }, needsCheck: 0 });
+    // Small projects count, so nobody has less than the old app showed.
+    expect(archiveSummary(a)).toMatchObject({ withHistory: 2, marks: 4430, oldAppMarks: 4330, noCheckOut: { entries: 1, volunteers: 1, marksAdded: 100 }, notCounted: { projects: 0, volunteers: 0, marks: 0 } });
   });
 
-  it('leaves out test projects and projects with fewer than 4 people', () => {
-    expect(leftOut({ name: 'Beach day', people: 4 })).toBeNull();
-    expect(leftOut({ name: 'Beach day', people: 3 })).toBe('FEW_PEOPLE');
-    for (const name of ['Test Event', 'app testing', 'TEST 2']) expect(leftOut({ name, people: 50 })).toBe('TEST');
-    for (const name of ['Quiz contest', 'Latest news walk', 'Greatest clean-up']) expect(leftOut({ name, people: 50 })).toBeNull();
+  it('leaves out test projects, and counts small ones', () => {
+    expect(leftOut({ name: null })).toBeNull();
+    for (const name of ['Test Event', 'app testing', 'TEST 2']) expect(leftOut({ name })).toBe('TEST');
+    for (const name of ['Quiz contest', 'Latest news walk', 'Greatest clean-up']) expect(leftOut({ name })).toBeNull();
 
     // People count whether they checked in or got marks by hand. A test project's date isn't "Volunteer since".
     const a = buildArchive({

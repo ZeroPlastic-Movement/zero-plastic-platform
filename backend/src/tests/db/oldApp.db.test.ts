@@ -23,7 +23,7 @@ function dump() {
       // Fill the projects up to the 4 people they need.
       ...FILLERS.map((id) => oldUser(id, 'Filler', `Person${id}`, `filler${id}@example.org`, `77500000${id - 100}`)),
     ],
-    projects: [oldProject(10, 'Beach clean-up', '2023-08-01'), oldProject(11, 'Pen bin', '2024-03-01'), oldProject(12, 'River day', '2024-05-01'), oldProject(13, 'Test event', '2022-01-01'), oldProject(14, 'Small walk', '2024-06-01')],
+    projects: [oldProject(10, 'Beach clean-up', '2023-08-01'), oldProject(11, 'Pen bin', '2024-03-01'), oldProject(12, 'River day', '2024-05-01'), oldProject(13, 'Test event', '2022-01-01'), oldProject(14, 'Test walk', '2024-06-01')],
     attendance: [
       { projectId: 10, userId: 1, state: 2, marks: 100, inAt: '2023-08-01 09:00:00', outAt: '2023-08-01 11:00:00' },
       { projectId: 11, userId: 1, state: 1, marks: null, inAt: '2024-03-01 09:00:00', outAt: null },
@@ -227,10 +227,10 @@ describeDb('Old app history (database)', () => {
     await goLive().expect(200);
     const tab = await request(app).get(`/portal/volunteers/${v.id}/old-app`).set(president).expect(200);
     const why = Object.fromEntries(tab.body.records[0].entries.map((e: { project: string; notCounted: string | null }) => [e.project, e.notCounted]));
-    expect(why).toEqual({ 'Beach clean-up': null, 'Pen bin': null, 'River day': null, 'Small walk': 'FEW_PEOPLE', 'Test event': 'TEST' });
+    expect(why).toEqual({ 'Beach clean-up': null, 'Pen bin': null, 'River day': null, 'Test walk': 'TEST', 'Test event': 'TEST' });
     expect((await request(app).get('/portal/old-app/projects').set(coordinator)).status).toBe(403);
     const list = await request(app).get('/portal/old-app/projects').set(admin).expect(200);
-    expect(list.body.items.find((p: { id: number }) => p.id === 14)).toMatchObject({ people: 1, marks: 50, counted: false, leftOut: 'FEW_PEOPLE' });
+    expect(list.body.items.find((p: { id: number }) => p.id === 14)).toMatchObject({ people: 1, marks: 50, counted: false, leftOut: 'TEST' });
     const decide = (id: number, counted: boolean, who = admin) => request(app).put(`/portal/old-app/projects/${id}`).set(who).send({ counted, reason: 'Checked with the club' });
     expect((await decide(14, true, director)).status).toBe(403);
     expect((await decide(999, true)).status).toBe(404);

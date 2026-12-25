@@ -692,7 +692,7 @@ export interface OldAppEntry {
   needsCheck: boolean;
   duplicate: boolean;
   /** Why its project doesn't count. Null: it counts. */
-  notCounted: "TEST" | "FEW_PEOPLE" | "DECIDED" | null;
+  notCounted: "TEST" | "DECIDED" | null;
   corrected: { at: string; reason: string | null } | null;
 }
 
@@ -749,7 +749,7 @@ export interface OldAppProjectRow {
   bothPeople: number;
   marks: number;
   counted: boolean;
-  leftOut: "TEST" | "FEW_PEOPLE" | null;
+  leftOut: "TEST" | null;
   decided: { at: string; reason: string | null } | null;
 }
 

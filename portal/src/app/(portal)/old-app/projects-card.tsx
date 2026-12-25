@@ -61,9 +61,8 @@ export function ProjectsCard({ onChange }: { onChange: () => void }) {
     <section className="space-y-3">
       <h2 className="text-heading-sm text-contrast">Old projects</h2>
       <p className="text-body-md text-muted-foreground">
-        Test projects, and projects where fewer than 4 people took part,
-        don&apos;t count. You can put one back if it was real, or leave out one
-        that wasn&apos;t.
+        Test projects don&apos;t count. You can put one back if it was real, or
+        leave out one that wasn&apos;t.
       </p>
       <FormError message={error} />
       {!items ? (

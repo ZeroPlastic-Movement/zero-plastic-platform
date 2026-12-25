@@ -205,7 +205,7 @@ function Totals({ s }: { s: OldAppSummary }) {
     ...(s.notCounted
       ? ([
           [
-            "Left out (test or under 4 people)",
+            "Left out (test projects)",
             `${fmt(s.notCounted.marks)} (${count(s.notCounted.projects, "project")}, ${count(s.notCounted.volunteers, "Volunteer")})`,
           ],
         ] as [string, string][])

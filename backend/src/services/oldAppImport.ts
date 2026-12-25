@@ -43,7 +43,7 @@ export interface BuiltProject {
   marks: number;
   people: number;
   bothPeople: number;
-  leftOut: 'TEST' | 'FEW_PEOPLE' | null;
+  leftOut: 'TEST' | null;
 }
 export interface BuiltEntry {
   volunteerId: number;
@@ -59,14 +59,11 @@ export interface BuiltEntry {
   needsCheck: boolean;
 }
 
-/** A project counts from this many people. Fewer looks like a trial or a mistake. */
-export const MIN_PEOPLE = 4;
 const TEST_NAME = /\btest(s|ing)?\b/i;
 
-/** Why a project's marks don't count, or null. `people`: checked in, or got marks by hand. */
-export function leftOut(p: { name: string | null; people: number }): BuiltProject['leftOut'] {
-  if (p.name && TEST_NAME.test(p.name)) return 'TEST';
-  return p.people < MIN_PEOPLE ? 'FEW_PEOPLE' : null;
+/** Why a project's marks don't count, or null. Small projects do count (docs/DECISIONS.md). */
+export function leftOut(p: { name: string | null }): BuiltProject['leftOut'] {
+  return p.name && TEST_NAME.test(p.name) ? 'TEST' : null;
 }
 
 /** Hand-added marks above this for one project look like a total of several projects. */
@@ -220,7 +217,7 @@ export function archiveSummary(a: Archive) {
     // What the old app itself had: marks for checking out plus marks added by hand.
     oldAppMarks: sum(a.entries.map((e) => e.attendedMarks + e.handMarks)),
     marks: sum(counted.map((e) => e.marks)),
-    // Test projects and projects with too few people. (Projects nobody was in aren't listed.)
+    // Test projects. (Those nobody was in aren't listed.)
     notCounted: { projects: new Set(dropped.map((e) => e.projectId)).size, volunteers: new Set(dropped.map((e) => e.volunteerId)).size, marks: sum(dropped.map((e) => e.marks)) },
     noCheckOut: { entries: noOut.length, volunteers: new Set(noOut.map((e) => e.volunteerId)).size, marksAdded: sum(noOut.map((e) => e.marks - e.handMarks)) },
     levels: { certified: over(500), hero: over(1000), superHero: over(2000), legendary: over(3000) },
