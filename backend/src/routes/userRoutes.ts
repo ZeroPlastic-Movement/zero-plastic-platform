@@ -5,6 +5,7 @@ import { Router } from 'express';
 import * as userController from '../controllers/userController';
 import * as points from '../controllers/pointsController';
 import * as awards from '../controllers/awardsController';
+import * as share from '../controllers/shareController';
 import * as rewards from '../controllers/rewardController';
 import * as oldApp from '../controllers/oldAppController';
 import { letterRequestSchema, monthAwardsQuerySchema, nominationSchema } from '../utils/schemas';
@@ -20,6 +21,7 @@ import {
   founderMessageSchema,
   inviteCodeSchema,
   oldAppAskSchema,
+  shareSeenSchema,
   myProjectsQuerySchema,
   leaderboardQuerySchema,
 } from '../utils/schemas';
@@ -42,6 +44,10 @@ router.get('/me/positions', authenticate, positionsCtl.mine);
 // Invite a friend (gems when they finish signing up), my projects, leaderboards.
 router.get('/me/invite', authenticate, activity.myInvite);
 router.get('/me/public-profile', authenticate, activity.myPublicProfile);
+// Pictures to share on LinkedIn: my level, my hours, when I started, and the pop-up at a new level.
+router.get('/me/share', authenticate, share.mine);
+router.post('/me/share/seen', authenticate, validateBody(shareSeenSchema), share.seen);
+router.get('/me/share/:card/picture', authenticate, share.picture);
 router.post('/me/invite-code', authenticate, validateBody(inviteCodeSchema), activity.useInviteCode);
 router.get('/me/projects', authenticate, validateQuery(myProjectsQuerySchema), activity.myProjects);
 router.get('/me/leaderboards', authenticate, validateQuery(leaderboardQuerySchema), activity.leaderboards);

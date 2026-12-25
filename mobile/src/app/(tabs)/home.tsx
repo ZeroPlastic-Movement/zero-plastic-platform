@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AutoCheckOutPopup } from '@/components/AutoCheckOutPopup';
 import { ProjectCard } from '@/components/ProjectCard';
+import { ShareLevelPopup } from '@/components/ShareLevelPopup';
 import { WelcomeBonusPopup } from '@/components/WelcomeBonusPopup';
 import {
   Avatar,
@@ -29,7 +30,7 @@ import { openPdf } from '@/lib/download';
 import { isToday, num, time, timer } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
-import type { Gems, MyProjectItem, Notification, Points, Project } from '@/lib/types';
+import type { Gems, MyProjectItem, Notification, Points, Project, ShareInfo } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 // Home tab (Volunteer - Dashboard and its "today", "checked in" and "points approved" states).
@@ -42,18 +43,23 @@ export default function Home() {
   const upcoming = useApi<Project[]>('/projects', { when: 'UPCOMING' });
   const mine = useApi<{ items: MyProjectItem[] }>('/users/me/projects', { when: 'UPCOMING' });
   const notes = useApi<{ items: Notification[]; unread: number }>('/notifications');
+  const share = useApi<ShareInfo>('/users/me/share');
   const [closedNotes, setClosedNotes] = useState<string[]>([]);
   const [certClosed, setCertClosed] = useState(false);
   const [welcomeClosed, setWelcomeClosed] = useState(false);
   const welcome = !welcomeClosed && gems.data?.welcomeBonus?.showPopup ? gems.data.welcomeBonus : null;
   // One popup at a time: the welcome bonus first.
   const certPopup = !welcome && !!points.data?.certificate.showPopup && !certClosed;
+  const [shareClosed, setShareClosed] = useState<string | null>(null);
+  // After those two, and only once they are known, so it never comes up under another popup.
+  const sharePopup = !!gems.data && !!points.data && !welcome && !certPopup && !!share.data?.popup && share.data.popup.level !== shareClosed;
   const [downloading, setDownloading] = useState(false);
 
   const refreshing = points.refreshing || upcoming.refreshing;
   const refresh = () => {
     void reload();
     points.refresh();
+    share.refresh();
     gems.refresh();
     upcoming.refresh();
     mine.refresh();
@@ -96,6 +102,12 @@ export default function Home() {
     setWelcomeClosed(true);
     await api('/gems/welcome/seen', { method: 'POST' }).catch(() => {});
     if (seeWays) router.push('/gem-table');
+  }
+
+  async function closeSharePopup(level: string, shareNow: boolean) {
+    setShareClosed(level);
+    void api('/users/me/share/seen', { method: 'POST', body: { level } }).catch(() => {});
+    if (shareNow) router.push({ pathname: '/share', params: { card: 'level' } });
   }
 
   async function closeCertPopup() {
@@ -301,7 +313,8 @@ export default function Home() {
         <Button kind="ghost" label="Later" onPress={closeCertPopup} />
       </Popup>
       {welcome && <WelcomeBonusPopup gems={welcome.gems} onClose={closeWelcome} />}
-      {!welcome && !certPopup && <AutoCheckOutPopup />}
+      {sharePopup && <ShareLevelPopup share={share.data!} fallback={<AutoCheckOutPopup />} onClose={closeSharePopup} />}
+      {!welcome && !certPopup && !sharePopup && <AutoCheckOutPopup />}
     </Screen>
   );
 }
