@@ -1,11 +1,14 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { FeedIntro } from '@/components/FeedIntro';
 import { FeedNews } from '@/components/FeedNews';
 import { PersonPhoto } from '@/components/PersonPhoto';
 import { Button, ErrorState, H, Icon, ListSkeleton, Row, Screen, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { dayDate, num, shortDate } from '@/lib/format';
+import { useSession } from '@/lib/session';
+import { secure } from '@/lib/storage';
 import { colors, radius, space } from '@/lib/theme';
 import type { Feed as FeedData, FeedGroup } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -17,8 +20,44 @@ const openPerson = (id: string) => router.push({ pathname: '/person/[id]', param
 /** This year's projects need no year. */
 const when = (iso: string) => (new Date(iso).getFullYear() === new Date().getFullYear() ? dayDate(iso) : shortDate(iso));
 
+// The first time, each Volunteer agrees to the terms before the Feed opens.
+export default function FeedTab() {
+  const { me } = useSession();
+  const key = me ? `feed.agreed.${me.id}` : null;
+  const [agreed, setAgreed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!key) return;
+    let on = true;
+    secure
+      .get(key)
+      .then((v) => on && setAgreed(v === '1'))
+      .catch(() => on && setAgreed(false));
+    return () => {
+      on = false;
+    };
+  }, [key]);
+
+  if (agreed === null)
+    return (
+      <Screen>
+        <ListSkeleton rows={4} h={150} />
+      </Screen>
+    );
+  if (!agreed)
+    return (
+      <FeedIntro
+        onAgree={() => {
+          setAgreed(true);
+          if (key) void secure.set(key, '1').catch(() => undefined);
+        }}
+      />
+    );
+  return <Feed />;
+}
+
 // Feed tab: news, then the Volunteers you've met at projects, newest project first.
-export default function Feed() {
+function Feed() {
   const toast = useToast();
   const feed = useApi<FeedData>('/users/me/feed');
   // Pages after the first. Kept when the screen comes back into view, so your place in the list stays.
