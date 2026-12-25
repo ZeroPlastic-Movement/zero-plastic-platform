@@ -5,7 +5,7 @@ import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { pointsFor } from '../../services/participationService';
-import { describeDb, resetDatabase } from './helpers';
+import { describeDb, resetDatabase, useEarlierRules } from './helpers';
 
 type Auth = Record<string, string>;
 const MIN = 60 * 1000;
@@ -14,9 +14,9 @@ const PIN = { latitude: 6.838, longitude: 79.863 };
 
 describe('fixed project points', () => {
   it('gives the set number for any attended time, else 10 an hour', () => {
-    expect(pointsFor(45, { fixedPoints: 50 })).toBe(50);
-    expect(pointsFor(0, { fixedPoints: 50 })).toBe(0);
-    expect(pointsFor(60, { fixedPoints: null })).toBe(10);
+    expect(pointsFor(45, { markingPolicy: 1, fixedPoints: 50 })).toBe(50);
+    expect(pointsFor(0, { markingPolicy: 1, fixedPoints: 50 })).toBe(0);
+    expect(pointsFor(60, { markingPolicy: 1, fixedPoints: null })).toBe(10);
   });
 });
 
@@ -56,6 +56,7 @@ describeDb('Project points, check-in sites and district clubs (database)', () =>
       .send({ clubId: club.id, title: 'Beach', suggestedPoints: 40 })
       .expect(201);
     expect(draft.body.suggestedPoints).toBe(40);
+    await useEarlierRules(draft.body.id);
     await prisma.project.update({
       where: { id: draft.body.id },
       data: { status: 'PENDING_REVIEW', startAt: new Date(Date.now() + 10 * DAY), durationMinutes: 120 },
@@ -74,7 +75,7 @@ describeDb('Project points, check-in sites and district clubs (database)', () =>
     const p = await prisma.project.create({
       data: {
         clubId: club.id, status: 'APPROVED', title: 'Coast clean-up', format: 'IN_PERSON', startAt: new Date(Date.now() - 10 * MIN),
-        durationMinutes: 180, locationName: 'Mount Lavinia', ...PIN, checkInRadiusM: 100, fixedPoints: 30, createdById: president.id,
+        durationMinutes: 180, locationName: 'Mount Lavinia', ...PIN, checkInRadiusM: 100, markingPolicy: 1, fixedPoints: 30, createdById: president.id,
         sites: { create: [{ name: 'Negombo beach', latitude: 7.21, longitude: 79.835, checkInRadiusM: 150 }] },
       },
     });

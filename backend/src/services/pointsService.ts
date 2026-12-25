@@ -96,6 +96,10 @@ type HistoryItem = {
   /** SUSPENDED: the project was suspended and these points were taken back (shown in red, not counted). */
   status: 'PENDING' | 'ADDED' | 'SUSPENDED';
   addedAt: Date | null;
+  /** Newer marks rules: the two parts of `points`, and the Volunteer's committee role and rating. Null: no split recorded. */
+  participation?: number | null;
+  contribution?: number | null;
+  committee?: { title: string; rating: number } | null;
   /** Why the project was suspended (SUSPENDED items only). */
   suspendReason?: string | null;
   /** Manual points: who gave them (portal only). */
@@ -108,13 +112,15 @@ export const OLD_APP_CLUB = 'Old app';
 
 /** Every project with its points: Added (report approved) and Pending (report not approved yet). */
 export async function historyItems(userId: string, now: Date): Promise<HistoryItem[]> {
-  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, fixedPoints: true, separateCheckOut: true, status: true, deletedAt: true, suspendReason: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
-  const [entries, atts, fixes] = await Promise.all([
+  const projectSelect = { id: true, title: true, startAt: true, durationMinutes: true, fixedPoints: true, markingPolicy: true, separateCheckOut: true, status: true, deletedAt: true, suspendReason: true, club: { select: { name: true } }, report: { select: { status: true } } } as const;
+  const [entries, atts, fixes, ratings] = await Promise.all([
     // REVERSED entries belong to suspended projects: still listed, in red.
     prisma.pointsEntry.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
     prisma.attendance.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
     prisma.attendanceFix.findMany({ where: { userId }, include: { project: { select: projectSelect } } }),
+    prisma.committeeRating.findMany({ where: { userId } }),
   ]);
+  const ratingBy = new Map(ratings.map((r) => [r.projectId, { title: r.title, rating: r.rating }]));
   const items: HistoryItem[] = entries.map((e) => ({
     id: e.projectId,
     kind: 'PROJECT',
@@ -127,6 +133,9 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
     points: Number(e.points),
     status: e.status === 'REVERSED' ? 'SUSPENDED' : 'ADDED',
     addedAt: e.addedAt,
+    participation: e.participation === null ? null : Number(e.participation),
+    contribution: e.contribution === null ? null : Number(e.contribution),
+    committee: e.contribution === null ? null : (ratingBy.get(e.projectId) ?? null),
     ...(e.status === 'REVERSED' ? { suspendReason: e.project.suspendReason } : {}),
   }));
   const done = new Set(entries.map((e) => e.projectId));
@@ -207,6 +216,10 @@ export function sinceDate(u: { createdAt: Date; volunteerSince: Date | null }) {
   return u.volunteerSince && u.volunteerSince < u.createdAt ? u.volunteerSince : u.createdAt;
 }
 
+function sumOf(items: HistoryItem[], points: (i: HistoryItem) => number) {
+  return round2(items.reduce((s, i) => s + points(i), 0));
+}
+
 function monthKey(d: Date | null) {
   if (!d) return 'unknown';
   // Sri Lanka time, so a late-evening project lands in the right month.
@@ -262,6 +275,14 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
     suspendedPoints,
     hours: round2(minutes / 60),
     projects: added.filter((i) => i.kind !== 'BONUS').length,
+    // Where the total comes from. `earlier` has no split: it was never recorded.
+    breakdown: {
+      participation: sumOf(added, (i) => i.participation ?? 0),
+      contribution: sumOf(added, (i) => i.contribution ?? 0),
+      extra: sumOf(added, (i) => (i.kind === 'BONUS' ? i.points : 0)),
+      earlierThisApp: sumOf(added, (i) => (i.kind === 'PROJECT' && i.participation == null ? i.points : 0)),
+      oldApp: sumOf(added, (i) => (i.kind === 'OLD_APP' ? i.points : 0)),
+    },
     volunteerSince: sinceDate(user),
     // Projects and marks from the old app, already counted in the totals above.
     oldApp: {

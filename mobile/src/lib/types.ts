@@ -86,6 +86,8 @@ export type Project = {
   separateCheckOut?: boolean;
   checkOutPoint?: { name: string | null; latitude: number | null; longitude: number | null; radiusM: number | null } | null;
   fixedPoints: number | null;
+  /** 2 = 1 mark a minute (projects from 25 Dec 2026). Missing on older API versions. */
+  markingPolicy?: number;
   causes: string[];
   skillsNeeded: string[];
   familyFriendly: boolean;
@@ -190,6 +192,8 @@ export type Points = {
   volunteerSince?: string;
   /** Projects and marks from the previous app, already counted in the totals. Missing on older API versions. */
   oldApp?: OldApp;
+  /** Where the total comes from. Missing on older API versions. */
+  breakdown?: { participation: number; contribution: number; extra: number; earlierThisApp: number; oldApp: number };
   history: {
     month: string;
     points: number;
@@ -205,6 +209,10 @@ export type Points = {
       points: number;
       status: 'PENDING' | 'ADDED' | 'SUSPENDED' | string;
       suspendReason?: string | null;
+      /** The two parts of `points`; null when no split was recorded. */
+      participation?: number | null;
+      contribution?: number | null;
+      committee?: { title: string; rating: number } | null;
     }[];
   }[];
 };

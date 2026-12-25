@@ -45,6 +45,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { usesMinuteMarks } from "@/lib/marks";
 import type {
   ClubListItem,
   District,
@@ -610,6 +611,7 @@ export function ProjectEditor() {
             draft={draft}
             set={set}
             errors={errors}
+            minuteMarks={!project || usesMinuteMarks(project)}
             approver={
               publishes
                 ? null
@@ -915,12 +917,15 @@ function StepDate({
   set,
   errors,
   approver,
+  minuteMarks,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
   errors: Errors;
   /** Who decides the points; null when the person publishes it themselves. */
   approver: string | null;
+  /** Projects from 25 Dec 2026: 1 mark a minute, no set number. */
+  minuteMarks: boolean;
 }) {
   return (
     <>
@@ -1098,25 +1103,36 @@ function StepDate({
         <FieldError message={errors.expectedParticipants} />
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="project-points">
-          {approver ? "Suggested points (Optional)" : "Points (Optional)"}
-        </Label>
-        <Input
-          id="project-points"
-          type="number"
-          min={1}
-          max={10000}
-          className="w-32"
-          value={draft.suggestedPoints}
-          onChange={(e) => set({ suggestedPoints: e.target.value })}
-        />
-        <p className="text-body-sm text-muted-foreground">
-          Points each Volunteer gets for taking part.
-          {approver ? ` The ${approver} decides the final number.` : ""} Leave
-          empty for the usual 10 points an hour.
-        </p>
-      </div>
+      {minuteMarks ? (
+        <div>
+          <p className="text-body-md-strong text-contrast">Marks</p>
+          <p className="mt-1 text-body-sm text-muted-foreground">
+            Volunteers get 1 mark for each minute they attend. The organizing
+            committee also gets contribution marks when the report is approved.
+            Online, only the organizing committee gets marks.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="project-points">
+            {approver ? "Suggested points (Optional)" : "Points (Optional)"}
+          </Label>
+          <Input
+            id="project-points"
+            type="number"
+            min={1}
+            max={10000}
+            className="w-32"
+            value={draft.suggestedPoints}
+            onChange={(e) => set({ suggestedPoints: e.target.value })}
+          />
+          <p className="text-body-sm text-muted-foreground">
+            Points each Volunteer gets for taking part.
+            {approver ? ` The ${approver} decides the final number.` : ""} Leave
+            empty for the usual 10 points an hour.
+          </p>
+        </div>
+      )}
 
       <DiscoverFields draft={draft} set={set} />
     </>

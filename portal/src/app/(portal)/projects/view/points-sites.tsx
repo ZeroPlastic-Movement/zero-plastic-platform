@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, errorMessage } from "@/lib/api";
 import { Checkbox } from "@/components/ui/checkbox";
+import { usesMinuteMarks } from "@/lib/marks";
 import type { District, PortalProject } from "@/lib/types";
 
 function Row({
@@ -39,6 +40,7 @@ function Row({
 }
 
 export function pointsText(p: PortalProject): string {
+  if (usesMinuteMarks(p)) return "1 mark a minute, plus committee ratings";
   if (p.fixedPoints != null) return `${p.fixedPoints} points each`;
   if (p.status === "PENDING_REVIEW" || p.status === "DRAFT") {
     return p.suggestedPoints != null
@@ -128,7 +130,7 @@ export function PointsAndSites({
       ) : null}
       <Row icon={AwardIcon} label="Points">
         {pointsText(p)}
-        {canChange && approved ? (
+        {canChange && approved && !usesMinuteMarks(p) ? (
           <button
             type="button"
             className="ml-2 text-body-sm text-link hover:underline"

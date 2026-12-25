@@ -60,9 +60,12 @@ function hours(minutes: number): string {
 export function ProjectVolunteers({
   projectId,
   clubId,
+  minuteMarks = false,
 }: {
   projectId: string;
   clubId: string | null;
+  /** Projects from 25 Dec 2026: 1 mark a minute. */
+  minuteMarks?: boolean;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -176,8 +179,9 @@ export function ProjectVolunteers({
       {ended ? (
         <p className="text-body-sm text-muted-foreground">
           Volunteers who forgot to check out are counted until the end time.
-          Hours count in 15-minute steps, and points (10 per hour) reach
-          Volunteers once the report is approved.
+          {minuteMarks
+            ? "Each minute is 1 mark. Marks reach Volunteers once the report is approved."
+            : "Hours count in 15-minute steps, and points (10 per hour) reach Volunteers once the report is approved."}
         </p>
       ) : null}
 

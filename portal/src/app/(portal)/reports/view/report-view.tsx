@@ -8,6 +8,7 @@ import {
   ClockIcon,
   DownloadIcon,
   Share2Icon,
+  StarIcon,
   FileTextIcon,
   InfoIcon,
   MessageSquarePlusIcon,
@@ -241,9 +242,17 @@ export function ReportView() {
       <Button key="nc" variant="outline" onClick={() => setCommenting(true)}>
         Needs changes
       </Button>,
-      <Button key="ok" onClick={() => setDialog("approve")}>
-        Approve
-      </Button>,
+      page.marks ? (
+        <Button key="ok" asChild>
+          <Link href={`/reports/marks/?projectId=${projectId}`}>
+            Rate and approve
+          </Link>
+        </Button>
+      ) : (
+        <Button key="ok" onClick={() => setDialog("approve")}>
+          Approve
+        </Button>
+      ),
     );
   }
   // Report approved (design: Report Review 9): Share summary and Download PDF.
@@ -265,6 +274,15 @@ export function ReportView() {
     ]
       .filter(Boolean)
       .join("\n\n");
+    if (page.marks) {
+      actions.push(
+        <Button key="marks" variant="outline" asChild>
+          <Link href={`/reports/marks/?projectId=${projectId}`}>
+            <StarIcon /> Marks
+          </Link>
+        </Button>,
+      );
+    }
     actions.push(
       <Button
         key="share"
@@ -349,7 +367,7 @@ export function ReportView() {
     banner = {
       tone: "bg-success-light text-success",
       icon: <CircleCheckIcon className="size-5 shrink-0" />,
-      text: `Report approved on ${day(r.approvedAt)}. Points were released to the Volunteers who attended.`,
+      text: `Report approved on ${day(r.approvedAt)}. ${page.marks ? "Marks were given to the Volunteers who attended and to the committee." : "Points were released to the Volunteers who attended."}`,
     };
   }
 

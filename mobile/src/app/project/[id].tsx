@@ -186,7 +186,8 @@ export default function ProjectScreen() {
   const att = p.myAttendance;
   const checkedIn = !!att?.checkedInAt && !att.checkedOutAt;
   const checkedOut = !!att?.checkedOutAt;
-  const fullPoints = p.fixedPoints ?? Math.round((p.durationMinutes / 60) * 10);
+  const minuteMarks = (p.markingPolicy ?? 1) >= 2;
+  const fullPoints = minuteMarks ? p.durationMinutes : p.fixedPoints ?? Math.round((p.durationMinutes / 60) * 10);
   const joinOpen = online && going && !!p.joinOpensAt && now >= new Date(p.joinOpensAt).getTime() && !ended;
 
   // ---- bottom bar ----
@@ -454,7 +455,11 @@ export default function ProjectScreen() {
                 </Txt>
               </Row>
               <Txt v="bodySm" style={{ marginTop: 4 }}>
-                {online ? 'Online projects give points to the organising team only' : p.fixedPoints ? `Set by the ${p.isNational ? 'national team' : 'District Director'}` : 'For the full duration (10 per hour)'}
+                {online
+                  ? 'Online projects give points to the organising team only'
+                  : minuteMarks
+                    ? 'For the full duration (1 per minute)'
+                    : p.fixedPoints ? `Set by the ${p.isNational ? 'national team' : 'District Director'}` : 'For the full duration (10 per hour)'}
               </Txt>
             </View>
           </Card>

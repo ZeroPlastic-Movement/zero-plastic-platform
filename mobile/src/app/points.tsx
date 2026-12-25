@@ -2,14 +2,48 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { OldAppHistory } from '@/components/OldAppHistory';
-import { Banner, Button, Card, Empty, ErrorState, Icon, ListSkeleton, ProgressBar, Row, Screen, SectionLabel, Segmented, Tag, TopBar, Txt, useToast } from '@/components/ui';
+import { Banner, Button, Card, Empty, ErrorState, Icon, type IconName, ListSkeleton, ProgressBar, Row, Screen, SectionLabel, Segmented, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { openPdf } from '@/lib/download';
 import { duration, monthLabel, num, shortDate } from '@/lib/format';
 import { colors, space } from '@/lib/theme';
 import type { Points } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
-// Points and levels (Journey 6): Levels tab and History tab.
+/** One line of "Where they come from". */
+function Part({ icon, title, body, value }: { icon: IconName; title: string; body: string; value: number }) {
+  return (
+    <Row gap={3} style={{ paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border }}>
+      <Icon name={icon} size={22} color={colors.success} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Txt v="bodyLgStrong" color={colors.contrast}>
+          {title}
+        </Txt>
+        <Txt v="bodySm" color={colors.mutedForeground}>
+          {body}
+        </Txt>
+      </View>
+      <Txt v="headingSm" color={colors.contrast}>
+        {num(value)}
+      </Txt>
+    </Row>
+  );
+}
+
+function Breakdown({ b }: { b: NonNullable<Points['breakdown']> }) {
+  const earlier = b.oldApp + b.earlierThisApp;
+  const from = b.oldApp && b.earlierThisApp ? `. ${num(b.oldApp)} from the old app, ${num(b.earlierThisApp)} from this app` : b.oldApp ? ', from the old app' : '';
+  return (
+    <>
+      <SectionLabel>Where they come from</SectionLabel>
+      <Part icon="clock" title="Participation marks" body="1 minute at a project = 1 mark" value={b.participation} />
+      <Part icon="star" title="Contribution marks" body="For your work on organizing committees" value={b.contribution} />
+      {b.extra ? <Part icon="plus-circle" title="Extra marks" body="Added by hand by your Coordinator or above" value={b.extra} /> : null}
+      {earlier ? <Part icon="archive" title="Earlier marks" body={`Kept exactly as recorded${from}`} value={earlier} /> : null}
+    </>
+  );
+}
+
+// My Volunteer Marks (Journey 6): Marks tab and History tab.
 export default function PointsScreen() {
   const toast = useToast();
   const [tab, setTab] = useState<'LEVELS' | 'HISTORY'>(useLocalSearchParams<{ tab?: string }>().tab === 'history' ? 'HISTORY' : 'LEVELS');
@@ -18,12 +52,12 @@ export default function PointsScreen() {
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
-      <TopBar title="Points and levels" />
+      <TopBar title="My Volunteer Marks" />
       <Segmented
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'LEVELS', label: 'Levels' },
+          { value: 'LEVELS', label: 'Marks' },
           { value: 'HISTORY', label: 'History' },
         ]}
       />
@@ -36,13 +70,13 @@ export default function PointsScreen() {
         <>
           <Card>
             <Txt v="labelCard" color={colors.contrast}>
-              YOUR LEVEL
-            </Txt>
-            <Txt v="headingLg" color={colors.contrast} style={{ marginTop: space(2) }}>
-              {p.level.name}
+              TOTAL MARKS
             </Txt>
             <Txt v="displayMd" color={colors.contrast} style={{ marginTop: space(2) }}>
-              {num(p.points)} <Txt v="bodyLg">points</Txt>
+              {num(p.points)}
+            </Txt>
+            <Txt v="bodyLgStrong" color={colors.contrast} style={{ marginTop: space(1) }}>
+              {p.level.name}
             </Txt>
             {p.nextLevel ? (
               <>
@@ -50,7 +84,7 @@ export default function PointsScreen() {
                   <ProgressBar percent={(p.points / p.nextLevel.min) * 100} track={colors.surface} />
                 </View>
                 <Txt v="bodySm">
-                  {num(p.nextLevel.pointsToGo)} points to {p.nextLevel.name}
+                  {num(p.nextLevel.pointsToGo)} marks to {p.nextLevel.name}
                 </Txt>
               </>
             ) : null}
@@ -60,10 +94,11 @@ export default function PointsScreen() {
               </Txt>
             )}
           </Card>
-          <Row gap={3} style={{ marginTop: space(3) }}>
+          {p.breakdown ? <Breakdown b={p.breakdown} /> : null}
+          <Row gap={3} style={{ marginTop: space(5) }}>
             <Card tone="white" style={{ flex: 1 }}>
               <Txt v="labelCard" color={colors.contrast}>
-                HOURS
+                VERIFIED HOURS
               </Txt>
               <Txt v="headingLg" color={colors.contrast} style={{ marginTop: space(2) }}>
                 {num(p.hours)}
@@ -87,8 +122,8 @@ export default function PointsScreen() {
                   {p.certificate.unlocked
                     ? 'Your certificate is ready'
                     : p.certificate.withdrawn
-                      ? `Withdrawn: back at ${num(p.certificate.points)} points`
-                      : `Unlocks at ${num(p.certificate.points)} points`}
+                      ? `Withdrawn: back at ${num(p.certificate.points)} marks`
+                      : `Unlocks at ${num(p.certificate.points)} marks`}
                 </Txt>
                 {p.certificate.number ? (
                   <Txt v="bodySm" color={colors.mutedForeground}>
@@ -125,21 +160,21 @@ export default function PointsScreen() {
               <Txt v="bodyLgStrong" color={colors.contrast} style={{ flex: 1 }}>
                 {l.name}
               </Txt>
-              <Txt v="bodyMd">{l.min === 0 ? 'Start' : `${num(l.min)}${l.key === 'LEGENDARY' ? '+' : ''} points`}</Txt>
+              <Txt v="bodyMd">{l.min === 0 ? 'Start' : `${num(l.min)}${l.key === 'LEGENDARY' ? '+' : ''} marks`}</Txt>
             </Row>
           ))}
         </>
       ) : p.history.length === 0 && p.oldApp?.items.length ? null : p.history.length === 0 ? (
         <Empty
           icon="star"
-          title="No points yet"
-          body="Join a project to earn points. Points are added after your leader’s report is reviewed."
+          title="No marks yet"
+          body="Join a project to earn marks. Marks are added after your leader’s report is reviewed."
           action={<Button kind="outline" label="Find a project" onPress={() => router.push('/(tabs)/projects')} />}
         />
       ) : (
         p.history.map((m) => (
           <View key={m.month}>
-            <SectionLabel right={<Txt v="bodyMdStrong" color={colors.contrast}>{num(m.points)} pts</Txt>}>{monthLabel(m.month)}</SectionLabel>
+            <SectionLabel right={<Txt v="bodyMdStrong" color={colors.contrast}>{num(m.points)} marks</Txt>}>{monthLabel(m.month)}</SectionLabel>
             {m.items.map((it) => (
               <Row key={it.id} gap={3} style={{ paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.border }}>
                 <View style={{ flex: 1, gap: 4 }}>
@@ -150,10 +185,17 @@ export default function PointsScreen() {
                     {shortDate(it.date)} · {it.clubName}
                     {it.minutes ? ` · ${duration(it.minutes)}` : ''}
                   </Txt>
+                  {it.participation != null ? (
+                    <Txt v="bodySm">
+                      {num(it.participation)} participation
+                      {it.contribution ? ` + ${num(it.contribution)} contribution` : ''}
+                      {it.contribution && it.committee ? ` (${it.committee.title}, ${it.committee.rating}/5)` : ''}
+                    </Txt>
+                  ) : null}
                   {it.reason ? <Txt v="bodySm">{it.reason}</Txt> : null}
                   {it.status === 'SUSPENDED' ? (
                     <Txt v="bodySm" color={colors.error}>
-                      Project suspended, points taken back{it.suspendReason ? `: ${it.suspendReason}` : ''}
+                      Project suspended, marks taken back{it.suspendReason ? `: ${it.suspendReason}` : ''}
                     </Txt>
                   ) : null}
                 </View>

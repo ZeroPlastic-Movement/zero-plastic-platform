@@ -101,6 +101,9 @@ import {
   moveVolunteerSchema,
   listReportsQuerySchema,
   reportFieldsSchema,
+  approveReportSchema,
+  marksDraftSchema,
+  correctMarksSchema,
   sendBackSchema,
   fixAttendanceSchema,
   highlightSchema,
@@ -285,7 +288,9 @@ router.get(`${project}/report/pdf`, authenticatePortal, reports.pdf);
 router.put(`${project}/report`, authenticatePortal, validateBody(reportFieldsSchema), reports.save);
 router.post(`${project}/report/submit`, authenticatePortal, reports.submit);
 router.post(`${project}/report/send-back`, authenticatePortal, validateBody(sendBackSchema), reports.sendBack);
-router.post(`${project}/report/approve`, authenticatePortal, reports.approve);
+router.post(`${project}/report/approve`, authenticatePortal, validateBody(approveReportSchema), reports.approve);
+router.put(`${project}/report/marks`, authenticatePortal, validateBody(marksDraftSchema), reports.saveMarks);
+router.post(`${project}/report/marks/correct`, authenticatePortal, validateBody(correctMarksSchema), reports.correctMarks);
 router.put(`${project}/attendance/:userId`, authenticatePortal, validateBody(fixAttendanceSchema), reports.fixAttendance);
 router.put(`${project}/feedback/:feedbackId`, authenticatePortal, validateBody(highlightSchema), reports.highlight);
 

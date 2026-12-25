@@ -289,6 +289,8 @@ export interface PortalProject {
   /** Points each Volunteer gets: suggested by the creator, set by the District Director. Null = 10 an hour. */
   suggestedPoints?: number | null;
   fixedPoints?: number | null;
+  /** Marks rules the project was created with. 2 = 1 mark a minute plus committee ratings (from 25 Dec 2026). */
+  markingPolicy?: number;
   latestReview: ProjectReview | null;
   datePassed: boolean;
   daysToEvent: number | null;
@@ -447,6 +449,57 @@ export interface ReportFeedback {
   createdAt: string;
 }
 
+export interface ReportMarks {
+  marksPerStar: number;
+  maxStars: number;
+  stars: number | null;
+  confirmedAt: string | null;
+  canRate: boolean;
+  canCorrect: boolean;
+  /** Why this reviewer can't give the marks. */
+  blocked: string | null;
+  participation: {
+    volunteers: number;
+    minutes: number;
+    marks: number;
+    userIds: string[];
+  };
+  committee: {
+    userId: string;
+    name: string;
+    imageUrl: string | null;
+    title: string;
+    participation: number;
+    rating: number | null;
+    contribution: number;
+  }[];
+  history: MarksEvent[];
+}
+
+export interface MarksEvent {
+  type: string;
+  at: string;
+  by: string | null;
+  data: {
+    volunteers?: number;
+    points?: number;
+    stars?: number;
+    participation?: number;
+    contribution?: number;
+    reason?: string;
+    starsFrom?: number;
+    starsTo?: number;
+    changes?: {
+      userId: string;
+      name: string;
+      from: number;
+      to: number;
+      ratingFrom: number;
+      ratingTo: number;
+    }[];
+  } | null;
+}
+
 export interface ReportPage {
   project: {
     id: string;
@@ -473,8 +526,12 @@ export interface ReportPage {
   earlierComments: ReportComment[];
   attendance: {
     counts: ProjectVolunteers["counts"];
+    /** Attended time counts in steps of this many minutes. */
+    stepMinutes?: number;
     volunteers: ProjectVolunteerRow[];
   };
+  /** Stars, ratings and marks. Null for projects under the earlier rules. */
+  marks?: ReportMarks | null;
   feedback: {
     count: number;
     average: number | null;
@@ -543,6 +600,10 @@ export interface PointsHistoryItem {
   status: "PENDING" | "ADDED" | "SUSPENDED";
   addedAt: string | null;
   suspendReason?: string | null;
+  /** Newer marks rules: the two parts of `points`. Null when no split was recorded. */
+  participation?: number | null;
+  contribution?: number | null;
+  committee?: { title: string; rating: number } | null;
   /** Manual points: who gave them. */
   addedBy?: string | null;
 }
@@ -565,6 +626,14 @@ export interface PointsOverview {
     issuedAt: string | null;
     /** Withdrawn while points taken back keep the Volunteer under 500; back at 500. */
     withdrawn?: boolean;
+  };
+  /** Where the total comes from. */
+  breakdown?: {
+    participation: number;
+    contribution: number;
+    extra: number;
+    earlierThisApp: number;
+    oldApp: number;
   };
   history: { month: string; points: number; items: PointsHistoryItem[] }[];
   /** First record in the old app when there is one, else the sign-up here. */

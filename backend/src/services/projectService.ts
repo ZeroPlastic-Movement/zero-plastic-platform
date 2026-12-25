@@ -8,6 +8,7 @@ import { PortalAccess } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
+import { HOURLY_POLICY, policyOf } from './markingPolicy';
 import { reportStatuses } from './reportService';
 import { notifyVolunteers } from './notificationService';
 import { TIME_KINDS, calendarEvent, when } from './reminderService';
@@ -161,6 +162,7 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     sites: p.sites.map(siteView),
     suggestedPoints: p.suggestedPoints,
     fixedPoints: p.fixedPoints,
+    markingPolicy: p.markingPolicy,
     latestReview: p.reviews.length ? p.reviews[p.reviews.length - 1] : null,
     // Pending past its date: approve is disabled, only reject (DD journey 2, screen 8).
     datePassed: p.status === 'PENDING_REVIEW' && !!p.startAt && p.startAt <= now,
@@ -439,8 +441,9 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
 }
 
 /** Puts a project live in the app and tells whoever runs it and the Volunteers it's for. */
-async function publish(access: PortalAccess, project: ProjectDetail, fixedPoints: number | null, event: 'APPROVED' | 'PUBLISHED', now: Date) {
+async function publish(access: PortalAccess, project: ProjectDetail, points: number | null, event: 'APPROVED' | 'PUBLISHED', now: Date) {
   const projectId = project.id;
+  const fixedPoints = policyOf(project).allowsFixedPoints ? points : null;
   await prisma.$transaction(async (tx) => {
     // Only from the status that was checked, so a double click can't publish (and alert everyone) twice.
     const done = await tx.project.updateMany({
@@ -481,6 +484,7 @@ export async function setPoints(access: PortalAccess, projectId: string, fixedPo
   requireReviewer(access, project);
   const report = await prisma.projectReport.findUnique({ where: { projectId }, select: { status: true } });
   if (report?.status === 'APPROVED') throw new ConflictError('Points have already been added for this project.');
+  if (!policyOf(project).allowsFixedPoints) throw new ConflictError('This project gives 1 mark a minute, so a set number of points can’t be used.');
   await prisma.$transaction(async (tx) => {
     await tx.project.update({ where: { id: projectId }, data: { fixedPoints } });
     await record(tx, projectId, access.portalUserId, 'POINTS_SET', { fixedPoints });
@@ -751,8 +755,11 @@ export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = 
     // Trail: check out at the finish point.
     separateCheckOut: full.separateCheckOut,
     checkOutPoint: full.checkOutPoint,
-    // Points for attending: a set number, or null for 10 points an hour.
-    fixedPoints: full.fixedPoints,
+    // Points for attending: a set number, or null for pointsPerHour. App versions up to 2.0.2 don't know
+    // pointsPerHour and would show 10 an hour, so newer projects also send their full marks here.
+    fixedPoints: full.markingPolicy === HOURLY_POLICY || full.format === 'ONLINE' ? full.fixedPoints : (full.durationMinutes ?? 0),
+    markingPolicy: full.markingPolicy,
+    pointsPerHour: policyOf(full).pointsPerHour,
     expectedParticipants: full.expectedParticipants,
     causes: full.causes,
     skillsNeeded: full.skillsNeeded,

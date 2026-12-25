@@ -4,6 +4,7 @@ import { rsvpConfirmed } from './reminderService';
 import { PortalAccess } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
 import { ProjectScope, isProjectLeader } from './projectAccess';
+import { policyOf } from './markingPolicy';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 
 // RSVP and event day (plan section 2, build step 4).
@@ -15,9 +16,8 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError
 export const CHECK_IN_OPENS_MIN = 30;
 /** "Join now" for online projects unlocks this long before the start. */
 export const JOIN_OPENS_MIN = 15;
-/** Points: 10 per hour attended, counted in 15-minute steps (decided 2026-12-19). */
-export const POINTS_PER_HOUR = 10;
-const STEP_MIN = 15;
+/** Checking out this close to the end counts as staying to the end. */
+const NEAR_END_MIN = 15;
 const MIN = 60 * 1000;
 /** Trail projects: check-out at the finish stays open this long after the end time (late walkers). */
 export const TRAIL_CHECK_OUT_GRACE_MIN = 120;
@@ -49,7 +49,7 @@ export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-type Clock = Pick<Project, 'startAt' | 'durationMinutes'> & { fixedPoints?: number | null; separateCheckOut?: boolean };
+type Clock = Pick<Project, 'startAt' | 'durationMinutes' | 'markingPolicy'> & { fixedPoints?: number | null; separateCheckOut?: boolean };
 
 /**
  * When the volunteer counts as checked out: their own check-out, or the end time if they forgot.
@@ -63,7 +63,7 @@ function effectiveCheckOut(project: Clock, att: Pick<Attendance, 'checkedOutAt'>
   return end && now >= end ? end : null;
 }
 
-/** Minutes inside the project window, rounded down to 15-minute steps. */
+/** Minutes inside the project window, rounded down to the step of the project's marks rules. */
 export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedInAt' | 'checkedOutAt'>, now = new Date()): number {
   const start = project.startAt;
   const end = endOf(project);
@@ -74,19 +74,22 @@ export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedIn
   const out = effectiveCheckOut(project, att, now) ?? now;
   const to = Math.min(out.getTime(), end.getTime());
   if (to <= from) return 0;
-  return Math.floor((to - from) / MIN / STEP_MIN) * STEP_MIN;
+  const step = policyOf(project).stepMinutes;
+  return Math.floor((to - from) / MIN / step) * step;
 }
 
 /**
- * 10 points an hour, unless the District Director set a number of points for the project.
+ * Points for time attended, by the project's marks rules: 1 a minute, or for projects from before 25 Dec 2026
+ * 10 an hour unless the District Director set a number of points for the project.
  * Volunteer points (= volunteer hours) come only from in-person projects: people who attend an
  * online webinar or seminar get none. Only its organizing committee earns (see reportService).
  */
-export function pointsFor(minutes: number, project?: { fixedPoints?: number | null; format?: Project['format'] | null }): number {
+export function pointsFor(minutes: number, project: { markingPolicy: number; fixedPoints?: number | null; format?: Project['format'] | null }): number {
   if (minutes <= 0) return 0;
-  if (project?.format === 'ONLINE') return 0;
-  if (project?.fixedPoints != null) return project.fixedPoints;
-  return Math.round((minutes / 60) * POINTS_PER_HOUR * 100) / 100;
+  if (project.format === 'ONLINE') return 0;
+  const policy = policyOf(project);
+  if (policy.allowsFixedPoints && project.fixedPoints != null) return project.fixedPoints;
+  return Math.round((minutes / 60) * policy.pointsPerHour * 100) / 100;
 }
 
 export function attendanceStatus(
@@ -359,7 +362,7 @@ export async function checkOut(userId: string, projectId: string, confirmEarly: 
   }
   const end = endOf(project);
   if (!end || now >= end) throw new ConflictError('This project has ended. You were checked out at the end time.');
-  const early = now < new Date(end.getTime() - STEP_MIN * MIN);
+  const early = now < new Date(end.getTime() - NEAR_END_MIN * MIN);
   if (early && !confirmEarly) throw new EarlyCheckOutError();
   await prisma.attendance.update({
     where: { id: att.id },

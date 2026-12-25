@@ -36,7 +36,15 @@ export const sendBack = asyncHandler(async (req, res) => {
 });
 
 export const approve = asyncHandler(async (req, res) => {
-  res.json(await reports.approveReport(await access(req), req.params.projectId));
+  res.json(await reports.approveReport(await access(req), req.params.projectId, req.body));
+});
+
+export const saveMarks = asyncHandler(async (req, res) => {
+  res.json(await reports.saveMarksDraft(await access(req), req.params.projectId, req.body));
+});
+
+export const correctMarks = asyncHandler(async (req, res) => {
+  res.json(await reports.correctReportMarks(await access(req), req.params.projectId, req.body));
 });
 
 export const fixAttendance = asyncHandler(async (req, res) => {

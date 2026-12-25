@@ -1,4 +1,5 @@
 import { districtClubName } from '../utils/sriLanka';
+import { HOURLY_POLICY } from './markingPolicy';
 import { currentTerm } from './positionService';
 import { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
@@ -228,8 +229,6 @@ export async function createDemoData(createdById: string) {
         longitude: 79.8449,
         checkInRadiusM: 200,
         expectedParticipants: 300,
-        suggestedPoints: 50,
-        fixedPoints: 50,
         lastSavedStep: 4,
         submittedAt: new Date(),
         approvedAt: new Date(),
@@ -316,7 +315,7 @@ async function createDemoProjects(
     expectedParticipants: 20,
     lastSavedStep: 4,
   };
-  const make = async (data: { clubId: string; title: string; description: string; startAt: Date; durationMinutes: number; status: 'APPROVED' | 'PENDING_REVIEW'; createdById: string; suggestedPoints?: number; fixedPoints?: number }) => {
+  const make = async (data: { clubId: string; title: string; description: string; startAt: Date; durationMinutes: number; status: 'APPROVED' | 'PENDING_REVIEW'; createdById: string; markingPolicy?: number }) => {
     const approved = data.status === 'APPROVED';
     return tx.project.create({
       data: {
@@ -391,6 +390,13 @@ async function createDemoProjects(
   await tx.attendance.createMany({
     data: [v1, v2].map((userId) => ({ projectId: reported.id, userId, checkedInAt: reportStart, checkedOutAt: new Date(reportStart.getTime() + 2 * HOUR), checkOutType: 'NORMAL' as const, distanceM: 30 })),
   });
+  await tx.projectRole.createMany({
+    data: [
+      { projectId: reported.id, userId: v1, title: 'Project head', createdById: ids.leaderId },
+      { projectId: reported.id, userId: v2, title: 'Logistics', createdById: ids.leaderId },
+      { projectId: reported.id, userId: v3, title: 'Design and media', createdById: ids.leaderId },
+    ],
+  });
   await tx.projectReport.create({
     data: {
       projectId: reported.id,
@@ -415,7 +421,6 @@ async function createDemoProjects(
   const soon = await make({
     clubId: ids.districtClubId, title: 'Demo: river bank clean-up (upcoming)', description: 'Demo project with RSVPs open.',
     startAt: new Date(now + 10 * 24 * HOUR), durationMinutes: 180, status: 'APPROVED', createdById: ids.leaderId,
-    suggestedPoints: 40, fixedPoints: 40,
   });
   // Held at two places: the main pin plus a second check-in point.
   await tx.checkInSite.create({
@@ -490,7 +495,7 @@ async function createDemoProjects(
   await make({
     clubId: ids.uniClubId, title: 'Demo: campus plastic audit (waiting for review)', description: 'Demo project for the District Director to review.',
     startAt: new Date(now + 12 * 24 * HOUR), durationMinutes: 120, status: 'PENDING_REVIEW', createdById: ids.coordinatorId,
-    suggestedPoints: 25,
+
   });
 
   // A draft the University Coordinator is still writing (reopens at step 2).
@@ -545,7 +550,7 @@ async function createDemoProjects(
   const doneStart = new Date(now - 12 * 24 * HOUR);
   const done = await make({
     clubId: ids.uniClubId, title: 'Demo: campus waste sorting (report approved)', description: 'Demo project with an approved report and points.',
-    startAt: doneStart, durationMinutes: 180, status: 'APPROVED', createdById: ids.coordinatorId,
+    startAt: doneStart, durationMinutes: 180, status: 'APPROVED', createdById: ids.coordinatorId, markingPolicy: HOURLY_POLICY,
   });
   const [u1, u2] = ids.uniVolunteers;
   await tx.rsvp.createMany({ data: [u1, u2].map((userId) => ({ projectId: done.id, userId, status: 'GOING' as const })) });
@@ -583,7 +588,7 @@ async function createDemoProjects(
   const campStart = new Date(now - 70 * 24 * HOUR);
   const camp = await make({
     clubId: ids.districtClubId, title: 'Demo: 3-day coastal clean-up camp', description: 'Demo project from earlier in the year, with points added.',
-    startAt: campStart, durationMinutes: 3 * 24 * 60, status: 'APPROVED', createdById: ids.leaderId,
+    startAt: campStart, durationMinutes: 3 * 24 * 60, status: 'APPROVED', createdById: ids.leaderId, markingPolicy: HOURLY_POLICY,
   });
   const campMinutes = [3120, 2460, 1440];
   const campers = ids.volunteers.slice(0, 3);

@@ -43,7 +43,7 @@ describeDb('Reports, review and points (database)', () => {
     const leader = await prisma.portalUser.findFirstOrThrow({ where: { email: 'lead@example.org' } });
     return prisma.project.create({
       data: {
-        clubId: club.id, status: 'APPROVED', title: 'Beach clean-up', format: 'IN_PERSON', startAt, durationMinutes: 180,
+        clubId: club.id, status: 'APPROVED', markingPolicy: 1, title: 'Beach clean-up', format: 'IN_PERSON', startAt, durationMinutes: 180,
         latitude: 6.838, longitude: 79.863, checkInRadiusM: 100, createdById: leader.id,
         partners: { create: [{ name: 'Local hotel', status: 'APPROVED' }] },
       },
@@ -190,7 +190,7 @@ describeDb('Reports, review and points (database)', () => {
     const start = new Date(Date.now() - 2 * DAY);
     const leader = await prisma.portalUser.findFirstOrThrow({ where: { email: 'lead@example.org' } });
     const p = await prisma.project.create({
-      data: { clubId: club.id, status: 'APPROVED', title: 'Plastic talk', format: 'ONLINE', meetingUrl: 'https://meet.example.org/x', startAt: start, durationMinutes: 90, createdById: leader.id },
+      data: { clubId: club.id, status: 'APPROVED', markingPolicy: 1, title: 'Plastic talk', format: 'ONLINE', meetingUrl: 'https://meet.example.org/x', startAt: start, durationMinutes: 90, createdById: leader.id },
     });
     const joined = await volunteer('joined@example.org');
     const speaker = await volunteer('speaker@example.org');

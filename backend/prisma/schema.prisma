@@ -208,6 +208,8 @@ model User {
   blacklistDistrictId String?                @db.Uuid
   projectRoles        ProjectRole[]
   bonusPoints         BonusPoints[]
+  committeeRatings    CommitteeRating[]
+  markTransactions    MarkTransaction[]
   founderMessages     FounderMessage[]
   gemAwards           GemAward[]
   projectReminders    ProjectReminder[]
@@ -767,6 +769,9 @@ model Project {
   // District Director sets it (or changes it) when approving. Null = 10 points an hour.
   suggestedPoints      Int?
   fixedPoints          Int?
+  // Which marks rules apply (services/markingPolicy.ts). Set when the project is created and never
+  // changed: a database trigger refuses it. 1 = 10 points an hour, 2 = 1 mark a minute plus contribution marks.
+  markingPolicy        Int                  @default(2)
   // Create flow: the step a draft reopens at (1 to 4).
   lastSavedStep        Int                  @default(1)
   rsvpClosed           Boolean              @default(false)
@@ -802,6 +807,9 @@ model Project {
   messages        ClubMessage[]
   points          PointsEntry[]
   committee       ProjectRole[]
+  marks           ProjectMarks?
+  committeeMarks  CommitteeRating[]
+  markRecords     MarkTransaction[]
   bonuses         BonusPoints[]
   sites           CheckInSite[]
   reminders       ProjectReminder[]
@@ -1065,6 +1073,9 @@ model PointsEntry {
   projectId String       @db.Uuid
   minutes   Int
   points    Decimal      @db.Decimal(8, 2)
+  // Marking policy 2 only: the two parts of `points`. Null on older entries, whose split was never recorded.
+  participation Decimal? @db.Decimal(8, 2)
+  contribution  Decimal? @db.Decimal(8, 2)
   status    PointsStatus @default(ADDED)
   addedAt   DateTime     @default(now())
 
@@ -1074,6 +1085,69 @@ model PointsEntry {
   @@unique([userId, projectId])
   @@index([userId, addedAt])
   @@map("points_entries")
+}
+
+// Marking policy 2: the reviewer's stars for a project (1 to 5) and each committee Volunteer's rating.
+// A draft until the report is approved (confirmedAt).
+model ProjectMarks {
+  projectId     String    @id @db.Uuid
+  stars         Int?
+  confirmedAt   DateTime?
+  confirmedById String?   @db.Uuid
+  updatedById   String    @db.Uuid
+  updatedAt     DateTime  @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_marks")
+}
+
+model CommitteeRating {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  userId    String   @db.Uuid
+  // Their roles at the time, kept even if the committee is edited later.
+  title     String
+  rating    Int
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("committee_ratings")
+}
+
+enum MarkTransactionKind {
+  PARTICIPATION
+  CONTRIBUTION
+  CORRECTION
+  REVERSAL // the project was suspended
+  RESTORE // the suspension was lifted
+}
+
+// Every change to marks under policy 2. Rows are only ever added: a trigger refuses updates, and
+// PARTICIPATION and CONTRIBUTION can exist once per Volunteer and project.
+model MarkTransaction {
+  id        String              @id @default(uuid()) @db.Uuid
+  projectId String              @db.Uuid
+  userId    String              @db.Uuid
+  kind      MarkTransactionKind
+  points    Decimal             @db.Decimal(8, 2)
+  minutes   Int?
+  stars     Int?
+  rating    Int?
+  reason    String?
+  actorId   String              @db.Uuid
+  createdAt DateTime            @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([userId])
+  @@map("mark_transactions")
 }
 
 // 500 points unlocks a PDF certificate. Issued once; the app shows a popup until seenAt is set.

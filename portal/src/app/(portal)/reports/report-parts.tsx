@@ -211,17 +211,21 @@ export function FixAttendanceDialog({
   projectId,
   row,
   durationMinutes,
+  stepMinutes = 15,
   onClose,
   onSaved,
 }: {
   projectId: string;
   row: ProjectVolunteerRow | null;
   durationMinutes: number;
+  stepMinutes?: number;
   onClose: () => void;
   onSaved: (page: ReportPage) => void;
 }) {
   const approver = useContext(ApproverContext);
   const [status, setStatus] = useState<FixStatus>("ATTENDED");
+  // Newer projects count each minute, so their time is typed in minutes; earlier ones in hours.
+  const unit = stepMinutes === 1 ? 1 : 60;
   const [hoursValue, setHoursValue] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -235,15 +239,15 @@ export function FixAttendanceDialog({
       current === "LEFT_EARLY" || current === "NO_SHOW" ? current : "ATTENDED",
     );
     setHoursValue(
-      String((row.minutes || durationMinutes) / 60).replace(/\.0+$/, ""),
+      String((row.minutes || durationMinutes) / unit).replace(/\.0+$/, ""),
     );
     setReason("");
   }
 
-  const minutes = Math.round(Number(hoursValue) * 60);
+  const minutes = Math.round(Number(hoursValue) * unit);
   const hoursOk =
     status === "NO_SHOW" ||
-    (Number.isFinite(minutes) && minutes >= 15 && minutes <= durationMinutes);
+    (Number.isFinite(minutes) && minutes >= stepMinutes && minutes <= durationMinutes);
   const ready = reason.trim().length >= 3 && hoursOk;
 
   async function save() {
@@ -309,19 +313,23 @@ export function FixAttendanceDialog({
           </RadioGroup>
           {status !== "NO_SHOW" ? (
             <div className="space-y-2">
-              <Label htmlFor="fix-hours">Hours attended</Label>
+              <Label htmlFor="fix-hours">
+                {unit === 1 ? "Minutes attended" : "Hours attended"}
+              </Label>
               <Input
                 id="fix-hours"
                 type="number"
-                min={0.25}
-                step={0.25}
-                max={durationMinutes / 60}
+                min={stepMinutes / unit}
+                step={stepMinutes / unit}
+                max={durationMinutes / unit}
                 value={hoursValue}
                 onChange={(e) => setHoursValue(e.target.value)}
                 className="w-32"
               />
               <p className="text-body-sm text-muted-foreground">
-                Counted in 15-minute steps, up to {durationMinutes / 60} h.
+                {unit === 1
+                  ? `Up to ${durationMinutes} minutes.`
+                  : `Counted in ${stepMinutes}-minute steps, up to ${durationMinutes / 60} h.`}
               </p>
             </div>
           ) : null}

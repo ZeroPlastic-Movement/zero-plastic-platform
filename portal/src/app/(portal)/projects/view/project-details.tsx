@@ -50,6 +50,7 @@ import {
 } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { usesMinuteMarks } from "@/lib/marks";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
@@ -491,7 +492,11 @@ export function ProjectDetails() {
             </div>
           </TabsContent>
           <TabsContent value="volunteers" className="pt-4">
-            <ProjectVolunteers projectId={p.id} clubId={p.club?.id ?? null} />
+            <ProjectVolunteers
+              projectId={p.id}
+              clubId={p.club?.id ?? null}
+              minuteMarks={usesMinuteMarks(p)}
+            />
           </TabsContent>
           {p.status === "COMPLETED" ? (
             <TabsContent value="report" className="pt-4">
@@ -629,8 +634,23 @@ export function ProjectDetails() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={open === "approve" && usesMinuteMarks(p)}
+        onOpenChange={(o) => !o && setOpen(null)}
+        title="Approve this project?"
+        text="It goes live in the volunteer app straight away, and Volunteers can RSVP. They get 1 mark for each minute they attend. The project and its committee are rated later, with the report."
+        confirm="Approve"
+        busy={busy}
+        onConfirm={() =>
+          void act(
+            "/approve",
+            {},
+            "Project approved. It's now live in the volunteer app.",
+          )
+        }
+      />
       <PointsDialog
-        open={open === "approve"}
+        open={open === "approve" && !usesMinuteMarks(p)}
         onOpenChange={(o) => !o && setOpen(null)}
         title="Approve this project?"
         description={

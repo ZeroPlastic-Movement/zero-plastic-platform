@@ -28,6 +28,7 @@ describeDb('Trail projects: check in at the start, check out at the finish (data
       data: {
         clubId: club.id,
         status: 'APPROVED',
+        markingPolicy: 1,
         title: 'Zero Plastic Trail',
         format: 'IN_PERSON',
         startAt,

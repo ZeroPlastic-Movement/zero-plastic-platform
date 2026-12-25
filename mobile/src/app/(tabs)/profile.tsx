@@ -145,7 +145,7 @@ export default function Profile() {
       )}
 
       <SectionLabel>Your volunteering</SectionLabel>
-      <ListRow icon="star" title="Points and levels" subtitle={points.data ? `${num(points.data.points)} points · ${num(points.data.hours)} hours` : undefined} onPress={() => router.push('/points')} />
+      <ListRow icon="star" title="My Volunteer Marks" subtitle={points.data ? `${num(points.data.points)} marks · ${num(points.data.hours)} hours` : undefined} onPress={() => router.push('/points')} />
       {points.data?.oldApp?.linked && points.data.oldApp.projects ? (
         <ListRow
           icon="clock"

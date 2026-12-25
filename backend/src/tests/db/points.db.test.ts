@@ -34,7 +34,7 @@ describeDb('Points, levels and certificate (database)', () => {
   async function project(title: string, startAt: Date, durationMinutes = 180) {
     const leader = await prisma.portalUser.findFirstOrThrow({ where: { email: 'lead@example.org' } });
     return prisma.project.create({
-      data: { clubId: club.id, status: 'APPROVED', title, format: 'IN_PERSON', startAt, durationMinutes, latitude: 6.8, longitude: 79.8, checkInRadiusM: 100, createdById: leader.id },
+      data: { clubId: club.id, status: 'APPROVED', markingPolicy: 1, title, format: 'IN_PERSON', startAt, durationMinutes, latitude: 6.8, longitude: 79.8, checkInRadiusM: 100, createdById: leader.id },
     });
   }
 
