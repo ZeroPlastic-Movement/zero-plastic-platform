@@ -601,6 +601,15 @@ who did what, kept forever.
   `shareService.ts`). It opens profile photos only from our own storage.
 - Code: `sharePicture.ts`, `shareService.ts`, app `share.tsx`, `ShareLevelPopup.tsx`. Test: `share.db.test.ts`.
 
+## Titan and Platinum levels (founder, 25 Dec 2026)
+
+- Two levels above Legendary: **Titan** from 5,000 marks and **Platinum** from 7,000. The earlier levels stay: Rookie 0,
+  Certified 500, Hero 1,000, Super Hero 2,000, Legendary 3,000.
+- The level is worked out from the total each time, old app marks included. Nobody's marks change, and Volunteers who
+  already have the marks get the new level at once, without a "You reached" alert.
+- The apps and the portal take the list of levels from the API, so app versions already in the stores show them too.
+- Code: `LEVELS` in `pointsService.ts`. Test: `points.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

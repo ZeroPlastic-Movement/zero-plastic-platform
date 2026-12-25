@@ -68,7 +68,7 @@ States: `DUE → (OVERDUE) → WAITING_FOR_REVIEW → NEEDS_CHANGES ↔ resubmit
 The DD comments per section and can't edit numbers. **Approving releases points** to volunteers who attended.
 
 **Points and levels.** 500 points unlocks a PDF certificate (shown in a popup once, downloadable any time).
-1,000 is Hero, 2,000 Super Hero, and 3,000+ Legendary. Points are based on time spent. History is grouped by
+1,000 is Hero, 2,000 Super Hero, and 3,000 Legendary (5,000 Titan and 7,000 Platinum were added later, see `DECISIONS.md`). Points are based on time spent. History is grouped by
 month, showing Pending and then Added. Points and gems stay when a volunteer switches club.
 
 **Gems (Kindness Quest).** A volunteer submits a claim with the required fields, 1 to 10 photos and an optional

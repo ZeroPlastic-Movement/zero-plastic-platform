@@ -13,12 +13,14 @@ import { myOldApp, oldAppItems } from './oldAppService';
 // Pending points are worked out live from attendance, the same way the project screen does.
 
 export interface Level {
-  key: 'ROOKIE' | 'CERTIFIED' | 'HERO' | 'SUPER_HERO' | 'LEGENDARY';
+  key: 'ROOKIE' | 'CERTIFIED' | 'HERO' | 'SUPER_HERO' | 'LEGENDARY' | 'TITAN' | 'PLATINUM';
   name: string;
   min: number;
 }
 
-// The design names 500 (certificate), 1,000 Hero, 2,000 Super Hero and 3,000+ Legendary.
+// The design names 500 (certificate), 1,000 Hero, 2,000 Super Hero and 3,000 Legendary.
+// Titan and Platinum were added on 25 Dec 2026. The level is always worked out from the total,
+// so a new step here applies at once to everyone who already has the points.
 // It doesn't name the steps below 1,000, so "Rookie" and "Certified" are our labels.
 export const LEVELS: Level[] = [
   { key: 'ROOKIE', name: 'Rookie', min: 0 },
@@ -26,6 +28,8 @@ export const LEVELS: Level[] = [
   { key: 'HERO', name: 'Hero', min: 1000 },
   { key: 'SUPER_HERO', name: 'Super Hero', min: 2000 },
   { key: 'LEGENDARY', name: 'Legendary', min: 3000 },
+  { key: 'TITAN', name: 'Titan', min: 5000 },
+  { key: 'PLATINUM', name: 'Platinum', min: 7000 },
 ];
 export const CERTIFICATE_POINTS = 500;
 /** "Close to next level" on the Volunteers list: this many points or fewer to go. */

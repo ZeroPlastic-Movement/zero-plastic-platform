@@ -73,6 +73,9 @@ describeDb('Sharing on LinkedIn (database)', () => {
     const next = await share(u.auth);
     expect(next.popup).toMatchObject({ level: 'SUPER_HERO' });
     expect(next.cards[0].version).not.toBe(s.cards[0].version);
+    await seen(u.auth, 'SUPER_HERO').expect(204);
+    await attended(u.id, 3000, 3000);
+    expect((await share(u.auth)).popup).toMatchObject({ level: 'TITAN', title: 'You’re a Titan Volunteer!' });
   });
 
   it('does not call someone new who joined long ago, and holds the pop-up while suspended', async () => {

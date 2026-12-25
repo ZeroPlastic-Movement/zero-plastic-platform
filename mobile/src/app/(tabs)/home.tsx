@@ -123,17 +123,22 @@ export default function Home() {
     <Screen onRefresh={refresh} refreshing={refreshing} padded={false}>
       <View style={{ paddingHorizontal: space(4) }}>
         <Row style={{ paddingVertical: space(4) }} gap={3}>
-          <Pressable onPress={() => router.push('/profile')} accessibilityRole="button" accessibilityLabel="Profile">
+          <Pressable
+            onPress={() => router.push('/profile')}
+            accessibilityRole="button"
+            accessibilityLabel={`${me?.profile?.name ?? 'Volunteer'}, open your profile`}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3) }}
+          >
             <Avatar uri={me?.profile?.imageUrl} verified={me?.verified} name={me?.profile?.name} size={52} />
+            <View style={{ flex: 1 }}>
+              <Txt v="headingMd" color={colors.contrast} lines={1}>
+                {me?.profile?.name ?? 'Volunteer'}
+              </Txt>
+              <Txt v="bodySm" color={colors.info} lines={1} style={{ marginTop: 2 }}>
+                {club?.current?.clubName ?? ''}
+              </Txt>
+            </View>
           </Pressable>
-          <View style={{ flex: 1 }}>
-            <Txt v="headingMd" color={colors.contrast} lines={1}>
-              {me?.profile?.name ?? 'Volunteer'}
-            </Txt>
-            <Txt v="bodySm" color={colors.info} lines={1} style={{ marginTop: 2 }}>
-              {club?.current?.clubName ?? ''}
-            </Txt>
-          </View>
           <NotificationBell unread={notes.data?.unread ?? 0} onPress={() => router.push('/notifications')} />
         </Row>
 
