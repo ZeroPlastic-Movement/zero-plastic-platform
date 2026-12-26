@@ -10,7 +10,7 @@ import { openPdf } from '@/lib/download';
 import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
-import type { Points, ShareInfo, StudentVerification } from '@/lib/types';
+import type { Points, ShareInfo, StudentVerification, Verification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
 type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
@@ -33,6 +33,7 @@ export default function Profile() {
   const invite = useApi<Invite>('/users/me/invite');
   const publicLink = useApi<PublicLink>('/users/me/public-profile');
   const share = useApi<ShareInfo>('/users/me/share');
+  const verified = useApi<Verification>('/users/me/verification');
   const verify = useApi<StudentVerification>('/clubs/me/student-verification');
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
@@ -52,9 +53,7 @@ export default function Profile() {
           <Tag label={suspended ? 'Suspended' : 'Active'} tone={suspended ? 'error' : 'success'} />
           {points.data ? <Tag label={points.data.level.name} tone="navy" /> : null}
           {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
-          {verify.data && verify.data.status !== 'NOT_NEEDED' ? (
-            <Tag label={verify.data.status === 'VERIFIED' ? 'Verified student' : 'Not verified'} tone={verify.data.status === 'VERIFIED' ? 'brand' : 'amber'} />
-          ) : null}
+          {verified.data ? <Tag label={verified.data.verified ? 'Verified' : 'Unverified'} tone={verified.data.verified ? 'brand' : 'amber'} /> : null}
         </Row>
         {points.data?.volunteerSince ? (
           <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: space(2) }}>
@@ -81,6 +80,16 @@ export default function Profile() {
           <Banner tone="error" title="Your account is suspended" body="Your club’s leaders paused your account. You can look around, but project and gem actions are off. Contact your leaders." />
         </View>
       )}
+
+      {verified.data && !verified.data.verified ? (
+        <View style={{ marginTop: space(4) }}>
+          <Banner
+            tone="warning"
+            title="You’re not verified yet"
+            body={`Check in at ${verified.data.checkInsNeeded} projects to become a verified Volunteer. You’ve checked in at ${verified.data.checkIns} so far.`}
+          />
+        </View>
+      ) : null}
 
       {share.data ? <ShareCards share={share.data} /> : null}
 
