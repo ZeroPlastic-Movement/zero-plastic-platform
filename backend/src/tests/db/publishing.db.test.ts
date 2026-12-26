@@ -8,6 +8,7 @@ import app from '../../app';
 import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { setClient } from '../../services/storageService';
+import { REBLOOM, addPastProject } from '../../services/pastProjects';
 import { articleHtml, forgetConnected, linkedInText, publishingIdle } from '../../services/publishingService';
 import { signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
@@ -282,5 +283,25 @@ describeDb('Publishing finished projects (database)', () => {
     await request(app).put(url(p.id, '/not-publishing')).set(manager).send({ notPublishing: true }).expect(200);
     expect((await list('clubs=active')).counts).toEqual({ READY: 0, PUBLISHED: 0, NOT_PUBLISHING: 1 });
     expect((await list('tab=NOT_PUBLISHING')).items[0].title).toBe('Beach clean-up');
+  });
+
+  it('adds the project held before the portal once, ready to publish, without alerts or marks for Volunteers', async () => {
+    expect(await addPastProject()).toBeNull();
+    const ruhuna = await prisma.club.create({
+      data: { districtId: (await prisma.district.findFirstOrThrow()).id, type: 'UNIVERSITY', name: 'Ruhuna Club', university: REBLOOM.university, performing: true },
+    });
+    const id = (await addPastProject())!;
+    await publishingIdle();
+    expect(await addPastProject()).toBeNull();
+    expect(await prisma.project.count({ where: { clubId: ruhuna.id } })).toBe(1);
+
+    const view = (await request(app).get(url(id)).set(manager).expect(200)).body;
+    expect(view).toMatchObject({ project: { title: REBLOOM.title, organiser: 'Ruhuna Club' }, textStatus: 'READY', photoUrls: [] });
+    const facts = asked.find((a) => a.action === 'write-caption')!;
+    expect(facts.partners).toBe('Seetha Holdings Company');
+    expect(facts.summary).toContain('Date: 1 August 2026');
+    expect(facts.summary).not.toContain('Volunteers who took part');
+    expect(await prisma.pointsEntry.count()).toBe(0);
+    expect(await prisma.auditLog.count({ where: { targetId: id, action: 'SYSTEM past-project' } })).toBe(1);
   });
 });
