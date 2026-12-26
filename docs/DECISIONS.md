@@ -507,18 +507,30 @@ who did what, kept forever.
   The super admin marks a club **active** or **pending**, for one club or many at once. New clubs start pending;
   the first active clubs were set by migration `20261226093000_first_active_clubs`.
 - Pending clubs stay open: Volunteers find and join them as before. It is not "Shown in app" (which stops new
-  joins) and not "Deactivate". Only the super admin sees the mark; everyone else's portal is unchanged.
-- For the super admin: Chapters has an Active and a Pending tab with a universities or districts filter, club
-  lists on other pages show active clubs first, and only active clubs count in "no leader" alerts.
+  joins) and not "Deactivate". Only the super admin can change the mark.
+- **Standard for the whole portal** (founder, 26 Dec 2026): for the super admin, the national team and District
+  Directors (their own districts), every page that lists clubs opens on active clubs, and pending clubs are the
+  other choice. One switch in the top bar, "Active clubs | Pending clubs", follows the person from page to page
+  and is back on active clubs when the portal is opened again. Someone with no active club starts on pending.
+- Presidents, Coordinators and Advisors have no switch: they see the clubs assigned to them, as before.
+- The switch covers Dashboard, Projects, Reports, Project excellence, Messages, Volunteers, Exco and board,
+  Meetings, Retention, Gems, Volunteer of the month and Letters. Chapters has the same choice as two tabs.
+- Nothing is lost on the closed side: the switch shows how many projects and reports wait for approval there,
+  a link to one club opens it whichever side it is on, and approval pages and alerts cover all clubs.
+- National projects count as active. Volunteers with no club are listed with the pending clubs (national team).
+  Volunteers also has "Every club, active and pending". Deactivated clubs are on the pending side.
+- Meetings opens on all districts in one list for people who look after more than one.
+- Only active clubs count in "no leader" alerts.
 - A pending club shows "Ready" at 30 Volunteers (`CLUB_READY_AT` in the portal). It is only a hint: the super
   admin decides.
-- Code: `clubs.performing`, `PUT /portal/clubs/performing`. Test: `clubs.db.test.ts`.
+- Code: `clubs.performing`, `PUT /portal/clubs/performing`, `GET /portal/clubs/sides`, `?clubs=active|pending` on
+  the list endpoints (left out: every club), portal `lib/club-side.tsx`. Tests: `clubs.db.test.ts`, `meetings.db.test.ts`.
 
 ## Volunteers page: all clubs, newest first (22 Dec 2026)
 
 - The founder asked that the Volunteers page opens on Volunteers from all clubs, newest registration
   first, one page at a time. "All clubs" is always limited to the clubs the signed-in person can see.
-- National team, super admin and District Directors open on "All clubs"; club leaders still open on
+- National team, super admin and District Directors open on all clubs of the chosen side (see "Active and pending clubs"); club leaders still open on
   their own club, and can pick "All clubs" when they lead more than one.
 - Volunteers who finished sign-up but have no club are included for the national team only ("No club yet").
   Blacklisted and deleted accounts are not.

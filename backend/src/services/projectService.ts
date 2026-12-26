@@ -6,7 +6,7 @@ import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReaso
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
 import { lockProposal } from './excellence/reportService';
-import { PortalAccess } from './portalAccess';
+import { PortalAccess, ClubSide, projectSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
@@ -666,10 +666,11 @@ export type PortalTab = 'ALL' | 'UPCOMING' | 'LIVE' | 'PAST' | 'DRAFTS' | 'WAITI
 
 export async function listForPortal(
   access: PortalAccess,
-  query: { tab?: PortalTab; clubId?: string; districtId?: string; national?: boolean; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
+  query: { tab?: PortalTab; clubId?: string; clubs?: ClubSide; districtId?: string; national?: boolean; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
+  // A club asked for by id is shown whichever side it is on.
+  const scope: Prisma.ProjectWhereInput = { AND: [visibleProjectsWhere(access), query.clubId ? {} : projectSideWhere(query.clubs)] };
   // Drafts only for the chapter's own leaders (or a national project's heads and the national team).
   const draftsVisible: Prisma.ProjectWhereInput = access.superAdmin
     ? {}

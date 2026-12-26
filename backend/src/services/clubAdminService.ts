@@ -10,6 +10,9 @@ import {
   isDistrictLevel,
   requireDistrictClub,
   requireManagedClub,
+  ClubSide,
+  clubSideWhere,
+  seesClubSides,
 } from './portalAccess';
 import { getClubDetails } from './clubService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
@@ -60,10 +63,10 @@ export async function updateDistrict(
 
 // ---------- chapters ----------
 
-/** Club details for the portal. The super admin also gets their own active or pending mark. */
+/** Club details for the portal. The national team and District Directors also see if the club is active or pending. */
 async function clubDetailsFor(access: PortalAccess, clubId: string) {
   const details = await getClubDetails(clubId);
-  if (!access.superAdmin) return details;
+  if (!seesClubSides(access)) return details;
   const { performing } = await prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { performing: true } });
   return { ...details, performing };
 }
@@ -88,8 +91,8 @@ export async function listClubs(
       district: { select: { id: true, name: true } },
       _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
     },
-    // Active clubs come first for the super admin, so pages that open on a club open on an active one.
-    orderBy: [...(access.superAdmin ? [{ performing: 'desc' as const }] : []), { name: 'asc' as const }],
+    // Active clubs come first for District Directors and above, so pages that open on a club open on an active one.
+    orderBy: [...(seesClubSides(access) ? [{ performing: 'desc' as const }] : []), { name: 'asc' as const }],
   });
   const leaderCounts = await prisma.portalRole.groupBy({
     by: ['scopeId'],
@@ -104,13 +107,37 @@ export async function listClubs(
     university: club.university,
     status: club.status,
     shownInApp: club.type === 'DISTRICT' || club.shownInApp,
-    ...(access.superAdmin ? { performing: club.performing } : {}),
+    ...(seesClubSides(access) ? { performing: club.performing } : {}),
     district: club.district,
     volunteerCount: club._count.memberships,
     leaderCount: leaders.get(club.id) ?? 0,
     // "Needs attention" strip: chapters with no leader.
     needsLeader: (leaders.get(club.id) ?? 0) === 0,
   }));
+}
+
+/**
+ * How the caller's clubs split into active and pending: open clubs, their districts, and the projects
+ * and reports waiting for approval, so nothing in a pending club is missed while its side is closed.
+ */
+export async function clubSides(access: PortalAccess) {
+  if (!seesClubSides(access)) throw new ForbiddenError('Only District Directors and the national team see this.');
+  const mine: Prisma.ClubWhereInput = { deletedAt: null, ...(access.national ? {} : { districtId: { in: access.districtIds } }) };
+  const side = async (key: ClubSide) => {
+    const where: Prisma.ClubWhereInput = { AND: [mine, clubSideWhere(key)] };
+    const project: Prisma.ProjectWhereInput = {
+      deletedAt: null,
+      OR: [{ club: { is: where } }, ...(key === 'active' && access.national ? [{ clubId: null }] : [])],
+    };
+    const [clubs, projects, reports] = await Promise.all([
+      prisma.club.findMany({ where: { ...where, status: 'ACTIVE' }, select: { districtId: true } }),
+      prisma.project.count({ where: { ...project, status: 'PENDING_REVIEW' } }),
+      prisma.projectReport.count({ where: { status: 'WAITING_FOR_REVIEW', project: { ...project, status: 'APPROVED' } } }),
+    ]);
+    return { clubs: clubs.length, districtIds: [...new Set(clubs.map((c) => c.districtId))], waiting: projects + reports };
+  };
+  const [active, pending] = await Promise.all([side('active'), side('pending')]);
+  return { active, pending };
 }
 
 export async function createClub(
@@ -402,7 +429,7 @@ export interface AllVolunteersQuery {
   status?: MembershipStatus | 'NO_CLUB';
   q?: string;
   /** Only Volunteers of the clubs the super admin marked active. */
-  activeClubs?: boolean;
+  clubs?: ClubSide;
   verified?: boolean;
   page: number;
   pageSize: number;
@@ -411,13 +438,9 @@ export interface AllVolunteersQuery {
 const CURRENT: MembershipStatus[] = ['ACTIVE', 'SUSPENDED'];
 
 /** The memberships a portal user may see: all clubs for the national team, else their own. */
-function membershipScope(access: PortalAccess, activeClubs = false): Prisma.ClubMembershipWhereInput {
-  if (activeClubs) {
-    if (!access.superAdmin) throw new ForbiddenError('Only the super admin can filter by active clubs.');
-    return { club: { deletedAt: null, status: 'ACTIVE', performing: true } };
-  }
-  if (access.national) return { club: { deletedAt: null } };
-  return { club: { deletedAt: null, OR: [{ districtId: { in: access.districtIds } }, { id: { in: access.clubIds } }] } };
+function membershipScope(access: PortalAccess, side?: ClubSide): Prisma.ClubMembershipWhereInput {
+  if (access.national) return { club: { deletedAt: null, ...clubSideWhere(side) } };
+  return { club: { deletedAt: null, ...clubSideWhere(side), OR: [{ districtId: { in: access.districtIds } }, { id: { in: access.clubIds } }] } };
 }
 
 /** Finished sign-up but not in a club. Only the national team sees them, as no club or district owns them. */
@@ -427,9 +450,9 @@ const NO_CLUB_USER: Prisma.UserWhereInput = {
   memberships: { none: { status: { in: CURRENT } } },
 };
 
-function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q' | 'activeClubs' | 'verified'>): Prisma.UserWhereInput {
+function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q' | 'clubs' | 'verified'>): Prisma.UserWhereInput {
   const inClub = (status: Prisma.ClubMembershipWhereInput['status']): Prisma.UserWhereInput => ({
-    memberships: { some: { ...membershipScope(access, query.activeClubs), status } },
+    memberships: { some: { ...membershipScope(access, query.clubs), status } },
   });
   let shown: Prisma.UserWhereInput;
   if (query.status === 'NO_CLUB') {
@@ -438,7 +461,8 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
   } else if (query.status) {
     shown = inClub(query.status);
   } else {
-    shown = access.national && !query.activeClubs ? { OR: [inClub({ in: CURRENT }), NO_CLUB_USER] } : inClub({ in: CURRENT });
+    // Volunteers without a club are listed with the pending clubs, so nobody is left out of both sides.
+    shown = access.national && query.clubs !== 'active' ? { OR: [inClub({ in: CURRENT }), NO_CLUB_USER] } : inClub({ in: CURRENT });
   }
   return {
     deletedAt: null,
@@ -472,7 +496,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         createdAt: true,
         profile: { select: { name: true, imageUrl: true } },
         memberships: {
-          where: { ...membershipScope(access, query.activeClubs), status },
+          where: { ...membershipScope(access, query.clubs), status },
           select: { id: true, status: true, club: { select: { id: true, name: true } } },
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -514,13 +538,13 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
 }
 
 /** Numbers above the all-clubs list. Asked for once, not with every page. */
-export async function allVolunteersSummary(access: PortalAccess, { activeClubs }: { activeClubs?: boolean } = {}) {
-  const active: Prisma.UserWhereInput = allVolunteersWhere(access, { status: 'ACTIVE', activeClubs });
+export async function allVolunteersSummary(access: PortalAccess, { clubs }: { clubs?: ClubSide } = {}) {
+  const active: Prisma.UserWhereInput = allVolunteersWhere(access, { status: 'ACTIVE', clubs });
   const counted = { status: 'ADDED' as const, user: active };
   const [total, activeCount, verified, noClub, entries, bonuses, old] = await Promise.all([
-    prisma.user.count({ where: allVolunteersWhere(access, { activeClubs }) }),
+    prisma.user.count({ where: allVolunteersWhere(access, { clubs }) }),
     prisma.user.count({ where: active }),
-    prisma.user.count({ where: allVolunteersWhere(access, { activeClubs, verified: true }) }),
+    prisma.user.count({ where: allVolunteersWhere(access, { clubs, verified: true }) }),
     access.national ? prisma.user.count({ where: allVolunteersWhere(access, { status: 'NO_CLUB' }) }) : null,
     prisma.pointsEntry.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),

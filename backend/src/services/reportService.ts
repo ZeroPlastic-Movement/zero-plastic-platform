@@ -1,7 +1,7 @@
 import { refreshCheckIns } from './volunteerVerificationService';
 import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess } from './portalAccess';
+import { PortalAccess, ClubSide, projectSideWhere } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
 import { attendanceCounts, attendanceRows } from './participationService';
 import { hasContributionMarks, policyOf } from './markingPolicy';
@@ -421,10 +421,11 @@ export async function correctReportMarks(access: PortalAccess, projectId: string
 
 export async function listReports(
   access: PortalAccess,
-  query: { clubId?: string; status?: ReportListStatus; q?: string; page: number; pageSize: number },
+  query: { clubId?: string; clubs?: ClubSide; status?: ReportListStatus; q?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
+  // A club asked for by id is shown whichever side it is on.
+  const scope: Prisma.ProjectWhereInput = { AND: [visibleProjectsWhere(access), query.clubId ? {} : projectSideWhere(query.clubs)] };
   // Rough cut (started before now); exact "has ended" check below.
   const projects = await prisma.project.findMany({
     where: {
