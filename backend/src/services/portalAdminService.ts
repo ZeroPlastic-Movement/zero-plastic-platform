@@ -26,12 +26,21 @@ export async function createPortalUser(
   if (existing) {
     throw new ConflictError('A portal account with this email already exists.');
   }
+  const user = await createAccount(createdById, { ...input, email });
+  const setPasswordLink = await sendPasswordLink(user, 'SET_PASSWORD');
+  return { user: toPortalUserDto(user), setPasswordLink };
+}
+
+/** The account with its roles, without any email. */
+async function createAccount(
+  createdById: string | null,
+  input: { email: string; name: string; phone?: string; isSuperAdmin?: boolean; roles?: PortalRoleInput[] },
+) {
   await checkProjectRoles(input.roles ?? []);
   await checkAdvisorRoles(input.roles ?? []);
-
   const user = await prisma.portalUser.create({
     data: {
-      email,
+      email: input.email,
       name: input.name.trim(),
       phone: input.phone?.trim() || null,
       isSuperAdmin: input.isSuperAdmin ?? false,
@@ -40,9 +49,44 @@ export async function createPortalUser(
     },
     include: { roles: true },
   });
-  const setPasswordLink = await sendPasswordLink(user, 'SET_PASSWORD');
   logger.info(`Portal account created: ${user.id} by ${createdById ?? 'setup script'}`);
-  return { user: toPortalUserDto(user), setPasswordLink };
+  return user;
+}
+
+/**
+ * Gives an approved person their roles. If an account was made for this email in the meantime,
+ * the roles are added to it and nothing it already has is taken away. The caller sends the email.
+ */
+export async function grantPortalAccess(
+  actorId: string,
+  input: { email: string; name: string; phone?: string; roles: PortalRoleInput[] },
+) {
+  const email = input.email.trim().toLowerCase();
+  const existing = await prisma.portalUser.findUnique({ where: { email }, include: { roles: true } });
+  if (!existing) return createAccount(actorId, { ...input, email });
+  if (existing.status !== 'ACTIVE') {
+    throw new BadRequestError('This email has a disabled portal account. Enable it on the Accounts tab first.');
+  }
+  await checkProjectRoles(input.roles);
+  await checkAdvisorRoles(input.roles);
+  await prisma.$transaction(
+    input.roles.map(toRoleData).map((role) => {
+      const held = existing.roles.find((r) => r.scope === role.scope && r.scopeId === role.scopeId);
+      if (!held) return prisma.portalRole.create({ data: { ...role, portalUserId: existing.id } });
+      return prisma.portalRole.update({
+        where: { id: held.id },
+        data: {
+          // A President keeps that title when they also become the Coordinator.
+          title: held.isClubAdmin && held.title ? held.title : role.title,
+          isClubAdmin: held.isClubAdmin || role.isClubAdmin,
+          isCoordinator: held.isCoordinator || role.isCoordinator,
+          isAdvisor: held.isAdvisor || role.isAdvisor,
+        },
+      });
+    }),
+  );
+  logger.info(`Portal account ${existing.id} given more roles by ${actorId}`);
+  return getOrThrow(existing.id);
 }
 
 /** A project head role must point at a national project. */

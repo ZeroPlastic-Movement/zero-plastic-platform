@@ -5,7 +5,8 @@ import { sendEmail } from '../config/mailer';
 import { hashToken, randomToken } from '../utils/jwt';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { createPortalUser, PortalRoleInput } from './portalAdminService';
+import { grantPortalAccess, PortalRoleInput } from './portalAdminService';
+import { sendPasswordLink, SET_PASSWORD_TTL_HOURS, toPortalUserDto } from './portalAuthService';
 import { notifyPortalUsers } from './notificationService';
 
 // Leader self-registration. Portal accounts are still only made by the super admin:
@@ -14,6 +15,14 @@ import { notifyPortalUsers } from './notificationService';
 const VERIFY_TTL_HOURS = 48;
 export const APPROVE_AS = ['COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT'] as const;
 export type ApproveAs = (typeof APPROVE_AS)[number];
+const AS_TITLE: Record<ApproveAs, string> = {
+  COORDINATOR: 'Coordinator',
+  ADVISOR: 'Advisor',
+  DISTRICT_DIRECTOR: 'District Director',
+  PRESIDENT: 'President',
+};
+// Everyone who registered waits for the super admin, whether or not they opened the confirmation email.
+const WAITING: RegistrationStatus[] = ['UNVERIFIED', 'PENDING'];
 
 export interface RegistrationInput {
   email: string;
@@ -90,7 +99,7 @@ export async function register(token: string, input: RegistrationInput) {
     throw new ConflictError('This email already has a portal account. Sign in, or use "Forgot password".');
   }
   const open = await prisma.portalRegistration.findFirst({
-    where: { email, status: { in: ['UNVERIFIED', 'PENDING'] } },
+    where: { email, status: { in: WAITING } },
     orderBy: { createdAt: 'desc' },
   });
   if (open?.status === 'PENDING') {
@@ -119,25 +128,19 @@ export async function register(token: string, input: RegistrationInput) {
     : await prisma.portalRegistration.create({ data });
 
   const verifyLink = `${env.portal.url}/register/verify?token=${encodeURIComponent(verifyToken)}`;
+  // Told once, when they register: confirming the email is not needed to approve them.
+  if (!open) await notifySuperAdmins(reg);
   await sendEmail(
     email,
     'Confirm your email for the Zero Plastic portal',
-    `Hi ${reg.firstName},\n\nThanks for registering. Confirm your email with this link ` +
-      `(it works for ${VERIFY_TTL_HOURS} hours):\n\n${verifyLink}\n\n` +
-      `After that, the Zero Plastic team will review your details and email you when your access is ready.\n`,
+    `Hi ${reg.firstName},\n\nThanks for registering. Your details are with the Zero Plastic team, who will ` +
+      `email you when your access is ready.\n\nPlease confirm your email with this link ` +
+      `(it works for ${VERIFY_TTL_HOURS} hours):\n\n${verifyLink}\n`,
   );
   return { email };
 }
 
-export async function verifyEmail(token: string) {
-  const reg = await prisma.portalRegistration.findUnique({ where: { verifyTokenHash: hashToken(token) } });
-  if (!reg || !reg.verifyExpiresAt || reg.verifyExpiresAt <= new Date() || reg.status !== 'UNVERIFIED') {
-    throw new BadRequestError('This link has expired or was already used. Register again with the sign-up link.');
-  }
-  await prisma.portalRegistration.update({
-    where: { id: reg.id },
-    data: { status: 'PENDING', verifiedAt: new Date(), verifyTokenHash: null, verifyExpiresAt: null },
-  });
+async function notifySuperAdmins(reg: { firstName: string; lastName: string }) {
   const admins = await prisma.portalUser.findMany({ where: { isSuperAdmin: true, status: 'ACTIVE' }, select: { id: true } });
   await notifyPortalUsers(
     admins.map((a) => a.id),
@@ -148,70 +151,143 @@ export async function verifyEmail(token: string) {
       link: '/admin/users/?tab=registrations',
     },
   );
+}
+
+export async function verifyEmail(token: string) {
+  const reg = await prisma.portalRegistration.findUnique({ where: { verifyTokenHash: hashToken(token) } });
+  // Opened again, or approved before they opened it: nothing is wrong, so don't show an error.
+  if (reg?.status === 'PENDING' || reg?.status === 'APPROVED') return { status: reg.status };
+  if (!reg || !reg.verifyExpiresAt || reg.verifyExpiresAt <= new Date() || reg.status !== 'UNVERIFIED') {
+    throw new BadRequestError('This link has expired. If you registered, your details are still with the Zero Plastic team.');
+  }
+  await prisma.portalRegistration.updateMany({
+    where: { id: reg.id, status: 'UNVERIFIED' },
+    data: { status: 'PENDING', verifiedAt: new Date() },
+  });
   return { status: 'PENDING' as const };
 }
 
 // ---------- Review (super admin) ----------
 
+/** PENDING lists everyone waiting, including people who haven't confirmed their email yet. */
 export async function listRegistrations(status?: RegistrationStatus) {
   const rows = await prisma.portalRegistration.findMany({
-    where: status ? { status } : { status: { not: 'UNVERIFIED' } },
+    where: status ? { status: status === 'PENDING' ? { in: WAITING } : status } : {},
     orderBy: { createdAt: 'desc' },
     include: { link: { select: { label: true } } },
   });
-  return rows.map(({ verifyTokenHash: _hash, verifyExpiresAt: _expires, link, ...r }) => ({ ...r, linkLabel: link.label }));
+  const accountIds = rows.flatMap((r) => (r.portalUserId ? [r.portalUserId] : []));
+  const accounts = accountIds.length
+    ? await prisma.portalUser.findMany({ where: { id: { in: accountIds } }, select: { id: true, status: true, passwordHash: true } })
+    : [];
+  return rows.map(({ verifyTokenHash: _hash, verifyExpiresAt: _expires, link, ...r }) => {
+    const account = accounts.find((a) => a.id === r.portalUserId);
+    return {
+      ...r,
+      linkLabel: link.label,
+      // Approved people can sign in once they have set a password.
+      account: account ? { status: account.status, hasPassword: Boolean(account.passwordHash) } : null,
+    };
+  });
 }
 
-async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[]): Promise<PortalRoleInput[]> {
+interface Access {
+  roles: PortalRoleInput[];
+  /** Names of the chapters or districts, for the approval email. */
+  places: string[];
+}
+
+async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[]): Promise<Access> {
   if (as === 'DISTRICT_DIRECTOR') {
     if (!districtIds.length) throw new BadRequestError('Pick at least one district.');
-    const found = await prisma.district.count({ where: { id: { in: districtIds } } });
-    if (found !== new Set(districtIds).size) throw new BadRequestError('We couldn’t find that district.');
-    return [...new Set(districtIds)].map((id) => ({ scope: 'DISTRICT', scopeId: id, title: 'District Director' }));
+    const found = await prisma.district.findMany({ where: { id: { in: districtIds } }, orderBy: { name: 'asc' } });
+    if (found.length !== new Set(districtIds).size) throw new BadRequestError('We couldn’t find that district.');
+    return {
+      roles: found.map((d) => ({ scope: 'DISTRICT', scopeId: d.id, title: AS_TITLE[as] })),
+      places: found.map((d) => `${d.name} District`),
+    };
   }
   if (!clubIds.length) throw new BadRequestError('Pick at least one chapter.');
   if (as === 'PRESIDENT' && new Set(clubIds).size > 1) throw new BadRequestError('A President can lead only one chapter.');
-  const found = await prisma.club.count({ where: { id: { in: clubIds }, deletedAt: null } });
-  if (found !== new Set(clubIds).size) throw new BadRequestError('We couldn’t find that chapter.');
-  if (as === 'ADVISOR') return [...new Set(clubIds)].map((id) => ({ scope: 'CLUB', scopeId: id, title: 'Advisor', isAdvisor: true }));
-  return [...new Set(clubIds)].map((id) =>
-    as === 'COORDINATOR'
-      ? { scope: 'CLUB', scopeId: id, title: 'Coordinator', isCoordinator: true }
-      : { scope: 'CLUB', scopeId: id, title: 'President', isClubAdmin: true },
-  );
+  const found = await prisma.club.findMany({ where: { id: { in: clubIds }, deletedAt: null }, orderBy: { name: 'asc' } });
+  if (found.length !== new Set(clubIds).size) throw new BadRequestError('We couldn’t find that chapter.');
+  return {
+    roles: found.map((c) => ({
+      scope: 'CLUB',
+      scopeId: c.id,
+      title: AS_TITLE[as],
+      isCoordinator: as === 'COORDINATOR',
+      isAdvisor: as === 'ADVISOR',
+      isClubAdmin: as === 'PRESIDENT',
+    })),
+    places: found.map((c) => c.name),
+  };
 }
 
-async function pendingOrThrow(id: string) {
+async function waitingOrThrow(id: string) {
   const reg = await prisma.portalRegistration.findUnique({ where: { id } });
-  if (!reg || reg.status === 'UNVERIFIED') throw new NotFoundError('Registration not found.');
-  if (reg.status !== 'PENDING') throw new ConflictError('This registration was already decided.');
+  if (!reg) throw new NotFoundError('Registration not found.');
+  if (!WAITING.includes(reg.status)) throw new ConflictError('This registration was already decided.');
   return reg;
 }
 
+/** Takes the registration out of the waiting list, so two clicks can't decide it twice. */
+async function decide(id: string, data: { status: 'APPROVED' | 'REJECTED'; approvedAs?: ApproveAs; rejectReason?: string | null; decidedById: string }) {
+  const { count } = await prisma.portalRegistration.updateMany({
+    where: { id, status: { in: WAITING } },
+    data: { ...data, decidedAt: new Date() },
+  });
+  if (!count) throw new ConflictError('This registration was already decided.');
+}
+
+function joinNames(names: string[]) {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 export async function approve(adminId: string, id: string, input: { as: ApproveAs; clubIds?: string[]; districtIds?: string[] }) {
-  const reg = await pendingOrThrow(id);
-  const roles = await rolesFor(input.as, input.clubIds ?? [], input.districtIds ?? []);
-  // Creates the account and emails a "set your password" link: access starts once it is set.
-  const { user } = await createPortalUser(adminId, {
-    email: reg.email,
-    name: `${reg.firstName} ${reg.lastName}`,
-    phone: reg.mobile,
-    roles,
-  });
-  await prisma.portalRegistration.update({
-    where: { id },
-    data: { status: 'APPROVED', approvedAs: input.as, portalUserId: user.id, decidedById: adminId, decidedAt: new Date() },
-  });
+  const reg = await waitingOrThrow(id);
+  const { roles, places } = await rolesFor(input.as, input.clubIds ?? [], input.districtIds ?? []);
+  await decide(id, { status: 'APPROVED', approvedAs: input.as, decidedById: adminId });
+  let user;
+  try {
+    user = await grantPortalAccess(adminId, { email: reg.email, name: `${reg.firstName} ${reg.lastName}`, phone: reg.mobile, roles });
+  } catch (err) {
+    // No access was given, so they go back to waiting.
+    await prisma.portalRegistration.update({
+      where: { id },
+      data: { status: reg.status, approvedAs: null, decidedById: null, decidedAt: null },
+    });
+    throw err;
+  }
+  await prisma.portalRegistration.update({ where: { id }, data: { portalUserId: user.id } });
   logger.info(`Registration ${id} approved as ${input.as} by ${adminId}`);
-  return user;
+
+  const subject = 'You have been approved for the Zero Plastic portal';
+  const intro = `Hi ${reg.firstName},\n\nYou have been approved as ${AS_TITLE[input.as]} of ${joinNames(places)}.\n\n`;
+  let emailSent = true;
+  try {
+    if (user.passwordHash) {
+      await sendEmail(user.email, subject, `${intro}Sign in with your email and your usual password:\n\n${env.portal.url}\n`);
+    } else {
+      await sendPasswordLink(user, 'SET_PASSWORD', {
+        subject,
+        body: (link) =>
+          `${intro}First, set your password here (the link works for ${SET_PASSWORD_TTL_HOURS} hours):\n\n${link}\n\n` +
+          `Then sign in with this email address any time at:\n\n${env.portal.url}\n\n` +
+          `If the link has stopped working, choose "Forgot password" on the sign-in page to get a new one.\n`,
+      });
+    }
+  } catch (err) {
+    // They have access; the super admin is told to send the link again.
+    emailSent = false;
+    logger.error(`Approval email failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return { ...toPortalUserDto(user), emailSent };
 }
 
 export async function reject(adminId: string, id: string, reason?: string) {
-  const reg = await pendingOrThrow(id);
-  await prisma.portalRegistration.update({
-    where: { id },
-    data: { status: 'REJECTED', rejectReason: reason?.trim() || null, decidedById: adminId, decidedAt: new Date() },
-  });
+  const reg = await waitingOrThrow(id);
+  await decide(id, { status: 'REJECTED', rejectReason: reason?.trim() || null, decidedById: adminId });
   await sendEmail(
     reg.email,
     'Your Zero Plastic portal registration',

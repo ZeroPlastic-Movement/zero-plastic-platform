@@ -163,7 +163,7 @@ function UserForm({
         </DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={onSubmit} className="space-y-6" noValidate>
+      <form onSubmit={onSubmit} className="min-w-0 space-y-6" noValidate>
         <FormError message={error} />
 
         <div className="grid gap-4 sm:grid-cols-2">
