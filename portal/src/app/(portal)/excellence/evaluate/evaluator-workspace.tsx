@@ -229,7 +229,7 @@ export function EvaluatorWorkspace() {
         </div>
 
         <div className="space-y-4">
-          <div className="sticky top-0 z-10 flex flex-wrap items-center gap-4 rounded-md border bg-card p-3">
+          <div className="sticky top-16 z-10 flex flex-wrap items-center gap-4 rounded-md border bg-card p-3">
             <ScoreRing score={live.rated ? live.total : null} classification={liveClass} size={84} label="preview" />
             <div className="flex-1 text-body-sm">
               <p className="text-body-md-strong text-contrast">

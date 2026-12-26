@@ -19,7 +19,7 @@ import {
   chapterTypeLabel,
 } from "@/components/chapter-badges";
 import { FormError } from "@/components/form-error";
-import { initials } from "@/components/app-sidebar";
+import { initials } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

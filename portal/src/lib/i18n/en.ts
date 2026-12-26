@@ -32,7 +32,8 @@ export const nav = {
   founderInbox: "Founder inbox",
   auditLog: "Audit log",
   portalUsers: "Portal users",
-  clubSettings: "Club Settings",
+  districtSettings: "District settings",
+  clubSettings: "Club settings",
 } as const;
 
 export type NavKey = keyof typeof nav;

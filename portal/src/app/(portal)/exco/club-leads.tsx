@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
-import { initials } from "@/components/app-sidebar";
+import { initials } from "@/lib/utils";
 import { FormError } from "@/components/form-error";
 import {
   AlertDialog,
