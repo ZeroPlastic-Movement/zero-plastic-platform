@@ -230,6 +230,7 @@ router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDi
 
 router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
 router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);
+router.get('/clubs/sides', authenticatePortal, clubs.portalClubSides);
 router.put('/clubs/shown-in-app', authenticatePortal, validateBody(clubsShownInAppSchema), clubs.portalSetClubsShownInApp);
 router.put('/clubs/performing', authenticatePortal, validateBody(clubsPerformingSchema), clubs.portalSetClubsPerforming);
 router.get('/clubs/:clubId', authenticatePortal, clubs.portalGetClub);

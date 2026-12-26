@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/table";
 import { hostName } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import {
   BADGE_COLOURS,
   REACH_LABELS,
@@ -71,8 +72,7 @@ const EXPORTS: [string, string][] = [
 
 type Filters = Record<string, string | null>;
 
-function query(f: Filters, extra: Record<string, string | number> = {}) {
-  const q = new URLSearchParams();
+function query(f: Filters, extra: Record<string, string | number> = {}, q = new URLSearchParams()) {
   for (const [k, v] of Object.entries(f)) if (v) q.set(k, v);
   for (const [k, v] of Object.entries(extra)) q.set(k, String(v));
   const s = q.toString();
@@ -177,6 +177,7 @@ function MyEvaluations() {
 }
 
 function NationalDashboard({ catalogue }: { catalogue: Catalogue }) {
+  const { addTo } = useClubSide();
   const [filters, setFilters] = useState<Filters>({});
   const [sort, setSort] = useState<{ sort: string; dir: "asc" | "desc" }>({ sort: "startAt", dir: "desc" });
   const [page, setPage] = useState(1);
@@ -186,7 +187,7 @@ function NationalDashboard({ catalogue }: { catalogue: Catalogue }) {
 
   useEffect(() => {
     let stale = false;
-    api<Dashboard>(`/portal/excellence/dashboard${query(filters, { ...sort, page, pageSize: 20 })}`)
+    api<Dashboard>(`/portal/excellence/dashboard${query(filters, { ...sort, page, pageSize: 20 }, addTo(new URLSearchParams()))}`)
       .then((d) => {
         if (!stale) {
           setData(d);
@@ -197,7 +198,7 @@ function NationalDashboard({ catalogue }: { catalogue: Catalogue }) {
     return () => {
       stale = true;
     };
-  }, [filters, sort, page]);
+  }, [filters, sort, page, addTo]);
 
   function set(k: string, v: string | null) {
     setPage(1);
@@ -206,7 +207,7 @@ function NationalDashboard({ catalogue }: { catalogue: Catalogue }) {
 
   async function exportCsv(kind: string) {
     try {
-      await downloadFile(`/portal/excellence/export/${kind}${query(filters)}`, `excellence-${kind}.csv`);
+      await downloadFile(`/portal/excellence/export/${kind}${query(filters, {}, addTo(new URLSearchParams()))}`, `excellence-${kind}.csv`);
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -413,14 +414,15 @@ function NationalDashboard({ catalogue }: { catalogue: Catalogue }) {
 }
 
 function ClubProjects({ catalogue }: { catalogue: Catalogue }) {
+  const { addTo } = useClubSide();
   const [page, setPage] = useState(1);
   const [data, setData] = useState<{ rows: ListRow[]; total: number; page: number; pageSize: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ rows: ListRow[]; total: number; page: number; pageSize: number }>(`/portal/excellence/projects?page=${page}&pageSize=20`)
+    api<{ rows: ListRow[]; total: number; page: number; pageSize: number }>(`/portal/excellence/projects${query({}, { page, pageSize: 20 }, addTo(new URLSearchParams()))}`)
       .then(setData)
       .catch((e) => setError(errorMessage(e)));
-  }, [page]);
+  }, [page, addTo]);
   if (error) return <FormError message={error} />;
   if (!data) return <Skeleton className="h-64 w-full" />;
   if (!data.total)

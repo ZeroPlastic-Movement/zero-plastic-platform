@@ -68,6 +68,10 @@ export const portalListClubs = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.listClubs(await access(req), req.query as never));
 });
 
+export const portalClubSides = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.clubSides(await access(req)));
+});
+
 export const portalCreateClub = asyncHandler(async (req, res) => {
   res.status(201).json(await clubAdmin.createClub(await access(req), req.body));
 });

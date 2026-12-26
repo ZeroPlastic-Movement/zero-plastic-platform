@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { PortalAccess, isDistrictLevel, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { awardEligibility, competitionAwards } from './gemActivityService';
 import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
@@ -99,9 +99,9 @@ export interface CandidateParts {
   goodDeeds: number;
 }
 
-export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20) {
+export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20, side?: ClubSide) {
   if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can see candidates.');
-  const list = await rank({ districtId, deletedAt: null }, month);
+  const list = await rank({ districtId, deletedAt: null, ...clubSideWhere(side) }, month);
   // Mark each chapter's own Volunteer of the month (chosen automatically once the month is over).
   const chapterWins = await prisma.chapterMonthAward.findMany({ where: { month, club: { districtId } }, select: { userId: true } });
   const won = new Set(chapterWins.map((w) => w.userId));

@@ -16,10 +16,12 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { canSeeVolunteers } from "@/lib/access";
+import { canSeeVolunteers, districtIds, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import {
+  ALL_DISTRICTS,
   type MeetingType,
   type MeetingsOverview,
   StatusDots,
@@ -30,11 +32,17 @@ import {
 
 export function MeetingsHome() {
   const { user } = useAuth();
+  const { on, addTo } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const type: MeetingType =
     params.get("type") === "COORDINATORS" ? "COORDINATORS" : "EXCO";
-  const districtParam = params.get("districtId");
+  // Whoever looks after several districts starts with all of them in one list.
+  const several = user
+    ? on && (isNational(user) || districtIds(user).length > 1)
+    : false;
+  const districtId =
+    params.get("districtId") ?? (several ? ALL_DISTRICTS : null);
   const [data, setData] = useState<MeetingsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const allowed = user ? canSeeVolunteers(user) : false;
@@ -45,15 +53,15 @@ export function MeetingsHome() {
 
   useEffect(() => {
     if (!allowed) return;
-    const qs = new URLSearchParams({ type });
-    if (districtParam) qs.set("districtId", districtParam);
+    const qs = addTo(new URLSearchParams({ type }));
+    if (districtId) qs.set("districtId", districtId);
     api<MeetingsOverview>(`/portal/meetings?${qs}`)
       .then((d) => {
         setData(d);
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [allowed, type, districtParam]);
+  }, [allowed, type, districtId, addTo]);
 
   function setParam(key: string, value: string) {
     const qs = new URLSearchParams(params.toString());
@@ -62,11 +70,11 @@ export function MeetingsHome() {
   }
 
   if (!allowed) return null;
-  const districtId = data?.district.id;
+  const shownDistrict = data?.district?.id ?? ALL_DISTRICTS;
   const recordHref = data
     ? type === "EXCO"
-      ? `/meetings/exco/?date=${data.latestDate}&districtId=${districtId}`
-      : `/meetings/coordinators/?date=${data.latestDate}&districtId=${districtId}`
+      ? `/meetings/exco/?date=${data.latestDate}&districtId=${shownDistrict}`
+      : `/meetings/coordinators/?date=${data.latestDate}&districtId=${shownDistrict}`
     : "#";
 
   return (
@@ -80,7 +88,9 @@ export function MeetingsHome() {
               <>
                 {" "}
                 in{" "}
-                <strong className="text-contrast">{data.district.name}</strong>
+                <strong className="text-contrast">
+                  {data.district?.name ?? "all districts"}
+                </strong>
               </>
             ) : null}
             : the Exco meeting on Saturdays (every chapter&apos;s President, or
@@ -92,13 +102,18 @@ export function MeetingsHome() {
             {data && data.districts.length > 1 ? (
               <div className="w-[220px]">
                 <Select
-                  value={data.district.id}
+                  value={shownDistrict}
                   onValueChange={(v) => setParam("districtId", v)}
                 >
                   <SelectTrigger aria-label="District">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {several ? (
+                      <SelectItem value={ALL_DISTRICTS}>
+                        All districts
+                      </SelectItem>
+                    ) : null}
                     {data.districts.map((d) => (
                       <SelectItem key={d.id} value={d.id}>
                         {d.name}
@@ -262,6 +277,11 @@ function ExcoOverview({ data }: { data: MeetingsOverview }) {
                         Missed 2 in a row
                       </span>
                     ) : null}
+                    {data.district ? null : (
+                      <span className="block text-body-sm text-muted-foreground">
+                        {c.district}
+                      </span>
+                    )}
                   </td>
                   <td className={td}>{c.coordinators.join(", ") || "–"}</td>
                   <td className={td}>{c.present}</td>
@@ -323,7 +343,7 @@ function ExcoOverview({ data }: { data: MeetingsOverview }) {
                   <td className={`${td} text-right`}>
                     <Button asChild variant="outline" size="sm">
                       <Link
-                        href={`/meetings/exco/?date=${m.date}&districtId=${data.district.id}`}
+                        href={`/meetings/exco/?date=${m.date}&districtId=${data.district?.id ?? ALL_DISTRICTS}`}
                       >
                         Open
                       </Link>
@@ -376,7 +396,10 @@ function CoordinatorsOverview({ data }: { data: MeetingsOverview }) {
             </thead>
             <tbody>
               {coords.map((c) => (
-                <tr key={c.portalUserId} className="hover:bg-muted">
+                <tr
+                  key={`${c.districtId}:${c.portalUserId}`}
+                  className="hover:bg-muted"
+                >
                   <td className={`${td} font-semibold text-contrast`}>
                     {c.name}
                     {c.missedTwoInRow ? (
@@ -409,7 +432,7 @@ function CoordinatorsOverview({ data }: { data: MeetingsOverview }) {
             </tbody>
           </table>
         ) : (
-          <Empty text="This district has no Coordinators yet. The super admin marks a portal account as Coordinator on Portal users." />
+          <Empty text="No Coordinators here yet. The super admin marks a portal account as Coordinator on Portal users." />
         )}
       </Section>
 
@@ -440,7 +463,7 @@ function CoordinatorsOverview({ data }: { data: MeetingsOverview }) {
                     {data.canRecord ? (
                       <Button asChild variant="outline" size="sm">
                         <Link
-                          href={`/meetings/coordinators/?date=${m.date}&districtId=${data.district.id}`}
+                          href={`/meetings/coordinators/?date=${m.date}&districtId=${data.district?.id ?? ALL_DISTRICTS}`}
                         >
                           Open
                         </Link>

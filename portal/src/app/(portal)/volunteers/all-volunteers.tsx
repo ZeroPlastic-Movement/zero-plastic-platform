@@ -40,6 +40,7 @@ import {
   volunteerStatusLabel,
 } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
+import { type ClubSide, useClubSide } from "@/lib/club-side";
 import { downloadCsv } from "@/lib/csv";
 import type {
   AllVolunteersPage,
@@ -47,13 +48,9 @@ import type {
   ClubListItem,
   VolunteerWithClub,
 } from "@/lib/types";
-import { ACTIVE_CLUBS, ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ALL_CLUBS, ClubPicker, SIDE_CLUBS } from "./club-picker";
 import { Metric } from "./metric";
-import {
-  ANY_VERIFIED,
-  VerifiedFilter,
-  verifiedParam,
-} from "./verified-filter";
+import { ANY_VERIFIED, VerifiedFilter, verifiedParam } from "./verified-filter";
 import { NotJoined } from "./not-joined";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -76,7 +73,7 @@ function allVolunteersPath(
   status: string,
   page: number,
   pageSize: number,
-  activeOnly: boolean,
+  side: ClubSide | null,
   verified: string,
 ) {
   const qs = new URLSearchParams({
@@ -85,7 +82,7 @@ function allVolunteersPath(
   });
   if (q) qs.set("q", q);
   if (status !== EVERYONE) qs.set("status", status);
-  if (activeOnly) qs.set("activeClubs", "true");
+  if (side) qs.set("clubs", side);
   const v = verifiedParam(verified);
   if (v) qs.set("verified", v);
   return `/portal/volunteers?${qs}`;
@@ -109,7 +106,7 @@ export function AllVolunteers({
   clubs,
   national,
   oldApp,
-  activeOnly = false,
+  everyClub,
   onPickClub,
 }: {
   clubs: ClubListItem[] | null;
@@ -117,10 +114,13 @@ export function AllVolunteers({
   national: boolean;
   /** District Directors and the national team also see who hasn't joined from the old app. */
   oldApp: boolean;
-  /** Super admin: only Volunteers of the clubs marked active. */
-  activeOnly?: boolean;
+  /** Active and pending clubs together, whatever the top bar says. */
+  everyClub: boolean;
   onPickClub: (id: string) => void;
 }) {
+  const club = useClubSide();
+  // Null: every club.
+  const side = club.on && !everyClub ? club.side : null;
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(EVERYONE);
@@ -145,14 +145,7 @@ export function AllVolunteers({
   useEffect(() => {
     let stale = false;
     api<AllVolunteersPage>(
-      allVolunteersPath(
-        debounced,
-        status,
-        page,
-        PAGE_SIZE,
-        activeOnly,
-        verified,
-      ),
+      allVolunteersPath(debounced, status, page, PAGE_SIZE, side, verified),
     )
       .then((res) => {
         if (stale) return;
@@ -165,12 +158,12 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [debounced, status, page, activeOnly, verified]);
+  }, [debounced, status, page, side, verified]);
 
   useEffect(() => {
     let stale = false;
     api<AllVolunteersSummary>(
-      `/portal/volunteers/summary${activeOnly ? "?activeClubs=true" : ""}`,
+      `/portal/volunteers/summary${side ? `?clubs=${side}` : ""}`,
     )
       .then((res) => {
         if (!stale) setSummary(res);
@@ -179,7 +172,7 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [activeOnly]);
+  }, [side]);
 
   async function exportCsv() {
     setExporting(true);
@@ -187,15 +180,13 @@ export function AllVolunteers({
       const rows: VolunteerWithClub[] = [];
       for (let p = 1; ; p++) {
         const res = await api<AllVolunteersPage>(
-          allVolunteersPath(debounced, status, p, 100, activeOnly, verified),
+          allVolunteersPath(debounced, status, p, 100, side, verified),
         );
         rows.push(...res.items);
         if (rows.length >= res.total || res.items.length === 0) break;
       }
       downloadCsv(
-        activeOnly
-          ? "active-clubs-volunteers.csv"
-          : "all-clubs-volunteers.csv",
+        `${side ?? "all"}-clubs-volunteers.csv`,
         [
           "Name",
           "Email",
@@ -226,7 +217,8 @@ export function AllVolunteers({
     }
   }
 
-  const filtersOn = Boolean(debounced) || status !== EVERYONE || verified !== ANY_VERIFIED;
+  const filtersOn =
+    Boolean(debounced) || status !== EVERYONE || verified !== ANY_VERIFIED;
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   // What's on screen is the page that came back, which can lag behind a click.
   const shown = list?.page ?? page;
@@ -257,13 +249,13 @@ export function AllVolunteers({
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Volunteers"
-        description={`${activeOnly ? "Active clubs" : "All clubs"} · newest registered first`}
+        description={`${side === "active" ? "Active clubs" : side === "pending" ? (national ? "Pending clubs, and Volunteers with no club yet" : "Pending clubs") : "All clubs"} · newest registered first`}
         actions={
           <>
             {clubs?.length ? (
               <ClubPicker
                 clubs={clubs}
-                value={activeOnly ? ACTIVE_CLUBS : ALL_CLUBS}
+                value={side ? SIDE_CLUBS : ALL_CLUBS}
                 onChange={onPickClub}
               />
             ) : null}
@@ -288,7 +280,7 @@ export function AllVolunteers({
         <Metric label="Active volunteers" value={summary?.active} />
         <Metric label="Verified volunteers" value={summary?.verified} />
         <Metric label="Close to next level" value={summary?.closeToNextLevel} />
-        {national && !activeOnly ? (
+        {national && side !== "active" ? (
           <Metric label="No club yet" value={summary?.noClub ?? undefined} />
         ) : null}
       </div>
@@ -317,7 +309,7 @@ export function AllVolunteers({
             </SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.filter(
-                (o) => (national && !activeOnly) || o.value !== NO_CLUB,
+                (o) => (national && side !== "active") || o.value !== NO_CLUB,
               ).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -388,10 +380,7 @@ export function AllVolunteers({
               </TableRow>
             ) : null}
             {list?.items.map((v) => {
-              const href = profileHref(
-                v,
-                activeOnly ? ACTIVE_CLUBS : ALL_CLUBS,
-              );
+              const href = profileHref(v, side ? SIDE_CLUBS : ALL_CLUBS);
               return (
                 <TableRow key={v.userId}>
                   <TableCell className="py-3 pl-6">

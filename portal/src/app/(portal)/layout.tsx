@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { FullPageLoader } from "@/components/full-page-loader";
 import { TopBar } from "@/components/top-bar";
 import { useAuth } from "@/lib/auth";
+import { ClubSideProvider, useClubSide } from "@/lib/club-side";
 
 export default function PortalLayout({
   children,
@@ -25,10 +26,24 @@ export default function PortalLayout({
     <div className="flex min-h-screen">
       <AppSidebar user={user} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar user={user} />
-        {/* isolate: maps and pinned bars inside a page stay under the top bar */}
-        <main className="isolate min-w-0 flex-1 px-10 py-8">{children}</main>
+        <ClubSideProvider user={user}>
+          {(ready) => (
+            <>
+              <TopBar user={user} />
+              {/* isolate: maps and pinned bars inside a page stay under the top bar */}
+              <main className="isolate min-w-0 flex-1 px-10 py-8">
+                {ready ? <SidePage>{children}</SidePage> : null}
+              </main>
+            </>
+          )}
+        </ClubSideProvider>
       </div>
     </div>
   );
+}
+
+/** Filters, pages and selections start again when the clubs switch between active and pending. */
+function SidePage({ children }: { children: React.ReactNode }) {
+  const { side } = useClubSide();
+  return <Fragment key={side}>{children}</Fragment>;
 }

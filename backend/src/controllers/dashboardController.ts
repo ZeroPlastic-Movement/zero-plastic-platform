@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as dashboards from '../services/dashboardService';
-import { loadPortalAccess } from '../services/portalAccess';
+import { ClubSide, loadPortalAccess } from '../services/portalAccess';
 import * as retentionService from '../services/retentionService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -18,7 +18,7 @@ export const club = asyncHandler(async (req, res) => {
 
 export const district = asyncHandler(async (req, res) => {
   const access = await loadPortalAccess(req.portalUser!.sub);
-  res.json(await dashboards.districtDashboard(access, req.query.districtId as string | undefined, req.query.month as string | undefined));
+  res.json(await dashboards.districtDashboard(access, req.query.districtId as string | undefined, req.query.month as string | undefined, new Date(), req.query.clubs as ClubSide | undefined));
 });
 
 export const reportsCsv = asyncHandler(async (req, res) => {

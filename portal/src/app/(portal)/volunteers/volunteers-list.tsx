@@ -60,7 +60,7 @@ import type {
   ClubVolunteerPage,
 } from "@/lib/types";
 import { AllVolunteers } from "./all-volunteers";
-import { ACTIVE_CLUBS, ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ALL_CLUBS, ClubPicker, clubListHref } from "./club-picker";
 import { Metric } from "./metric";
 import {
   ANY_VERIFIED,
@@ -150,16 +150,12 @@ export function VolunteersList() {
   }, [allowed]);
 
   // Shown: the club in the link. Without one, the national team and District Directors
-  // see all their clubs together, and club leaders see their own club.
+  // see all the clubs of the chosen side together, and club leaders see their own club.
   const requested = params.get("clubId");
   const own = user ? clubIds(user) : [];
   const linked = clubs?.find((c) => c.id === requested);
   const opensOnAll = user ? canManageChapters(user) : false;
-  const activeOnly = Boolean(
-    user?.isSuperAdmin && requested === ACTIVE_CLUBS,
-  );
   const showAll =
-    activeOnly ||
     requested === ALL_CLUBS ||
     (opensOnAll && (!requested || (clubs !== null && !linked)));
   const club = showAll
@@ -252,7 +248,7 @@ export function VolunteersList() {
     setVerify(ALL_STUDENTS);
     setVerified(ANY_VERIFIED);
     setStripOpen(false);
-    router.replace(`/volunteers/?clubId=${id}`);
+    router.replace(clubListHref(id));
   }
 
   async function approve(v: ClubVolunteer) {
@@ -351,11 +347,11 @@ export function VolunteersList() {
     return (
       <AllVolunteers
         // Search, status and page start again when the picker changes the clubs.
-        key={activeOnly ? ACTIVE_CLUBS : ALL_CLUBS}
+        key={requested}
         clubs={clubs}
         national={isNational(user)}
         oldApp={opensOnAll}
-        activeOnly={activeOnly}
+        everyClub={requested === ALL_CLUBS}
         onPickClub={pickChapter}
       />
     );
