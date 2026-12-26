@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import { volunteerName } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
-import type { ClubVolunteer, PositionKind } from "@/lib/types";
+import type { ClubPosition, ClubVolunteer, PositionKind } from "@/lib/types";
 
 const EXCO_TITLES = [
   "President",
@@ -42,9 +42,12 @@ const BOARD_TITLES = [
   "Director of Membership",
 ];
 
+const OTHER = "__other__";
+
 export function AppointDialog({
   open,
   clubId,
+  officials,
   terms,
   defaultTerm,
   onOpenChange,
@@ -52,6 +55,8 @@ export function AppointDialog({
 }: {
   open: boolean;
   clubId: string;
+  /** Officials already on the page: the club's own titles join the list. */
+  officials: ClubPosition[];
   terms: number[];
   defaultTerm: number;
   onOpenChange: (open: boolean) => void;
@@ -59,15 +64,26 @@ export function AppointDialog({
 }) {
   const [picked, setPicked] = useState<ClubVolunteer | null>(null);
   const [kind, setKind] = useState<PositionKind>("EXCO");
-  const [title, setTitle] = useState("");
+  const [choice, setChoice] = useState("");
+  const [ownTitle, setOwnTitle] = useState("");
   const [term, setTerm] = useState(String(defaultTerm));
   const [saving, setSaving] = useState(false);
 
   function reset() {
     setPicked(null);
-    setTitle("");
+    setChoice("");
+    setOwnTitle("");
     setKind("EXCO");
   }
+
+  const standard = kind === "EXCO" ? EXCO_TITLES : BOARD_TITLES;
+  const titles = [...standard];
+  for (const p of officials) {
+    if (p.kind !== kind || p.status === "REMOVED") continue;
+    if (!titles.some((t) => t.toLowerCase() === p.title.toLowerCase()))
+      titles.push(p.title);
+  }
+  const title = (choice === OTHER ? ownTitle : choice).trim();
 
   async function save() {
     if (!picked) return;
@@ -78,11 +94,11 @@ export function AppointDialog({
         body: {
           userId: picked.userId,
           kind,
-          title: title.trim(),
+          title,
           term: Number(term),
         },
       });
-      toast.success(`${volunteerName(picked)} is now ${title.trim()}`);
+      toast.success(`${volunteerName(picked)} is now ${title}`);
       reset();
       onDone();
     } catch (err) {
@@ -92,35 +108,27 @@ export function AppointDialog({
     }
   }
 
-  const suggestions = kind === "EXCO" ? EXCO_TITLES : BOARD_TITLES;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle>Appoint an official</DialogTitle>
           <DialogDescription>
-            Pick one of the chapter&apos;s Volunteers. The position shows on
-            their profile in the app for the term.
+            Choose the position and term, then the Volunteer. If the position
+            isn&apos;t in the list, choose Other and type its title.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="appoint-search">Volunteer</Label>
-            <VolunteerPicker
-              clubId={clubId}
-              picked={picked}
-              onPick={setPicked}
-              inputId="appoint-search"
-            />
-          </div>
-
-          <div className="space-y-2">
             <Label>Group</Label>
             <RadioGroup
               value={kind}
-              onValueChange={(v) => setKind(v as PositionKind)}
+              onValueChange={(v) => {
+                setKind(v as PositionKind);
+                // "Other" and its typed title stay; a listed title belongs to one group.
+                if (choice !== OTHER) setChoice("");
+              }}
               className="flex gap-6"
             >
               <label className="flex items-center gap-2 text-body-md">
@@ -134,20 +142,20 @@ export function AppointDialog({
 
           <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
             <div className="space-y-2">
-              <Label htmlFor="appoint-title">Position</Label>
-              <Input
-                id="appoint-title"
-                list="position-titles"
-                value={title}
-                maxLength={60}
-                placeholder="e.g. Vice President"
-                onChange={(e) => setTitle(e.target.value)}
-              />
-              <datalist id="position-titles">
-                {suggestions.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
+              <Label htmlFor="appoint-position">Position</Label>
+              <Select value={choice} onValueChange={setChoice}>
+                <SelectTrigger id="appoint-position">
+                  <SelectValue placeholder="Choose a position" />
+                </SelectTrigger>
+                <SelectContent>
+                  {titles.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={OTHER}>Other (type a title)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Term</Label>
@@ -165,6 +173,33 @@ export function AppointDialog({
               </Select>
             </div>
           </div>
+
+          {choice === OTHER ? (
+            <div className="space-y-2">
+              <Label htmlFor="appoint-title">Position title</Label>
+              <Input
+                id="appoint-title"
+                value={ownTitle}
+                maxLength={60}
+                placeholder={
+                  kind === "EXCO"
+                    ? "e.g. Head of Sustainability"
+                    : "e.g. Director of Research"
+                }
+                onChange={(e) => setOwnTitle(e.target.value)}
+              />
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            <Label htmlFor="appoint-search">Volunteer</Label>
+            <VolunteerPicker
+              clubId={clubId}
+              picked={picked}
+              onPick={setPicked}
+              inputId="appoint-search"
+            />
+          </div>
         </div>
 
         <DialogFooter>
@@ -172,7 +207,7 @@ export function AppointDialog({
             Cancel
           </Button>
           <Button
-            disabled={!picked || title.trim().length < 2 || saving}
+            disabled={!picked || title.length < 2 || saving}
             onClick={() => void save()}
           >
             Appoint

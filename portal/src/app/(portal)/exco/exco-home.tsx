@@ -114,6 +114,7 @@ export function ExcoHome() {
 
   if (!allowed) return null;
 
+  const canAppoint = page?.canAppoint ?? page?.canManage ?? false;
   const exco = page?.items.filter((p) => p.kind === "EXCO") ?? [];
   const board = page?.items.filter((p) => p.kind === "BOARD") ?? [];
 
@@ -121,7 +122,7 @@ export function ExcoHome() {
     <div className="mx-auto max-w-[1000px] space-y-6">
       <PageHeader
         title="Exco and board"
-        description="Each chapter's officials for the year (Jan 1 to Dec 31). The chapter's coordinator, advisor or District Director appoints them after interviews."
+        description="Each chapter's officials for the year (Jan 1 to Dec 31). Appointed by the university club's President, or the chapter's coordinator, advisor or District Director."
         actions={
           <>
             {clubs && clubs.length > 1 && clubId ? (
@@ -158,7 +159,7 @@ export function ExcoHome() {
                 </Select>
               </div>
             ) : null}
-            {page?.canManage ? (
+            {canAppoint ? (
               <Button onClick={() => setAppointing(true)}>
                 <PlusIcon /> Appoint
               </Button>
@@ -199,8 +200,9 @@ export function ExcoHome() {
           </p>
           {!page.canManage ? (
             <p className="text-body-sm text-muted-foreground">
-              Only the chapter&apos;s coordinator, advisor or District Director
-              can appoint or change officials.
+              {canAppoint
+                ? "You can appoint officials and remove the ones you appointed. Suspending anyone, or removing someone else's appointment, is for the coordinator, advisor or District Director."
+                : "Only the university club's President, or the chapter's coordinator, advisor or District Director, can appoint officials."}
             </p>
           ) : null}
           {page.items.length ? (
@@ -224,9 +226,9 @@ export function ExcoHome() {
             <Empty
               title={`No officials for ${page.term} yet`}
               text={
-                page.canManage
+                canAppoint
                   ? "Appoint the chapter's Exco and board for this term."
-                  : "The coordinator hasn't appointed anyone for this term yet."
+                  : "Nobody has been appointed for this term yet."
               }
             />
           )}
@@ -235,8 +237,10 @@ export function ExcoHome() {
 
       {clubId && page ? (
         <AppointDialog
+          key={`${clubId}-${page.term}`}
           open={appointing}
           clubId={clubId}
+          officials={page.items}
           terms={[page.currentTerm, page.currentTerm + 1]}
           defaultTerm={
             page.term >= page.currentTerm ? page.term : page.currentTerm
@@ -312,7 +316,7 @@ function Group({
             ) : p.status === "REMOVED" ? (
               <Badge data-tone="muted">Removed</Badge>
             ) : null}
-            {canManage && p.status !== "REMOVED" ? (
+            {(canManage || p.canRemove) && p.status !== "REMOVED" ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -324,7 +328,7 @@ function Group({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {p.status === "ACTIVE" ? (
+                  {!canManage ? null : p.status === "ACTIVE" ? (
                     <DropdownMenuItem
                       onSelect={() => onAsk({ p, status: "SUSPENDED" })}
                     >

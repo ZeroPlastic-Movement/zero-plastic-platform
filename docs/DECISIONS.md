@@ -19,7 +19,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 | President (club admin) | super admin | runs one chapter; manages co-leaders; registers partners | `PortalRole.isClubAdmin` |
 | Co-leader | President | helps run one chapter | `PortalRole` scope CLUB |
 | Project head | super admin | one national project only | `PortalRoleScope.PROJECT` |
-| Exco/board position | Coordinator and above | shown in the app; **no portal access** | `club_positions` |
+| Exco/board position | Coordinator and above; a university club's President for that club | shown in the app; **no portal access** | `club_positions` |
 
 - Portal and volunteer app have **separate logins**. Portal accounts are only ever created by the
   super admin, either directly or by approving a registration (below).
@@ -82,6 +82,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 
 - Terms run January to December and are named by the year ("2027"). Coordinator and above appoint,
   suspend and remove. Positions show in the app with history. Test: `positions.db.test.ts` (also blacklist).
+- **University Presidents appoint too** (founder, 26 Dec 2026): in their own university club only. They can remove an
+  active position they appointed themselves; suspending, renaming and other people's appointments stay with the
+  Coordinator and above. The Appoint window lists the usual titles plus **Other** for a typed title, for Exco and board.
 - **Blacklist** (DD and above): removes the Volunteer from the chapter, cancels RSVPs, blocks joining,
   RSVPs and app sign-in. Only DD and above can lift it.
 

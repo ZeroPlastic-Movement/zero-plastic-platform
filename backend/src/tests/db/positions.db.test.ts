@@ -49,9 +49,8 @@ describeDb('Exco, board and blacklist (database)', () => {
     await prisma.$disconnect();
   });
 
-  it('coordinator appoints officials for a term; president can view but not appoint', async () => {
+  it('coordinator appoints officials for a term, suspends, reinstates and removes them', async () => {
     const body = { userId: vol.id, term, kind: 'EXCO', title: 'President' };
-    expect((await request(app).post(`/portal/clubs/${club.id}/positions`).set(president).send(body)).status).toBe(403);
     expect((await request(app).post(`/portal/clubs/${club.id}/positions`).set(coordinator).send({ ...body, userId: outsider.id })).status).toBe(400);
     expect((await request(app).post(`/portal/clubs/${club.id}/positions`).set(coordinator).send({ ...body, term: term + 3 })).status).toBe(400);
     const p = await request(app).post(`/portal/clubs/${club.id}/positions`).set(coordinator).send(body).expect(201);
@@ -60,7 +59,8 @@ describeDb('Exco, board and blacklist (database)', () => {
     await request(app).post(`/portal/clubs/${club.id}/positions`).set(director).send({ ...body, term: term + 1, kind: 'BOARD', title: 'Director of Events' }).expect(201);
 
     const list = await request(app).get(`/portal/clubs/${club.id}/positions`).set(president).expect(200);
-    expect(list.body).toMatchObject({ term, canManage: false });
+    expect(list.body).toMatchObject({ term, canManage: false, canAppoint: true });
+    expect(list.body.items[0].canRemove).toBe(false);
     expect(list.body.items).toHaveLength(1);
     expect(list.body.terms).toContain(term + 1);
 
@@ -79,6 +79,37 @@ describeDb('Exco, board and blacklist (database)', () => {
     const after = await request(app).get('/users/me/positions').set(vol.auth).expect(200);
     expect(after.body.current).toHaveLength(0);
     expect(after.body.history).toHaveLength(2);
+  });
+
+  it("a university club's President appoints any title in that club, and only takes back their own appointments", async () => {
+    const add = (auth: Auth, body: object, clubId = club.id) => request(app).post(`/portal/clubs/${clubId}/positions`).set(auth).send({ userId: vol.id, term, kind: 'EXCO', ...body });
+    const setStatus = (auth: Auth, id: string, status: string) => request(app).post(`/portal/positions/${id}/status`).set(auth).send({ status, reason: 'Testing' });
+
+    const own = await add(president, { title: 'Head of Sustainability' }).expect(201);
+    await add(president, { title: 'Director of Research', kind: 'BOARD', term: term + 1 }).expect(201);
+    const theirs = await add(coordinator, { title: 'Treasurer' }).expect(201);
+
+    const list = (await request(app).get(`/portal/clubs/${club.id}/positions`).set(president).expect(200)).body;
+    expect(list.items.map((i: { title: string; canRemove: boolean }) => [i.title, i.canRemove])).toEqual([['Head of Sustainability', true], ['Treasurer', false]]);
+
+    // Not the coordinator's appointments, no suspending or renaming, and a suspension can't be cleared by removing.
+    expect((await setStatus(president, theirs.body.id, 'REMOVED')).status).toBe(403);
+    expect((await setStatus(president, own.body.id, 'SUSPENDED')).status).toBe(403);
+    expect((await request(app).patch(`/portal/positions/${own.body.id}`).set(president).send({ title: 'X Y' })).status).toBe(403);
+    await setStatus(coordinator, own.body.id, 'SUSPENDED').expect(200);
+    expect((await setStatus(president, own.body.id, 'REMOVED')).status).toBe(403);
+    await setStatus(coordinator, own.body.id, 'ACTIVE').expect(200);
+    await setStatus(president, own.body.id, 'REMOVED').expect(200);
+
+    // Co-leaders, other clubs' Presidents and a district club's President reaching over don't appoint here.
+    const coLeader = await portal('co@example.org', [{ scope: 'CLUB', scopeId: club.id, title: 'Secretary' }]);
+    const districtPresident = await portal('dpres@example.org', [{ scope: 'CLUB', scopeId: otherId, title: 'President', isClubAdmin: true }]);
+    expect((await add(coLeader, { title: 'Editor' })).status).toBe(403);
+    expect((await add(districtPresident, { title: 'Editor' })).status).toBe(403);
+    expect((await add(districtPresident, { title: 'Editor', userId: outsider.id }, otherId)).status).toBe(403);
+    expect((await add(president, { title: 'Editor', userId: outsider.id }, otherId)).status).toBe(403);
+    // A position is only a title: no portal account is made for the Volunteer.
+    expect(await prisma.portalUser.count({ where: { email: 'a@example.org' } })).toBe(0);
   });
 
   it('District Director blacklists: leaves chapter and positions, RSVPs cancelled, signed out; only DD+ lifts', async () => {

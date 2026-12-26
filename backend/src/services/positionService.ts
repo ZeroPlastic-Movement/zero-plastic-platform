@@ -1,9 +1,9 @@
 import { projectRolesForUser } from './committeeService';
-import { PositionKind, PositionStatus, Prisma } from '@prisma/client';
+import { ClubType, PositionKind, PositionStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, isCoordinatorOrAbove, requireCoordinatorClub, requireManagedClub } from './portalAccess';
-import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyVolunteers } from './notificationService';
 
 // Chapter Exco and board (requirement from the product owner, 20 Dec 2026):
@@ -11,6 +11,8 @@ import { notifyVolunteers } from './notificationService';
 //   its year ("2027 Exco of <chapter>"). Titles are free (President, Deputy VP, Directors, ...).
 // - Officials must be Volunteers of the chapter. They are appointed by the chapter's
 //   coordinator or above; a position gives no portal access.
+// - A university club's President also appoints, in that club only (26 Dec 2026), and can remove
+//   an active position they appointed themselves. Everything else stays with the coordinator.
 // - A position can be suspended or removed mid-term. Past terms stay as history, and the
 //   Volunteer's app shows their current and past positions.
 
@@ -21,6 +23,20 @@ export function currentTerm(now = new Date()) {
 
 const withUser = { user: { include: { memberships: verifiedMemberships, profile: true } } } as const;
 type PositionWithUser = Prisma.ClubPositionGetPayload<{ include: typeof withUser }>;
+
+/** A university club's own President. A district club's reach over other chapters doesn't count. */
+async function isUniversityPresident(access: PortalAccess, club: { id: string; type: ClubType }) {
+  if (club.type !== 'UNIVERSITY') return false;
+  const role = await prisma.portalRole.findFirst({
+    where: { portalUserId: access.portalUserId, scope: 'CLUB', scopeId: club.id, isClubAdmin: true },
+    select: { id: true },
+  });
+  return !!role;
+}
+
+/** What a President may take back: their own appointment, unless the coordinator has suspended it. */
+const isOwnActive = (access: PortalAccess, p: { appointedById: string; status: PositionStatus }) =>
+  p.appointedById === access.portalUserId && p.status === 'ACTIVE';
 
 function view(p: PositionWithUser) {
   return {
@@ -55,14 +71,18 @@ export async function listPositions(access: PortalAccess, clubId: string, term?:
     }),
     prisma.clubPosition.findMany({ where: { clubId }, distinct: ['term'], select: { term: true } }),
   ]);
+  const canManage = await isCoordinatorOrAbove(access, club);
+  const president = !canManage && (await isUniversityPresident(access, club));
   const termList = [...new Set([now, now + 1, ...terms.map((t) => t.term)])].sort((a, b) => b - a);
   return {
     clubName: club.name,
     term: wanted,
     currentTerm: now,
     terms: termList,
-    canManage: await isCoordinatorOrAbove(access, club),
-    items: items.map(view),
+    /** Coordinator and above: appoint, suspend, reinstate and remove anyone. */
+    canManage,
+    canAppoint: canManage || president,
+    items: items.map((p) => ({ ...view(p), canRemove: p.status !== 'REMOVED' && (canManage || (president && isOwnActive(access, p))) })),
   };
 }
 
@@ -82,7 +102,10 @@ function checkTerm(term: number) {
 }
 
 export async function appointPosition(access: PortalAccess, clubId: string, input: PositionInput) {
-  const club = await requireCoordinatorClub(access, clubId);
+  const club = await requireManagedClub(access, clubId);
+  if (!(await isCoordinatorOrAbove(access, club)) && !(await isUniversityPresident(access, club))) {
+    throw new ForbiddenError('Only the university club’s President, or the chapter’s coordinator, advisor or District Director, can appoint officials.');
+  }
   checkTerm(input.term);
   const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: 'ACTIVE' } });
   if (!member) throw new BadRequestError('Officials must be active Volunteers of this chapter.');
@@ -114,8 +137,8 @@ export async function appointPosition(access: PortalAccess, clubId: string, inpu
 async function requirePosition(access: PortalAccess, positionId: string) {
   const position = await prisma.clubPosition.findUnique({ where: { id: positionId } });
   if (!position) throw new NotFoundError('Position not found.');
-  const club = await requireCoordinatorClub(access, position.clubId);
-  return { position, club };
+  await requireCoordinatorClub(access, position.clubId);
+  return { position };
 }
 
 export async function updatePosition(
@@ -135,7 +158,15 @@ export async function updatePosition(
 
 /** Suspend, reinstate or remove an official. A removed position can't come back. */
 export async function setPositionStatus(access: PortalAccess, positionId: string, status: PositionStatus, reason?: string) {
-  const { position, club } = await requirePosition(access, positionId);
+  const position = await prisma.clubPosition.findUnique({ where: { id: positionId } });
+  if (!position) throw new NotFoundError('Position not found.');
+  const club = await requireManagedClub(access, position.clubId);
+  if (!(await isCoordinatorOrAbove(access, club))) {
+    const ownRemoval = status === 'REMOVED' && isOwnActive(access, position) && (await isUniversityPresident(access, club));
+    if (!ownRemoval) {
+      throw new ForbiddenError('Only the chapter’s coordinator, its advisor or the District Director can do this. A President can remove officials they appointed themselves.');
+    }
+  }
   if (position.status === 'REMOVED') throw new ConflictError('This position was already removed.');
   if (position.status === status) throw new ConflictError('Nothing to change.');
   const updated = await prisma.clubPosition.update({

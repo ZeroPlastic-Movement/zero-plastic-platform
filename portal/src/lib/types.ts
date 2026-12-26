@@ -1134,6 +1134,7 @@ export interface ClubPosition {
   verified?: boolean;
   phone: string | null;
   email: string | null;
+  canRemove?: boolean;
 }
 
 export interface ClubPositionsPage {
@@ -1141,7 +1142,10 @@ export interface ClubPositionsPage {
   term: number;
   currentTerm: number;
   terms: number[];
+  /** Coordinator and above: also suspend, reinstate and remove anyone. */
   canManage: boolean;
+  /** Also a university club's own President. */
+  canAppoint?: boolean;
   items: ClubPosition[];
 }
 
