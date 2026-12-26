@@ -306,7 +306,7 @@ export function SuperClubs() {
       </div>
 
       {picked.length > 0 ? (
-        <div className="sticky top-3 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
+        <div className="sticky top-19 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
           <p className="text-body-md">
             {picked.length} {picked.length === 1 ? "club" : "clubs"} selected
           </p>

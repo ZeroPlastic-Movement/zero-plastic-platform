@@ -357,10 +357,15 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 ## Portal menu (requested 20 Dec 2026)
 
 - The sidebar is grouped into sections: Projects, Volunteers, Recognition, District and Admin
-  (Dashboard on top, Club Settings at the bottom). Sections fold open/closed and the choice is
+  (Dashboard on top). Sections fold open/closed and the choice is
   remembered in the browser; the section holding the open page always shows.
 - The menu lives in `portal/src/lib/nav.ts` (one line per page, with who sees it) and its words in
   `portal/src/lib/i18n/en.ts`, keyed by stable names, so a translation is a copy of that file.
+
+- Changed 26 Dec 2026: District settings, Club settings and the signed-in person (with Sign out) are at the top right,
+  so the whole left side is for the menu. On narrow screens the two settings links are inside the person's menu. The
+  top bar stays in view while a page scrolls. The menu's scroll bar shows only while the pointer or keyboard is in the
+  menu; a fade at the edge shows there is more. Code: `top-bar.tsx`, `settingsFor` in `nav.ts`, `.quiet-scroll`.
 
 ## Super admin access takes effect at once (fixed 20 Dec 2026)
 

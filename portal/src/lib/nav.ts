@@ -201,6 +201,16 @@ export const NAV: NavSection[] = [
   },
 ];
 
+/** Settings pages, linked from the top right instead of the menu. */
+const SETTINGS: Omit<NavItem, "icon">[] = [
+  { key: "districtSettings", href: "/district-settings/", show: district },
+  { key: "clubSettings", href: "/settings/", show: leads },
+];
+
+export function settingsFor(user: PortalUser): Omit<NavItem, "icon">[] {
+  return SETTINGS.filter((i) => i.show(user));
+}
+
 /** The sections and items this user can see. */
 export function navFor(user: PortalUser): NavSection[] {
   return NAV.map((s) => ({

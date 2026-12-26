@@ -292,7 +292,7 @@ export function ReportForm() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-        <nav aria-label="Report sections" className="h-fit rounded-md border bg-card p-2 lg:sticky lg:top-4">
+        <nav aria-label="Report sections" className="h-fit rounded-md border bg-card p-2 lg:sticky lg:top-20">
           <ol className="space-y-0.5">
             {sections.map((s) => {
               const c = view.completion.sections.find((x) => x.key === s.key);
