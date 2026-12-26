@@ -936,7 +936,7 @@ export const auditQuerySchema = Joi.object({
   from: Joi.date().iso(),
   to: Joi.date().iso(),
   actorId: Joi.string().uuid(),
-  actorType: Joi.string().valid('PORTAL', 'VOLUNTEER', 'PUBLIC', 'SYSTEM'),
+  actorType: Joi.string().valid('PORTAL', 'PUBLIC', 'SYSTEM'),
   clubId: Joi.string().uuid(),
   targetId: Joi.string().trim().max(100),
   action: Joi.string().trim().max(200),

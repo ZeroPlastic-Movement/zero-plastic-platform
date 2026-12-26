@@ -72,7 +72,7 @@ describeDb('Audit log (database)', () => {
     expect(suspended.prevHash).toBe(appointed.hash);
   });
 
-  it('records manual points and the Volunteer app, but not refused requests', async () => {
+  it('records manual points, but not refused requests', async () => {
     await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator.auth).send({ userId: vol.id, points: 40, reason: 'Beach cleanup lead', projectName: 'Beach cleanup', projectDate: '2026-12-01' }).expect(201);
     // A President can't add manual points: refused, so not recorded as an action.
     expect((await request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(president.auth).send({ userId: vol.id, points: 40, reason: 'x y z', projectName: 'Beach cleanup', projectDate: '2026-12-01' })).status).toBe(403);
@@ -81,10 +81,38 @@ describeDb('Audit log (database)', () => {
     expect(bonus).toMatchObject({ label: 'Added manual points', targetType: 'bonusPoints', targetLabel: 'Amali Perera', clubName: 'UoC Club' });
     expect(bonus.details).toMatchObject({ points: 40, reason: 'Beach cleanup lead', projectName: 'Beach cleanup', projectDate: '2026-12-01T00:00:00.000Z' });
     expect(await entriesBy(president.id)).toHaveLength(0);
+  });
 
-    await request(app).patch('/users/me').set(vol.auth).send({ bio: 'Hello' });
-    const mine = await entriesBy(vol.id);
-    expect(mine.every((e) => e.actorType === 'VOLUNTEER' && e.actorName === 'Amali Perera')).toBe(true);
+  it('does not record what Volunteers do in their app', async () => {
+    const last = async () => (await prisma.auditLog.findFirst({ orderBy: { id: 'desc' } }))?.id;
+    const before = await last();
+    await request(app).patch('/users/me').set(vol.auth).send({ name: 'Amali P' }).expect(200);
+    await request(app).delete('/users/me').set(vol.auth).expect((r) => expect(r.status).toBeLessThan(300));
+    expect(await last()).toBe(before);
+  });
+
+  it('records super admin actions on Volunteer accounts, however the address is typed', async () => {
+    await request(app).post(`/users/${vol.id}/suspend`).set(admin.auth).send({ reason: 'Fake account' }).expect((r) => expect(r.status).toBeLessThan(300));
+    await request(app).post(`/Portal/clubs/${club.id}/bonus-points/`).set(coordinator.auth).send({ userId: vol.id, points: 5, reason: 'Helped', projectName: 'Beach cleanup', projectDate: '2026-12-01' }).expect(201);
+    expect(await entriesBy(coordinator.id)).toHaveLength(1);
+    expect(await entriesBy(admin.id)).toHaveLength(1);
+  });
+
+  it('hides older Volunteer app entries without breaking the seal', async () => {
+    // Written the way the app wrote them before 26 Dec 2026.
+    await audit.record({ actor: { type: 'VOLUNTEER', id: vol.id, name: 'Amali Perera' }, action: 'PUT /projects/:projectId/rsvp', label: 'Volunteer RSVP', method: 'PUT', url: '/projects/x/rsvp', statusCode: 200 });
+    await audit.record({ actor: { type: 'PUBLIC', email: 'new@example.org' }, action: 'POST /portal/register', label: 'Registered', method: 'POST', url: '/portal/register', statusCode: 201 });
+
+    const list = await request(app).get('/portal/admin/audit?limit=200').set(admin.auth).expect(200);
+    const shown = list.body.items as Array<{ actorType: string; action: string }>;
+    expect(shown.some((e) => e.actorType === 'VOLUNTEER' || e.action === 'POST /portal/register')).toBe(false);
+    const filters = await request(app).get('/portal/admin/audit/filters').set(admin.auth).expect(200);
+    expect(filters.body.actors.some((a: { actorId: string }) => a.actorId === vol.id)).toBe(false);
+    expect(filters.body.actions.some((a: { label: string }) => a.label === 'Volunteer RSVP')).toBe(false);
+    const csv = await request(app).get('/portal/admin/audit/export').set(admin.auth).expect(200);
+    expect(csv.text).not.toContain('Volunteer RSVP');
+    const check = await request(app).get('/portal/admin/audit/verify').set(admin.auth).expect(200);
+    expect(check.body.ok).toBe(true);
   });
 
   it('records portal sign-ins, failed ones too, without the password', async () => {
@@ -93,6 +121,9 @@ describeDb('Audit log (database)', () => {
     const failed = await prisma.auditLog.findFirst({ where: { action: 'POST /portal/auth/login#failed', actorEmail: 'pres@example.org' }, orderBy: { id: 'desc' } });
     expect(failed).toMatchObject({ actorType: 'PUBLIC', label: 'Failed portal sign-in', statusCode: 401 });
     expect(failed!.details).toEqual({ email: 'pres@example.org', password: '[hidden]' });
+    // An email with no portal account is not anyone's portal activity.
+    await request(app).post('/portal/auth/login').send({ email: 'nobody@example.org', password: 'wrong-password-1' }).expect(401);
+    expect(await prisma.auditLog.count({ where: { actorEmail: 'nobody@example.org' } })).toBe(0);
     const ok = await entriesBy(president.id);
     expect(ok[ok.length - 1]).toMatchObject({ label: 'Signed in to the portal', actorRoles: 'President (UoC Club)' });
   });
