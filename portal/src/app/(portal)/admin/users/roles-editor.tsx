@@ -29,6 +29,7 @@ export const SCOPE_LABEL: Record<PortalRoleScope, string> = {
   DISTRICT: "District",
   CLUB: "Club",
   PROJECT: "National project",
+  SOCIAL_MEDIA: "Publishing",
 };
 
 /** What a person does, in the words people use. Each one sets the level and access behind it. */
@@ -39,7 +40,8 @@ export type RoleKind =
   | "PRESIDENT"
   | "CO_LEADER"
   | "NATIONAL"
-  | "PROJECT_HEAD";
+  | "PROJECT_HEAD"
+  | "SOCIAL_MEDIA_MANAGER";
 
 export const KIND_LABEL: Record<RoleKind, string> = {
   COORDINATOR: "Coordinator",
@@ -49,6 +51,7 @@ export const KIND_LABEL: Record<RoleKind, string> = {
   CO_LEADER: "Co-leader",
   NATIONAL: "National team",
   PROJECT_HEAD: "Project head",
+  SOCIAL_MEDIA_MANAGER: "Social Media Manager",
 };
 
 const KIND_HINT: Record<RoleKind, string> = {
@@ -61,6 +64,8 @@ const KIND_HINT: Record<RoleKind, string> = {
   CO_LEADER: "Helps the President run the club.",
   NATIONAL: "Sees and manages every district and club.",
   PROJECT_HEAD: "Runs this one national project only.",
+  SOCIAL_MEDIA_MANAGER:
+    "Publishes finished projects to social media and the websites. Sees only the Publish page.",
 };
 
 const KIND_SCOPE: Record<RoleKind, PortalRoleScope> = {
@@ -71,6 +76,7 @@ const KIND_SCOPE: Record<RoleKind, PortalRoleScope> = {
   CO_LEADER: "CLUB",
   NATIONAL: "NATIONAL",
   PROJECT_HEAD: "PROJECT",
+  SOCIAL_MEDIA_MANAGER: "SOCIAL_MEDIA",
 };
 
 type RoleFlags = {
@@ -84,6 +90,7 @@ type RoleFlags = {
 export function kindsOf(r: RoleFlags): RoleKind[] {
   if (r.scope === "DISTRICT") return ["DISTRICT_DIRECTOR"];
   if (r.scope === "NATIONAL") return ["NATIONAL"];
+  if (r.scope === "SOCIAL_MEDIA") return ["SOCIAL_MEDIA_MANAGER"];
   if (r.scope === "PROJECT") return ["PROJECT_HEAD"];
   const kinds: RoleKind[] = [];
   if (r.isClubAdmin) kinds.push("PRESIDENT");
@@ -209,11 +216,13 @@ export function RolesEditor({
               </div>
 
               <div className="space-y-2">
-                {role.scope === "NATIONAL" ? (
+                {role.scope === "NATIONAL" || role.scope === "SOCIAL_MEDIA" ? (
                   <>
                     <Label>Applies to</Label>
                     <p className="flex h-12 items-center text-body-md text-muted-foreground">
-                      All districts and clubs
+                      {role.scope === "NATIONAL"
+                        ? "All districts and clubs"
+                        : "Finished projects of all clubs"}
                     </p>
                   </>
                 ) : (

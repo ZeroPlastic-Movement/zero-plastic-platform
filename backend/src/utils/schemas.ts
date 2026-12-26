@@ -93,7 +93,7 @@ const portalPassword = Joi.string().min(10).max(72).messages({
 });
 
 const portalRole = Joi.object({
-  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB', 'PROJECT').required(),
+  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB', 'PROJECT', 'SOCIAL_MEDIA').required(),
   scopeId: Joi.string().uuid().allow(null),
   title: Joi.string().trim().max(80).allow('', null),
   isClubAdmin: Joi.boolean(),
@@ -824,7 +824,7 @@ export const registrationsQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const approveRegistrationSchema: ObjectSchema = Joi.object({
-  as: Joi.string().valid('COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT').required(),
+  as: Joi.string().valid('COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT', 'SOCIAL_MEDIA_MANAGER').required(),
   clubIds: Joi.array().items(Joi.string().uuid()).max(60).default([]),
   districtIds: Joi.array().items(Joi.string().uuid()).max(25).default([]),
 });
@@ -1031,3 +1031,29 @@ export const feedVisibilitySchema: ObjectSchema = Joi.object({
   show: Joi.boolean().required(),
   reason: Joi.string().trim().min(3).max(300).when('show', { is: false, then: Joi.required(), otherwise: Joi.forbidden() }),
 });
+
+// ---------- Publishing finished projects ----------
+
+export const listPublishingQuerySchema: ObjectSchema = Joi.object({
+  tab: Joi.string().valid('READY', 'PUBLISHED', 'NOT_PUBLISHING').default('READY'),
+  clubs: clubSide,
+  q: Joi.string().trim().max(100).allow(''),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const savePublishingSchema: ObjectSchema = Joi.object({
+  brand: Joi.string().valid('ZEROPLASTIC', 'IMPACT_CENTER').required(),
+  caption: Joi.string().trim().max(5000).allow('').required(),
+  blogTitle: Joi.string().trim().max(200).allow('').required(),
+  blogPost: Joi.string().trim().max(20000).allow('').required(),
+  photoUrls: Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] }).max(1000)).max(10).required(),
+});
+
+export const publishSchema: ObjectSchema = Joi.object({
+  channels: Joi.array().items(Joi.string().valid('FACEBOOK', 'LINKEDIN', 'INSTAGRAM', 'WEBSITE')).min(1).unique().required(),
+});
+
+export const notPublishingSchema: ObjectSchema = Joi.object({ notPublishing: Joi.boolean().required() });
+
+export const checkPostSchema: ObjectSchema = Joi.object({ online: Joi.boolean().required() });

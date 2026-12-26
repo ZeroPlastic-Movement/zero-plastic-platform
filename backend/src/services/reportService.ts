@@ -11,6 +11,7 @@ import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
 import { rewardInviter } from './inviteService';
+import { prepareAfterApproval } from './publishingService';
 import { scopeInclude, ProjectScope, notifyProjectOverseers, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers, organiserName } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
@@ -386,6 +387,7 @@ export async function approveReport(access: PortalAccess, projectId: string, inp
   await notifyApproved(project, earners, before);
   // A Volunteer's first verified activity earns whoever invited them their referral gems.
   for (const r of earners) await rewardInviter(r.userId, now);
+  prepareAfterApproval(projectId);
   return getReport(access, projectId, now);
 }
 

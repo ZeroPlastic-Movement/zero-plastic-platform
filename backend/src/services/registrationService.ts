@@ -13,13 +13,14 @@ import { notifyPortalUsers } from './notificationService';
 // a registration is a request, and the account is created when it is approved.
 
 const VERIFY_TTL_HOURS = 48;
-export const APPROVE_AS = ['COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT'] as const;
+export const APPROVE_AS = ['COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT', 'SOCIAL_MEDIA_MANAGER'] as const;
 export type ApproveAs = (typeof APPROVE_AS)[number];
 const AS_TITLE: Record<ApproveAs, string> = {
   COORDINATOR: 'Coordinator',
   ADVISOR: 'Advisor',
   DISTRICT_DIRECTOR: 'District Director',
   PRESIDENT: 'President',
+  SOCIAL_MEDIA_MANAGER: 'Social Media Manager',
 };
 // Everyone who registered waits for the super admin, whether or not they opened the confirmation email.
 const WAITING: RegistrationStatus[] = ['UNVERIFIED', 'PENDING'];
@@ -193,11 +194,12 @@ export async function listRegistrations(status?: RegistrationStatus) {
 
 interface Access {
   roles: PortalRoleInput[];
-  /** Names of the chapters or districts, for the approval email. */
+  /** Names of the chapters or districts, for the approval email. Empty: a role for the whole movement. */
   places: string[];
 }
 
 async function rolesFor(as: ApproveAs, clubIds: string[], districtIds: string[]): Promise<Access> {
+  if (as === 'SOCIAL_MEDIA_MANAGER') return { roles: [{ scope: 'SOCIAL_MEDIA', title: AS_TITLE[as] }], places: [] };
   if (as === 'DISTRICT_DIRECTOR') {
     if (!districtIds.length) throw new BadRequestError('Pick at least one district.');
     const found = await prisma.district.findMany({ where: { id: { in: districtIds } }, orderBy: { name: 'asc' } });
@@ -263,7 +265,7 @@ export async function approve(adminId: string, id: string, input: { as: ApproveA
   logger.info(`Registration ${id} approved as ${input.as} by ${adminId}`);
 
   const subject = 'You have been approved for the Zero Plastic portal';
-  const intro = `Hi ${reg.firstName},\n\nYou have been approved as ${AS_TITLE[input.as]} of ${joinNames(places)}.\n\n`;
+  const intro = `Hi ${reg.firstName},\n\nYou have been approved as ${AS_TITLE[input.as]}${places.length ? ` of ${joinNames(places)}` : ''}.\n\n`;
   let emailSent = true;
   try {
     if (user.passwordHash) {

@@ -1,12 +1,16 @@
 "use client";
 
 import { Fragment, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { FullPageLoader } from "@/components/full-page-loader";
 import { TopBar } from "@/components/top-bar";
+import { homeFor, isPublisherOnly } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
 import { ClubSideProvider, useClubSide } from "@/lib/club-side";
+
+/** What a Social Media Manager can open. */
+const PUBLISHER_PAGES = ["/publish", "/notifications"];
 
 export default function PortalLayout({
   children,
@@ -15,12 +19,21 @@ export default function PortalLayout({
 }) {
   const { status, user } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const closed =
+    !!user &&
+    isPublisherOnly(user) &&
+    !PUBLISHER_PAGES.some((p) => pathname.startsWith(p));
 
   useEffect(() => {
     if (status === "signed-out") router.replace("/login/");
   }, [status, router]);
 
-  if (status !== "signed-in" || !user) return <FullPageLoader />;
+  useEffect(() => {
+    if (user && closed) router.replace(homeFor(user));
+  }, [user, closed, router]);
+
+  if (status !== "signed-in" || !user || closed) return <FullPageLoader />;
 
   return (
     <div className="flex min-h-screen">

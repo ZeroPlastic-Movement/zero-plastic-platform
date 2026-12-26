@@ -177,6 +177,12 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/letters/:letterId/reject': 'Rejected a recommendation letter',
   'POST /portal/month/awards': 'Chose Volunteer of the month',
   'DELETE /portal/month/awards/:awardId': 'Removed Volunteer of the month',
+  // Publishing to social media and the websites
+  'PUT /portal/publishing/:projectId': 'Edited what is published about a project',
+  'POST /portal/publishing/:projectId/write': 'Asked for the texts about a project to be written',
+  'POST /portal/publishing/:projectId/publish': 'Published a project',
+  'PUT /portal/publishing/:projectId/not-publishing': 'Marked a project as not for publishing, or put it back',
+  'POST /portal/publication-posts/:postId/check': 'Said if a post is online',
   // Messages and partners
   'POST /portal/clubs/:clubId/messages': 'Sent a chapter message',
   'POST /portal/admin/messages': 'Sent a message to all Volunteers',
@@ -280,6 +286,8 @@ const LOADERS: Record<string, Loader> = {
   gemActivity: (id) => prisma.gemActivity.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   letter: (id) => prisma.recommendationLetter.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   monthAward: (id) => prisma.monthAward.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  publication: (id) => prisma.projectPublication.findUnique({ where: { projectId: id } }) as Promise<AnyRecord | null>,
+  publicationPost: (id) => prisma.publicationPost.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   message: (id) => prisma.clubMessage.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   reward: (id) => prisma.reward.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   redemption: (id) => prisma.rewardRedemption.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
@@ -326,6 +334,8 @@ const COLLECTIONS: Record<string, string> = {
   letters: 'letter',
   awards: 'monthAward',
   messages: 'message',
+  publishing: 'publication',
+  'publication-posts': 'publicationPost',
   rewards: 'reward',
   redemptions: 'redemption',
   'signup-links': 'signupLink',
@@ -483,6 +493,7 @@ async function describeRoles(
   if (isSuperAdmin) parts.push('Super admin');
   for (const r of roles) {
     if (r.scope === 'NATIONAL') parts.push(r.title ?? 'National');
+    else if (r.scope === 'SOCIAL_MEDIA') parts.push('Social Media Manager');
     else if (r.scope === 'DISTRICT') {
       const d = r.scopeId ? await prisma.district.findUnique({ where: { id: r.scopeId }, select: { name: true } }) : null;
       parts.push(`${r.title ?? 'District Director'}${d ? ` (${d.name})` : ''}`);
@@ -512,7 +523,7 @@ async function targetLabel(type: string, rec: AnyRecord | null): Promise<string 
   if (type === 'volunteer') {
     const profile = rec.profile as { name?: string | null } | null;
     parts.push(String(profile?.name ?? rec.email ?? rec.id));
-  } else if ((type === 'report' || ['excellenceReport', 'evaluation', 'objective', 'evidence', 'followUp', 'clarification', 'complianceFlag'].includes(type)) && typeof rec.projectId === 'string') {
+  } else if ((type === 'report' || ['excellenceReport', 'evaluation', 'objective', 'evidence', 'followUp', 'clarification', 'complianceFlag', 'publication', 'publicationPost'].includes(type)) && typeof rec.projectId === 'string') {
     const p = await prisma.project.findUnique({ where: { id: rec.projectId }, select: { title: true } });
     if (p?.title) parts.push(p.title);
   } else {
