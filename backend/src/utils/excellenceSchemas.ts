@@ -183,6 +183,7 @@ export const frameworkUpdateSchema: ObjectSchema = Joi.object({ name: Joi.string
 export const frameworkActivateSchema: ObjectSchema = Joi.object({ effectiveFrom: Joi.date().iso().required() });
 
 export const analyticsQuerySchema: ObjectSchema = Joi.object({
+  clubs: Joi.string().valid('active', 'pending'),
   universities: Joi.alternatives(Joi.array().items(Joi.string().max(200)), Joi.string().max(200)),
   clubId: uuid,
   districtId: uuid,

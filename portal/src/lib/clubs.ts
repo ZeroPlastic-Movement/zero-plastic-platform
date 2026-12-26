@@ -8,11 +8,11 @@ export type GroupableClub = Pick<
   "id" | "name" | "type" | "status"
 > & { performing?: boolean };
 
-/** Null when there is nothing to separate: no club is marked active for this person. */
+/** Null for club leaders: they aren't told which clubs are active. */
 export function groupClubs<T extends GroupableClub>(
   clubs: T[],
 ): { title: string; clubs: T[] }[] | null {
-  if (!clubs.some((c) => c.performing)) return null;
+  if (!clubs.some((c) => c.performing !== undefined)) return null;
   const open = clubs.filter((c) => c.status === "ACTIVE");
   const pending = open.filter((c) => !c.performing);
   return [

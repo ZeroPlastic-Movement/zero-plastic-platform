@@ -16,10 +16,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { canSeeVolunteers } from "@/lib/access";
+import { canSeeVolunteers, districtIds, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import {
+  ALL_DISTRICTS,
   type CoordinatorsMeeting,
   type MeetingStatus,
   StatusPill,
@@ -35,12 +37,22 @@ const CHOICES: { value: Mark; label: string; on: string }[] = [
   { value: "ABSENT", label: "Absent", on: "bg-error-light text-error" },
 ];
 
+/** A Coordinator of two districts has a row, and a record, in each. */
+const rowKey = (c: { districtId: string; portalUserId: string }) =>
+  `${c.districtId}:${c.portalUserId}`;
+
 export function CoordinatorsRecord() {
   const { user } = useAuth();
+  const { on, side, addTo } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const date = params.get("date") || latestMeetingDate("COORDINATORS");
-  const districtId = params.get("districtId");
+  // Whoever looks after several districts starts with all of them in one list.
+  const several = user
+    ? on && (isNational(user) || districtIds(user).length > 1)
+    : false;
+  const districtId =
+    params.get("districtId") ?? (several ? ALL_DISTRICTS : null);
   const [data, setData] = useState<CoordinatorsMeeting | null>(null);
   const [marks, setMarks] = useState<Record<string, MeetingStatus | null>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -54,28 +66,29 @@ export function CoordinatorsRecord() {
 
   useEffect(() => {
     if (!allowed) return;
-    const qs = districtId ? `?districtId=${districtId}` : "";
-    api<CoordinatorsMeeting>(`/portal/meetings/coordinators/${date}${qs}`)
+    const qs = addTo(new URLSearchParams());
+    if (districtId) qs.set("districtId", districtId);
+    api<CoordinatorsMeeting>(`/portal/meetings/coordinators/${date}?${qs}`)
       .then((d) => {
         setData(d);
         setMarks(
           Object.fromEntries(
-            d.coordinators.map((c) => [c.portalUserId, c.status]),
+            d.coordinators.map((c) => [rowKey(c), c.status]),
           ),
         );
         setNotes(
           Object.fromEntries(
-            d.coordinators.map((c) => [c.portalUserId, c.note ?? ""]),
+            d.coordinators.map((c) => [rowKey(c), c.note ?? ""]),
           ),
         );
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [allowed, date, districtId]);
+  }, [allowed, date, districtId, addTo]);
 
   if (!allowed) return null;
   const marked = data
-    ? data.coordinators.filter((c) => marks[c.portalUserId]).length
+    ? data.coordinators.filter((c) => marks[rowKey(c)]).length
     : 0;
   const presentCount = Object.values(marks).filter(
     (m) => m === "PRESENT",
@@ -86,21 +99,23 @@ export function CoordinatorsRecord() {
     setSaving(true);
     setError(null);
     try {
-      const entries = data.coordinators
-        .filter((c) => marks[c.portalUserId])
-        .map((c) => ({
-          portalUserId: c.portalUserId,
-          status: marks[c.portalUserId],
-          note: notes[c.portalUserId]?.trim() || null,
-        }));
-      const d = await api<CoordinatorsMeeting>(
-        `/portal/meetings/coordinators/${date}`,
-        {
+      // Each district keeps its own meeting record.
+      const marked = data.coordinators.filter((c) => marks[rowKey(c)]);
+      for (const id of new Set(marked.map((c) => c.districtId))) {
+        await api(`/portal/meetings/coordinators/${date}`, {
           method: "PUT",
-          body: { districtId: data.district.id, entries },
-        },
-      );
-      setData(d);
+          body: {
+            districtId: id,
+            entries: marked
+              .filter((c) => c.districtId === id)
+              .map((c) => ({
+                portalUserId: c.portalUserId,
+                status: marks[rowKey(c)],
+                note: notes[rowKey(c)]?.trim() || null,
+              })),
+          },
+        });
+      }
       toast.success("Coordinators attendance saved");
     } catch (err) {
       setError(errorMessage(err));
@@ -124,8 +139,8 @@ export function CoordinatorsRecord() {
           </h1>
           <p className="mt-1 text-body-md text-muted-foreground">
             Recorded by a District Director
-            {data ? ` of ${data.district.name}` : ""}. Every Coordinator in the
-            district is listed.
+            {data?.district ? ` of ${data.district.name}` : ""}. Every Coordinator
+            of {on ? `${side} clubs` : "the district"} is listed.
           </p>
         </div>
         <div className="w-[230px]">
@@ -179,10 +194,10 @@ export function CoordinatorsRecord() {
           {data.coordinators.length ? (
             <ul>
               {data.coordinators.map((c) => {
-                const mark = marks[c.portalUserId];
+                const mark = marks[rowKey(c)];
                 return (
                   <li
-                    key={c.portalUserId}
+                    key={rowKey(c)}
                     className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4"
                   >
                     <div className="min-w-[200px] flex-1">
@@ -200,11 +215,11 @@ export function CoordinatorsRecord() {
                             aria-label={`Reason ${c.name} was excused`}
                             className="max-w-[240px]"
                             placeholder="Reason (optional)"
-                            value={notes[c.portalUserId] ?? ""}
+                            value={notes[rowKey(c)] ?? ""}
                             onChange={(e) =>
                               setNotes({
                                 ...notes,
-                                [c.portalUserId]: e.target.value,
+                                [rowKey(c)]: e.target.value,
                               })
                             }
                           />
@@ -223,7 +238,7 @@ export function CoordinatorsRecord() {
                               onClick={() =>
                                 setMarks({
                                   ...marks,
-                                  [c.portalUserId]: ch.value,
+                                  [rowKey(c)]: ch.value,
                                 })
                               }
                               className={`min-h-[40px] rounded-sm px-3.5 text-body-sm-strong ${
@@ -246,7 +261,7 @@ export function CoordinatorsRecord() {
             </ul>
           ) : (
             <p className="px-5 py-10 text-center text-body-md text-muted-foreground">
-              This district has no Coordinators yet.
+              No Coordinators here yet.
             </p>
           )}
           {data.canRecord && data.coordinators.length ? (

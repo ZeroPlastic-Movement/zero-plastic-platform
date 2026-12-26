@@ -52,6 +52,30 @@ export async function districtClubReach(roles: Array<{ scope: string; scopeId: s
   return clubs.map((c) => c.id);
 }
 
+/**
+ * The two sides of every club list in the portal: the clubs the super admin marked active, and all
+ * the others (pending, or deactivated). Without a side a list covers every club.
+ */
+export type ClubSide = 'active' | 'pending';
+
+export function clubSideWhere(side?: ClubSide): Prisma.ClubWhereInput {
+  const active: Prisma.ClubWhereInput = { performing: true, status: 'ACTIVE' };
+  if (!side) return {};
+  return side === 'active' ? active : { NOT: active };
+}
+
+/** Projects run by the clubs of one side. National projects have no club and count as active. */
+export function projectSideWhere(side?: ClubSide): Prisma.ProjectWhereInput {
+  if (!side) return {};
+  const club: Prisma.ProjectWhereInput = { club: { is: clubSideWhere(side) } };
+  return side === 'active' ? { OR: [{ clubId: null }, club] } : club;
+}
+
+/** Who is told which clubs are active: the national team and District Directors, not club leaders. */
+export function seesClubSides(access: PortalAccess): boolean {
+  return access.national || access.districtIds.length > 0;
+}
+
 export function isDistrictLevel(access: PortalAccess, districtId: string): boolean {
   return access.national || access.districtIds.includes(districtId);
 }
