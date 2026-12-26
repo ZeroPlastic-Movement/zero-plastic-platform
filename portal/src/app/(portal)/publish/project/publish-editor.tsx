@@ -140,8 +140,19 @@ export function PublishEditor() {
     if (!allowed || !id) return;
     let stale = false;
     api<PublishDetail>(`/portal/publishing/${id}`)
-      .then((d) => {
-        if (!stale) show(d);
+      .then(async (d) => {
+        if (stale) return;
+        show(d);
+        // Reports approved before the portal wrote texts by itself: nobody has to ask for them.
+        const untouched =
+          d.textStatus === null && !d.caption && !d.blogTitle && !d.blogPost;
+        if (!untouched || !d.connected || d.notPublishing || d.project.demo)
+          return;
+        const started = await api<PublishDetail>(
+          `/portal/publishing/${id}/write`,
+          { method: "POST" },
+        );
+        if (!stale) show(started);
       })
       .catch((err) => {
         if (!stale) setError(errorMessage(err));
