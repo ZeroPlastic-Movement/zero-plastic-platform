@@ -216,7 +216,7 @@ export async function clubGems(
   const club = await requireManagedClub(access, clubId);
   const members = await prisma.clubMembership.findMany({
     where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-    include: { user: { select: { id: true, email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { user: { select: { id: true, email: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
   });
   const userIds = members.map((m) => m.userId);
   const [totals, claimStats, lastClaims, approved, waiting] = await Promise.all([
@@ -227,7 +227,7 @@ export async function clubGems(
     prisma.gemClaim.findMany({
       where: { clubId, status: 'WAITING' },
       orderBy: { createdAt: 'asc' },
-      include: { user: { select: { email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+      include: { user: { select: { email: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     }),
   ]);
   const approvedBy = new Map(claimStats.map((r) => [r.userId, r._count._all]));
@@ -288,7 +288,7 @@ export async function clubGems(
 export async function getClaim(access: PortalAccess, claimId: string, now = new Date()) {
   const claim = await loadClaim(access, claimId);
   const [user, membership, totals, edits, next, earlier] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } }),
+    prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } }),
     prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }),
     gemTotals([claim.userId], { earnedOnly: true }),
     prisma.gemEdit.findMany({ where: { claimId }, orderBy: { createdAt: 'desc' } }),

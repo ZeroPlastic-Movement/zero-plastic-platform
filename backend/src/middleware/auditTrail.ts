@@ -3,10 +3,13 @@ import * as audit from '../services/auditService';
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const LOGIN = '/portal/auth/login';
+const FORGOT_PASSWORD = '/portal/auth/forgot-password';
+const SET_PASSWORD = '/portal/auth/set-password';
 
 /**
- * Records every successful change made through the API in the permanent audit log, with who did
- * it, what it was about, and what changed. Portal sign-ins are recorded too, failed ones included.
+ * Records every successful change made with a portal account in the permanent audit log, with who
+ * did it, what it was about, and what changed. Portal sign-ins are recorded too, failed ones
+ * included. What Volunteers do in their app is not recorded.
  * Mounted once, before the routers. The entry is written just before the response goes out, so
  * when the caller sees success the record exists. A failure to record never breaks the request.
  */
@@ -29,22 +32,22 @@ export function auditTrail(req: Request, res: Response, next: NextFunction): voi
 
   const write = async (): Promise<void> => {
     const status = res.statusCode;
-    const isLogin = path === LOGIN;
+    const route = audit.normalPath(path);
+    const isLogin = route === LOGIN;
     if (status >= 400 && !(isLogin && (status === 401 || status === 423 || status === 403))) return;
     await (async () => {
       const routePath = req.route?.path as string | undefined;
       let action = `${req.method} ${audit.routePattern(path, routePath)}`;
       if (isLogin && status >= 400) action = `${action}#failed`;
 
-      let actor: audit.Actor;
+      let actor: audit.Actor | null = null;
       if (req.portalUser?.sub) actor = await audit.portalActor(req.portalUser.sub);
-      else if (req.user?.sub) actor = await audit.volunteerActor(req.user.sub);
       else if (isLogin && status < 400 && (responseBody as { user?: { id?: string } })?.user?.id) {
         actor = await audit.portalActor((responseBody as { user: { id: string } }).user.id);
-      } else {
-        const email = typeof req.body?.email === 'string' ? req.body.email : null;
-        actor = { type: 'PUBLIC', email };
-      }
+      } else if (isLogin || route === FORGOT_PASSWORD) actor = await audit.portalEmailActor(req.body?.email);
+      else if (route === SET_PASSWORD) actor = await audit.passwordLinkActor(req.body?.token);
+      // Not a portal account: nothing to record.
+      if (!actor) return;
 
       const created = req.method === 'POST' ? audit.createdTarget(path, responseBody) : null;
       const target = created ?? preTarget;

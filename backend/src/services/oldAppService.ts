@@ -1,3 +1,4 @@
+import { refreshOldRecords } from './volunteerVerificationService';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified } from '../utils/verified';
@@ -42,7 +43,10 @@ export async function importDump(dump: OldAppDump, save: boolean, portalUserId: 
     create: { key: IMPORT_KEY, value: record as unknown as Prisma.InputJsonValue, updatedById: portalUserId },
     update: { value: record as unknown as Prisma.InputJsonValue, updatedById: portalUserId },
   });
-  if (linked.length) await issueDueCertificates(linked);
+  if (linked.length) {
+    await issueDueCertificates(linked);
+    await refreshOldRecords(linked);
+  }
   if (await isLive()) await linkEveryone();
   logger.info(`Old app import: ${summary.volunteers} Volunteers, ${summary.projects} projects, ${summary.entries} entries`);
   return { saved: true, summary };
@@ -149,6 +153,7 @@ async function link(userId: string, oldId: number, method: 'AUTO' | 'MANUAL', po
     });
   });
   await issueDueCertificates([userId]);
+  await refreshOldRecords([userId]);
   const own = await prisma.oldAppEntry.aggregate({ where: { volunteerId: oldId, duplicate: false, excluded: false }, _sum: { points: true }, _count: true });
   // No alert for a record without any project: there is nothing new to see.
   if (own._count) {
@@ -396,7 +401,7 @@ export async function matches(access: PortalAccess) {
   const [users, requests] = await Promise.all([
     prisma.user.findMany({
       where: { ...LIVE_ACCOUNT, ...scope },
-      select: { ...accountSelect, memberships: { where: { status: { in: [...CURRENT] } }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 } },
+      select: { ...accountSelect, verifiedAt: true, memberships: { where: { status: { in: [...CURRENT] } }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.oldAppRequest.findMany({ where: { status: 'WAITING', user: { deletedAt: null, ...scope } }, orderBy: { createdAt: 'asc' } }),
@@ -575,6 +580,7 @@ export async function unlink(access: PortalAccess, userId: string, oldId: number
     await refreshUser(tx, userId);
     await tx.oldAppRequest.create({ data: { userId, volunteerId: oldId, suggested: true, status: 'REJECTED', reason, reviewedById: access.portalUserId, reviewedAt: new Date() } });
   });
+  await refreshOldRecords([userId]);
   await notifyVolunteers([userId], 'POINTS_ADDED', { title: 'Old app history removed', body: `Reason: ${reason}`, link: 'points' });
   return volunteerOldApp(access, userId);
 }
@@ -612,7 +618,10 @@ export async function correctEntry(access: PortalAccess, entryId: string, points
     });
     if (e.userId) await refreshUser(tx, e.userId);
   });
-  if (e.userId) await issueDueCertificates([e.userId]);
+  if (e.userId) {
+    await issueDueCertificates([e.userId]);
+    await refreshOldRecords([e.userId]);
+  }
 }
 
 type ProjectRow = Prisma.OldAppProjectGetPayload<object>;
@@ -652,8 +661,7 @@ export async function decideProject(access: PortalAccess, projectId: number, cou
     }),
     prisma.oldAppEntry.updateMany({ where: { projectId }, data: { excluded: !counted } }),
   ]);
-  if (counted) {
-    const people = await prisma.oldAppEntry.findMany({ where: { projectId, userId: { not: null } }, select: { userId: true }, distinct: ['userId'] });
-    if (people.length) await issueDueCertificates(people.map((p) => p.userId!));
-  }
+  const people = (await prisma.oldAppEntry.findMany({ where: { projectId, userId: { not: null } }, select: { userId: true }, distinct: ['userId'] })).map((p) => p.userId!);
+  if (counted && people.length) await issueDueCertificates(people);
+  await refreshOldRecords(people);
 }

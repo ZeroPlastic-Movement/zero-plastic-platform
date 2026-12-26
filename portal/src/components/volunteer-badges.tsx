@@ -24,8 +24,8 @@ export function VolunteerStatusBadge({ status }: { status: VolunteerStatus }) {
 const VERIFY: Record<StudentVerifyStatus, { label: string; tone: string }> = {
   VERIFIED: { label: "Verified student", tone: "brand" },
   WAITING: { label: "Student ID to check", tone: "amber" },
-  NOT_VERIFIED: { label: "Not verified", tone: "outlined" },
-  REJECTED: { label: "Not verified", tone: "dotted" },
+  NOT_VERIFIED: { label: "Student not verified", tone: "outlined" },
+  REJECTED: { label: "Student not verified", tone: "dotted" },
 };
 
 export function studentVerifyLabel(status: StudentVerifyStatus): string {
@@ -36,6 +36,15 @@ export function studentVerifyLabel(status: StudentVerifyStatus): string {
 export function StudentVerifyBadge({ status }: { status: StudentVerifyStatus }) {
   const s = VERIFY[status];
   return <Badge data-tone={s.tone}>{s.label}</Badge>;
+}
+
+/** Every Volunteer: verified by taking part in person (or by a student profile), or not yet. */
+export function VerifiedBadge({ verified }: { verified: boolean }) {
+  return (
+    <Badge data-tone={verified ? "brand" : "outlined"}>
+      {verified ? "Verified" : "Unverified"}
+    </Badge>
+  );
 }
 
 /** Blue tick for the corner of a profile picture. The parent must be `relative`. */

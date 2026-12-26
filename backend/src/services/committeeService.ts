@@ -12,7 +12,7 @@ import { notifyVolunteers } from './notificationService';
 
 export const committeeInclude = {
   orderBy: [{ sortOrder: 'asc' as const }, { createdAt: 'asc' as const }],
-  include: { user: { select: { phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+  include: { user: { select: { phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
 };
 
 export function committeeView(r: {
@@ -20,7 +20,7 @@ export function committeeView(r: {
   userId: string;
   title: string;
   contactPhone: string | null;
-  user: Prisma.UserGetPayload<{ select: { phone: true; memberships: typeof verifiedMemberships; profile: { select: { name: true; imageUrl: true } } } }>;
+  user: Prisma.UserGetPayload<{ select: { phone: true; verifiedAt: true; memberships: typeof verifiedMemberships; profile: { select: { name: true; imageUrl: true } } } }>;
 }) {
   return {
     id: r.id,

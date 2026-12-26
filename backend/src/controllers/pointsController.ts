@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as points from '../services/pointsService';
 import { loadPortalAccess } from '../services/portalAccess';
+import { verificationOf } from '../services/volunteerVerificationService';
 import { requireVerifiedStudent } from '../services/studentVerificationService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -24,6 +25,11 @@ function sendPdf(res: Response, file: { filename: string; pdf: Buffer }) {
 
 export const myPoints = asyncHandler(async (req, res) => {
   res.json(await points.pointsOverview(req.user!.sub, new Date(), req.query.oldApp === 'apart'));
+});
+
+/** Verified Volunteer or not, why, and how many check-ins are left. */
+export const myVerification = asyncHandler(async (req, res) => {
+  res.json(await verificationOf(req.user!.sub));
 });
 
 export const myCertificateSeen = asyncHandler(async (req, res) => {

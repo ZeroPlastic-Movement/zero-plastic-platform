@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
-import { PortalAccess, requireManagedClub } from '../portalAccess';
+import { PortalAccess, requireManagedClub, ClubSide } from '../portalAccess';
 import { displayStatus, endOf } from '../projectService';
 import { ForbiddenError } from '../../utils/errors';
 import { configOf, currentFramework, provinceOf, requireAdmin, toNum } from './common';
@@ -16,6 +16,7 @@ import { expenseTotal, Groups, Stats } from './metrics';
 const DAY = 24 * 60 * 60 * 1000;
 
 export interface Filters {
+  clubs?: ClubSide;
   universities?: string[];
   clubId?: string;
   districtId?: string;
@@ -41,7 +42,7 @@ export interface Filters {
 }
 
 const rowInclude = {
-  club: { select: { id: true, name: true, university: true, district: { select: { id: true, name: true } } } },
+  club: { select: { id: true, name: true, university: true, performing: true, status: true, district: { select: { id: true, name: true } } } },
   districts: { select: { district: { select: { id: true, name: true } } } },
   excellence: { select: { status: true, volunteerStats: true, finance: true, groups: true, submittedAt: true, acceptedAt: true } },
   evaluation: {
@@ -61,6 +62,8 @@ export interface Row {
   id: string;
   title: string | null;
   club: { id: string; name: string; university: string | null } | null;
+  /** Run by an active club, or a national project. */
+  active: boolean;
   district: { id: string; name: string } | null;
   province: string | null;
   category: string | null;
@@ -111,6 +114,7 @@ function toRow(p: Loaded, withheld: Set<string>, now: Date): Row {
     id: p.id,
     title: p.title,
     club: p.club ? { id: p.club.id, name: p.club.name, university: p.club.university } : null,
+    active: !p.club || (p.club.performing && p.club.status === 'ACTIVE'),
     district,
     province: provinceOf(district?.name),
     category: p.category,
@@ -155,12 +159,15 @@ async function loadRows(where: Prisma.ProjectWhereInput, now = new Date()): Prom
   return projects.filter((p) => displayStatus(p, now) === 'COMPLETED' || p.excellence || p.evaluation).map((p) => toRow(p, withheld, now));
 }
 
+const onSide = (r: Row, side?: ClubSide) => !side || r.active === (side === 'active');
+
 export function applyFilters(rows: Row[], f: Filters): Row[] {
   const q = f.q?.trim().toLowerCase();
   return rows.filter((r) => {
     if (f.publishedOnly && !r.published) return false;
     if (f.universities?.length && !f.universities.includes(r.club?.university ?? '')) return false;
     if (f.clubId && r.club?.id !== f.clubId) return false;
+    if (!f.clubId && !onSide(r, f.clubs)) return false;
     if (f.districtId && r.district?.id !== f.districtId) return false;
     if (f.province && r.province !== f.province) return false;
     if (f.category && r.category !== f.category) return false;
@@ -247,7 +254,7 @@ function byMonth(rows: Row[], date: (r: Row) => Date | null, value: (r: Row) => 
 
 export async function dashboard(access: PortalAccess, f: Filters, now = new Date()) {
   await requireAdmin(access);
-  const all = await loadRows({}, now);
+  const all = (await loadRows({}, now)).filter((r) => onSide(r, f.clubs));
   const rows = applyFilters(all, f);
   const official = rows.filter((r) => r.official);
   const scores = official.map((r) => r.finalScore!);

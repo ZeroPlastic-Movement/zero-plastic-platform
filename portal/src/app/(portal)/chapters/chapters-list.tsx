@@ -3,21 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  Building2Icon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  PlusIcon,
-  SearchIcon,
-  UserXIcon,
-} from "lucide-react";
+import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
-import {
-  ChapterStatusBadge,
-  chapterTypeLabel,
-} from "@/components/chapter-badges";
+import { ChapterStatusBadge } from "@/components/chapter-badges";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -38,119 +29,150 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { canManageChapters } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { canManageChapters } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
-import type { ClubListItem, District } from "@/lib/types";
+import { useClubSide } from "@/lib/club-side";
+import { CLUB_READY_AT } from "@/lib/clubs";
+import { CLUB_SIDES_CHANGED } from "@/lib/events";
+import type { ClubListItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const ALL = "ALL";
 
-/** What Volunteers see in the app's club list: deactivated chapters are never there. */
-function inApp(c: ClubListItem) {
-  return c.status === "ACTIVE" && c.shownInApp;
+type Tab = "ACTIVE" | "PENDING" | "DEACTIVATED";
+type Kind = typeof ALL | "UNIVERSITY" | "DISTRICT";
+type Sort = "VOLUNTEERS" | "NAME";
+
+const TABS: { key: Tab; title: string; hint: string }[] = [
+  { key: "ACTIVE", title: "Active clubs", hint: "Performing clubs you manage" },
+  {
+    key: "PENDING",
+    title: "Pending clubs",
+    hint: "Volunteers can join, not performing yet",
+  },
+  { key: "DEACTIVATED", title: "Deactivated", hint: "Closed to Volunteers" },
+];
+
+const KINDS: { key: Kind; label: string }[] = [
+  { key: ALL, label: "All" },
+  { key: "UNIVERSITY", label: "Universities" },
+  { key: "DISTRICT", label: "Districts" },
+];
+
+function tabOf(c: ClubListItem): Tab {
+  if (c.status !== "ACTIVE") return "DEACTIVATED";
+  return c.performing ? "ACTIVE" : "PENDING";
 }
 
-/** Only active university clubs can be switched; district clubs are always shown. */
-function canSwitch(c: ClubListItem) {
-  return c.type === "UNIVERSITY" && c.status === "ACTIVE";
-}
+const isReady = (c: ClubListItem) => c.volunteerCount >= CLUB_READY_AT;
 
+/**
+ * The Chapters page of District Directors and above: active clubs apart from the pending ones.
+ * Only the super admin can move a club between them, or show and hide it in the app.
+ */
 export function ChaptersList() {
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
+  const { side } = useClubSide();
   const allowed = user ? canManageChapters(user) : false;
-
-  const superAdmin = Boolean(user?.isSuperAdmin);
-
-  const [loaded, setLoaded] = useState<ClubListItem[] | null>(null);
-  const [appFilter, setAppFilter] = useState(ALL);
+  const admin = user?.isSuperAdmin ?? false;
+  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [pickedTab, setPickedTab] = useState<Tab | null>(null);
+  const [kind, setKind] = useState<Kind>(ALL);
+  const [districtId, setDistrictId] = useState(params.get("districtId") ?? ALL);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<Sort>("VOLUNTEERS");
   const [selected, setSelected] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const [districts, setDistricts] = useState<District[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const [districtId, setDistrictId] = useState(params.get("districtId") ?? ALL);
-  const [status, setStatus] = useState(ALL);
-  const [type, setType] = useState(ALL);
-  const [stripOpen, setStripOpen] = useState(false);
 
   useEffect(() => {
     if (user && !allowed) router.replace("/dashboard/");
   }, [user, allowed, router]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(query.trim()), 300);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  useEffect(() => {
     if (!allowed) return;
-    api<District[]>("/portal/districts")
-      .then(setDistricts)
-      .catch(() => setDistricts([]));
+    api<ClubListItem[]>("/portal/clubs")
+      .then(setClubs)
+      .catch((err) => setLoadError(errorMessage(err)));
   }, [allowed]);
 
-  useEffect(() => {
-    if (!allowed) return;
-    const qs = new URLSearchParams();
-    if (debounced) qs.set("q", debounced);
-    if (districtId !== ALL) qs.set("districtId", districtId);
-    if (status !== ALL) qs.set("status", status);
-    if (type !== ALL) qs.set("type", type);
-    let stale = false;
-    api<ClubListItem[]>(`/portal/clubs${qs.size ? `?${qs}` : ""}`)
-      .then((list) => {
-        if (stale) return;
-        setLoaded(list);
-        setLoadError(null);
-      })
-      .catch((err) => {
-        if (!stale) setLoadError(errorMessage(err));
-      });
-    return () => {
-      stale = true;
-    };
-  }, [allowed, debounced, districtId, status, type]);
-
-  const clubs = useMemo(
+  const districts = useMemo(
     () =>
-      loaded?.filter(
-        (c) => appFilter === ALL || inApp(c) === (appFilter === "SHOWN"),
-      ) ?? null,
-    [loaded, appFilter],
-  );
-  // Clubs hidden from the app aren't running yet, so they don't need a leader now.
-  const needLeader = useMemo(
-    () => (clubs ?? []).filter((c) => c.needsLeader && inApp(c)),
+      [...new Map((clubs ?? []).map((c) => [c.district.id, c.district]))]
+        .map(([, d]) => d)
+        .sort((a, b) => a.name.localeCompare(b.name)),
     [clubs],
   );
-  const switchable = superAdmin ? (clubs ?? []).filter(canSwitch) : [];
-  // Only clubs still in the list count as selected.
-  const picked = switchable.filter((c) => selected.includes(c.id));
 
-  async function setShown(targets: ClubListItem[], shown: boolean) {
+  const inDistrict = (clubs ?? []).filter(
+    (c) => districtId === ALL || c.district.id === districtId,
+  );
+  const count = (t: Tab) => inDistrict.filter((c) => tabOf(c) === t).length;
+  // Opens on the side chosen in the top bar, or on pending clubs when there is nothing active to show.
+  const tab =
+    pickedTab ??
+    (side === "pending" ||
+    (clubs && count("ACTIVE") === 0 && count("PENDING") > 0)
+      ? "PENDING"
+      : "ACTIVE");
+  const inTab = inDistrict.filter((c) => tabOf(c) === tab);
+  const q = query.trim().toLowerCase();
+  const list = inTab
+    .filter(
+      (c) =>
+        (kind === ALL || c.type === kind) &&
+        (!q ||
+          c.name.toLowerCase().includes(q) ||
+          (c.university ?? "").toLowerCase().includes(q)),
+    )
+    .sort(
+      (a, b) =>
+        (sort === "VOLUNTEERS" ? b.volunteerCount - a.volunteerCount : 0) ||
+        a.name.localeCompare(b.name),
+    );
+  // Only clubs still in the list count as selected.
+  const picked = list.filter((c) => selected.includes(c.id));
+  const canTick = admin && tab !== "DEACTIVATED";
+  const noLeader =
+    tab === "ACTIVE" ? inTab.filter((c) => c.needsLeader).length : 0;
+  const filtersOn = Boolean(q) || kind !== ALL || districtId !== ALL;
+  const tabs = TABS.filter(
+    (t) => t.key !== "DEACTIVATED" || count(t.key) > 0 || tab === t.key,
+  );
+  const columns = canTick ? 7 : 6;
+
+  function openTab(t: Tab) {
+    setPickedTab(t);
+    setSelected([]);
+  }
+
+  async function save(
+    targets: ClubListItem[],
+    path: string,
+    body: Record<string, boolean>,
+    change: Partial<ClubListItem>,
+    done: (what: string) => string,
+  ) {
     const ids = targets.map((c) => c.id);
     setSaving(true);
     try {
-      await api("/portal/clubs/shown-in-app", {
-        method: "PUT",
-        body: { clubIds: ids, shown },
-      });
-      setLoaded(
-        (list) =>
-          list?.map((c) =>
-            ids.includes(c.id) ? { ...c, shownInApp: shown } : c,
-          ) ?? null,
+      await api(path, { method: "PUT", body: { clubIds: ids, ...body } });
+      // Stay on this tab, so making the first club active doesn't jump away from the pending list.
+      setPickedTab(tab);
+      setClubs(
+        (all) =>
+          all?.map((c) => (ids.includes(c.id) ? { ...c, ...change } : c)) ??
+          null,
       );
       setSelected([]);
-      const what =
-        targets.length === 1 ? targets[0].name : `${targets.length} clubs`;
+      window.dispatchEvent(new Event(CLUB_SIDES_CHANGED));
       toast.success(
-        shown
-          ? `${what} can now be seen in the app`
-          : `${what} hidden from the app`,
+        done(
+          targets.length === 1 ? targets[0].name : `${targets.length} clubs`,
+        ),
       );
     } catch (err) {
       toast.error(errorMessage(err));
@@ -159,358 +181,366 @@ export function ChaptersList() {
     }
   }
 
+  const setPerforming = (targets: ClubListItem[], performing: boolean) =>
+    void save(
+      targets,
+      "/portal/clubs/performing",
+      { performing },
+      { performing },
+      (what) =>
+        performing
+          ? `${what} moved to Active clubs`
+          : `${what} moved to Pending clubs. Volunteers can still join.`,
+    );
+
+  const setShown = (targets: ClubListItem[], shown: boolean) =>
+    void save(
+      targets,
+      "/portal/clubs/shown-in-app",
+      { shown },
+      { shownInApp: shown },
+      (what) =>
+        shown
+          ? `${what} can now be seen in the app`
+          : `${what} hidden from the app`,
+    );
+
+  // District clubs are always shown in the app.
+  const canHide = picked.every((c) => c.type === "UNIVERSITY");
+
   if (!allowed) return null;
-
-  const showDistrict = districts.length > 1;
-  const filtersOn =
-    Boolean(debounced) ||
-    districtId !== ALL ||
-    status !== ALL ||
-    type !== ALL ||
-    appFilter !== ALL;
-  const columns = 7 + (showDistrict ? 1 : 0) + (superAdmin ? 1 : 0);
-  const firstUse = clubs?.length === 0 && !filtersOn;
-
-  function clearFilters() {
-    setQuery("");
-    setDistrictId(ALL);
-    setStatus(ALL);
-    setType(ALL);
-    setAppFilter(ALL);
-  }
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Chapters"
         description={
-          districts.length === 1
-            ? `Chapters in ${districts[0].name} district`
-            : "Chapters in every district"
+          admin
+            ? "Only you, the super admin, can make a club active or pending"
+            : districts.length === 1
+              ? `Chapters in ${districts[0].name} district`
+              : "Chapters in your districts"
         }
         actions={
-          districts.length > 0 ? (
-            <Button asChild>
-              <Link href="/chapters/new/">
-                <PlusIcon />
-                Create chapter
-              </Link>
-            </Button>
-          ) : null
+          <Button asChild>
+            <Link href="/chapters/new/">
+              <PlusIcon />
+              Create chapter
+            </Link>
+          </Button>
         }
       />
 
       <FormError message={loadError} />
 
-      {needLeader.length > 0 ? (
-        <section className="rounded-md border bg-card">
+      <div
+        className={cn(
+          "grid gap-4",
+          tabs.length > 2 ? "md:grid-cols-3" : "md:grid-cols-2",
+        )}
+      >
+        {tabs.map((t) => (
           <button
+            key={t.key}
             type="button"
-            onClick={() => setStripOpen((o) => !o)}
-            className="flex w-full items-center gap-3 px-6 py-4 text-left"
-            aria-expanded={stripOpen}
+            aria-pressed={tab === t.key}
+            onClick={() => openTab(t.key)}
+            className={cn(
+              "rounded-md border bg-card px-6 py-4 text-left transition-colors",
+              tab === t.key
+                ? "border-primary ring-1 ring-primary"
+                : "hover:border-control",
+            )}
           >
-            <ChevronDownIcon
-              className={`size-5 transition-transform ${stripOpen ? "" : "-rotate-90"}`}
-            />
-            <span className="text-body-md text-contrast">
-              {needLeader.length}{" "}
-              {needLeader.length === 1 ? "chapter has" : "chapters have"} no
-              leader
+            <span className="flex items-baseline justify-between gap-3">
+              <span className="text-heading-sm text-contrast">{t.title}</span>
+              <span className="text-heading-lg text-contrast">
+                {clubs ? count(t.key) : "–"}
+              </span>
+            </span>
+            <span className="block text-body-sm text-muted-foreground">
+              {t.hint}
+              {t.key === "ACTIVE" && noLeader > 0
+                ? ` · ${noLeader} without a leader`
+                : ""}
             </span>
           </button>
-          {stripOpen ? (
-            <ul className="divide-y border-t">
-              {needLeader.map((c) => (
-                <li key={c.id} className="flex items-center gap-3 px-6 py-3">
-                  <span className="flex size-9 items-center justify-center rounded-sm bg-muted text-icon-subtle">
-                    <UserXIcon className="size-5" />
-                  </span>
-                  <span className="flex-1">
-                    <span className="block text-body-md-strong text-contrast">
-                      {c.name}
-                    </span>
-                    <span className="block text-body-sm text-muted-foreground">
-                      {c.district.name} · no leader yet
-                    </span>
-                  </span>
-                  <Link
-                    href={`/chapters/view/?id=${c.id}`}
-                    className="flex items-center gap-1 text-body-sm-strong text-link hover:underline"
-                  >
-                    Assign leader
-                    <ChevronRightIcon className="size-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[240px] flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search clubs"
+            style={{ paddingLeft: 48 }}
+            aria-label="Search clubs"
+          />
+        </div>
+        <div className="flex gap-2" role="group" aria-label="Type of club">
+          {KINDS.map((k) => (
+            <button
+              key={k.key}
+              type="button"
+              aria-pressed={kind === k.key}
+              onClick={() => setKind(k.key)}
+              className={cn(
+                "rounded-full border px-4 py-2 text-body-sm-strong whitespace-nowrap transition-colors",
+                kind === k.key
+                  ? "border-sidebar bg-sidebar text-sidebar-foreground"
+                  : "bg-card text-contrast hover:border-control",
+              )}
+            >
+              {k.label} (
+              {inTab.filter((c) => k.key === ALL || c.type === k.key).length})
+            </button>
+          ))}
+        </div>
+        {districts.length > 1 ? (
+          <div className="w-[170px]">
+            <Select value={districtId} onValueChange={setDistrictId}>
+              <SelectTrigger aria-label="District">
+                <SelectValue placeholder="All districts" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All districts</SelectItem>
+                {districts.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+        <div className="w-[180px]">
+          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
+            <SelectTrigger aria-label="Sort by">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="VOLUNTEERS">Most Volunteers</SelectItem>
+              <SelectItem value="NAME">Name, A to Z</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {picked.length > 0 ? (
+        <div className="sticky top-19 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
+          <p className="text-body-md">
+            {picked.length} {picked.length === 1 ? "club" : "clubs"} selected
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {canHide ? (
+              <>
+                <Button
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => setShown(picked, false)}
+                >
+                  Hide from app
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => setShown(picked, true)}
+                >
+                  Show in app
+                </Button>
+              </>
+            ) : null}
+            <Button
+              disabled={saving}
+              onClick={() => setPerforming(picked, tab === "PENDING")}
+            >
+              {tab === "PENDING" ? "Make active" : "Move to pending"}
+            </Button>
+          </div>
+        </div>
       ) : null}
 
-      {firstUse ? (
-        <div className="rounded-md border bg-card px-6 py-16 text-center">
-          <Building2Icon className="mx-auto mb-3 size-8 text-icon-subtle" />
-          <p className="text-heading-sm text-contrast">No chapters yet</p>
-          <p className="mx-auto mt-1 max-w-[420px] text-body-md text-muted-foreground">
-            {districts.length === 0
-              ? "There are no districts yet. The national team creates districts first."
-              : "Create the first chapter. Volunteers can join it from the app as soon as it's created."}
-          </p>
-          {districts.length > 0 ? (
-            <Button asChild className="mt-6">
-              <Link href="/chapters/new/">
-                <PlusIcon />
-                Create chapter
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap gap-3">
-            <div className="relative min-w-[240px] flex-1">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search chapters"
-                style={{ paddingLeft: 48 }}
-                aria-label="Search chapters"
-              />
-            </div>
-            {showDistrict ? (
-              <div className="w-[190px]">
-                <Select value={districtId} onValueChange={setDistrictId}>
-                  <SelectTrigger aria-label="District">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>All districts</SelectItem>
-                    {districts.map((d) => (
-                      <SelectItem key={d.id} value={d.id}>
-                        {d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            <div className="w-[160px]">
-              <Select value={type} onValueChange={setType}>
-                <SelectTrigger aria-label="Type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>All types</SelectItem>
-                  <SelectItem value="DISTRICT">District</SelectItem>
-                  <SelectItem value="UNIVERSITY">University</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-[170px]">
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger aria-label="Status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>All statuses</SelectItem>
-                  <SelectItem value="ACTIVE">Active</SelectItem>
-                  <SelectItem value="DEACTIVATED">Deactivated</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-[190px]">
-              <Select value={appFilter} onValueChange={setAppFilter}>
-                <SelectTrigger aria-label="In the app">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>In app: all</SelectItem>
-                  <SelectItem value="SHOWN">Shown in app</SelectItem>
-                  <SelectItem value="HIDDEN">Hidden from app</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {superAdmin ? (
-            <div className="sticky top-3 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
-              <p className="text-body-md">
-                {picked.length > 0
-                  ? `${picked.length} university ${picked.length === 1 ? "club" : "clubs"} selected`
-                  : "Tick university clubs to show or hide them in the app together. District clubs are always shown."}
-              </p>
-              {picked.length > 0 ? (
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => void setShown(picked, false)}
-                  >
-                    Hide from app
-                  </Button>
-                  <Button
-                    disabled={saving}
-                    onClick={() => void setShown(picked, true)}
-                  >
-                    Show in app
-                  </Button>
-                </div>
+      <div className="overflow-hidden rounded-md border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {canTick ? (
+                <TableHead className="w-10 pl-6">
+                  <Checkbox
+                    aria-label="Select all clubs in this list"
+                    disabled={list.length === 0 || saving}
+                    checked={list.length > 0 && picked.length === list.length}
+                    onCheckedChange={(on) =>
+                      setSelected(on === true ? list.map((c) => c.id) : [])
+                    }
+                  />
+                </TableHead>
               ) : null}
-            </div>
-          ) : null}
-
-          <div className="overflow-hidden rounded-md border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {superAdmin ? (
-                    <TableHead className="w-10 pl-6">
-                      <Checkbox
-                        aria-label="Select all university clubs in this list"
-                        disabled={switchable.length === 0 || saving}
-                        checked={
-                          switchable.length > 0 &&
-                          picked.length === switchable.length
-                        }
-                        onCheckedChange={(on) =>
-                          setSelected(
-                            on === true ? switchable.map((c) => c.id) : [],
-                          )
-                        }
-                      />
-                    </TableHead>
-                  ) : null}
-                  <TableHead className={superAdmin ? "" : "pl-6"}>
-                    Chapter
-                  </TableHead>
-                  {showDistrict ? <TableHead>District</TableHead> : null}
-                  <TableHead>Type</TableHead>
-                  <TableHead>Volunteers</TableHead>
-                  <TableHead>Leaders</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>In app</TableHead>
-                  <TableHead className="pr-6 text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {clubs === null && !loadError
-                  ? Array.from({ length: 4 }).map((_, i) => (
-                      <TableRow key={i}>
-                        <TableCell colSpan={columns} className="px-6 py-4">
-                          <Skeleton className="h-8 w-full" />
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  : null}
-                {clubs?.length === 0 && filtersOn ? (
-                  <TableRow>
-                    <TableCell colSpan={columns} className="py-16 text-center">
-                      <p className="text-heading-sm text-contrast">
-                        No matches
-                      </p>
-                      <p className="mt-1 text-body-md text-muted-foreground">
-                        Try another name, or clear the filters.
-                      </p>
-                      <Button
-                        variant="link"
-                        className="mt-3"
-                        onClick={clearFilters}
-                      >
-                        Clear search
-                      </Button>
+              <TableHead className={canTick ? "" : "pl-6"}>Chapter</TableHead>
+              <TableHead>District</TableHead>
+              <TableHead>
+                {tab === "PENDING" ? "Volunteers so far" : "Volunteers"}
+              </TableHead>
+              <TableHead>Leaders</TableHead>
+              <TableHead>
+                {tab === "DEACTIVATED" ? "Status" : "In app"}
+              </TableHead>
+              <TableHead className="pr-6 text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {clubs === null && !loadError
+              ? Array.from({ length: 4 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={columns} className="px-6 py-4">
+                      <Skeleton className="h-8 w-full" />
                     </TableCell>
                   </TableRow>
-                ) : null}
-                {clubs?.map((c) => (
-                  <TableRow key={c.id}>
-                    {superAdmin ? (
-                      <TableCell className="pl-6">
-                        {canSwitch(c) ? (
-                          <Checkbox
-                            aria-label={`Select ${c.name}`}
-                            disabled={saving}
-                            checked={selected.includes(c.id)}
-                            onCheckedChange={(on) =>
-                              setSelected((ids) =>
-                                on === true
-                                  ? [...ids, c.id]
-                                  : ids.filter((id) => id !== c.id),
-                              )
-                            }
-                          />
-                        ) : null}
-                      </TableCell>
-                    ) : null}
-                    <TableCell
-                      className={`py-4 whitespace-normal ${superAdmin ? "" : "pl-6"}`}
+                ))
+              : null}
+            {clubs && list.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={columns} className="py-16 text-center">
+                  <p className="text-heading-sm text-contrast">
+                    {filtersOn ? "No matches" : "No clubs here yet"}
+                  </p>
+                  <p className="mt-1 text-body-md whitespace-normal text-muted-foreground">
+                    {filtersOn
+                      ? "Try another name, or clear the filters."
+                      : tab === "ACTIVE" && !admin
+                        ? "The super admin marks the clubs that are performing as active."
+                        : tab === "ACTIVE"
+                          ? "Open Pending clubs, tick the clubs that are performing, and press Make active."
+                          : "Every club is active."}
+                  </p>
+                  {filtersOn ? (
+                    <Button
+                      variant="link"
+                      className="mt-3"
+                      onClick={() => {
+                        setQuery("");
+                        setKind(ALL);
+                        setDistrictId(ALL);
+                      }}
                     >
-                      <Link
-                        href={`/chapters/view/?id=${c.id}`}
-                        className="text-body-md-strong text-contrast hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                      {c.university && c.university !== c.name ? (
-                        <p className="text-body-sm text-muted-foreground">
-                          {c.university}
-                        </p>
-                      ) : null}
-                    </TableCell>
-                    {showDistrict ? (
-                      <TableCell className="text-body-md">
-                        {c.district.name}
-                      </TableCell>
-                    ) : null}
-                    <TableCell className="text-body-md">
-                      {chapterTypeLabel(c.type)}
-                    </TableCell>
-                    <TableCell className="text-body-md">
-                      {c.volunteerCount}
-                    </TableCell>
-                    <TableCell className="text-body-md">
-                      {c.leaderCount === 0 ? (
-                        <span className="rounded-full border border-dashed border-control px-2.5 py-1 text-label-tag text-contrast uppercase">
-                          No leader
-                        </span>
-                      ) : (
-                        c.leaderCount
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <ChapterStatusBadge status={c.status} />
-                    </TableCell>
-                    <TableCell className="text-body-md">
-                      {superAdmin && canSwitch(c) ? (
-                        <Switch
-                          aria-label={`Show ${c.name} in the app`}
-                          checked={c.shownInApp}
-                          disabled={saving}
-                          onCheckedChange={(on) => void setShown([c], on)}
-                        />
-                      ) : inApp(c) ? (
-                        "Shown"
-                      ) : (
-                        <span className="text-muted-foreground">Hidden</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="pr-6 text-right">
-                      <Link
-                        href={`/chapters/view/?id=${c.id}`}
-                        className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
-                      >
-                        View
-                        <ChevronRightIcon className="size-4" />
-                      </Link>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </>
-      )}
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </TableCell>
+              </TableRow>
+            ) : null}
+            {list.map((c) => (
+              <TableRow key={c.id}>
+                {canTick ? (
+                  <TableCell className="pl-6">
+                    <Checkbox
+                      aria-label={`Select ${c.name}`}
+                      disabled={saving}
+                      checked={selected.includes(c.id)}
+                      onCheckedChange={(on) =>
+                        setSelected((ids) =>
+                          on === true
+                            ? [...ids, c.id]
+                            : ids.filter((id) => id !== c.id),
+                        )
+                      }
+                    />
+                  </TableCell>
+                ) : null}
+                <TableCell
+                  className={cn(
+                    "py-4 whitespace-normal",
+                    canTick ? "" : "pl-6",
+                  )}
+                >
+                  <Link
+                    href={`/chapters/view/?id=${c.id}`}
+                    className="text-body-md-strong text-contrast hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {c.district.name}
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {tab === "PENDING" ? <Progress club={c} /> : c.volunteerCount}
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {tab === "ACTIVE" && c.leaderCount === 0 ? (
+                    <span className="rounded-full border border-dashed border-control px-2.5 py-1 text-label-tag text-contrast uppercase">
+                      No leader
+                    </span>
+                  ) : (
+                    c.leaderCount
+                  )}
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {tab === "DEACTIVATED" ? (
+                    <ChapterStatusBadge status={c.status} />
+                  ) : admin && c.type === "UNIVERSITY" ? (
+                    <Switch
+                      aria-label={`Show ${c.name} in the app`}
+                      checked={c.shownInApp}
+                      disabled={saving}
+                      onCheckedChange={(on) => setShown([c], on)}
+                    />
+                  ) : (
+                    <>{c.shownInApp ? "Shown" : "Hidden"}</>
+                  )}
+                </TableCell>
+                <TableCell className="pr-6 text-right">
+                  {admin && tab === "PENDING" ? (
+                    <Button
+                      size="sm"
+                      variant={isReady(c) ? "default" : "outline"}
+                      disabled={saving}
+                      aria-label={`Make ${c.name} active`}
+                      onClick={() => setPerforming([c], true)}
+                    >
+                      Make active
+                    </Button>
+                  ) : (
+                    <Link
+                      href={`/chapters/view/?id=${c.id}`}
+                      className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                    >
+                      View
+                      <ChevronRightIcon className="size-4" />
+                    </Link>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
+/** How close a pending club is to having enough Volunteers. */
+function Progress({ club }: { club: ClubListItem }) {
+  const share = Math.min(100, (club.volunteerCount / CLUB_READY_AT) * 100);
+  return (
+    <div className="flex items-center gap-3">
+      <span
+        aria-hidden
+        className="h-2 w-[90px] shrink-0 overflow-hidden rounded-full bg-muted"
+      >
+        <span
+          className="block h-full rounded-full bg-primary"
+          style={{ width: `${share}%` }}
+        />
+      </span>
+      <span className="whitespace-nowrap">
+        {isReady(club)
+          ? club.volunteerCount
+          : `${club.volunteerCount} of ${CLUB_READY_AT}`}
+      </span>
+      {isReady(club) ? <Badge data-tone="brand">Ready</Badge> : null}
     </div>
   );
 }

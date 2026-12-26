@@ -1,3 +1,4 @@
+import { refreshProjectCheckIns } from './volunteerVerificationService';
 import { CAUSES, SKILLS, cleanTags } from '../utils/discover';
 import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
@@ -5,7 +6,7 @@ import { Prisma, Project, ProjectCancelReason, ProjectFormat, ProjectRejectReaso
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
 import { lockProposal } from './excellence/reportService';
-import { PortalAccess } from './portalAccess';
+import { PortalAccess, ClubSide, projectSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { goingCounts, myParticipation } from './participationService';
@@ -525,6 +526,7 @@ export async function cancel(access: PortalAccess, projectId: string, reason: Pr
     });
     await record(tx, projectId, access.portalUserId, 'CANCELLED', { reason, note });
   });
+  await refreshProjectCheckIns(projectId);
   const going = await prisma.rsvp.findMany({ where: { projectId, status: 'GOING' }, select: { userId: true } });
   await notifyVolunteers(going.map((r) => r.userId), 'PROJECT_CANCELLED', {
     title: 'Project cancelled',
@@ -664,10 +666,11 @@ export type PortalTab = 'ALL' | 'UPCOMING' | 'LIVE' | 'PAST' | 'DRAFTS' | 'WAITI
 
 export async function listForPortal(
   access: PortalAccess,
-  query: { tab?: PortalTab; clubId?: string; districtId?: string; national?: boolean; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
+  query: { tab?: PortalTab; clubId?: string; clubs?: ClubSide; districtId?: string; national?: boolean; format?: ProjectFormat; q?: string; month?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
+  // A club asked for by id is shown whichever side it is on.
+  const scope: Prisma.ProjectWhereInput = { AND: [visibleProjectsWhere(access), query.clubId ? {} : projectSideWhere(query.clubs)] };
   // Drafts only for the chapter's own leaders (or a national project's heads and the national team).
   const draftsVisible: Prisma.ProjectWhereInput = access.superAdmin
     ? {}

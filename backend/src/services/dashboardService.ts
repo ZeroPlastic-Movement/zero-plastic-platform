@@ -1,7 +1,7 @@
 import { Prisma, Project } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { PortalAccess, isDistrictLevel, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { attendedMinutes } from './participationService';
 import { displayStatus } from './projectService';
@@ -219,7 +219,7 @@ const count = <T>(list: T[], v: T) => list.filter((x) => x === v).length;
 
 /** "Volunteer activity": the 5 latest RSVPs, check-ins, gems granted, certificates and joins in the month. */
 async function clubActivity(clubId: string, month: Month) {
-  const name = { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } as const;
+  const name = { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } as const;
   const [rsvps, checkIns, gems, joins] = await Promise.all([
     prisma.rsvp.findMany({
       where: { status: 'GOING', updatedAt: inMonth(month), project: { clubId, status: 'APPROVED' } },
@@ -278,13 +278,13 @@ async function districtScope(access: PortalAccess, districtId: string | undefine
   throw new ForbiddenError('Only District Directors and the national team see this dashboard.');
 }
 
-export async function districtDashboard(access: PortalAccess, districtId: string | undefined, monthKey?: string, now = new Date()) {
+export async function districtDashboard(access: PortalAccess, districtId: string | undefined, monthKey?: string, now = new Date(), side?: ClubSide) {
   const district = await districtScope(access, districtId);
   const month = parseMonth(monthKey, now);
   const prev = shiftMonth(month, -1);
   const clubs = await prisma.club.findMany({
-    where: { deletedAt: null, ...(district ? { districtId: district.id } : {}) },
-    select: { id: true, name: true, type: true, status: true, shownInApp: true, createdAt: true },
+    where: { deletedAt: null, ...clubSideWhere(side), ...(district ? { districtId: district.id } : {}) },
+    select: { id: true, name: true, type: true, status: true, shownInApp: true, performing: true, createdAt: true },
     orderBy: { name: 'asc' },
   });
   const clubIds = clubs.map((c) => c.id);
@@ -335,7 +335,8 @@ export async function districtDashboard(access: PortalAccess, districtId: string
   const overdue = completed.filter((r) => r.status === 'OVERDUE');
   const led = new Set(leaders.map((l) => l.scopeId));
   // Clubs hidden from the app aren't running yet, so they don't need a leader now.
-  const noLeader = clubs.filter((c) => c.status === 'ACTIVE' && (c.type === 'DISTRICT' || c.shownInApp) && !led.has(c.id));
+  // That goes for pending clubs too.
+  const noLeader = clubs.filter((c) => (!(access.superAdmin || side) || c.performing) && c.status === 'ACTIVE' && (c.type === 'DISTRICT' || c.shownInApp) && !led.has(c.id));
   const longWait = waitingReports.filter((r) => now.getTime() - (r.p.report!.submittedAt?.getTime() ?? now.getTime()) > 7 * DAY).length;
   const names = (ids: string[]) => [...new Set(ids.map((id) => clubName.get(id) ?? ''))].slice(0, 3).join(', ');
   const waiting = [
@@ -449,7 +450,7 @@ const STATUS_LABEL: Record<string, string> = {
 /** Reports list Export (CSV): one row per completed project with its impact numbers. */
 export async function reportsCsv(
   access: PortalAccess,
-  query: { clubId?: string; status?: ReportListStatusFilter; q?: string },
+  query: { clubId?: string; clubs?: ClubSide; status?: ReportListStatusFilter; q?: string },
   now = new Date(),
 ) {
   const { listReports } = await import('./reportService');

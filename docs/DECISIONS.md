@@ -19,7 +19,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 | President (club admin) | super admin | runs one chapter; manages co-leaders; registers partners | `PortalRole.isClubAdmin` |
 | Co-leader | President | helps run one chapter | `PortalRole` scope CLUB |
 | Project head | super admin | one national project only | `PortalRoleScope.PROJECT` |
-| Exco/board position | Coordinator and above | shown in the app; **no portal access** | `club_positions` |
+| Exco/board position | Coordinator and above; a university club's President for that club | shown in the app; **no portal access** | `club_positions` |
 
 - Portal and volunteer app have **separate logins**. Portal accounts are only ever created by the
   super admin, either directly or by approving a registration (below).
@@ -82,6 +82,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 
 - Terms run January to December and are named by the year ("2027"). Coordinator and above appoint,
   suspend and remove. Positions show in the app with history. Test: `positions.db.test.ts` (also blacklist).
+- **University Presidents appoint too** (founder, 26 Dec 2026): in their own university club only. They can remove an
+  active position they appointed themselves; suspending, renaming and other people's appointments stay with the
+  Coordinator and above. The Appoint window lists the usual titles plus **Other** for a typed title, for Exco and board.
 - **Blacklist** (DD and above): removes the Volunteer from the chapter, cancels RSVPs, blocks joining,
   RSVPs and app sign-in. Only DD and above can lift it.
 
@@ -110,13 +113,16 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   hashed and shown in full only once) and shares it by WhatsApp or email.
 - The form collects first and last name, email, mobile, WhatsApp, address, NIC or passport number,
   study status (undergraduate, graduated, not a university student), university and current workplace.
-- The person confirms their email (link valid 48 hours). Only then does the registration reach the
-  super admin, who gets a needs-action notification.
+- The registration is on the super admin's waiting list at once, with a needs-action notification. The
+  person is also asked to confirm their email (link valid 48 hours). **Changed 26 Dec 2026:** before, people
+  who hadn't confirmed were hidden from the super admin. Now they show as "Email not confirmed" and can be
+  approved; the set-password link goes to that email, so only its owner can start using the account.
 - The super admin approves it as **Coordinator** (one or more chapters), **Advisor** (one or more university clubs), **District Director** (one or
   more districts) or **President** (one chapter), or rejects it with an optional reason (emailed).
-- Approval creates the portal account and emails a set-password link; access starts once the password is
-  set. No password is stored for a registration that is never approved.
-- Code: `registrationService.ts`; portal: Portal users > Registrations and Sign-up links tabs,
+- Approval creates the portal account (or adds the role to one made in the meantime) and emails "You have
+  been approved" with a set-password link; access starts once the password is set. The Approved list shows
+  who hasn't set one yet, with a button to send the link again. No password is stored for a registration that is never approved.
+- Code: `registrationService.ts`; portal: Portal users > Waiting for access and Sign-up links tabs,
   `/register`. Test: `registration.db.test.ts`.
 
 ## Complaints and suggestions to the Founder (decided 20 Dec 2026)
@@ -354,10 +360,15 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 ## Portal menu (requested 20 Dec 2026)
 
 - The sidebar is grouped into sections: Projects, Volunteers, Recognition, District and Admin
-  (Dashboard on top, Club Settings at the bottom). Sections fold open/closed and the choice is
+  (Dashboard on top). Sections fold open/closed and the choice is
   remembered in the browser; the section holding the open page always shows.
 - The menu lives in `portal/src/lib/nav.ts` (one line per page, with who sees it) and its words in
   `portal/src/lib/i18n/en.ts`, keyed by stable names, so a translation is a copy of that file.
+
+- Changed 26 Dec 2026: District settings, Club settings and the signed-in person (with Sign out) are at the top right,
+  so the whole left side is for the menu. On narrow screens the two settings links are inside the person's menu. The
+  top bar stays in view while a page scrolls. The menu's scroll bar shows only while the pointer or keyboard is in the
+  menu; a fade at the edge shows there is more. Code: `top-bar.tsx`, `settingsFor` in `nav.ts`, `.quiet-scroll`.
 
 ## Super admin access takes effect at once (fixed 20 Dec 2026)
 
@@ -388,10 +399,15 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 Nish: an audit facility across the whole system, seen from super admin level, recording every
 approval and every Volunteer marks change by Presidents, Coordinators and District Directors:
 who did what, kept forever.
-- Every successful change made through the API (portal and Volunteer app) is recorded by one
-  middleware, so new routes are covered without extra code. Portal sign-ins are recorded, failed
-  ones too. Refused requests (403, 400) are not actions and are not recorded. Noise is skipped:
-  token refresh, read receipts, file uploads, Volunteer sign-in codes.
+- **Portal only (founder, 26 Dec 2026).** Volunteers' own activity in the app is not recorded. What anyone
+  with portal access does there is: President, co-leader, Coordinator, Advisor, District Director,
+  project head, national team, evaluator, super admin. Someone who is also a Volunteer is recorded only for
+  what they do in the portal. Leader registrations are not recorded, their approval is. Older entries of
+  those kinds stay in the table (it is permanent) but are hidden from the page, filters and CSV.
+- Every successful change made with a portal account is recorded by one middleware, so new
+  routes under `/portal` are covered without extra code. Portal sign-ins are recorded, failed ones on an
+  existing account too, and so are password links asked for and passwords set. Refused requests (403, 400) are not actions and are not recorded. Noise is skipped:
+  token refresh, read receipts, file uploads.
 - Each entry keeps: when, who (name, email and roles as they were then), what (readable label),
   the record it was about (name as it was then) and its chapter, what changed (field before and
   after), what was sent (passwords, tokens and codes hidden), IP address.
@@ -493,11 +509,36 @@ who did what, kept forever.
 - New clubs start shown. Code: `clubs.shownInApp`, `PUT /portal/clubs/shown-in-app`.
   Test: `clubs.db.test.ts`.
 
+## Active and pending clubs (26 Dec 2026)
+
+- The founder asked to keep the performing clubs apart from the rest in the super admin's own portal view.
+  The super admin marks a club **active** or **pending**, for one club or many at once. New clubs start pending;
+  the first active clubs were set by migration `20261226093000_first_active_clubs`.
+- Pending clubs stay open: Volunteers find and join them as before. It is not "Shown in app" (which stops new
+  joins) and not "Deactivate". Only the super admin can change the mark.
+- **Standard for the whole portal** (founder, 26 Dec 2026): for the super admin, the national team and District
+  Directors (their own districts), every page that lists clubs opens on active clubs, and pending clubs are the
+  other choice. One switch in the top bar, "Active clubs | Pending clubs", follows the person from page to page
+  and is back on active clubs when the portal is opened again. Someone with no active club starts on pending.
+- Presidents, Coordinators and Advisors have no switch: they see the clubs assigned to them, as before.
+- The switch covers Dashboard, Projects, Reports, Project excellence, Messages, Volunteers, Exco and board,
+  Meetings, Retention, Gems, Volunteer of the month and Letters. Chapters has the same choice as two tabs.
+- Nothing is lost on the closed side: the switch shows how many projects and reports wait for approval there,
+  a link to one club opens it whichever side it is on, and approval pages and alerts cover all clubs.
+- National projects count as active. Volunteers with no club are listed with the pending clubs (national team).
+  Volunteers also has "Every club, active and pending". Deactivated clubs are on the pending side.
+- Meetings opens on all districts in one list for people who look after more than one.
+- Only active clubs count in "no leader" alerts.
+- A pending club shows "Ready" at 30 Volunteers (`CLUB_READY_AT` in the portal). It is only a hint: the super
+  admin decides.
+- Code: `clubs.performing`, `PUT /portal/clubs/performing`, `GET /portal/clubs/sides`, `?clubs=active|pending` on
+  the list endpoints (left out: every club), portal `lib/club-side.tsx`. Tests: `clubs.db.test.ts`, `meetings.db.test.ts`.
+
 ## Volunteers page: all clubs, newest first (22 Dec 2026)
 
 - The founder asked that the Volunteers page opens on Volunteers from all clubs, newest registration
   first, one page at a time. "All clubs" is always limited to the clubs the signed-in person can see.
-- National team, super admin and District Directors open on "All clubs"; club leaders still open on
+- National team, super admin and District Directors open on all clubs of the chosen side (see "Active and pending clubs"); club leaders still open on
   their own club, and can pick "All clubs" when they lead more than one.
 - Volunteers who finished sign-up but have no club are included for the national team only ("No club yet").
   Blacklisted and deleted accounts are not.
@@ -582,10 +623,23 @@ who did what, kept forever.
 
 - A blue tick on the corner of a Volunteer's picture shows that their profile was really checked. It appears
   wherever the picture does: the app, the public profile and the portal.
-- Today it means a verified student profile in the Volunteer's current university club (university email code, or
-  a leader's check). A confirmed sign-in email alone never gives it. It goes when leaders take the check back or
-  the Volunteer leaves the club.
+- It means a verified Volunteer (next section), or a verified student profile in the Volunteer's current university
+  club (university email code, or a leader's check). A confirmed sign-in email alone never gives it.
 - `backend/src/utils/verified.ts` is the one place that decides who gets it. Test: `studentVerification.db.test.ts`.
+
+## Verified Volunteers (founder, 26 Dec 2026)
+
+- **New Volunteers are unverified** until they have checked in at 3 different in-person projects. Then it changes by itself
+  and the Volunteer gets an alert. All Volunteers, district clubs included (before, only students could be verified).
+- **What counts as a check-in**: at the location in the app, or marked as here by a leader during the project (weak GPS).
+  Online projects, no-shows, and suspended or cancelled projects don't count; losing one can make a Volunteer unverified again.
+- **Past records** (once, 26 Dec 2026): everyone with 100 marks or more, old app marks included, and at least one check-in
+  or check-out was verified, with a comment leaders see in the portal. An old app record linked later follows the same rule.
+- 508 old records have 100 marks or more but no check-in at all (marks added by hand only). They stay unverified for now.
+- **Certificate and letters**: a verified Volunteer in a university club no longer needs a verified student profile for them.
+  A university email or student ID still verifies a student at once. District clubs never needed either, and still don't.
+- To undo the one-time update: clear the three `verified...` columns where `verifiedMethod` is `PAST_MARKS`. Nothing else was changed.
+- Code: `volunteerVerificationService.ts`, `utils/verified.ts`, columns on `users`. Test: `verifiedVolunteers.db.test.ts`.
 
 ## Sharing a level on social media (founder, 25 Dec 2026)
 
@@ -640,6 +694,41 @@ who did what, kept forever.
 - **For the app stores:** Terms of use on the portal (`/terms/`), linked from sign-in, Profile and the first time the Feed
   opens (tap to agree). The clearest offensive words are refused in names and bios (`cleanText.ts`). Feed searches are left
   out of the server log. Demo data puts the store review account in a finished sample project, so reviewers see people.
+
+## Club email addresses with President access (founder, 26 Dec 2026)
+
+- The 17 active university clubs each have their own email address. It is the club's contact email, and a portal account
+  with President access to that one club only. The current President uses it; a new President sets a new password.
+- Set up once, when the API starts, with an email to set the password. The outcome per club is kept in `app_settings`
+  and each club has an audit log entry. A finished club is skipped, so later changes in the portal stay. A failed email
+  is tried again at the next start.
+- Someone who already has President access to a club keeps it. An existing portal account on the same email isn't changed.
+- The account carries the club's name, so letters it signs show the club, not a person. The super admin can change the name
+  on Portal users.
+- Code: `clubPresidentAccess.ts`. Test: `clubPresidentAccess.db.test.ts`.
+
+## Publishing finished projects (founder, 26 Dec 2026)
+
+- Once a report is approved, the project shows on the portal's **Publish** page. Make.com writes a caption, a blog title
+  and a blog post with the movement's own prompts. **Nothing is posted until a person presses Publish.** Monday isn't used.
+- Role **Social Media Manager**: sees only the Publish page and its alerts, for all clubs. The super admin can publish too,
+  nobody else can. The API refuses everything else for someone who only has this role (`limitSocialMedia`).
+- Each project is published for **ZeroPlastic** or **Impact Center**. Each has its own Facebook, LinkedIn, Instagram and
+  website. ZeroPlastic is preselected, and the publisher changes it.
+- Make itself answers which pages it can post to, so connecting another page there needs no release here. Pages that aren't
+  connected can't be ticked.
+- Make gets the project's name, organiser, date, place, description, highlights, partners and totals. Never the problems,
+  the spending, or a Volunteer's name.
+- Posting sends JPEG copies without the place and phone details hidden in photos. LinkedIn gets the first photo only, and
+  Instagram photos are cropped to 4:5.
+- Each page gets a project once (unique index). A failed post can be tried again. When Make gives no clear answer, the
+  portal doesn't guess: the publisher looks at the page and says whether the post is there, so nothing is posted twice.
+- "Demo:" projects can't be published. A published post is changed or removed on the network itself.
+- `MAKE_WEBHOOK_URL` (Azure app setting, a secret) is the address of the Make scenario. Without it, texts can be typed
+  and saved but not posted.
+- Projects held before the portal can be added once at API start, finished and ready to publish (`pastProjects.ts`), with no
+  alerts and no marks. One without a club is organised by ZeroPlastic National Movement.
+- Code: `publishingService.ts`, `config/make.ts`, portal `publish/`. Test: `publishing.db.test.ts`.
 
 ## How changes are made
 

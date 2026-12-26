@@ -85,8 +85,12 @@ async function issueTokens(user: PortalUser): Promise<PortalTokens> {
   return { accessToken, refreshToken };
 }
 
-/** Creates a one-time link and emails it. Used for new accounts and password resets. */
-export async function sendPasswordLink(user: PortalUser, purpose: PortalTokenPurpose): Promise<string> {
+/** Creates a one-time link and emails it. Used for new accounts and password resets. `mail` replaces the usual text. */
+export async function sendPasswordLink(
+  user: PortalUser,
+  purpose: PortalTokenPurpose,
+  mail?: { subject: string; body: (link: string) => string },
+): Promise<string> {
   const token = randomToken();
   const ttlMinutes = purpose === 'SET_PASSWORD' ? SET_PASSWORD_TTL_HOURS * 60 : RESET_PASSWORD_TTL_MINUTES;
   // Only the newest link works.
@@ -99,7 +103,9 @@ export async function sendPasswordLink(user: PortalUser, purpose: PortalTokenPur
   });
 
   const link = `${env.portal.url}/set-password?token=${encodeURIComponent(token)}`;
-  if (purpose === 'SET_PASSWORD') {
+  if (mail) {
+    await sendEmail(user.email, mail.subject, mail.body(link));
+  } else if (purpose === 'SET_PASSWORD') {
     await sendEmail(
       user.email,
       'Your Zero Plastic portal account',

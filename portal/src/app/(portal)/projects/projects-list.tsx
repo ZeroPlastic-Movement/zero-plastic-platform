@@ -11,6 +11,7 @@ import {
   PlusIcon,
   SearchIcon,
 } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -48,6 +49,7 @@ import {
   NATIONAL_ORGANISER,
 } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import type {
   ClubListItem,
@@ -127,6 +129,7 @@ function lastMonths(n: number): Array<{ value: string; label: string }> {
 
 export function ProjectsList() {
   const { user } = useAuth();
+  const { addTo, pick } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const allowed = user
@@ -168,11 +171,13 @@ export function ProjectsList() {
 
   useEffect(() => {
     if (!allowed) return;
-    const qs = new URLSearchParams({
-      tab,
-      page: String(page),
-      pageSize: String(PAGE_SIZE),
-    });
+    const qs = addTo(
+      new URLSearchParams({
+        tab,
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+      }),
+    );
     if (debounced) qs.set("q", debounced);
     if (clubId === NATIONAL) qs.set("national", "true");
     else if (clubId !== ALL) qs.set("clubId", clubId);
@@ -191,7 +196,7 @@ export function ProjectsList() {
     return () => {
       stale = true;
     };
-  }, [allowed, tab, debounced, clubId, format, month, page]);
+  }, [allowed, tab, debounced, clubId, format, month, page, addTo]);
 
   const reviewer = user
     ? user.isSuperAdmin ||
@@ -199,10 +204,11 @@ export function ProjectsList() {
     : false;
   useEffect(() => {
     if (!allowed || !reviewer) return;
-    api<ProjectPage>("/portal/projects?tab=WAITING&pageSize=100")
+    const qs = addTo(new URLSearchParams({ tab: "WAITING", pageSize: "100" }));
+    api<ProjectPage>(`/portal/projects?${qs}`)
       .then((res) => setWaiting(res.items))
       .catch(() => setWaiting([]));
-  }, [allowed, reviewer]);
+  }, [allowed, reviewer, addTo]);
 
   if (!allowed || !user) return null;
   const leader = canCreateProjects(user);
@@ -327,11 +333,7 @@ export function ProjectsList() {
               <SelectContent>
                 <SelectItem value={ALL}>All organisers</SelectItem>
                 <SelectItem value={NATIONAL}>{NATIONAL_ORGANISER}</SelectItem>
-                {clubs.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+                <ClubOptions clubs={pick(clubs, clubId)} />
               </SelectContent>
             </Select>
           </div>

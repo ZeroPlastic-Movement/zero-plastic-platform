@@ -17,6 +17,7 @@ import {
   GemCount,
   formatDay,
 } from "@/components/gem-badges";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +42,7 @@ import {
 import { VolunteerAvatar } from "@/components/volunteer-badges";
 import { canSeeVolunteers, clubIds } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import type { ClubGemsPage, ClubListItem, GemActivity } from "@/lib/types";
 
@@ -73,11 +75,12 @@ function csvCell(value: string): string {
 
 export function GemsList() {
   const { user } = useAuth();
+  const { pick } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const allowed = user ? canSeeVolunteers(user) : false;
 
-  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [loadedClubs, setClubs] = useState<ClubListItem[] | null>(null);
   const [data, setData] = useState<ClubGemsPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -99,6 +102,7 @@ export function GemsList() {
   }, [allowed]);
 
   const requested = params.get("clubId");
+  const clubs = loadedClubs && pick(loadedClubs, requested);
   const own = user ? clubIds(user) : [];
   const club =
     clubs?.find((c) => c.id === requested) ??
@@ -214,11 +218,7 @@ export function GemsList() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {clubs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
+                    <ClubOptions clubs={clubs} />
                   </SelectContent>
                 </Select>
               </div>

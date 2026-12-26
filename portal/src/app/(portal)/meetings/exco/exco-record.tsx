@@ -17,10 +17,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { canSeeVolunteers } from "@/lib/access";
+import { canSeeVolunteers, districtIds, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import {
+  ALL_DISTRICTS,
   type ExcoClubRecord,
   type ExcoMeeting,
   type MeetingStatus,
@@ -35,10 +37,16 @@ const NOBODY = "__nobody__";
 
 export function ExcoRecord() {
   const { user } = useAuth();
+  const { on, addTo } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const date = params.get("date") || latestMeetingDate("EXCO");
-  const districtId = params.get("districtId");
+  // Whoever looks after several districts starts with all of them in one list.
+  const several = user
+    ? on && (isNational(user) || districtIds(user).length > 1)
+    : false;
+  const districtId =
+    params.get("districtId") ?? (several ? ALL_DISTRICTS : null);
   const clubParam = params.get("clubId");
   const [meeting, setMeeting] = useState<ExcoMeeting | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,14 +59,15 @@ export function ExcoRecord() {
 
   useEffect(() => {
     if (!allowed) return;
-    const qs = districtId ? `?districtId=${districtId}` : "";
-    api<ExcoMeeting>(`/portal/meetings/exco/${date}${qs}`)
+    const qs = addTo(new URLSearchParams());
+    if (districtId) qs.set("districtId", districtId);
+    api<ExcoMeeting>(`/portal/meetings/exco/${date}?${qs}`)
       .then((m) => {
         setMeeting(m);
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [allowed, date, districtId, tick]);
+  }, [allowed, date, districtId, tick, addTo]);
 
   function go(next: Record<string, string>) {
     const qs = new URLSearchParams(params.toString());
@@ -96,7 +105,7 @@ export function ExcoRecord() {
           <p className="mt-1 text-body-md text-muted-foreground">
             Pick a chapter, tick who came, and save. The chapter&apos;s result
             is worked out for you.
-            {meeting ? ` ${meeting.district.name} district.` : ""}
+            {meeting?.district ? ` ${meeting.district.name} district.` : ""}
           </p>
         </div>
         <div className="w-[230px]">
@@ -154,6 +163,11 @@ export function ExcoRecord() {
                   >
                     <span className="text-body-md-strong text-contrast">
                       {c.name}
+                      {meeting.district ? null : (
+                        <span className="block text-body-sm font-normal text-muted-foreground">
+                          {c.district}
+                        </span>
+                      )}
                     </span>
                     <StatusPill status={c.status} />
                   </button>

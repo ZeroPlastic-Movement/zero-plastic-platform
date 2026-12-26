@@ -1,3 +1,4 @@
+import { refreshCheckIns } from './volunteerVerificationService';
 import { Attendance, Prisma, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
@@ -315,6 +316,7 @@ export async function checkIn(userId: string, projectId: string, lat: number, ln
       update: { status: 'GOING', cantGoReason: null },
     }),
   ]);
+  await refreshCheckIns([userId]);
   return myParticipation(userId, project, now);
 }
 
@@ -380,7 +382,7 @@ export async function attendanceRows(project: Project, now = new Date()) {
   const [rsvps, atts, fixes] = await Promise.all([
     prisma.rsvp.findMany({
       where: { projectId },
-      include: { user: { select: { id: true, email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+      include: { user: { select: { id: true, email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     }),
     prisma.attendance.findMany({ where: { projectId } }),
     prisma.attendanceFix.findMany({ where: { projectId } }),
@@ -487,6 +489,7 @@ export async function markHere(access: PortalAccess, projectId: string, userId: 
     prisma.attendance.create({ data: { projectId, userId, checkedInAt: now, markedById: access.portalUserId } }),
     prisma.rsvp.update({ where: { id: rsvp.id }, data: { status: 'GOING', cantGoReason: null } }),
   ]);
+  await refreshCheckIns([userId]);
   return projectVolunteers(access, projectId, now);
 }
 

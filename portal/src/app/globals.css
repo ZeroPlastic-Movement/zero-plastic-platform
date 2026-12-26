@@ -434,3 +434,29 @@
 
 /* Toast text in Dark: feedback colours turn light, so text turns navy */
 .dark [data-sonner-toast], .dark [data-sonner-toast] [data-button] { color: #082E45 !important; }
+
+/* Left menu: thin scroll bar. Where the edge fades below work, it shows only while the menu is in use */
+.quiet-scroll {
+  --scrollbar-thumb: rgb(255 255 255 / 0.5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+@supports (animation-timeline: scroll()) {
+  .quiet-scroll {
+    --fade-size: 2.5rem;
+    scroll-padding-block: var(--fade-size);
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to bottom, black, transparent) 0 0 / 100% var(--fade-start) no-repeat no-clip,
+      linear-gradient(to bottom, transparent, black) 0 100% / 100% var(--fade-end) no-repeat no-clip;
+    /* The 1ms is scaled to the scroll range; without it the build writes 0s and the fades stop working */
+    animation: quiet-fade-start 1ms linear both, quiet-fade-end 1ms linear both;
+    animation-timeline: scroll(self block);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+  .quiet-scroll:not(:hover, :focus-within) { --scrollbar-thumb: transparent; }
+}
+@property --fade-start { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-end { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes quiet-fade-start { to { --fade-start: var(--fade-size); } }
+@keyframes quiet-fade-end { from { --fade-end: var(--fade-size); } }

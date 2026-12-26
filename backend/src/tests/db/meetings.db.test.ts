@@ -171,4 +171,35 @@ describeDb('Compulsory meetings: Exco and Coordinators attendance (database)', (
     const audit = await prisma.auditLog.findMany({ where: { label: 'Recorded Coordinators meeting attendance' } });
     expect(audit.length).toBeGreaterThanOrEqual(1);
   });
+
+  it('District Directors and the national team can list active clubs only, in one district or in all', async () => {
+    await prisma.club.update({ where: { id: club.id }, data: { performing: true } });
+    const kandy = await prisma.district.findFirstOrThrow({ where: { name: 'Kandy' } });
+    const far = await prisma.club.create({ data: { districtId: kandy.id, type: 'UNIVERSITY', name: 'Peradeniya Club', university: 'UoP', performing: true } });
+    const national = (await portal('nat@example.org', [{ scope: 'NATIONAL' }])).auth;
+    const get = async (auth: Auth, path: string) => (await request(app).get(`/portal/meetings${path}`).set(auth).expect(200)).body;
+    const names = (rows: Array<{ name: string }>) => rows.map((r) => r.name);
+
+    expect(names((await get(director, '?type=EXCO&clubs=active')).chapters)).toEqual(['UoC Club']);
+    expect(names((await get(director, '?type=EXCO&clubs=pending')).chapters)).toEqual(['Moratuwa Club']);
+    expect(names((await get(director, '?type=EXCO&clubs=active&districtId=all')).chapters)).toEqual(['UoC Club']);
+
+    await request(app).put(`/portal/meetings/exco/${sat}/clubs/${club.id}`).set(director).send({ presentUserIds: [pres] }).expect(200);
+    await request(app).put(`/portal/meetings/exco/${sat}/clubs/${far.id}`).set(national).send({ presentUserIds: [] }).expect(200);
+    const all = await get(national, '?type=EXCO&clubs=active&districtId=all');
+    expect(all).toMatchObject({ district: null, canRecord: true });
+    expect(names(all.districts)).toEqual(['Colombo', 'Kandy']);
+    expect(names(all.chapters)).toEqual(['Peradeniya Club', 'UoC Club']);
+    expect(all.meetings).toHaveLength(1);
+    expect(all.meetings[0]).toMatchObject({ date: sat, present: 1, absent: 1, notRecorded: 0 });
+    expect(names((await get(national, '?type=EXCO&clubs=pending&districtId=all')).districts)).toEqual(['Colombo']);
+    const form = await get(national, `/exco/${sat}?clubs=active&districtId=all`);
+    expect(form.chapters.map((c: { status: string }) => c.status)).toEqual(['ABSENT', 'PRESENT']);
+
+    const sunday = await get(national, `/coordinators/${sun}?clubs=active&districtId=all`);
+    expect(sunday.coordinators).toMatchObject([{ portalUserId: coordinatorId, districtId, chapters: ['UoC Club'] }]);
+    expect((await get(director, `/coordinators/${sun}?clubs=pending`)).coordinators.map((c: { portalUserId: string }) => c.portalUserId)).toEqual([otherCoordinatorId]);
+    // A President still gets only their own chapter.
+    expect(names((await get(president, '?type=EXCO')).chapters)).toEqual(['UoC Club']);
+  });
 });

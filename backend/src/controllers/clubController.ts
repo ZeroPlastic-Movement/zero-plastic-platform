@@ -68,6 +68,10 @@ export const portalListClubs = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.listClubs(await access(req), req.query as never));
 });
 
+export const portalClubSides = asyncHandler(async (req, res) => {
+  res.json(await clubAdmin.clubSides(await access(req)));
+});
+
 export const portalCreateClub = asyncHandler(async (req, res) => {
   res.status(201).json(await clubAdmin.createClub(await access(req), req.body));
 });
@@ -83,6 +87,12 @@ export const portalUpdateClub = asyncHandler(async (req, res) => {
 export const portalSetClubsShownInApp = asyncHandler(async (req, res) => {
   const result = await clubAdmin.setClubsShownInApp(await access(req), req.body);
   // The audit log keeps the request body: add the names so the entry is readable.
+  req.body = { ...req.body, clubNames: result.clubs.map((c) => c.name) };
+  res.json(result);
+});
+
+export const portalSetClubsPerforming = asyncHandler(async (req, res) => {
+  const result = await clubAdmin.setClubsPerforming(await access(req), req.body);
   req.body = { ...req.body, clubNames: result.clubs.map((c) => c.name) };
   res.json(result);
 });
@@ -109,7 +119,7 @@ export const portalListAllVolunteers = asyncHandler(async (req, res) => {
 });
 
 export const portalAllVolunteersSummary = asyncHandler(async (req, res) => {
-  res.json(await clubAdmin.allVolunteersSummary(await access(req)));
+  res.json(await clubAdmin.allVolunteersSummary(await access(req), req.query as never));
 });
 
 export const portalGetVolunteer = asyncHandler(async (req, res) => {

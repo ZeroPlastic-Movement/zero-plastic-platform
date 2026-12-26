@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/table";
 import {
   StudentVerifyBadge,
+  VerifiedBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
@@ -59,8 +60,13 @@ import type {
   ClubVolunteerPage,
 } from "@/lib/types";
 import { AllVolunteers } from "./all-volunteers";
-import { ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ALL_CLUBS, ClubPicker, clubListHref } from "./club-picker";
 import { Metric } from "./metric";
+import {
+  ANY_VERIFIED,
+  VerifiedFilter,
+  verifiedParam,
+} from "./verified-filter";
 import {
   QuickViewDialog,
   RejectDialog,
@@ -76,7 +82,7 @@ const VERIFY_OPTIONS = [
   { value: ALL_STUDENTS, label: "All students" },
   { value: "VERIFIED", label: "Verified students" },
   { value: "WAITING", label: "Student ID to check" },
-  { value: "NOT_VERIFIED", label: "Not verified" },
+  { value: "NOT_VERIFIED", label: "Student not verified" },
   { value: "REJECTED", label: "Sent back" },
 ];
 const PAGE_SIZE = 25;
@@ -113,6 +119,7 @@ export function VolunteersList() {
   const [status, setStatus] = useState(IN_CHAPTER);
   // University chapters: filter by student profile verification.
   const [verify, setVerify] = useState(params.get("verify") ?? ALL_STUDENTS);
+  const [verified, setVerified] = useState(ANY_VERIFIED);
   const [idsWaiting, setIdsWaiting] = useState<ClubVolunteer[]>([]);
   const [verifying, setVerifying] = useState<ClubVolunteer | null>(null);
   const [notVerifying, setNotVerifying] = useState<ClubVolunteer | null>(null);
@@ -143,7 +150,7 @@ export function VolunteersList() {
   }, [allowed]);
 
   // Shown: the club in the link. Without one, the national team and District Directors
-  // see all their clubs together, and club leaders see their own club.
+  // see all the clubs of the chosen side together, and club leaders see their own club.
   const requested = params.get("clubId");
   const own = user ? clubIds(user) : [];
   const linked = clubs?.find((c) => c.id === requested);
@@ -176,6 +183,7 @@ export function VolunteersList() {
         q: debounced,
         status: status === IN_CHAPTER ? undefined : status,
         verify: university && verify !== ALL_STUDENTS ? verify : undefined,
+        verified: verifiedParam(verified),
         page,
         pageSize: PAGE_SIZE,
       }),
@@ -191,7 +199,7 @@ export function VolunteersList() {
     return () => {
       stale = true;
     };
-  }, [clubId, university, debounced, status, verify, page, reloadKey]);
+  }, [clubId, university, debounced, status, verify, verified, page, reloadKey]);
 
   useEffect(() => {
     if (!clubId) return;
@@ -238,8 +246,9 @@ export function VolunteersList() {
     setQuery("");
     setStatus(IN_CHAPTER);
     setVerify(ALL_STUDENTS);
+    setVerified(ANY_VERIFIED);
     setStripOpen(false);
-    router.replace(`/volunteers/?clubId=${id}`);
+    router.replace(clubListHref(id));
   }
 
   async function approve(v: ClubVolunteer) {
@@ -267,6 +276,7 @@ export function VolunteersList() {
             q: debounced,
             status: status === IN_CHAPTER ? undefined : status,
             verify: university && verify !== ALL_STUDENTS ? verify : undefined,
+        verified: verifiedParam(verified),
             page: p,
             pageSize: 100,
           }),
@@ -279,6 +289,7 @@ export function VolunteersList() {
         "Email",
         "Phone",
         "Status",
+        "Verified",
         "Joined",
         "Points",
         "Level",
@@ -296,6 +307,7 @@ export function VolunteersList() {
           v.email ?? "",
           v.phone ?? "",
           volunteerStatusLabel(v.status),
+          v.verified ? "Verified" : "Unverified",
           v.joinedAt ? v.joinedAt.slice(0, 10) : "",
           String(v.points ?? 0),
           v.level ?? "",
@@ -334,9 +346,12 @@ export function VolunteersList() {
   if (showAll && user) {
     return (
       <AllVolunteers
+        // Search, status and page start again when the picker changes the clubs.
+        key={requested}
         clubs={clubs}
         national={isNational(user)}
         oldApp={opensOnAll}
+        everyClub={requested === ALL_CLUBS}
         onPickClub={pickChapter}
       />
     );
@@ -345,6 +360,7 @@ export function VolunteersList() {
   const filtersOn =
     Boolean(debounced) ||
     status !== IN_CHAPTER ||
+    verified !== ANY_VERIFIED ||
     (university && verify !== ALL_STUDENTS);
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   const emptyChapter = list?.total === 0 && !filtersOn;
@@ -400,7 +416,8 @@ export function VolunteersList() {
             </p>
             <p className="text-body-sm text-muted-foreground">
               Volunteers take part straight away. Verify a student before they
-              download their certificate or recommendation letters. Students
+              download their certificate or recommendation letters, unless
+              they are already a verified Volunteer. Students
               with a university email verify themselves.
             </p>
           </div>
@@ -569,6 +586,13 @@ export function VolunteersList() {
                 </SelectContent>
               </Select>
             </div>
+            <VerifiedFilter
+              value={verified}
+              onChange={(v) => {
+                setVerified(v);
+                setPage(1);
+              }}
+            />
             {university ? (
               <div className="w-[210px]">
                 <Select
@@ -632,6 +656,7 @@ export function VolunteersList() {
                           setQuery("");
                           setStatus(IN_CHAPTER);
                           setVerify(ALL_STUDENTS);
+                          setVerified(ANY_VERIFIED);
                           setPage(1);
                         }}
                       >
@@ -678,7 +703,10 @@ export function VolunteersList() {
                       </p>
                     </TableCell>
                     <TableCell>
-                      <VolunteerStatusBadge status={v.status} />
+                      <div className="flex flex-wrap gap-1.5">
+                        <VolunteerStatusBadge status={v.status} />
+                        <VerifiedBadge verified={!!v.verified} />
+                      </div>
                     </TableCell>
                     {university ? (
                       <TableCell>

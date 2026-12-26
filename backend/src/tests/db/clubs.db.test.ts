@@ -181,6 +181,95 @@ describeDb('Districts, chapters and membership (database)', () => {
     await request(app).post(`/clubs/${hidden.id}/join`).set(fresh.auth).send(study).expect(201);
   });
 
+  it('super admin marks clubs active or pending; District Directors and above see both sides, club leaders don’t', async () => {
+    const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Zeta Uni', university: 'Zeta' });
+    const pending = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Alpha Uni', university: 'Alpha' });
+    const put = (auth: Record<string, string>, body: object) => request(app).put('/portal/clubs/performing').set(auth).send(body);
+    const national = await portalUser('nat@example.org', { roles: [{ scope: 'NATIONAL' }] });
+    const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
+    for (const u of [national, dd]) expect((await put(u.auth, { clubIds: [uni.id], performing: true })).status).toBe(403);
+    expect((await put(admin.auth, { clubIds: [uni.id, national.id], performing: true })).status).toBe(404);
+
+    type Row = { id: string; name: string; performing?: boolean };
+    const list = async (auth: Record<string, string>) => (await request(app).get('/portal/clubs').set(auth)).body as Row[];
+    expect((await list(admin.auth)).every((c) => c.performing === false)).toBe(true);
+    await put(admin.auth, { clubIds: [uni.id], performing: true }).expect(200);
+
+    // Active clubs come first for District Directors and above. Club leaders don't get the mark.
+    const lead = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });
+    expect((await list(admin.auth)).map((c) => c.name)).toEqual(['Zeta Uni', 'Alpha Uni', 'Colombo District Club', 'Gampaha District Club']);
+    expect((await list(admin.auth))[0].performing).toBe(true);
+    for (const u of [national, dd]) {
+      expect((await list(u.auth))[0]).toMatchObject({ name: 'Zeta Uni', performing: true });
+      expect((await request(app).get(`/portal/clubs/${uni.id}`).set(u.auth)).body.performing).toBe(true);
+    }
+    expect((await list(lead.auth)).some((c) => 'performing' in c)).toBe(false);
+    expect((await request(app).get(`/portal/clubs/${uni.id}`).set(lead.auth)).body).not.toHaveProperty('performing');
+    const sides = async (auth: Record<string, string>) => (await request(app).get('/portal/clubs/sides').set(auth)).body;
+    expect(await sides(dd.auth)).toEqual({ active: { clubs: 1, districtIds: [colombo.id], waiting: 0 }, pending: { clubs: 2, districtIds: [colombo.id], waiting: 0 } });
+    expect((await sides(national.auth)).pending.clubs).toBe(3);
+    expect((await request(app).get('/portal/clubs/sides').set(lead.auth)).status).toBe(403);
+    expect((await request(app).get(`/portal/clubs/${uni.id}`).set(admin.auth)).body.performing).toBe(true);
+
+    // Volunteers still find and join both.
+    const a = await volunteer('a@example.org');
+    const b = await volunteer('b@example.org');
+    const c = await volunteer('noclub@example.org');
+    await request(app).post(`/clubs/${uni.id}/join`).set(a.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
+    await request(app).post(`/clubs/${pending.id}/join`).set(b.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
+
+    // Volunteers of one side. Someone without a club is listed with the pending clubs, for the national team.
+    const people = async (auth: Record<string, string>, qs: string) =>
+      (await request(app).get(`/portal/volunteers${qs}`).set(auth).expect(200)).body.items.map((v: { userId: string }) => v.userId).sort();
+    const otherDd = await portalUser('dd2@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
+    for (const u of [admin, national, dd]) expect(await people(u.auth, '?clubs=active')).toEqual([a.id]);
+    expect(await people(admin.auth, '?clubs=pending')).toEqual([b.id, c.id].sort());
+    expect(await people(dd.auth, '?clubs=pending')).toEqual([b.id]);
+    expect(await people(otherDd.auth, '?clubs=active')).toEqual([]);
+    expect((await request(app).get('/portal/volunteers/summary?clubs=active').set(admin.auth)).body).toMatchObject({ total: 1, active: 1 });
+    expect((await request(app).get('/portal/volunteers/summary').set(admin.auth)).body).toMatchObject({ total: 3, active: 2 });
+    expect((await request(app).get('/portal/volunteers?clubs=other').set(admin.auth)).status).toBe(400);
+
+    // The two sides on projects, reports, the dashboard and retention.
+    const day = 24 * 60 * 60 * 1000;
+    const project = (title: string, clubId: string | null, status: 'APPROVED' | 'PENDING_REVIEW', days: number) =>
+      prisma.project.create({ data: { title, clubId, isNational: !clubId, status, startAt: new Date(Date.now() + days * day), durationMinutes: 60, createdById: admin.id } });
+    await project('Active past', uni.id, 'APPROVED', -3);
+    const past = await project('Pending past', pending.id, 'APPROVED', -3);
+    await prisma.projectReport.create({ data: { projectId: past.id, createdById: admin.id, status: 'WAITING_FOR_REVIEW', submittedAt: new Date() } });
+    await project('Pending plan', pending.id, 'PENDING_REVIEW', 5);
+    await project('National plan', null, 'APPROVED', 5);
+    const titles = async (auth: Record<string, string>, path: string) =>
+      (await request(app).get(path).set(auth).expect(200)).body.items.map((x: { title: string }) => x.title).sort();
+    expect(await titles(admin.auth, '/portal/projects?clubs=active')).toEqual(['Active past', 'National plan']);
+    expect(await titles(admin.auth, '/portal/projects?clubs=pending')).toEqual(['Pending past', 'Pending plan']);
+    expect(await titles(admin.auth, `/portal/projects?clubs=active&clubId=${pending.id}`)).toEqual(['Pending past', 'Pending plan']);
+    expect(await titles(otherDd.auth, '/portal/projects?clubs=active')).toEqual([]);
+    expect(await titles(dd.auth, '/portal/reports?clubs=active')).toEqual(['Active past']);
+    expect(await titles(dd.auth, '/portal/reports?clubs=pending')).toEqual(['Pending past']);
+    expect((await sides(dd.auth)).active.waiting).toBe(0);
+    expect((await sides(dd.auth)).pending.waiting).toBe(2);
+    const dash = async (auth: Record<string, string>, side: string) => (await request(app).get(`/portal/dashboard/district?clubs=${side}`).set(auth).expect(200)).body;
+    expect((await dash(dd.auth, 'active')).chapterActivity.rows.map((r: { name: string }) => r.name)).toEqual(['Zeta Uni']);
+    expect((await dash(dd.auth, 'active')).waitingTotal).toBe(0);
+    expect((await dash(dd.auth, 'pending')).waitingTotal).toBe(2);
+    expect((await request(app).get('/portal/retention?clubs=active').set(dd.auth).expect(200)).body.total).toBe(1);
+
+    // Pending clubs don't raise "no leader" for the super admin, nor on either side of the switch.
+    const noLeader = async (auth: Record<string, string>, qs = '') =>
+      (await request(app).get(`/portal/dashboard/district${qs}`).set(auth)).body.waiting.find((w: { kind: string }) => w.kind === 'CHAPTERS_NO_LEADER')?.count;
+    await prisma.portalRole.deleteMany({ where: { scope: 'CLUB', scopeId: uni.id } });
+    expect(await noLeader(admin.auth)).toBe(1);
+    expect(await noLeader(dd.auth, '?clubs=active')).toBe(1);
+    expect(await noLeader(dd.auth, '?clubs=pending')).toBeUndefined();
+
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'PUT /portal/clubs/performing' }, orderBy: { id: 'desc' } });
+    expect(log.details).toMatchObject({ performing: true, clubNames: ['Zeta Uni'] });
+    await put(admin.auth, { clubIds: [uni.id], performing: false }).expect(200);
+    await prisma.club.update({ where: { id: uni.id }, data: { status: 'DEACTIVATED' } });
+    expect((await put(admin.auth, { clubIds: [uni.id], performing: true })).status).toBe(400);
+  });
+
   it('older waiting requests can still be approved or rejected with a reason', async () => {
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'UoC Club', university: 'University of Colombo' });
     const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });
@@ -470,8 +559,8 @@ describeDb('Districts, chapters and membership (database)', () => {
       await prisma.bonusPoints.create({ data: { userId: people.old, clubId: a.id, points: 420, reason: 'Design work', status: 'ADDED', createdById: admin.id } });
       const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
       const summary = async (auth: Record<string, string>) => (await request(app).get('/portal/volunteers/summary').set(auth).expect(200)).body;
-      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, noClub: 2, closeToNextLevel: 1 });
-      expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, noClub: null, closeToNextLevel: 0 });
+      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, verified: 0, noClub: 2, closeToNextLevel: 1 });
+      expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, verified: 0, noClub: null, closeToNextLevel: 0 });
     });
   });
 });

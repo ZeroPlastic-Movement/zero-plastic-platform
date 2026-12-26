@@ -1,6 +1,7 @@
+import { refreshCheckIns } from './volunteerVerificationService';
 import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess } from './portalAccess';
+import { PortalAccess, ClubSide, projectSideWhere } from './portalAccess';
 import { displayStatus, endOf, loadForPortal, requireLeader } from './projectService';
 import { attendanceCounts, attendanceRows } from './participationService';
 import { hasContributionMarks, policyOf } from './markingPolicy';
@@ -10,6 +11,7 @@ import { logger } from '../utils/logger';
 import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
 import { rewardInviter } from './inviteService';
+import { prepareAfterApproval } from './publishingService';
 import { scopeInclude, ProjectScope, notifyProjectOverseers, visibleProjectsWhere, isProjectLeader, isProjectReviewer, notifyProjectLeaders, notifyProjectReviewers, organiserName } from './projectAccess';
 
 // Project reports (chapter leader journey 5, District Director journey 3).
@@ -274,6 +276,7 @@ export async function fixAttendance(
     });
     await record(tx, projectId, access.portalUserId, 'ATTENDANCE_FIXED', { userId, status: input.status, minutes, reason: input.reason });
   });
+  await refreshCheckIns([userId]);
   return getReport(access, projectId, now);
 }
 
@@ -384,6 +387,7 @@ export async function approveReport(access: PortalAccess, projectId: string, inp
   await notifyApproved(project, earners, before);
   // A Volunteer's first verified activity earns whoever invited them their referral gems.
   for (const r of earners) await rewardInviter(r.userId, now);
+  prepareAfterApproval(projectId);
   return getReport(access, projectId, now);
 }
 
@@ -419,10 +423,11 @@ export async function correctReportMarks(access: PortalAccess, projectId: string
 
 export async function listReports(
   access: PortalAccess,
-  query: { clubId?: string; status?: ReportListStatus; q?: string; page: number; pageSize: number },
+  query: { clubId?: string; clubs?: ClubSide; status?: ReportListStatus; q?: string; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const scope: Prisma.ProjectWhereInput = visibleProjectsWhere(access);
+  // A club asked for by id is shown whichever side it is on.
+  const scope: Prisma.ProjectWhereInput = { AND: [visibleProjectsWhere(access), query.clubId ? {} : projectSideWhere(query.clubs)] };
   // Rough cut (started before now); exact "has ended" check below.
   const projects = await prisma.project.findMany({
     where: {

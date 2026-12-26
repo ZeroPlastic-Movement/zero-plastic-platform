@@ -28,7 +28,7 @@ app.use(helmet());
 app.use(cors());
 app.use(express.json());
 app.use(requestLogger);
-// Permanent audit log of every change (see services/auditService.ts).
+// Permanent audit log of every change made in the portal (see services/auditService.ts).
 app.use(auditTrail);
 
 app.use('/', rootRoute);

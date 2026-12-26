@@ -59,6 +59,11 @@ export const env = {
     publicUrl: (process.env.STORAGE_PUBLIC_URL || '').replace(/\/+$/, ''),
     maxUploadBytes: Number(process.env.STORAGE_MAX_UPLOAD_MB || 5) * 1024 * 1024,
   },
+  // Make.com scenario that writes the texts and posts to Facebook, LinkedIn, Instagram and the
+  // websites. Its webhook address is a secret: whoever has it can post. Empty = publishing is off.
+  make: {
+    webhookUrl: (process.env.MAKE_WEBHOOK_URL || '').trim(),
+  },
   push: {
     // Firebase service account JSON (the whole file, as one value). Empty = pushes are only logged.
     firebaseServiceAccount: process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '',

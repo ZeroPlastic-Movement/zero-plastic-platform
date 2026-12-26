@@ -9,11 +9,12 @@ import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { homeFor } from "@/lib/access";
 import { errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export default function LoginPage() {
-  const { status, signIn } = useAuth();
+  const { status, user, signIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,8 +22,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (status === "signed-in") router.replace("/dashboard/");
-  }, [status, router]);
+    if (status === "signed-in" && user) router.replace(homeFor(user));
+  }, [status, user, router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

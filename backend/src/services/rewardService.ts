@@ -111,7 +111,7 @@ export async function redeem(userId: string, rewardId: string, now = new Date())
 
 const redemptionInclude = {
   reward: { include: rewardInclude },
-  user: { select: { email: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
+  user: { select: { email: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
 } as const;
 type RedemptionRow = Prisma.RewardRedemptionGetPayload<{ include: typeof redemptionInclude }>;
 

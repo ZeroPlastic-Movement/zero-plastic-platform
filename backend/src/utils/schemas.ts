@@ -60,6 +60,9 @@ export const myProjectsQuerySchema: ObjectSchema = Joi.object({
   when: Joi.string().valid('UPCOMING', 'PAST', 'ALL').default('ALL'),
 });
 
+/** Which clubs a portal list covers: the active ones, or all the others. Left out: every club. */
+const clubSide = Joi.string().valid('active', 'pending');
+
 export const listUsersQuerySchema: ObjectSchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   pageSize: Joi.number().integer().min(1).max(100).default(20),
@@ -91,7 +94,7 @@ const portalPassword = Joi.string().min(10).max(72).messages({
 });
 
 const portalRole = Joi.object({
-  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB', 'PROJECT').required(),
+  scope: Joi.string().valid('NATIONAL', 'DISTRICT', 'CLUB', 'PROJECT', 'SOCIAL_MEDIA').required(),
   scopeId: Joi.string().uuid().allow(null),
   title: Joi.string().trim().max(80).allow('', null),
   isClubAdmin: Joi.boolean(),
@@ -203,6 +206,16 @@ export const clubsShownInAppSchema: ObjectSchema = Joi.object({
   shown: Joi.boolean().required(),
 });
 
+export const clubsPerformingSchema: ObjectSchema = Joi.object({
+  clubIds: Joi.array().items(uuid.required()).min(1).max(500).required(),
+  performing: Joi.boolean().required(),
+});
+
+/** Numbers above the all-clubs Volunteers list. */
+export const allVolunteersSummaryQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
+});
+
 export const deactivateClubSchema: ObjectSchema = Joi.object({
   volunteers: Joi.string().valid('KEEP', 'MOVE', 'LET_PICK').default('KEEP'),
   moveToClubId: uuid.when('volunteers', { is: 'MOVE', then: Joi.required(), otherwise: Joi.forbidden() }),
@@ -213,6 +226,7 @@ export const deleteClubSchema: ObjectSchema = Joi.object({
 });
 
 export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
+  verified: Joi.boolean(),
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT'),
   // University chapters: filter by student profile verification.
   verify: Joi.string().valid('NOT_VERIFIED', 'WAITING', 'VERIFIED', 'REJECTED'),
@@ -222,6 +236,8 @@ export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
+  verified: Joi.boolean(),
+  clubs: clubSide,
   // NO_CLUB: signed up but not in a club (national team only).
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB'),
   q: Joi.string().trim().max(100),
@@ -355,6 +371,7 @@ export const scheduleChangeSchema: ObjectSchema = Joi.object({
 export const rsvpClosedSchema: ObjectSchema = Joi.object({ closed: Joi.boolean().required() });
 
 export const portalListProjectsQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   tab: Joi.string().valid('ALL', 'UPCOMING', 'LIVE', 'PAST', 'DRAFTS', 'WAITING').default('ALL'),
   clubId: uuid,
   districtId: uuid,
@@ -489,6 +506,7 @@ export const sendBackSchema: ObjectSchema = Joi.object({
 });
 
 export const listReportsQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   clubId: uuid,
   status: Joi.string().valid('DUE', 'OVERDUE', 'WAITING_FOR_REVIEW', 'NEEDS_CHANGES', 'APPROVED'),
   q: Joi.string().trim().max(100).allow(''),
@@ -591,11 +609,13 @@ export const deletePushTokenSchema: ObjectSchema = Joi.object({
 // ---------- dashboards ----------
 
 export const dashboardQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   month: Joi.string().pattern(/^\d{4}-(0[1-9]|1[0-2])$/),
   districtId: uuid,
 });
 
 export const exportReportsQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   clubId: uuid,
   status: Joi.string().valid('DUE', 'OVERDUE', 'WAITING_FOR_REVIEW', 'NEEDS_CHANGES', 'APPROVED'),
   q: Joi.string().trim().max(100).allow(''),
@@ -805,7 +825,7 @@ export const registrationsQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const approveRegistrationSchema: ObjectSchema = Joi.object({
-  as: Joi.string().valid('COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT').required(),
+  as: Joi.string().valid('COORDINATOR', 'ADVISOR', 'DISTRICT_DIRECTOR', 'PRESIDENT', 'SOCIAL_MEDIA_MANAGER').required(),
   clubIds: Joi.array().items(Joi.string().uuid()).max(60).default([]),
   districtIds: Joi.array().items(Joi.string().uuid()).max(25).default([]),
 });
@@ -852,6 +872,7 @@ export const letterRequestSchema: ObjectSchema = Joi.object({
 });
 
 export const letterListQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   clubId: uuid,
   status: Joi.string().valid('WAITING', 'APPROVED', 'REJECTED'),
 });
@@ -873,7 +894,7 @@ export const nominationSchema: ObjectSchema = Joi.object({
   nomineeId: uuid.required(),
   reason: Joi.string().trim().min(3).max(500).required(),
 });
-export const candidatesQuerySchema: ObjectSchema = Joi.object({ districtId: uuid.required(), month: monthKey });
+export const candidatesQuerySchema: ObjectSchema = Joi.object({ clubs: clubSide, districtId: uuid.required(), month: monthKey });
 export const monthAwardsQuerySchema: ObjectSchema = Joi.object({ districtId: uuid, month: monthKey });
 export const chapterMonthQuerySchema: ObjectSchema = Joi.object({ clubId: uuid.required(), month: monthKey });
 export const chooseWinnerSchema: ObjectSchema = Joi.object({
@@ -884,6 +905,7 @@ export const chooseWinnerSchema: ObjectSchema = Joi.object({
 });
 
 export const retentionQuerySchema = Joi.object({
+  clubs: clubSide,
   clubId: Joi.string().uuid(),
   districtId: Joi.string().uuid(),
   segment: Joi.string().valid('ACTIVE', 'NEW', 'NEVER', 'INACTIVE_30', 'INACTIVE_60', 'INACTIVE_90', 'POTENTIAL_LEADER', 'FREQUENT_CANCELLER'),
@@ -915,7 +937,7 @@ export const auditQuerySchema = Joi.object({
   from: Joi.date().iso(),
   to: Joi.date().iso(),
   actorId: Joi.string().uuid(),
-  actorType: Joi.string().valid('PORTAL', 'VOLUNTEER', 'PUBLIC', 'SYSTEM'),
+  actorType: Joi.string().valid('PORTAL', 'PUBLIC', 'SYSTEM'),
   clubId: Joi.string().uuid(),
   targetId: Joi.string().trim().max(100),
   action: Joi.string().trim().max(200),
@@ -927,8 +949,10 @@ export const auditQuerySchema = Joi.object({
 // ---------- compulsory meetings (Saturday Exco, Sunday Coordinators) ----------
 
 export const meetingsQuerySchema: ObjectSchema = Joi.object({
+  clubs: clubSide,
   type: Joi.string().valid('EXCO', 'COORDINATORS'),
-  districtId: uuid,
+  // 'all': every district the person looks after, in one list.
+  districtId: Joi.alternatives(uuid, Joi.string().valid('all')),
   term: Joi.number().integer().min(2020).max(2100),
 });
 
@@ -1008,3 +1032,29 @@ export const feedVisibilitySchema: ObjectSchema = Joi.object({
   show: Joi.boolean().required(),
   reason: Joi.string().trim().min(3).max(300).when('show', { is: false, then: Joi.required(), otherwise: Joi.forbidden() }),
 });
+
+// ---------- Publishing finished projects ----------
+
+export const listPublishingQuerySchema: ObjectSchema = Joi.object({
+  tab: Joi.string().valid('READY', 'PUBLISHED', 'NOT_PUBLISHING').default('READY'),
+  clubs: clubSide,
+  q: Joi.string().trim().max(100).allow(''),
+  page: Joi.number().integer().min(1).default(1),
+  pageSize: Joi.number().integer().min(1).max(100).default(25),
+});
+
+export const savePublishingSchema: ObjectSchema = Joi.object({
+  brand: Joi.string().valid('ZEROPLASTIC', 'IMPACT_CENTER').required(),
+  caption: Joi.string().trim().max(5000).allow('').required(),
+  blogTitle: Joi.string().trim().max(200).allow('').required(),
+  blogPost: Joi.string().trim().max(20000).allow('').required(),
+  photoUrls: Joi.array().items(Joi.string().uri({ scheme: ['https', 'http'] }).max(1000)).max(10).required(),
+});
+
+export const publishSchema: ObjectSchema = Joi.object({
+  channels: Joi.array().items(Joi.string().valid('FACEBOOK', 'LINKEDIN', 'INSTAGRAM', 'WEBSITE')).min(1).unique().required(),
+});
+
+export const notPublishingSchema: ObjectSchema = Joi.object({ notPublishing: Joi.boolean().required() });
+
+export const checkPostSchema: ObjectSchema = Joi.object({ online: Joi.boolean().required() });

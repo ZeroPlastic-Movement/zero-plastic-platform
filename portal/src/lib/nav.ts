@@ -17,6 +17,7 @@ import {
   InboxIcon,
   ListChecksIcon,
   ScrollTextIcon,
+  Share2Icon,
   MapIcon,
   MegaphoneIcon,
   TrophyIcon,
@@ -26,9 +27,11 @@ import {
 } from "lucide-react";
 import {
   canManageChapters,
+  canPublish,
   canSeeOldApp,
   canSeeVolunteers,
   isNational,
+  isPublisherOnly,
   projectIds,
 } from "./access";
 import type { NavKey } from "./i18n/en";
@@ -55,6 +58,8 @@ const leads = canSeeVolunteers;
 const projectPeople = (u: PortalUser) =>
   canSeeVolunteers(u) || projectIds(u).length > 0;
 const district = canManageChapters;
+// A Social Media Manager only has the Publish page.
+const notPublisherOnly = (u: PortalUser) => !isPublisherOnly(u);
 const admin = (u: PortalUser) => u.isSuperAdmin;
 const messengers = (u: PortalUser) =>
   u.isSuperAdmin || u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator);
@@ -66,7 +71,7 @@ export const NAV: NavSection[] = [
         key: "dashboard",
         href: "/dashboard/",
         icon: HouseIcon,
-        show: () => true,
+        show: notPublisherOnly,
       },
     ],
   },
@@ -85,13 +90,19 @@ export const NAV: NavSection[] = [
         icon: ClipboardCheckIcon,
         show: projectPeople,
       },
+      {
+        key: "publish",
+        href: "/publish/",
+        icon: Share2Icon,
+        show: canPublish,
+      },
       // Evaluators on the panel may have no other portal role, so everyone sees it;
       // the page shows each person only what their role allows.
       {
         key: "excellence",
         href: "/excellence/",
         icon: GaugeIcon,
-        show: () => true,
+        show: notPublisherOnly,
       },
       { key: "partners", href: "/partners/", icon: HandshakeIcon, show: leads },
       {
@@ -200,6 +211,16 @@ export const NAV: NavSection[] = [
     ],
   },
 ];
+
+/** Settings pages, linked from the top right instead of the menu. */
+const SETTINGS: Omit<NavItem, "icon">[] = [
+  { key: "districtSettings", href: "/district-settings/", show: district },
+  { key: "clubSettings", href: "/settings/", show: leads },
+];
+
+export function settingsFor(user: PortalUser): Omit<NavItem, "icon">[] {
+  return SETTINGS.filter((i) => i.show(user));
+}
 
 /** The sections and items this user can see. */
 export function navFor(user: PortalUser): NavSection[] {

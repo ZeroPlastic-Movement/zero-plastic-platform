@@ -1,10 +1,11 @@
 import { createHash } from 'crypto';
 import { AuditActorType, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { hashToken } from '../utils/jwt';
 
-// Permanent audit log: who did what, to what, when, and what changed. Every successful change made
-// through the API is recorded by the auditTrail middleware (see middleware/auditTrail.ts), plus
-// portal sign-ins (also failed ones). Rows are append-only (database triggers) and hash-chained.
+// Permanent audit log: who did what in the portal, to what, when, and what changed. Every successful
+// change made with a portal account is recorded by the auditTrail middleware (see
+// middleware/auditTrail.ts), plus portal sign-ins (also failed ones). The Volunteer app is not recorded. Rows are append-only (database triggers) and hash-chained.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,13 +61,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/excellence/awards/:awardId/shortlist': 'Generated an award shortlist',
   'POST /portal/excellence/candidates/:candidateId/decide': 'Decided on an award candidate',
   // Portal sign-in and accounts
-  'POST /auth/email/delete-account': 'Volunteer deleted their account from the web page',
   'POST /portal/auth/login': 'Signed in to the portal',
   'POST /portal/auth/login#failed': 'Failed portal sign-in',
   'POST /portal/auth/forgot-password': 'Asked for a password reset link',
   'POST /portal/auth/set-password': 'Set a portal password',
-  'POST /portal/register': 'Registered as a chapter leader (signup link)',
-  'POST /portal/register/verify': 'Verified registration email',
   'POST /portal/admin/users': 'Created a portal account',
   'PATCH /portal/admin/users/:id': 'Changed a portal account',
   'PUT /portal/admin/users/:id/roles': 'Changed portal access (roles)',
@@ -91,6 +89,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'PATCH /portal/districts/:districtId': 'Changed a district',
   'POST /portal/clubs': 'Created a chapter',
   'PATCH /portal/clubs/:clubId': 'Changed a chapter',
+  'PUT /portal/clubs/performing': 'Marked clubs as active or pending',
   'PUT /portal/clubs/shown-in-app': 'Showed or hid university clubs in the app',
   'POST /portal/clubs/:clubId/deactivate': 'Deactivated a chapter',
   'POST /portal/clubs/:clubId/activate': 'Activated a chapter',
@@ -108,9 +107,6 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/clubs/:clubId/volunteers/:membershipId/verify-student': 'Verified a student profile',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/reject-student-id': 'Did not verify a student ID',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/unverify-student': 'Took back a student verification',
-  'POST /clubs/me/student-verification/email': 'Asked for a university email code',
-  'POST /clubs/me/student-verification/email/confirm': 'Verified student profile by university email',
-  'POST /clubs/me/student-verification/student-id': 'Sent student ID to verify',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/suspend': 'Suspended a Volunteer',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/activate': 'Re-activated a Volunteer',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/remove': 'Removed a Volunteer from a chapter',
@@ -160,7 +156,6 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/old-app/requests/:requestId/reject': 'Refused an old app history request',
   'PUT /portal/old-app/entries/:entryId': 'Corrected old app marks',
   'PUT /portal/old-app/projects/:oldProjectId': 'Counted or left out an old app project',
-  'POST /users/me/old-app': 'Volunteer asked for their old app history',
   'POST /portal/bonus-points/:bonusId/approve': 'Approved manual points',
   'POST /portal/bonus-points/:bonusId/reject': 'Rejected manual points',
   'POST /portal/bonus-points/:bonusId/delete': 'Deleted manual points',
@@ -182,6 +177,12 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/letters/:letterId/reject': 'Rejected a recommendation letter',
   'POST /portal/month/awards': 'Chose Volunteer of the month',
   'DELETE /portal/month/awards/:awardId': 'Removed Volunteer of the month',
+  // Publishing to social media and the websites
+  'PUT /portal/publishing/:projectId': 'Edited what is published about a project',
+  'POST /portal/publishing/:projectId/write': 'Asked for the texts about a project to be written',
+  'POST /portal/publishing/:projectId/publish': 'Published a project',
+  'PUT /portal/publishing/:projectId/not-publishing': 'Marked a project as not for publishing, or put it back',
+  'POST /portal/publication-posts/:postId/check': 'Said if a post is online',
   // Messages and partners
   'POST /portal/clubs/:clubId/messages': 'Sent a chapter message',
   'POST /portal/admin/messages': 'Sent a message to all Volunteers',
@@ -197,42 +198,30 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/project-partners/:linkId/reject': 'Rejected a project partner',
   'PUT /portal/me/notification-channel': 'Changed own alert channel',
   'GET /portal/admin/audit/export': 'Downloaded the audit log',
-  // Volunteer app
-  'PATCH /users/me': 'Volunteer edited their profile',
-  'DELETE /users/me': 'Volunteer deleted their account',
-  'POST /users/me/details': 'Volunteer completed their details',
-  'POST /users/me/invite-code': 'Volunteer used an invite code',
-  'PUT /users/me/feed/settings': 'Volunteer changed if they show in the Feed',
-  'POST /users/me/feed/people/:personId/report': 'Volunteer reported a profile in the Feed',
-  'DELETE /users/me/feed/blocks/:personId': 'Volunteer unblocked someone in the Feed',
-  'POST /users/me/founder-messages': 'Volunteer wrote to the founder',
-  'POST /users/me/letters': 'Volunteer asked for a recommendation letter',
-  'PUT /users/me/nomination': 'Volunteer nominated someone for Volunteer of the month',
-  'POST /clubs/:clubId/join': 'Volunteer joined a chapter',
-  'DELETE /clubs/me/request': 'Volunteer cancelled a join request',
-  'PUT /projects/:projectId/rsvp': 'Volunteer RSVP',
-  'POST /projects/:projectId/check-in': 'Volunteer checked in',
-  'POST /projects/:projectId/check-out': 'Volunteer checked out',
-  'POST /projects/:projectId/feedback': 'Volunteer gave project feedback',
-  'POST /gems/claims': 'Volunteer claimed gems',
-  'POST /rewards/:rewardId/redeem': 'Volunteer redeemed a reward',
 };
 
-// Writes that are noise, not decisions (token refresh, read receipts, file uploads, sign-in codes).
+// Portal writes that are noise, not decisions (token refresh, read receipts, file uploads), and
+// people registering for access: they have none yet, so only the approval is recorded.
 const SKIP: RegExp[] = [
   /^\/portal\/auth\/(refresh|logout)$/,
-  /^\/portal\/register\/check$/,
+  /^\/portal\/register(\/|$)/,
   /^\/portal\/notifications(\/|$)/,
-  /^\/notifications(\/|$)/,
-  /^\/(portal\/)?media(\/|$)/,
-  /^\/auth\//,
-  /^\/users\/me\/certificate\/seen$/,
-  // One-tap thanks: kept in their own table, and too many to be useful here.
-  /^\/users\/me\/feed\/people\/[^/]+\/thanks$/,
+  /^\/portal\/media(\/|$)/,
 ];
 
+/** Express ignores letter case and a slash at the end when it matches a route, so do the same. */
+export function normalPath(path: string): string {
+  return path.toLowerCase().replace(/\/+$/, '');
+}
+
+/**
+ * Only the portal is recorded (founder, 26 Dec 2026), never what Volunteers do in their app. Portal
+ * routes are under /portal, plus the super admin's /users/:userId ones.
+ */
 export function shouldSkip(path: string): boolean {
-  return SKIP.some((r) => r.test(path));
+  const p = normalPath(path);
+  if (!/^\/(portal|users)\//.test(p) || /^\/users\/me(\/|$)/.test(p)) return true;
+  return SKIP.some((r) => r.test(p));
 }
 
 /** Route pattern with ids replaced, used when Express can't tell us the route. */
@@ -297,6 +286,8 @@ const LOADERS: Record<string, Loader> = {
   gemActivity: (id) => prisma.gemActivity.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   letter: (id) => prisma.recommendationLetter.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   monthAward: (id) => prisma.monthAward.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  publication: (id) => prisma.projectPublication.findUnique({ where: { projectId: id } }) as Promise<AnyRecord | null>,
+  publicationPost: (id) => prisma.publicationPost.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   message: (id) => prisma.clubMessage.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   reward: (id) => prisma.reward.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   redemption: (id) => prisma.rewardRedemption.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
@@ -343,6 +334,8 @@ const COLLECTIONS: Record<string, string> = {
   letters: 'letter',
   awards: 'monthAward',
   messages: 'message',
+  publishing: 'publication',
+  'publication-posts': 'publicationPost',
   rewards: 'reward',
   redemptions: 'redemption',
   'signup-links': 'signupLink',
@@ -500,6 +493,7 @@ async function describeRoles(
   if (isSuperAdmin) parts.push('Super admin');
   for (const r of roles) {
     if (r.scope === 'NATIONAL') parts.push(r.title ?? 'National');
+    else if (r.scope === 'SOCIAL_MEDIA') parts.push('Social Media Manager');
     else if (r.scope === 'DISTRICT') {
       const d = r.scopeId ? await prisma.district.findUnique({ where: { id: r.scopeId }, select: { name: true } }) : null;
       parts.push(`${r.title ?? 'District Director'}${d ? ` (${d.name})` : ''}`);
@@ -529,7 +523,7 @@ async function targetLabel(type: string, rec: AnyRecord | null): Promise<string 
   if (type === 'volunteer') {
     const profile = rec.profile as { name?: string | null } | null;
     parts.push(String(profile?.name ?? rec.email ?? rec.id));
-  } else if ((type === 'report' || ['excellenceReport', 'evaluation', 'objective', 'evidence', 'followUp', 'clarification', 'complianceFlag'].includes(type)) && typeof rec.projectId === 'string') {
+  } else if ((type === 'report' || ['excellenceReport', 'evaluation', 'objective', 'evidence', 'followUp', 'clarification', 'complianceFlag', 'publication', 'publicationPost'].includes(type)) && typeof rec.projectId === 'string') {
     const p = await prisma.project.findUnique({ where: { id: rec.projectId }, select: { title: true } });
     if (p?.title) parts.push(p.title);
   } else {
@@ -576,9 +570,19 @@ export async function portalActor(portalUserId: string): Promise<Actor> {
   return { type: 'PORTAL', id: u.id, name: u.name, email: u.email, roles: await describeRoles(u.isSuperAdmin, u.roles) };
 }
 
-export async function volunteerActor(userId: string): Promise<Actor> {
-  const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, profile: { select: { name: true } } } });
-  return { type: 'VOLUNTEER', id: userId, name: u?.profile?.name ?? null, email: u?.email ?? null, roles: 'Volunteer' };
+/** Someone not signed in who typed a portal account's email. Null when no account has that email. */
+export async function portalEmailActor(rawEmail: unknown): Promise<Actor | null> {
+  if (typeof rawEmail !== 'string') return null;
+  const email = rawEmail.trim().toLowerCase();
+  const u = await prisma.portalUser.findUnique({ where: { email }, select: { id: true } });
+  return u ? { type: 'PUBLIC', email } : null;
+}
+
+/** The portal account a set-password link was sent to. */
+export async function passwordLinkActor(rawToken: unknown): Promise<Actor | null> {
+  if (typeof rawToken !== 'string') return null;
+  const t = await prisma.portalPasswordToken.findUnique({ where: { tokenHash: hashToken(rawToken) }, select: { portalUserId: true } });
+  return t ? portalActor(t.portalUserId) : null;
 }
 
 export interface Entry {
@@ -734,8 +738,19 @@ export interface AuditQuery {
   limit?: number;
 }
 
+/**
+ * Until 26 Dec 2026 the Volunteer app and leader registrations were recorded too. Those entries can't
+ * be deleted (the log is permanent), so they are left out of everything the super admin sees.
+ */
+const SHOWN: Prisma.AuditLogWhereInput = {
+  OR: [
+    { actorType: { in: ['PORTAL', 'SYSTEM'] } },
+    { actorType: 'PUBLIC', action: { startsWith: 'POST /portal/auth/' } },
+  ],
+};
+
 function whereOf(q: AuditQuery): Prisma.AuditLogWhereInput {
-  const and: Prisma.AuditLogWhereInput[] = [];
+  const and: Prisma.AuditLogWhereInput[] = [SHOWN];
   if (q.from) and.push({ createdAt: { gte: q.from } });
   if (q.to) and.push({ createdAt: { lte: q.to } });
   if (q.actorId) and.push({ actorId: q.actorId });
@@ -749,7 +764,7 @@ function whereOf(q: AuditQuery): Prisma.AuditLogWhereInput {
       OR: [{ actorName: contains }, { actorEmail: contains }, { targetLabel: contains }, { label: contains }, { clubName: contains }],
     });
   }
-  return and.length ? { AND: and } : {};
+  return { AND: and };
 }
 
 function toDto(r: Prisma.AuditLogGetPayload<object>) {
@@ -770,14 +785,14 @@ export async function list(q: AuditQuery) {
 }
 
 export async function actions() {
-  const rows = await prisma.auditLog.groupBy({ by: ['action', 'label'], _count: { _all: true }, orderBy: { label: 'asc' } });
+  const rows = await prisma.auditLog.groupBy({ by: ['action', 'label'], where: SHOWN, _count: { _all: true }, orderBy: { label: 'asc' } });
   return rows.map((r) => ({ action: r.action, label: r.label, count: r._count._all }));
 }
 
 export async function actors() {
   const rows = await prisma.auditLog.groupBy({
     by: ['actorId', 'actorName', 'actorEmail'],
-    where: { actorId: { not: null } },
+    where: { AND: [SHOWN, { actorId: { not: null } }] },
     _count: { _all: true },
     orderBy: { actorName: 'asc' },
   });

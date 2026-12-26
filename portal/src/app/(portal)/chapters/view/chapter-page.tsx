@@ -19,7 +19,8 @@ import {
   chapterTypeLabel,
 } from "@/components/chapter-badges";
 import { FormError } from "@/components/form-error";
-import { initials } from "@/components/app-sidebar";
+import { initials } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,6 +36,7 @@ import { useAuth } from "@/lib/auth";
 import type { ClubDetails, ClubSummary, District } from "@/lib/types";
 import { UserDialog } from "../../admin/users/user-dialog";
 import { AppVisibility } from "./app-visibility";
+import { ClubStanding } from "./club-standing";
 import { EmailDomains } from "./email-domains";
 import { newRoleDraft } from "../../admin/users/roles-editor";
 import {
@@ -133,7 +135,11 @@ export function ChapterPage() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <h1 className="text-display-md text-contrast">{club.name}</h1>
-          <ChapterStatusBadge status={club.status} />
+          {club.performing === false && !deactivated ? (
+            <Badge data-tone="outlined">Pending</Badge>
+          ) : (
+            <ChapterStatusBadge status={club.status} />
+          )}
           <p className="text-body-md">{meta}</p>
         </div>
         <div className="flex gap-3">
@@ -240,6 +246,10 @@ export function ChapterPage() {
           icon={BriefcaseIcon}
         />
       </div>
+
+      {user.isSuperAdmin && !deactivated ? (
+        <ClubStanding club={club} onSaved={setClub} />
+      ) : null}
 
       {club.type === "UNIVERSITY" && !deactivated ? (
         <AppVisibility
@@ -406,6 +416,7 @@ export function ChapterPage() {
               scopeId: club.id,
               title: "President",
               isClubAdmin: true,
+              isCoordinator: false,
             },
           ]}
           onSaved={() => void load()}

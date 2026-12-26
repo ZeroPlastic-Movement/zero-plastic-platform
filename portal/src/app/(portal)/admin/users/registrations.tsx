@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CopyIcon, LinkIcon, PlusIcon, SearchIcon } from "lucide-react";
+import {
+  CopyIcon,
+  LinkIcon,
+  MailWarningIcon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { FormError } from "@/components/form-error";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +43,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
+import { groupClubs } from "@/lib/clubs";
 import type { ClubSummary, District } from "@/lib/types";
 
 // Leader self-registration: private sign-up links, and the requests they bring in.
@@ -51,8 +58,15 @@ interface SignupLink {
   url?: string;
 }
 
-type RegStatus = "PENDING" | "APPROVED" | "REJECTED";
-type ApproveAs = "COORDINATOR" | "ADVISOR" | "DISTRICT_DIRECTOR" | "PRESIDENT";
+type RegFilter = "PENDING" | "APPROVED" | "REJECTED";
+/** UNVERIFIED people wait too: they registered but haven't confirmed their email. */
+type RegStatus = RegFilter | "UNVERIFIED";
+type ApproveAs =
+  | "COORDINATOR"
+  | "ADVISOR"
+  | "DISTRICT_DIRECTOR"
+  | "PRESIDENT"
+  | "SOCIAL_MEDIA_MANAGER";
 
 interface Registration {
   id: string;
@@ -71,7 +85,10 @@ interface Registration {
   rejectReason: string | null;
   createdAt: string;
   decidedAt: string | null;
+  verifiedAt: string | null;
   linkLabel: string;
+  portalUserId: string | null;
+  account?: { status: "ACTIVE" | "DISABLED"; hasPassword: boolean } | null;
 }
 
 const STUDY_LABEL: Record<Registration["studyStatus"], string> = {
@@ -84,7 +101,16 @@ const AS_LABEL: Record<ApproveAs, string> = {
   COORDINATOR: "Coordinator",
   ADVISOR: "Advisor",
   DISTRICT_DIRECTOR: "District Director",
-  PRESIDENT: "Chapter President",
+  PRESIDENT: "President",
+  SOCIAL_MEDIA_MANAGER: "Social Media Manager",
+};
+
+const AS_HINT: Record<ApproveAs, string> = {
+  COORDINATOR: "Looks after one or more clubs",
+  ADVISOR: "From the university, same access as a Coordinator",
+  DISTRICT_DIRECTOR: "Looks after one or more districts",
+  PRESIDENT: "Leads one club",
+  SOCIAL_MEDIA_MANAGER: "Only publishes finished projects",
 };
 
 function day(iso: string | null): string {
@@ -132,8 +158,9 @@ export function SignupLinksPanel() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="max-w-[640px] text-body-md text-muted-foreground">
           Send a sign-up link privately (WhatsApp or email) to people who should
-          lead. They fill in their details and confirm their email. You then
-          approve each one as Coordinator, District Director or President.
+          lead. As soon as they register, they show under Waiting for access,
+          where you choose their role: Coordinator, Advisor, District Director
+          or President.
         </p>
         <Button onClick={() => setCreating(true)}>
           <PlusIcon />
@@ -327,13 +354,14 @@ function NewLinkForm({ onMade }: { onMade: (l: SignupLink) => void }) {
 export function RegistrationsPanel({
   clubs,
   districts,
-  onApproved,
+  onDecided,
 }: {
   clubs: ClubSummary[];
   districts: District[];
-  onApproved: () => void;
+  /** Someone was approved or rejected, so the accounts and the waiting number changed. */
+  onDecided: () => void;
 }) {
-  const [status, setStatus] = useState<RegStatus>("PENDING");
+  const [status, setStatus] = useState<RegFilter>("PENDING");
   const [list, setList] = useState<Registration[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<Registration | null>(null);
@@ -353,12 +381,27 @@ export function RegistrationsPanel({
     };
   }, [status, reloadKey]);
 
+  async function resend(r: Registration) {
+    try {
+      await api(`/portal/admin/users/${r.portalUserId}/resend-link`, {
+        method: "POST",
+      });
+      toast.success(`We sent ${r.firstName} a new link to set a password`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
   return (
     <div className="space-y-4">
+      <p className="max-w-[640px] text-body-md text-muted-foreground">
+        People who registered with a sign-up link. Choose Give access, pick
+        their role and save. We email them that they are approved.
+      </p>
       <Tabs
         value={status}
         onValueChange={(v) => {
-          setStatus(v as RegStatus);
+          setStatus(v as RegFilter);
           setList(null);
         }}
       >
@@ -377,20 +420,26 @@ export function RegistrationsPanel({
               <TableHead>University</TableHead>
               <TableHead>Works at</TableHead>
               <TableHead>Registered</TableHead>
+              {status === "APPROVED" ? (
+                <TableHead>Approved as</TableHead>
+              ) : null}
               <TableHead className="pr-6 text-right">Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {list === null ? (
               <TableRow>
-                <TableCell colSpan={5} className="px-6">
+                <TableCell
+                  colSpan={status === "APPROVED" ? 6 : 5}
+                  className="px-6"
+                >
                   <Skeleton className="h-6 w-full" />
                 </TableCell>
               </TableRow>
             ) : list.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={5}
+                  colSpan={status === "APPROVED" ? 6 : 5}
                   className="px-6 py-10 text-center text-body-md text-muted-foreground"
                 >
                   {status === "PENDING"
@@ -408,6 +457,11 @@ export function RegistrationsPanel({
                     <div className="text-body-sm text-muted-foreground">
                       {r.email}
                     </div>
+                    {r.status === "UNVERIFIED" ? (
+                      <Badge data-tone="dotted" className="mt-1">
+                        Email not confirmed
+                      </Badge>
+                    ) : null}
                   </TableCell>
                   <TableCell>
                     <div>{r.university || "—"}</div>
@@ -418,19 +472,42 @@ export function RegistrationsPanel({
                   <TableCell>{r.workplace || "—"}</TableCell>
                   <TableCell>
                     {day(r.createdAt)}
-                    {r.approvedAs ? (
-                      <div className="text-body-sm text-muted-foreground">
-                        {AS_LABEL[r.approvedAs]}
-                      </div>
-                    ) : null}
+                    <div className="text-body-sm text-muted-foreground">
+                      {r.linkLabel}
+                    </div>
                   </TableCell>
+                  {status === "APPROVED" ? (
+                    <TableCell>
+                      {r.approvedAs ? AS_LABEL[r.approvedAs] : "—"}
+                      <div className="text-body-sm text-muted-foreground">
+                        {!r.account
+                          ? "Account removed"
+                          : r.account.status === "DISABLED"
+                            ? "Account disabled"
+                            : r.account.hasPassword
+                              ? "Can sign in"
+                              : "Hasn't set a password yet"}
+                      </div>
+                    </TableCell>
+                  ) : null}
                   <TableCell className="pr-6 text-right">
+                    {r.account?.status === "ACTIVE" &&
+                    !r.account.hasPassword ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mr-2"
+                        onClick={() => void resend(r)}
+                      >
+                        Send link again
+                      </Button>
+                    ) : null}
                     <Button
                       variant={status === "PENDING" ? "default" : "ghost"}
                       size="sm"
                       onClick={() => setReviewing(r)}
                     >
-                      {status === "PENDING" ? "Review" : "View"}
+                      {status === "PENDING" ? "Give access" : "View"}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -441,16 +518,16 @@ export function RegistrationsPanel({
       </div>
 
       <Dialog open={!!reviewing} onOpenChange={(o) => !o && setReviewing(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[760px]">
           {reviewing ? (
             <ReviewForm
               reg={reviewing}
               clubs={clubs}
               districts={districts}
-              onDone={(approved) => {
+              onDone={() => {
                 setReviewing(null);
                 setReloadKey((k) => k + 1);
-                if (approved) onApproved();
+                onDecided();
               }}
             />
           ) : null}
@@ -478,33 +555,45 @@ function ReviewForm({
   reg: Registration;
   clubs: ClubSummary[];
   districts: District[];
-  onDone: (approved: boolean) => void;
+  onDone: () => void;
 }) {
-  const [as, setAs] = useState<ApproveAs>("COORDINATOR");
+  const [as, setAs] = useState<ApproveAs | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const pending = reg.status === "PENDING";
+  const pending = reg.status === "PENDING" || reg.status === "UNVERIFIED";
 
-  const options = useMemo(() => {
-    const all =
-      as === "DISTRICT_DIRECTOR"
-        ? districts.map((d) => ({ id: d.id, name: d.name, sub: "" }))
-        : clubs
-            .filter(
-              (c) =>
-                c.status === "ACTIVE" &&
-                (as !== "ADVISOR" || c.type === "UNIVERSITY"),
-            )
-            .map((c) => ({ id: c.id, name: c.name, sub: c.district.name }));
+  const groups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return q
-      ? all.filter((o) => `${o.name} ${o.sub}`.toLowerCase().includes(q))
-      : all;
+    const matches = (text: string) => !q || text.toLowerCase().includes(q);
+    if (as === "DISTRICT_DIRECTOR") {
+      const items = districts
+        .filter((d) => matches(d.name))
+        .map((d) => ({ id: d.id, name: d.name, sub: "" }));
+      return items.length ? [{ title: "", items }] : [];
+    }
+    const open = clubs.filter(
+      (c) =>
+        c.status === "ACTIVE" && (as !== "ADVISOR" || c.type === "UNIVERSITY"),
+    );
+    return (groupClubs(open) ?? [{ title: "", clubs: open }])
+      .map((g) => ({
+        title: g.title,
+        items: g.clubs
+          .filter((c) => matches(`${c.name} ${c.district.name}`))
+          .map((c) => ({ id: c.id, name: c.name, sub: c.district.name })),
+      }))
+      .filter((g) => g.items.length > 0);
   }, [as, clubs, districts, search]);
+
+  const pickedNames = picked.map(
+    (id) =>
+      (as === "DISTRICT_DIRECTOR" ? districts : clubs).find((x) => x.id === id)
+        ?.name ?? "",
+  );
 
   function toggle(id: string, on: boolean) {
     if (as === "PRESIDENT") return setPicked(on ? [id] : []);
@@ -512,20 +601,32 @@ function ReviewForm({
   }
 
   async function approve() {
+    if (!as) return;
     setSaving(true);
     setError(null);
     try {
-      await api(`/portal/admin/registrations/${reg.id}/approve`, {
-        method: "POST",
-        body:
-          as === "DISTRICT_DIRECTOR"
-            ? { as, districtIds: picked }
-            : { as, clubIds: picked },
-      });
-      toast.success(
-        `${reg.firstName} approved as ${AS_LABEL[as]}. We emailed them a link to set their password.`,
+      const res = await api<{ emailSent?: boolean }>(
+        `/portal/admin/registrations/${reg.id}/approve`,
+        {
+          method: "POST",
+          body:
+            as === "SOCIAL_MEDIA_MANAGER"
+              ? { as }
+              : as === "DISTRICT_DIRECTOR"
+                ? { as, districtIds: picked }
+                : { as, clubIds: picked },
+        },
       );
-      onDone(true);
+      if (res.emailSent === false) {
+        toast.warning(
+          `${reg.firstName} is approved as ${AS_LABEL[as]}, but the email couldn't be sent. Send it again from the Accounts tab.`,
+        );
+      } else {
+        toast.success(
+          `${reg.firstName} is approved as ${AS_LABEL[as]}. We've emailed them how to sign in.`,
+        );
+      }
+      onDone();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -542,7 +643,7 @@ function ReviewForm({
         body: { reason },
       });
       toast.success(`${reg.firstName}'s registration was rejected`);
-      onDone(false);
+      onDone();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -550,7 +651,8 @@ function ReviewForm({
     }
   }
 
-  const noun = as === "DISTRICT_DIRECTOR" ? "districts" : "chapters";
+  const needsPlace = as !== "SOCIAL_MEDIA_MANAGER";
+  const noun = as === "DISTRICT_DIRECTOR" ? "districts" : "clubs";
 
   return (
     <div className="space-y-5">
@@ -560,10 +662,20 @@ function ReviewForm({
         </DialogTitle>
         <DialogDescription>
           Registered {day(reg.createdAt)} with the link &quot;{reg.linkLabel}
-          &quot;. Email confirmed.
+          &quot;.{reg.verifiedAt ? " Email confirmed." : ""}
         </DialogDescription>
       </DialogHeader>
-      <dl className="grid grid-cols-1 gap-4 rounded-md border p-4 sm:grid-cols-2">
+      {reg.status === "UNVERIFIED" ? (
+        <div className="flex gap-3 rounded-md border p-4 text-body-md">
+          <MailWarningIcon className="size-5 shrink-0" />
+          <p>
+            {reg.firstName} hasn&apos;t confirmed this email yet. You can still
+            give access. Check that the email is spelled correctly, because the
+            sign-in link goes there.
+          </p>
+        </div>
+      ) : null}
+      <dl className="grid grid-cols-1 gap-3 rounded-md border p-4 sm:grid-cols-3">
         <Detail label="Email" value={reg.email} />
         <Detail label="NIC / ID number" value={reg.nicNumber} />
         <Detail label="Mobile" value={reg.mobile} />
@@ -577,7 +689,7 @@ function ReviewForm({
       {!pending ? (
         <p className="text-body-md">
           {reg.status === "APPROVED"
-            ? `Approved as ${reg.approvedAs ? AS_LABEL[reg.approvedAs] : ""} on ${day(reg.decidedAt)}. Change their access on the Accounts tab.`
+            ? `Approved as ${reg.approvedAs ? AS_LABEL[reg.approvedAs] : ""} on ${day(reg.decidedAt)}. To change their role, choose Edit access on the Accounts tab.`
             : `Rejected on ${day(reg.decidedAt)}${reg.rejectReason ? `: ${reg.rejectReason}` : "."}`}
         </p>
       ) : rejecting ? (
@@ -593,9 +705,10 @@ function ReviewForm({
       ) : (
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Approve as</Label>
+            <Label>Role</Label>
             <RadioGroup
-              value={as}
+              value={as ?? ""}
+              aria-label="Role"
               onValueChange={(v) => {
                 setAs(v as ApproveAs);
                 setPicked([]);
@@ -610,59 +723,74 @@ function ReviewForm({
                   <RadioGroupItem value={value} />
                   {AS_LABEL[value]}
                   <span className="text-body-sm text-muted-foreground">
-                    {value === "COORDINATOR"
-                      ? "one or more chapters"
-                      : value === "ADVISOR"
-                        ? "one or more university clubs"
-                        : value === "DISTRICT_DIRECTOR"
-                          ? "one or more districts"
-                          : "one chapter"}
+                    {AS_HINT[value]}
                   </span>
                 </label>
               ))}
             </RadioGroup>
           </div>
-          <div className="space-y-2">
-            <Label>
-              Pick {as === "PRESIDENT" ? "the chapter" : noun}
-              {picked.length ? ` (${picked.length} picked)` : ""}
-            </Label>
-            <div className="relative">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${noun}`}
-                style={{ paddingLeft: 48 }}
-                aria-label={`Search ${noun}`}
-              />
-            </div>
-            <div className="max-h-[220px] space-y-1 overflow-y-auto rounded-md border p-2">
-              {options.length === 0 ? (
-                <p className="p-2 text-body-sm text-muted-foreground">
-                  Nothing matches
+          {as && needsPlace ? (
+            <div className="space-y-2">
+              <Label>
+                {as === "PRESIDENT"
+                  ? "Choose the club"
+                  : `Choose one or more ${noun}`}
+              </Label>
+              {picked.length ? (
+                <p className="text-body-sm text-contrast">
+                  Chosen: {pickedNames.join(", ")}
                 </p>
-              ) : (
-                options.map((o) => (
-                  <label
-                    key={o.id}
-                    className="flex items-center gap-3 rounded px-2 py-1.5 text-body-md hover:bg-accent"
-                  >
-                    <Checkbox
-                      checked={picked.includes(o.id)}
-                      onCheckedChange={(c) => toggle(o.id, c === true)}
-                    />
-                    <span className="flex-1">{o.name}</span>
-                    {o.sub ? (
-                      <span className="text-body-sm text-muted-foreground">
-                        {o.sub}
-                      </span>
-                    ) : null}
-                  </label>
-                ))
-              )}
+              ) : null}
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-icon-subtle" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={`Search ${noun}`}
+                  style={{ paddingLeft: 48 }}
+                  aria-label={`Search ${noun}`}
+                />
+              </div>
+              <div className="max-h-[220px] space-y-1 overflow-y-auto rounded-md border p-2">
+                {groups.length === 0 ? (
+                  <p className="p-2 text-body-sm text-muted-foreground">
+                    Nothing matches
+                  </p>
+                ) : (
+                  groups.map((g) => (
+                    <div
+                      key={g.title}
+                      role="group"
+                      aria-label={g.title || noun}
+                    >
+                      {g.title ? (
+                        <p className="px-2 pt-2 pb-1 text-body-sm text-muted-foreground">
+                          {g.title}
+                        </p>
+                      ) : null}
+                      {g.items.map((o) => (
+                        <label
+                          key={o.id}
+                          className="flex items-center gap-3 rounded px-2 py-1.5 text-body-md hover:bg-accent"
+                        >
+                          <Checkbox
+                            checked={picked.includes(o.id)}
+                            onCheckedChange={(c) => toggle(o.id, c === true)}
+                          />
+                          <span className="flex-1">{o.name}</span>
+                          {o.sub ? (
+                            <span className="text-body-sm text-muted-foreground">
+                              {o.sub}
+                            </span>
+                          ) : null}
+                        </label>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       )}
 
@@ -689,10 +817,12 @@ function ReviewForm({
                 Reject
               </Button>
               <Button
-                disabled={saving || picked.length === 0}
+                disabled={
+                  saving || !as || (needsPlace && picked.length === 0)
+                }
                 onClick={() => void approve()}
               >
-                {saving ? "Approving…" : `Approve as ${AS_LABEL[as]}`}
+                {saving ? "Saving…" : "Save and approve"}
               </Button>
             </>
           )}

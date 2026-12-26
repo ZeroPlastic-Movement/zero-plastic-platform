@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import * as letters from '../services/letterService';
 import * as settings from '../services/settingsService';
 import * as month from '../services/monthService';
-import { loadPortalAccess } from '../services/portalAccess';
+import { ClubSide, loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 const asyncHandler = (fn: Handler) => (req: Request, res: Response, next: NextFunction): void => {
@@ -72,8 +72,8 @@ export const chapterMonth = asyncHandler(async (req, res) => {
   res.json(await month.chapterMonth(await access(req), q.clubId, q.month ?? month.previousMonth()));
 });
 export const candidates = asyncHandler(async (req, res) => {
-  const q = req.query as { districtId: string; month?: string };
-  res.json(await month.candidates(await access(req), q.districtId, q.month ?? month.previousMonth()));
+  const q = req.query as { districtId: string; month?: string; clubs?: ClubSide };
+  res.json(await month.candidates(await access(req), q.districtId, q.month ?? month.previousMonth(), 20, q.clubs));
 });
 export const listMonthAwards = asyncHandler(async (req, res) => {
   res.json({ awards: await month.listAwards(req.query as never) });

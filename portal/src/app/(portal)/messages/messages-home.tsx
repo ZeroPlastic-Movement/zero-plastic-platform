@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MegaphoneIcon, PlusIcon, SmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { clubIds } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import { NOTIFICATIONS_CHANGED } from "@/lib/events";
 import type { ClubListItem, ClubMessage, ClubMessagesPage } from "@/lib/types";
@@ -63,6 +64,7 @@ function audienceText(m: ClubMessage) {
 
 export function MessagesHome() {
   const { user } = useAuth();
+  const { pick } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
@@ -94,9 +96,11 @@ export function MessagesHome() {
       .catch((err) => setError(errorMessage(err)));
   }, [allowed]);
 
-  const sendable =
-    clubs?.filter((c) => user?.isSuperAdmin || own.includes(c.id)) ?? [];
   const requested = params.get("clubId");
+  const sendable = pick(
+    clubs?.filter((c) => user?.isSuperAdmin || own.includes(c.id)) ?? [],
+    requested,
+  );
   const clubId =
     sendable.find((c) => c.id === requested)?.id ?? sendable[0]?.id ?? null;
 
@@ -169,11 +173,7 @@ export function MessagesHome() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {sendable.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
+                      <ClubOptions clubs={sendable} />
                     </SelectContent>
                   </Select>
                 </div>

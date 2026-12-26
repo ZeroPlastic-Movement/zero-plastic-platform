@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  VerifiedBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
@@ -39,6 +40,7 @@ import {
   volunteerStatusLabel,
 } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
+import { type ClubSide, useClubSide } from "@/lib/club-side";
 import { downloadCsv } from "@/lib/csv";
 import type {
   AllVolunteersPage,
@@ -46,8 +48,9 @@ import type {
   ClubListItem,
   VolunteerWithClub,
 } from "@/lib/types";
-import { ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ALL_CLUBS, ClubPicker, SIDE_CLUBS } from "./club-picker";
 import { Metric } from "./metric";
+import { ANY_VERIFIED, VerifiedFilter, verifiedParam } from "./verified-filter";
 import { NotJoined } from "./not-joined";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -70,6 +73,8 @@ function allVolunteersPath(
   status: string,
   page: number,
   pageSize: number,
+  side: ClubSide | null,
+  verified: string,
 ) {
   const qs = new URLSearchParams({
     page: String(page),
@@ -77,6 +82,9 @@ function allVolunteersPath(
   });
   if (q) qs.set("q", q);
   if (status !== EVERYONE) qs.set("status", status);
+  if (side) qs.set("clubs", side);
+  const v = verifiedParam(verified);
+  if (v) qs.set("verified", v);
   return `/portal/volunteers?${qs}`;
 }
 
@@ -87,9 +95,9 @@ function formatTime(iso: string): string {
   });
 }
 
-function profileHref(v: VolunteerWithClub): string | null {
+function profileHref(v: VolunteerWithClub, from: string): string | null {
   return v.club && v.membershipId
-    ? `/volunteers/view/?clubId=${v.club.id}&id=${v.membershipId}&from=${ALL_CLUBS}`
+    ? `/volunteers/view/?clubId=${v.club.id}&id=${v.membershipId}&from=${from}`
     : null;
 }
 
@@ -98,6 +106,7 @@ export function AllVolunteers({
   clubs,
   national,
   oldApp,
+  everyClub,
   onPickClub,
 }: {
   clubs: ClubListItem[] | null;
@@ -105,11 +114,17 @@ export function AllVolunteers({
   national: boolean;
   /** District Directors and the national team also see who hasn't joined from the old app. */
   oldApp: boolean;
+  /** Active and pending clubs together, whatever the top bar says. */
+  everyClub: boolean;
   onPickClub: (id: string) => void;
 }) {
+  const club = useClubSide();
+  // Null: every club.
+  const side = club.on && !everyClub ? club.side : null;
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(EVERYONE);
+  const [verified, setVerified] = useState(ANY_VERIFIED);
   const [page, setPage] = useState(1);
   const [list, setList] = useState<AllVolunteersPage | null>(null);
   const [summary, setSummary] = useState<AllVolunteersSummary | null>(null);
@@ -130,7 +145,7 @@ export function AllVolunteers({
   useEffect(() => {
     let stale = false;
     api<AllVolunteersPage>(
-      allVolunteersPath(debounced, status, page, PAGE_SIZE),
+      allVolunteersPath(debounced, status, page, PAGE_SIZE, side, verified),
     )
       .then((res) => {
         if (stale) return;
@@ -143,11 +158,13 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [debounced, status, page]);
+  }, [debounced, status, page, side, verified]);
 
   useEffect(() => {
     let stale = false;
-    api<AllVolunteersSummary>("/portal/volunteers/summary")
+    api<AllVolunteersSummary>(
+      `/portal/volunteers/summary${side ? `?clubs=${side}` : ""}`,
+    )
       .then((res) => {
         if (!stale) setSummary(res);
       })
@@ -155,7 +172,7 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, []);
+  }, [side]);
 
   async function exportCsv() {
     setExporting(true);
@@ -163,19 +180,20 @@ export function AllVolunteers({
       const rows: VolunteerWithClub[] = [];
       for (let p = 1; ; p++) {
         const res = await api<AllVolunteersPage>(
-          allVolunteersPath(debounced, status, p, 100),
+          allVolunteersPath(debounced, status, p, 100, side, verified),
         );
         rows.push(...res.items);
         if (rows.length >= res.total || res.items.length === 0) break;
       }
       downloadCsv(
-        "all-clubs-volunteers.csv",
+        `${side ?? "all"}-clubs-volunteers.csv`,
         [
           "Name",
           "Email",
           "Phone",
           "Club",
           "Status",
+          "Verified",
           "Registered",
           "Points",
           "Level",
@@ -186,6 +204,7 @@ export function AllVolunteers({
           v.phone ?? "",
           v.club?.name ?? "",
           v.status ? volunteerStatusLabel(v.status) : "No club yet",
+          v.verified ? "Verified" : "Unverified",
           `${formatDate(v.registeredAt)} ${formatTime(v.registeredAt)}`,
           String(v.points),
           v.level,
@@ -198,7 +217,8 @@ export function AllVolunteers({
     }
   }
 
-  const filtersOn = Boolean(debounced) || status !== EVERYONE;
+  const filtersOn =
+    Boolean(debounced) || status !== EVERYONE || verified !== ANY_VERIFIED;
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   // What's on screen is the page that came back, which can lag behind a click.
   const shown = list?.page ?? page;
@@ -229,13 +249,13 @@ export function AllVolunteers({
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Volunteers"
-        description="All clubs · newest registered first"
+        description={`${side === "active" ? "Active clubs" : side === "pending" ? (national ? "Pending clubs, and Volunteers with no club yet" : "Pending clubs") : "All clubs"} · newest registered first`}
         actions={
           <>
             {clubs?.length ? (
               <ClubPicker
                 clubs={clubs}
-                value={ALL_CLUBS}
+                value={side ? SIDE_CLUBS : ALL_CLUBS}
                 onChange={onPickClub}
               />
             ) : null}
@@ -255,11 +275,12 @@ export function AllVolunteers({
 
       <FormError message={loadError} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Metric label="Total volunteers" value={summary?.total} />
         <Metric label="Active volunteers" value={summary?.active} />
+        <Metric label="Verified volunteers" value={summary?.verified} />
         <Metric label="Close to next level" value={summary?.closeToNextLevel} />
-        {national ? (
+        {national && side !== "active" ? (
           <Metric label="No club yet" value={summary?.noClub ?? undefined} />
         ) : null}
       </div>
@@ -288,7 +309,7 @@ export function AllVolunteers({
             </SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.filter(
-                (o) => national || o.value !== NO_CLUB,
+                (o) => (national && side !== "active") || o.value !== NO_CLUB,
               ).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -297,6 +318,13 @@ export function AllVolunteers({
             </SelectContent>
           </Select>
         </div>
+        <VerifiedFilter
+          value={verified}
+          onChange={(v) => {
+            setVerified(v);
+            setPage(1);
+          }}
+        />
       </div>
 
       <div className="overflow-hidden rounded-md border bg-card">
@@ -341,6 +369,7 @@ export function AllVolunteers({
                         setQuery("");
                         setDebounced("");
                         setStatus(EVERYONE);
+                        setVerified(ANY_VERIFIED);
                         setPage(1);
                       }}
                     >
@@ -351,7 +380,7 @@ export function AllVolunteers({
               </TableRow>
             ) : null}
             {list?.items.map((v) => {
-              const href = profileHref(v);
+              const href = profileHref(v, side ? SIDE_CLUBS : ALL_CLUBS);
               return (
                 <TableRow key={v.userId}>
                   <TableCell className="py-3 pl-6">
@@ -402,11 +431,14 @@ export function AllVolunteers({
                     </p>
                   </TableCell>
                   <TableCell className="pr-6">
-                    {v.status ? (
-                      <VolunteerStatusBadge status={v.status} />
-                    ) : (
-                      <Badge data-tone="outlined">No club yet</Badge>
-                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {v.status ? (
+                        <VolunteerStatusBadge status={v.status} />
+                      ) : (
+                        <Badge data-tone="outlined">No club yet</Badge>
+                      )}
+                      <VerifiedBadge verified={!!v.verified} />
+                    </div>
                   </TableCell>
                 </TableRow>
               );
