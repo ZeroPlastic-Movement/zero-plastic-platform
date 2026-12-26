@@ -1,3 +1,4 @@
+import { refreshCheckIns } from './volunteerVerificationService';
 import { AttendanceFixStatus, Prisma, Project, ProjectReport, ReportComment } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
@@ -274,6 +275,7 @@ export async function fixAttendance(
     });
     await record(tx, projectId, access.portalUserId, 'ATTENDANCE_FIXED', { userId, status: input.status, minutes, reason: input.reason });
   });
+  await refreshCheckIns([userId]);
   return getReport(access, projectId, now);
 }
 

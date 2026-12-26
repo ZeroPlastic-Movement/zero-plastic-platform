@@ -219,7 +219,7 @@ const count = <T>(list: T[], v: T) => list.filter((x) => x === v).length;
 
 /** "Volunteer activity": the 5 latest RSVPs, check-ins, gems granted, certificates and joins in the month. */
 async function clubActivity(clubId: string, month: Month) {
-  const name = { select: { memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } as const;
+  const name = { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } as const;
   const [rsvps, checkIns, gems, joins] = await Promise.all([
     prisma.rsvp.findMany({
       where: { status: 'GOING', updatedAt: inMonth(month), project: { clubId, status: 'APPROVED' } },

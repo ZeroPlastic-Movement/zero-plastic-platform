@@ -222,6 +222,7 @@ export const deleteClubSchema: ObjectSchema = Joi.object({
 });
 
 export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
+  verified: Joi.boolean(),
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT'),
   // University chapters: filter by student profile verification.
   verify: Joi.string().valid('NOT_VERIFIED', 'WAITING', 'VERIFIED', 'REJECTED'),
@@ -231,6 +232,7 @@ export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
+  verified: Joi.boolean(),
   activeClubs: Joi.boolean(),
   // NO_CLUB: signed up but not in a club (national team only).
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB'),

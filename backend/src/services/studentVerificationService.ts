@@ -14,6 +14,7 @@ import { logger } from '../utils/logger';
 //  - with a university email: a code sent to an address on the university's domain
 //    verifies them at once, no leader needed;
 //  - or with their student ID number: the chapter's leaders check it in the portal.
+// A verified Volunteer (volunteerVerificationService) doesn't need it (founder, 26 Dec 2026).
 
 export class StudentNotVerifiedError extends AppError {
   constructor(message = 'First verify your student profile with your university email or student ID number.') {
@@ -48,18 +49,18 @@ export function emailOnDomains(email: string, domains: string[]): boolean {
   return domains.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
-type MembershipWithClub = ClubMembership & { club: Club };
+type MembershipWithClub = ClubMembership & { club: Club; user: { verifiedAt: Date | null } };
 
 async function currentMembership(userId: string): Promise<MembershipWithClub | null> {
   return prisma.clubMembership.findFirst({
     where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-    include: { club: true },
+    include: { club: true, user: { select: { verifiedAt: true } } },
   });
 }
 
-/** Only Volunteers in a university chapter need it. */
+/** Only Volunteers in a university chapter need it, until they are verified by taking part. */
 function needsVerification(m: MembershipWithClub | null) {
-  return !!m && m.club.type === 'UNIVERSITY' && m.verifyStatus !== 'VERIFIED';
+  return !!m && m.club.type === 'UNIVERSITY' && m.verifyStatus !== 'VERIFIED' && !m.user.verifiedAt;
 }
 
 /** Throws STUDENT_NOT_VERIFIED for a university chapter Volunteer who isn't verified yet. */
@@ -79,7 +80,8 @@ export async function studentVerificationNeeded(userId: string): Promise<boolean
 }
 
 function view(m: MembershipWithClub | null) {
-  if (!m || m.club.type !== 'UNIVERSITY') {
+  // Already verified by taking part: nothing left to do, so the app doesn't ask for it.
+  if (!m || m.club.type !== 'UNIVERSITY' || (m.user.verifiedAt && m.verifyStatus !== 'VERIFIED')) {
     return { required: false as const, status: 'NOT_NEEDED' as const };
   }
   return {

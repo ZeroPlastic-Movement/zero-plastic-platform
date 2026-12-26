@@ -64,7 +64,7 @@ export async function myInvite(userId: string) {
   const [friends, awards] = await Promise.all([
     prisma.user.findMany({
       where: { invitedById: userId },
-      select: { id: true, invitedAt: true, detailsCompletedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } },
+      select: { id: true, invitedAt: true, detailsCompletedAt: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } },
       orderBy: { invitedAt: 'desc' },
     }),
     prisma.gemAward.findMany({ where: { userId, kind: 'INVITE' }, select: { relatedUserId: true, gems: true } }),

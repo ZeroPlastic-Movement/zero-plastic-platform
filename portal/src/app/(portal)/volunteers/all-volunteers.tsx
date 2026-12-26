@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  VerifiedBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
@@ -48,6 +49,11 @@ import type {
 } from "@/lib/types";
 import { ACTIVE_CLUBS, ALL_CLUBS, ClubPicker } from "./club-picker";
 import { Metric } from "./metric";
+import {
+  ANY_VERIFIED,
+  VerifiedFilter,
+  verifiedParam,
+} from "./verified-filter";
 import { NotJoined } from "./not-joined";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -71,6 +77,7 @@ function allVolunteersPath(
   page: number,
   pageSize: number,
   activeOnly: boolean,
+  verified: string,
 ) {
   const qs = new URLSearchParams({
     page: String(page),
@@ -79,6 +86,8 @@ function allVolunteersPath(
   if (q) qs.set("q", q);
   if (status !== EVERYONE) qs.set("status", status);
   if (activeOnly) qs.set("activeClubs", "true");
+  const v = verifiedParam(verified);
+  if (v) qs.set("verified", v);
   return `/portal/volunteers?${qs}`;
 }
 
@@ -115,6 +124,7 @@ export function AllVolunteers({
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState(EVERYONE);
+  const [verified, setVerified] = useState(ANY_VERIFIED);
   const [page, setPage] = useState(1);
   const [list, setList] = useState<AllVolunteersPage | null>(null);
   const [summary, setSummary] = useState<AllVolunteersSummary | null>(null);
@@ -135,7 +145,14 @@ export function AllVolunteers({
   useEffect(() => {
     let stale = false;
     api<AllVolunteersPage>(
-      allVolunteersPath(debounced, status, page, PAGE_SIZE, activeOnly),
+      allVolunteersPath(
+        debounced,
+        status,
+        page,
+        PAGE_SIZE,
+        activeOnly,
+        verified,
+      ),
     )
       .then((res) => {
         if (stale) return;
@@ -148,7 +165,7 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [debounced, status, page, activeOnly]);
+  }, [debounced, status, page, activeOnly, verified]);
 
   useEffect(() => {
     let stale = false;
@@ -170,7 +187,7 @@ export function AllVolunteers({
       const rows: VolunteerWithClub[] = [];
       for (let p = 1; ; p++) {
         const res = await api<AllVolunteersPage>(
-          allVolunteersPath(debounced, status, p, 100, activeOnly),
+          allVolunteersPath(debounced, status, p, 100, activeOnly, verified),
         );
         rows.push(...res.items);
         if (rows.length >= res.total || res.items.length === 0) break;
@@ -185,6 +202,7 @@ export function AllVolunteers({
           "Phone",
           "Club",
           "Status",
+          "Verified",
           "Registered",
           "Points",
           "Level",
@@ -195,6 +213,7 @@ export function AllVolunteers({
           v.phone ?? "",
           v.club?.name ?? "",
           v.status ? volunteerStatusLabel(v.status) : "No club yet",
+          v.verified ? "Verified" : "Unverified",
           `${formatDate(v.registeredAt)} ${formatTime(v.registeredAt)}`,
           String(v.points),
           v.level,
@@ -207,7 +226,7 @@ export function AllVolunteers({
     }
   }
 
-  const filtersOn = Boolean(debounced) || status !== EVERYONE;
+  const filtersOn = Boolean(debounced) || status !== EVERYONE || verified !== ANY_VERIFIED;
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   // What's on screen is the page that came back, which can lag behind a click.
   const shown = list?.page ?? page;
@@ -264,9 +283,10 @@ export function AllVolunteers({
 
       <FormError message={loadError} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Metric label="Total volunteers" value={summary?.total} />
         <Metric label="Active volunteers" value={summary?.active} />
+        <Metric label="Verified volunteers" value={summary?.verified} />
         <Metric label="Close to next level" value={summary?.closeToNextLevel} />
         {national && !activeOnly ? (
           <Metric label="No club yet" value={summary?.noClub ?? undefined} />
@@ -306,6 +326,13 @@ export function AllVolunteers({
             </SelectContent>
           </Select>
         </div>
+        <VerifiedFilter
+          value={verified}
+          onChange={(v) => {
+            setVerified(v);
+            setPage(1);
+          }}
+        />
       </div>
 
       <div className="overflow-hidden rounded-md border bg-card">
@@ -350,6 +377,7 @@ export function AllVolunteers({
                         setQuery("");
                         setDebounced("");
                         setStatus(EVERYONE);
+                        setVerified(ANY_VERIFIED);
                         setPage(1);
                       }}
                     >
@@ -414,11 +442,14 @@ export function AllVolunteers({
                     </p>
                   </TableCell>
                   <TableCell className="pr-6">
-                    {v.status ? (
-                      <VolunteerStatusBadge status={v.status} />
-                    ) : (
-                      <Badge data-tone="outlined">No club yet</Badge>
-                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                      {v.status ? (
+                        <VolunteerStatusBadge status={v.status} />
+                      ) : (
+                        <Badge data-tone="outlined">No club yet</Badge>
+                      )}
+                      <VerifiedBadge verified={!!v.verified} />
+                    </div>
                   </TableCell>
                 </TableRow>
               );

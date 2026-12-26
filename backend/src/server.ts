@@ -5,6 +5,7 @@ import { prisma } from './config/prisma';
 import { logger } from './utils/logger';
 import { setUpClubPresidentAccess } from './services/clubPresidentAccess';
 import { startReminderJob } from './services/reminderService';
+import { logVerifiedCounts } from './services/volunteerVerificationService';
 
 const missing = missingRequiredEnv();
 if (missing.length > 0) {
@@ -20,6 +21,7 @@ const server = app.listen(Number(env.port), () => {
   if (!process.env.REMINDERS_OFF) startReminderJob();
   // Says in the log whether Apple accepts the push key. Sends nothing to any phone.
   void checkApns();
+  logVerifiedCounts().catch(() => undefined);
   // One-time: the university clubs' own email addresses get President access. Finished clubs are skipped.
   if (env.nodeEnv === 'production') {
     setUpClubPresidentAccess().catch((err) => logger.error(`Club access setup failed: ${err instanceof Error ? err.message : String(err)}`));

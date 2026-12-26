@@ -150,6 +150,11 @@ enum OtpPurpose {
 
 // Placeholder progression — ROOKIE and CHAMPION are the confirmed endpoints;
 // the middle steps are a reasonable guess pending the real list.
+enum VolunteerVerifyMethod {
+  PAST_MARKS // 100 marks and a check-in before 26 Dec 2026, old app records included
+  CHECK_INS // checked in at 3 in-person projects
+}
+
 enum UserTier {
   ROOKIE
   CONTRIBUTOR
@@ -227,6 +232,11 @@ model User {
   monthAwards         MonthAward[]
   chapterMonthAwards  ChapterMonthAward[]
   redemptions         RewardRedemption[]
+  // Verified Volunteer (services/volunteerVerificationService.ts). Null: unverified, unless a student profile verifies them.
+  verifiedAt          DateTime?
+  verifiedMethod      VolunteerVerifyMethod?
+  // The comment leaders see: what it is based on.
+  verifiedNote        String?
   // First date in the old app's records, once they are linked. Null: they started in this app (createdAt).
   volunteerSince      DateTime?
   oldAppRecords       OldAppVolunteer[]
@@ -239,6 +249,7 @@ model User {
 
   @@index([status])
   @@index([createdAt])
+  @@index([verifiedAt])
   @@map("users")
 }
 

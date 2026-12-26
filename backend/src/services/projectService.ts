@@ -1,3 +1,4 @@
+import { refreshProjectCheckIns } from './volunteerVerificationService';
 import { CAUSES, SKILLS, cleanTags } from '../utils/discover';
 import { projectPartnerView } from './partnerService';
 import { committeeInclude, committeeView } from './committeeService';
@@ -525,6 +526,7 @@ export async function cancel(access: PortalAccess, projectId: string, reason: Pr
     });
     await record(tx, projectId, access.portalUserId, 'CANCELLED', { reason, note });
   });
+  await refreshProjectCheckIns(projectId);
   const going = await prisma.rsvp.findMany({ where: { projectId, status: 'GOING' }, select: { userId: true } });
   await notifyVolunteers(going.map((r) => r.userId), 'PROJECT_CANCELLED', {
     title: 'Project cancelled',

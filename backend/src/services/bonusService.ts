@@ -77,7 +77,7 @@ function sriLankaDay(d: Date) {
 }
 
 const listInclude = {
-  user: { select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
+  user: { select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
   club: { select: { id: true, name: true, districtId: true } },
   project: { select: { id: true, title: true } },
 } as const;

@@ -180,7 +180,7 @@ function ProfileBody({ p }: { p: PublicProfile }) {
           <p className="text-body-md text-muted-foreground">{p.title}</p>
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             <Badge data-tone="navy">{p.stats.level}</Badge>
-            {p.verified ? <Badge data-tone="brand">Verified student</Badge> : null}
+            {p.verified ? <Badge data-tone="brand">Verified Volunteer</Badge> : null}
             {p.stats.certificate ? <Badge data-tone="brand">Certified Volunteer</Badge> : null}
             {p.volunteerType ? (
               <Badge data-tone="outlined">
