@@ -651,6 +651,18 @@ who did what, kept forever.
 - Code: `feedService.ts`, app `(tabs)/feed.tsx`, `person/[id].tsx`, `feed-search.tsx`, `feed-settings.tsx`, portal
   `feed-card.tsx`. Test: `feed.db.test.ts`. The privacy page describes all of this: keep them in step.
 
+## Club email addresses with President access (founder, 26 Dec 2026)
+
+- The 17 active university clubs each have their own email address. It is the club's contact email, and a portal account
+  with President access to that one club only. The current President uses it; a new President sets a new password.
+- Set up once, when the API starts, with an email to set the password. The outcome per club is kept in `app_settings`
+  and each club has an audit log entry. A finished club is skipped, so later changes in the portal stay. A failed email
+  is tried again at the next start.
+- Someone who already has President access to a club keeps it. An existing portal account on the same email isn't changed.
+- The account carries the club's name, so letters it signs show the club, not a person. The super admin can change the name
+  on Portal users.
+- Code: `clubPresidentAccess.ts`. Test: `clubPresidentAccess.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
