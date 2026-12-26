@@ -399,10 +399,15 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 Nish: an audit facility across the whole system, seen from super admin level, recording every
 approval and every Volunteer marks change by Presidents, Coordinators and District Directors:
 who did what, kept forever.
-- Every successful change made through the API (portal and Volunteer app) is recorded by one
-  middleware, so new routes are covered without extra code. Portal sign-ins are recorded, failed
-  ones too. Refused requests (403, 400) are not actions and are not recorded. Noise is skipped:
-  token refresh, read receipts, file uploads, Volunteer sign-in codes.
+- **Portal only (founder, 26 Dec 2026).** Volunteers' own activity in the app is not recorded. What anyone
+  with portal access does there is: President, co-leader, Coordinator, Advisor, District Director,
+  project head, national team, evaluator, super admin. Someone who is also a Volunteer is recorded only for
+  what they do in the portal. Leader registrations are not recorded, their approval is. Older entries of
+  those kinds stay in the table (it is permanent) but are hidden from the page, filters and CSV.
+- Every successful change made with a portal account is recorded by one middleware, so new
+  routes under `/portal` are covered without extra code. Portal sign-ins are recorded, failed ones on an
+  existing account too, and so are password links asked for and passwords set. Refused requests (403, 400) are not actions and are not recorded. Noise is skipped:
+  token refresh, read receipts, file uploads.
 - Each entry keeps: when, who (name, email and roles as they were then), what (readable label),
   the record it was about (name as it was then) and its chapter, what changed (field before and
   after), what was sent (passwords, tokens and codes hidden), IP address.
