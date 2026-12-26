@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             account.
           </li>
           <li>
-            <strong>Feed:</strong> the thanks you send, whether you show in the Feed, and anyone you report or block.
+            <strong>Feed:</strong> the thanks you send, whether you show in the Feed, and anyone you report or block. Names you search for are used to show the results and aren&apos;t kept.
           </li>
           <li>
             <strong>Location:</strong> your location (precise, or approximate if that&apos;s all you allow) only
@@ -138,6 +138,13 @@ export default function PrivacyPage() {
             info@zeroplastic.lk
           </a>
           , or use Tell the Founder in the app.
+        </p>
+        <p>
+          The rules for using the app are in the{" "}
+          <Link href="/terms/" className="text-link hover:underline">
+            Terms of use
+          </Link>
+          .
         </p>
       </Section>
     </PublicShell>

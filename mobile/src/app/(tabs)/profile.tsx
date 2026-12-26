@@ -2,6 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
+import { openPrivacy, openTerms } from '@/components/LegalLinks';
 import { universityName } from '@/components/InterestUniversityField';
 import { ShareCards } from '@/components/ShareCards';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
@@ -183,6 +184,7 @@ export default function Profile() {
       <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement" onPress={() => router.push('/leaderboards')} />
       <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />
       <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask your leaders for a signed letter" onPress={() => router.push('/letters')} />
+      <ListRow icon="users" title="Feed settings" subtitle="Choose if Volunteers you’ve met can see you" onPress={() => router.push('/feed-settings')} />
       <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
 
       {invite.data && (
@@ -219,6 +221,8 @@ export default function Profile() {
 
       <SectionLabel>Account</SectionLabel>
       <ListRow icon="mail" title={me?.email ?? '—'} subtitle="Sign-in email" />
+      <ListRow icon="file-text" title="Terms of use" onPress={openTerms} />
+      <ListRow icon="shield" title="Privacy policy" onPress={openPrivacy} />
       <ListRow icon="log-out" title="Log out" onPress={() => setLogout(true)} />
       <ListRow icon="trash-2" title="Delete my account" danger onPress={() => setDel(true)} />
       <Txt v="bodyXs" color={colors.mutedForeground} center style={{ marginTop: space(6) }}>
