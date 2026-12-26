@@ -560,13 +560,13 @@ model FounderMessage {
 
 // ============ Leader self-registration ============
 // The super admin shares a private sign-up link (WhatsApp, email). People fill in their
-// details and confirm their email; the super admin then approves them as Coordinator,
+// details; the super admin then approves them as Coordinator, Advisor,
 // District Director or President (and picks their chapters or districts), or rejects them.
 // A portal account is only created on approval.
 
 enum RegistrationStatus {
-  UNVERIFIED // email not confirmed yet
-  PENDING // waiting for the super admin
+  UNVERIFIED // waiting for the super admin, email not confirmed yet
+  PENDING // waiting for the super admin, email confirmed
   APPROVED
   REJECTED
 }

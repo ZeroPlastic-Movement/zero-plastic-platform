@@ -416,6 +416,7 @@ export function ChapterPage() {
               scopeId: club.id,
               title: "President",
               isClubAdmin: true,
+              isCoordinator: false,
             },
           ]}
           onSaved={() => void load()}

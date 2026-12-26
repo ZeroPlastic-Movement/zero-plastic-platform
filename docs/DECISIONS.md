@@ -113,13 +113,16 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   hashed and shown in full only once) and shares it by WhatsApp or email.
 - The form collects first and last name, email, mobile, WhatsApp, address, NIC or passport number,
   study status (undergraduate, graduated, not a university student), university and current workplace.
-- The person confirms their email (link valid 48 hours). Only then does the registration reach the
-  super admin, who gets a needs-action notification.
+- The registration is on the super admin's waiting list at once, with a needs-action notification. The
+  person is also asked to confirm their email (link valid 48 hours). **Changed 26 Dec 2026:** before, people
+  who hadn't confirmed were hidden from the super admin. Now they show as "Email not confirmed" and can be
+  approved; the set-password link goes to that email, so only its owner can start using the account.
 - The super admin approves it as **Coordinator** (one or more chapters), **Advisor** (one or more university clubs), **District Director** (one or
   more districts) or **President** (one chapter), or rejects it with an optional reason (emailed).
-- Approval creates the portal account and emails a set-password link; access starts once the password is
-  set. No password is stored for a registration that is never approved.
-- Code: `registrationService.ts`; portal: Portal users > Registrations and Sign-up links tabs,
+- Approval creates the portal account (or adds the role to one made in the meantime) and emails "You have
+  been approved" with a set-password link; access starts once the password is set. The Approved list shows
+  who hasn't set one yet, with a button to send the link again. No password is stored for a registration that is never approved.
+- Code: `registrationService.ts`; portal: Portal users > Waiting for access and Sign-up links tabs,
   `/register`. Test: `registration.db.test.ts`.
 
 ## Complaints and suggestions to the Founder (decided 20 Dec 2026)
