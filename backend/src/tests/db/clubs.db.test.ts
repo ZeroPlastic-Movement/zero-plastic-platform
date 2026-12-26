@@ -181,6 +181,58 @@ describeDb('Districts, chapters and membership (database)', () => {
     await request(app).post(`/clubs/${hidden.id}/join`).set(fresh.auth).send(study).expect(201);
   });
 
+  it('super admin marks clubs active or pending; joining and everyone else’s view stay the same', async () => {
+    const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Zeta Uni', university: 'Zeta' });
+    const pending = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'Alpha Uni', university: 'Alpha' });
+    const put = (auth: Record<string, string>, body: object) => request(app).put('/portal/clubs/performing').set(auth).send(body);
+    const national = await portalUser('nat@example.org', { roles: [{ scope: 'NATIONAL' }] });
+    const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: colombo.id }] });
+    for (const u of [national, dd]) expect((await put(u.auth, { clubIds: [uni.id], performing: true })).status).toBe(403);
+    expect((await put(admin.auth, { clubIds: [uni.id, national.id], performing: true })).status).toBe(404);
+
+    type Row = { id: string; name: string; performing?: boolean };
+    const list = async (auth: Record<string, string>) => (await request(app).get('/portal/clubs').set(auth)).body as Row[];
+    expect((await list(admin.auth)).every((c) => c.performing === false)).toBe(true);
+    await put(admin.auth, { clubIds: [uni.id], performing: true }).expect(200);
+
+    // Active clubs come first for the super admin. Nobody else gets the mark or a new order.
+    expect((await list(admin.auth)).map((c) => c.name)).toEqual(['Zeta Uni', 'Alpha Uni', 'Colombo District Club', 'Gampaha District Club']);
+    expect((await list(admin.auth))[0].performing).toBe(true);
+    for (const u of [national, dd]) {
+      const rows = await list(u.auth);
+      expect(rows[0].name).toBe('Alpha Uni');
+      expect(rows.some((c) => 'performing' in c)).toBe(false);
+      expect((await request(app).get(`/portal/clubs/${uni.id}`).set(u.auth)).body).not.toHaveProperty('performing');
+    }
+    expect((await request(app).get(`/portal/clubs/${uni.id}`).set(admin.auth)).body.performing).toBe(true);
+
+    // Volunteers still find and join both.
+    const a = await volunteer('a@example.org');
+    const b = await volunteer('b@example.org');
+    await volunteer('noclub@example.org');
+    await request(app).post(`/clubs/${uni.id}/join`).set(a.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
+    await request(app).post(`/clubs/${pending.id}/join`).set(b.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
+
+    // Volunteers of active clubs only.
+    const mine = (await request(app).get('/portal/volunteers?activeClubs=true').set(admin.auth).expect(200)).body;
+    expect(mine.items.map((v: { userId: string }) => v.userId)).toEqual([a.id]);
+    expect((await request(app).get('/portal/volunteers/summary?activeClubs=true').set(admin.auth)).body).toMatchObject({ total: 1, active: 1 });
+    expect((await request(app).get('/portal/volunteers/summary').set(admin.auth)).body).toMatchObject({ total: 3, active: 2 });
+    expect((await request(app).get('/portal/volunteers?activeClubs=true').set(national.auth)).status).toBe(403);
+
+    // Pending clubs don't raise "no leader" for the super admin; the national team still sees them all.
+    const noLeader = async (auth: Record<string, string>) =>
+      (await request(app).get('/portal/dashboard/district').set(auth)).body.waiting.find((w: { kind: string }) => w.kind === 'CHAPTERS_NO_LEADER')?.count;
+    expect(await noLeader(admin.auth)).toBe(1);
+    expect(await noLeader(national.auth)).toBe(4);
+
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: 'PUT /portal/clubs/performing' }, orderBy: { id: 'desc' } });
+    expect(log.details).toMatchObject({ performing: true, clubNames: ['Zeta Uni'] });
+    await put(admin.auth, { clubIds: [uni.id], performing: false }).expect(200);
+    await prisma.club.update({ where: { id: uni.id }, data: { status: 'DEACTIVATED' } });
+    expect((await put(admin.auth, { clubIds: [uni.id], performing: true })).status).toBe(400);
+  });
+
   it('older waiting requests can still be approved or rejected with a reason', async () => {
     const uni = await createClub(admin.auth, { districtId: colombo.id, type: 'UNIVERSITY', name: 'UoC Club', university: 'University of Colombo' });
     const leader = await portalUser('lead@example.org', { roles: [{ scope: 'CLUB', scopeId: uni.id, title: 'President' }] });

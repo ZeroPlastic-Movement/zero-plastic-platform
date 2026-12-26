@@ -12,6 +12,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ClubOptions } from "@/components/club-options";
 import { Breadcrumb } from "@/components/breadcrumb";
 import { FormError } from "@/components/form-error";
 import {
@@ -727,11 +728,7 @@ function StepDetails({
               {canPickNational ? (
                 <SelectItem value={NATIONAL}>{NATIONAL_ORGANISER}</SelectItem>
               ) : null}
-              {clubs.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
+              <ClubOptions clubs={clubs} />
             </SelectContent>
           </Select>
           {draft.clubId === NATIONAL ? (

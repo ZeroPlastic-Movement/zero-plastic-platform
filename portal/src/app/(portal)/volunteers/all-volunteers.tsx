@@ -46,7 +46,7 @@ import type {
   ClubListItem,
   VolunteerWithClub,
 } from "@/lib/types";
-import { ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ACTIVE_CLUBS, ALL_CLUBS, ClubPicker } from "./club-picker";
 import { Metric } from "./metric";
 import { NotJoined } from "./not-joined";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -70,6 +70,7 @@ function allVolunteersPath(
   status: string,
   page: number,
   pageSize: number,
+  activeOnly: boolean,
 ) {
   const qs = new URLSearchParams({
     page: String(page),
@@ -77,6 +78,7 @@ function allVolunteersPath(
   });
   if (q) qs.set("q", q);
   if (status !== EVERYONE) qs.set("status", status);
+  if (activeOnly) qs.set("activeClubs", "true");
   return `/portal/volunteers?${qs}`;
 }
 
@@ -87,9 +89,9 @@ function formatTime(iso: string): string {
   });
 }
 
-function profileHref(v: VolunteerWithClub): string | null {
+function profileHref(v: VolunteerWithClub, from: string): string | null {
   return v.club && v.membershipId
-    ? `/volunteers/view/?clubId=${v.club.id}&id=${v.membershipId}&from=${ALL_CLUBS}`
+    ? `/volunteers/view/?clubId=${v.club.id}&id=${v.membershipId}&from=${from}`
     : null;
 }
 
@@ -98,6 +100,7 @@ export function AllVolunteers({
   clubs,
   national,
   oldApp,
+  activeOnly = false,
   onPickClub,
 }: {
   clubs: ClubListItem[] | null;
@@ -105,6 +108,8 @@ export function AllVolunteers({
   national: boolean;
   /** District Directors and the national team also see who hasn't joined from the old app. */
   oldApp: boolean;
+  /** Super admin: only Volunteers of the clubs marked active. */
+  activeOnly?: boolean;
   onPickClub: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -130,7 +135,7 @@ export function AllVolunteers({
   useEffect(() => {
     let stale = false;
     api<AllVolunteersPage>(
-      allVolunteersPath(debounced, status, page, PAGE_SIZE),
+      allVolunteersPath(debounced, status, page, PAGE_SIZE, activeOnly),
     )
       .then((res) => {
         if (stale) return;
@@ -143,11 +148,13 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [debounced, status, page]);
+  }, [debounced, status, page, activeOnly]);
 
   useEffect(() => {
     let stale = false;
-    api<AllVolunteersSummary>("/portal/volunteers/summary")
+    api<AllVolunteersSummary>(
+      `/portal/volunteers/summary${activeOnly ? "?activeClubs=true" : ""}`,
+    )
       .then((res) => {
         if (!stale) setSummary(res);
       })
@@ -155,7 +162,7 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, []);
+  }, [activeOnly]);
 
   async function exportCsv() {
     setExporting(true);
@@ -163,13 +170,15 @@ export function AllVolunteers({
       const rows: VolunteerWithClub[] = [];
       for (let p = 1; ; p++) {
         const res = await api<AllVolunteersPage>(
-          allVolunteersPath(debounced, status, p, 100),
+          allVolunteersPath(debounced, status, p, 100, activeOnly),
         );
         rows.push(...res.items);
         if (rows.length >= res.total || res.items.length === 0) break;
       }
       downloadCsv(
-        "all-clubs-volunteers.csv",
+        activeOnly
+          ? "active-clubs-volunteers.csv"
+          : "all-clubs-volunteers.csv",
         [
           "Name",
           "Email",
@@ -229,13 +238,13 @@ export function AllVolunteers({
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Volunteers"
-        description="All clubs · newest registered first"
+        description={`${activeOnly ? "Active clubs" : "All clubs"} · newest registered first`}
         actions={
           <>
             {clubs?.length ? (
               <ClubPicker
                 clubs={clubs}
-                value={ALL_CLUBS}
+                value={activeOnly ? ACTIVE_CLUBS : ALL_CLUBS}
                 onChange={onPickClub}
               />
             ) : null}
@@ -259,7 +268,7 @@ export function AllVolunteers({
         <Metric label="Total volunteers" value={summary?.total} />
         <Metric label="Active volunteers" value={summary?.active} />
         <Metric label="Close to next level" value={summary?.closeToNextLevel} />
-        {national ? (
+        {national && !activeOnly ? (
           <Metric label="No club yet" value={summary?.noClub ?? undefined} />
         ) : null}
       </div>
@@ -288,7 +297,7 @@ export function AllVolunteers({
             </SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.filter(
-                (o) => national || o.value !== NO_CLUB,
+                (o) => (national && !activeOnly) || o.value !== NO_CLUB,
               ).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -351,7 +360,10 @@ export function AllVolunteers({
               </TableRow>
             ) : null}
             {list?.items.map((v) => {
-              const href = profileHref(v);
+              const href = profileHref(
+                v,
+                activeOnly ? ACTIVE_CLUBS : ALL_CLUBS,
+              );
               return (
                 <TableRow key={v.userId}>
                   <TableCell className="py-3 pl-6">

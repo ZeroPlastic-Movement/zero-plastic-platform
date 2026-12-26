@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusIcon, Trash2Icon } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -186,11 +187,12 @@ export function RolesEditor({
                                 {d.name}
                               </SelectItem>
                             ))
-                          : clubs.map((c) => (
-                              <SelectItem key={c.id} value={c.id}>
-                                {c.name} · {c.district.name}
-                              </SelectItem>
-                            ))}
+                          : (
+                              <ClubOptions
+                                clubs={clubs}
+                                label={(c) => `${c.name} · ${c.district.name}`}
+                              />
+                            )}
                     </SelectContent>
                   </Select>
                 </>

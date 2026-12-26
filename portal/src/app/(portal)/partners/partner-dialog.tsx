@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ClubOptions } from "@/components/club-options";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,7 +17,6 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -144,11 +144,7 @@ export function PartnerDialog({
                   <SelectValue placeholder="Pick a chapter" />
                 </SelectTrigger>
                 <SelectContent>
-                  {chapters.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
+                  <ClubOptions clubs={chapters} />
                 </SelectContent>
               </Select>
             </div>

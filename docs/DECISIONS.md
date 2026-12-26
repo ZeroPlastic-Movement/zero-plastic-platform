@@ -493,6 +493,19 @@ who did what, kept forever.
 - New clubs start shown. Code: `clubs.shownInApp`, `PUT /portal/clubs/shown-in-app`.
   Test: `clubs.db.test.ts`.
 
+## Active and pending clubs (26 Dec 2026)
+
+- The founder asked to keep the performing clubs apart from the rest in the super admin's own portal view.
+  The super admin marks a club **active** or **pending**, for one club or many at once. New clubs start pending;
+  the first active clubs were set by migration `20261226093000_first_active_clubs`.
+- Pending clubs stay open: Volunteers find and join them as before. It is not "Shown in app" (which stops new
+  joins) and not "Deactivate". Only the super admin sees the mark; everyone else's portal is unchanged.
+- For the super admin: Chapters has an Active and a Pending tab with a universities or districts filter, club
+  lists on other pages show active clubs first, and only active clubs count in "no leader" alerts.
+- A pending club shows "Ready" at 30 Volunteers (`CLUB_READY_AT` in the portal). It is only a hint: the super
+  admin decides.
+- Code: `clubs.performing`, `PUT /portal/clubs/performing`. Test: `clubs.db.test.ts`.
+
 ## Volunteers page: all clubs, newest first (22 Dec 2026)
 
 - The founder asked that the Volunteers page opens on Volunteers from all clubs, newest registration

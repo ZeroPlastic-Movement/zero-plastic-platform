@@ -202,6 +202,16 @@ export const clubsShownInAppSchema: ObjectSchema = Joi.object({
   shown: Joi.boolean().required(),
 });
 
+export const clubsPerformingSchema: ObjectSchema = Joi.object({
+  clubIds: Joi.array().items(uuid.required()).min(1).max(500).required(),
+  performing: Joi.boolean().required(),
+});
+
+/** Numbers above the all-clubs Volunteers list. */
+export const allVolunteersSummaryQuerySchema: ObjectSchema = Joi.object({
+  activeClubs: Joi.boolean(),
+});
+
 export const deactivateClubSchema: ObjectSchema = Joi.object({
   volunteers: Joi.string().valid('KEEP', 'MOVE', 'LET_PICK').default('KEEP'),
   moveToClubId: uuid.when('volunteers', { is: 'MOVE', then: Joi.required(), otherwise: Joi.forbidden() }),
@@ -221,6 +231,7 @@ export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
 });
 
 export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
+  activeClubs: Joi.boolean(),
   // NO_CLUB: signed up but not in a club (national team only).
   status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB'),
   q: Joi.string().trim().max(100),

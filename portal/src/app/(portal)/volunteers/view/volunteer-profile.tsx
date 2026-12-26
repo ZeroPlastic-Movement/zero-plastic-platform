@@ -37,7 +37,7 @@ import type {
   PointsHistoryItem,
   PointsOverview,
 } from "@/lib/types";
-import { ALL_CLUBS } from "../club-picker";
+import { ACTIVE_CLUBS, ALL_CLUBS } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { FeedCard } from "./feed-card";
 import { VolunteerGems } from "./volunteer-gems";
@@ -84,7 +84,7 @@ export function VolunteerProfile() {
   const id = params.get("id") ?? "";
   // Back to the list the profile was opened from: all clubs, or this club.
   const listHref = `/volunteers/?clubId=${
-    params.get("from") === ALL_CLUBS ? ALL_CLUBS : clubId
+    [ALL_CLUBS, ACTIVE_CLUBS].find((v) => v === params.get("from")) ?? clubId
   }`;
 
   const [v, setV] = useState<ClubVolunteerDetails | null>(null);

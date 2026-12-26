@@ -1,3 +1,4 @@
+import { ClubOptions } from "@/components/club-options";
 import {
   Select,
   SelectContent,
@@ -9,6 +10,8 @@ import type { ClubListItem } from "@/lib/types";
 
 /** Value of `?clubId=` (and of the picker) for the list across clubs. */
 export const ALL_CLUBS = "all";
+/** Super admin: the list across the clubs marked active. */
+export const ACTIVE_CLUBS = "active";
 
 export function ClubPicker({
   clubs,
@@ -19,6 +22,9 @@ export function ClubPicker({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const active = clubs.filter(
+    (c) => c.performing && c.status === "ACTIVE",
+  ).length;
   return (
     <div className="w-[260px]">
       <Select value={value} onValueChange={onChange}>
@@ -27,11 +33,12 @@ export function ClubPicker({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ALL_CLUBS}>All clubs</SelectItem>
-          {clubs.map((c) => (
-            <SelectItem key={c.id} value={c.id}>
-              {c.name}
+          {active > 0 ? (
+            <SelectItem value={ACTIVE_CLUBS}>
+              All active clubs ({active})
             </SelectItem>
-          ))}
+          ) : null}
+          <ClubOptions clubs={clubs} />
         </SelectContent>
       </Select>
     </div>

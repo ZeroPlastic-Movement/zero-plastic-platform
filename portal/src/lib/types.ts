@@ -66,6 +66,8 @@ export interface ClubListItem extends ClubSummary {
   needsLeader: boolean;
   /** University clubs can be hidden from the app by the super admin. */
   shownInApp: boolean;
+  /** Super admin only: true = active club, false = pending (open to join, not performing yet). */
+  performing?: boolean;
 }
 
 export interface ClubDetails {
@@ -80,6 +82,8 @@ export interface ClubDetails {
   contactEmail: string | null;
   contactPhone: string | null;
   shownInApp: boolean;
+  /** Super admin only: active (true) or pending (false). */
+  performing?: boolean;
   /** University chapters: email domains that verify a student by email code. */
   emailDomains?: string[];
   district: { id: string; name: string };

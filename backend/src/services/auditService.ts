@@ -91,6 +91,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'PATCH /portal/districts/:districtId': 'Changed a district',
   'POST /portal/clubs': 'Created a chapter',
   'PATCH /portal/clubs/:clubId': 'Changed a chapter',
+  'PUT /portal/clubs/performing': 'Marked clubs as active or pending',
   'PUT /portal/clubs/shown-in-app': 'Showed or hid university clubs in the app',
   'POST /portal/clubs/:clubId/deactivate': 'Deactivated a chapter',
   'POST /portal/clubs/:clubId/activate': 'Activated a chapter',
