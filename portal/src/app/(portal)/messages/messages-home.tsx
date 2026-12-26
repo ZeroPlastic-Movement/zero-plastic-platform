@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MegaphoneIcon, PlusIcon, SmartphoneIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -169,11 +169,7 @@ export function MessagesHome() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {sendable.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
+                      <ClubOptions clubs={sendable} />
                     </SelectContent>
                   </Select>
                 </div>

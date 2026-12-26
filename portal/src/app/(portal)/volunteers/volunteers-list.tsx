@@ -59,7 +59,7 @@ import type {
   ClubVolunteerPage,
 } from "@/lib/types";
 import { AllVolunteers } from "./all-volunteers";
-import { ALL_CLUBS, ClubPicker } from "./club-picker";
+import { ACTIVE_CLUBS, ALL_CLUBS, ClubPicker } from "./club-picker";
 import { Metric } from "./metric";
 import {
   QuickViewDialog,
@@ -148,7 +148,11 @@ export function VolunteersList() {
   const own = user ? clubIds(user) : [];
   const linked = clubs?.find((c) => c.id === requested);
   const opensOnAll = user ? canManageChapters(user) : false;
+  const activeOnly = Boolean(
+    user?.isSuperAdmin && requested === ACTIVE_CLUBS,
+  );
   const showAll =
+    activeOnly ||
     requested === ALL_CLUBS ||
     (opensOnAll && (!requested || (clubs !== null && !linked)));
   const club = showAll
@@ -334,9 +338,12 @@ export function VolunteersList() {
   if (showAll && user) {
     return (
       <AllVolunteers
+        // Search, status and page start again when the picker changes the clubs.
+        key={activeOnly ? ACTIVE_CLUBS : ALL_CLUBS}
         clubs={clubs}
         national={isNational(user)}
         oldApp={opensOnAll}
+        activeOnly={activeOnly}
         onPickClub={pickChapter}
       />
     );

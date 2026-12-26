@@ -11,6 +11,7 @@ import {
   PlusIcon,
   SearchIcon,
 } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import {
@@ -327,11 +328,7 @@ export function ProjectsList() {
               <SelectContent>
                 <SelectItem value={ALL}>All organisers</SelectItem>
                 <SelectItem value={NATIONAL}>{NATIONAL_ORGANISER}</SelectItem>
-                {clubs.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
+                <ClubOptions clubs={clubs} />
               </SelectContent>
             </Select>
           </div>

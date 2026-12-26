@@ -91,6 +91,8 @@ import {
   portalListClubsQuerySchema,
   createClubSchema,
   clubsShownInAppSchema,
+  clubsPerformingSchema,
+  allVolunteersSummaryQuerySchema,
   updateClubSchema,
   deactivateClubSchema,
   deleteClubSchema,
@@ -229,6 +231,7 @@ router.patch('/districts/:districtId', authenticatePortal, validateBody(updateDi
 router.get('/clubs', authenticatePortal, validateQuery(portalListClubsQuerySchema), clubs.portalListClubs);
 router.post('/clubs', authenticatePortal, validateBody(createClubSchema), clubs.portalCreateClub);
 router.put('/clubs/shown-in-app', authenticatePortal, validateBody(clubsShownInAppSchema), clubs.portalSetClubsShownInApp);
+router.put('/clubs/performing', authenticatePortal, validateBody(clubsPerformingSchema), clubs.portalSetClubsPerforming);
 router.get('/clubs/:clubId', authenticatePortal, clubs.portalGetClub);
 router.patch('/clubs/:clubId', authenticatePortal, validateBody(updateClubSchema), clubs.portalUpdateClub);
 router.post('/clubs/:clubId/deactivate', authenticatePortal, validateBody(deactivateClubSchema), clubs.portalDeactivateClub);
@@ -237,7 +240,7 @@ router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchem
 
 // Volunteers of every club the caller can see, newest registration first.
 router.get('/volunteers', authenticatePortal, validateQuery(listAllVolunteersQuerySchema), clubs.portalListAllVolunteers);
-router.get('/volunteers/summary', authenticatePortal, clubs.portalAllVolunteersSummary);
+router.get('/volunteers/summary', authenticatePortal, validateQuery(allVolunteersSummaryQuerySchema), clubs.portalAllVolunteersSummary);
 
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);

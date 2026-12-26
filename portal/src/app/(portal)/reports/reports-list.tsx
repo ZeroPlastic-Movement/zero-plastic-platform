@@ -11,6 +11,7 @@ import {
   SearchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { formatDateTime } from "@/components/project-badges";
@@ -323,11 +324,7 @@ export function ReportsList() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All chapters</SelectItem>
-              {clubs.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
+              <ClubOptions clubs={clubs} />
             </SelectContent>
           </Select>
         ) : null}

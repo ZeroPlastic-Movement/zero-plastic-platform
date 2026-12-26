@@ -11,7 +11,6 @@ import {
   SearchIcon,
   UserXIcon,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   ChapterStatusBadge,
   chapterTypeLabel,
@@ -19,7 +18,6 @@ import {
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -29,7 +27,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -42,6 +39,7 @@ import { canManageChapters } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { ClubListItem, District } from "@/lib/types";
+import { SuperClubs } from "./super-clubs";
 
 const ALL = "ALL";
 
@@ -50,23 +48,20 @@ function inApp(c: ClubListItem) {
   return c.status === "ACTIVE" && c.shownInApp;
 }
 
-/** Only active university clubs can be switched; district clubs are always shown. */
-function canSwitch(c: ClubListItem) {
-  return c.type === "UNIVERSITY" && c.status === "ACTIVE";
+/** The super admin sorts clubs into active and pending; everyone else sees one list. */
+export function ChaptersList() {
+  const { user } = useAuth();
+  return user?.isSuperAdmin ? <SuperClubs /> : <Chapters />;
 }
 
-export function ChaptersList() {
+function Chapters() {
   const { user } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const allowed = user ? canManageChapters(user) : false;
 
-  const superAdmin = Boolean(user?.isSuperAdmin);
-
   const [loaded, setLoaded] = useState<ClubListItem[] | null>(null);
   const [appFilter, setAppFilter] = useState(ALL);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
   const [districts, setDistricts] = useState<District[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -126,39 +121,6 @@ export function ChaptersList() {
     () => (clubs ?? []).filter((c) => c.needsLeader && inApp(c)),
     [clubs],
   );
-  const switchable = superAdmin ? (clubs ?? []).filter(canSwitch) : [];
-  // Only clubs still in the list count as selected.
-  const picked = switchable.filter((c) => selected.includes(c.id));
-
-  async function setShown(targets: ClubListItem[], shown: boolean) {
-    const ids = targets.map((c) => c.id);
-    setSaving(true);
-    try {
-      await api("/portal/clubs/shown-in-app", {
-        method: "PUT",
-        body: { clubIds: ids, shown },
-      });
-      setLoaded(
-        (list) =>
-          list?.map((c) =>
-            ids.includes(c.id) ? { ...c, shownInApp: shown } : c,
-          ) ?? null,
-      );
-      setSelected([]);
-      const what =
-        targets.length === 1 ? targets[0].name : `${targets.length} clubs`;
-      toast.success(
-        shown
-          ? `${what} can now be seen in the app`
-          : `${what} hidden from the app`,
-      );
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   if (!allowed) return null;
 
   const showDistrict = districts.length > 1;
@@ -168,7 +130,7 @@ export function ChaptersList() {
     status !== ALL ||
     type !== ALL ||
     appFilter !== ALL;
-  const columns = 7 + (showDistrict ? 1 : 0) + (superAdmin ? 1 : 0);
+  const columns = 7 + (showDistrict ? 1 : 0);
   const firstUse = clubs?.length === 0 && !filtersOn;
 
   function clearFilters() {
@@ -334,57 +296,11 @@ export function ChaptersList() {
             </div>
           </div>
 
-          {superAdmin ? (
-            <div className="sticky top-3 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-6 py-3">
-              <p className="text-body-md">
-                {picked.length > 0
-                  ? `${picked.length} university ${picked.length === 1 ? "club" : "clubs"} selected`
-                  : "Tick university clubs to show or hide them in the app together. District clubs are always shown."}
-              </p>
-              {picked.length > 0 ? (
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => void setShown(picked, false)}
-                  >
-                    Hide from app
-                  </Button>
-                  <Button
-                    disabled={saving}
-                    onClick={() => void setShown(picked, true)}
-                  >
-                    Show in app
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
           <div className="overflow-hidden rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
-                  {superAdmin ? (
-                    <TableHead className="w-10 pl-6">
-                      <Checkbox
-                        aria-label="Select all university clubs in this list"
-                        disabled={switchable.length === 0 || saving}
-                        checked={
-                          switchable.length > 0 &&
-                          picked.length === switchable.length
-                        }
-                        onCheckedChange={(on) =>
-                          setSelected(
-                            on === true ? switchable.map((c) => c.id) : [],
-                          )
-                        }
-                      />
-                    </TableHead>
-                  ) : null}
-                  <TableHead className={superAdmin ? "" : "pl-6"}>
-                    Chapter
-                  </TableHead>
+                  <TableHead className="pl-6">Chapter</TableHead>
                   {showDistrict ? <TableHead>District</TableHead> : null}
                   <TableHead>Type</TableHead>
                   <TableHead>Volunteers</TableHead>
@@ -425,27 +341,7 @@ export function ChaptersList() {
                 ) : null}
                 {clubs?.map((c) => (
                   <TableRow key={c.id}>
-                    {superAdmin ? (
-                      <TableCell className="pl-6">
-                        {canSwitch(c) ? (
-                          <Checkbox
-                            aria-label={`Select ${c.name}`}
-                            disabled={saving}
-                            checked={selected.includes(c.id)}
-                            onCheckedChange={(on) =>
-                              setSelected((ids) =>
-                                on === true
-                                  ? [...ids, c.id]
-                                  : ids.filter((id) => id !== c.id),
-                              )
-                            }
-                          />
-                        ) : null}
-                      </TableCell>
-                    ) : null}
-                    <TableCell
-                      className={`py-4 whitespace-normal ${superAdmin ? "" : "pl-6"}`}
-                    >
+                    <TableCell className="py-4 pl-6 whitespace-normal">
                       <Link
                         href={`/chapters/view/?id=${c.id}`}
                         className="text-body-md-strong text-contrast hover:underline"
@@ -482,14 +378,7 @@ export function ChaptersList() {
                       <ChapterStatusBadge status={c.status} />
                     </TableCell>
                     <TableCell className="text-body-md">
-                      {superAdmin && canSwitch(c) ? (
-                        <Switch
-                          aria-label={`Show ${c.name} in the app`}
-                          checked={c.shownInApp}
-                          disabled={saving}
-                          onCheckedChange={(on) => void setShown([c], on)}
-                        />
-                      ) : inApp(c) ? (
+                      {inApp(c) ? (
                         "Shown"
                       ) : (
                         <span className="text-muted-foreground">Hidden</span>

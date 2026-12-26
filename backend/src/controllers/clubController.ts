@@ -87,6 +87,12 @@ export const portalSetClubsShownInApp = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+export const portalSetClubsPerforming = asyncHandler(async (req, res) => {
+  const result = await clubAdmin.setClubsPerforming(await access(req), req.body);
+  req.body = { ...req.body, clubNames: result.clubs.map((c) => c.name) };
+  res.json(result);
+});
+
 export const portalDeactivateClub = asyncHandler(async (req, res) => {
   res.json(await clubAdmin.deactivateClub(await access(req), req.params.clubId, req.body));
 });
@@ -109,7 +115,7 @@ export const portalListAllVolunteers = asyncHandler(async (req, res) => {
 });
 
 export const portalAllVolunteersSummary = asyncHandler(async (req, res) => {
-  res.json(await clubAdmin.allVolunteersSummary(await access(req)));
+  res.json(await clubAdmin.allVolunteersSummary(await access(req), req.query as never));
 });
 
 export const portalGetVolunteer = asyncHandler(async (req, res) => {

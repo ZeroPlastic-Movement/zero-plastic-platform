@@ -17,6 +17,7 @@ import {
   GemCount,
   formatDay,
 } from "@/components/gem-badges";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -214,11 +215,7 @@ export function GemsList() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {clubs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
+                    <ClubOptions clubs={clubs} />
                   </SelectContent>
                 </Select>
               </div>

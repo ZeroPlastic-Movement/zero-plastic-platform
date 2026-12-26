@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MoreHorizontalIcon, PlusIcon, UsersRoundIcon } from "lucide-react";
 import { toast } from "sonner";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
 import { ReasonDialog } from "@/components/reason-dialog";
@@ -133,11 +134,7 @@ export function ExcoHome() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {clubs.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
+                    <ClubOptions clubs={clubs} />
                   </SelectContent>
                 </Select>
               </div>

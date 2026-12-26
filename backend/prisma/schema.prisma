@@ -659,6 +659,9 @@ model Club {
   // University clubs: false hides the club from the app's club list (super admin only). Volunteers
   // already in it keep everything. District clubs are always shown.
   shownInApp    Boolean    @default(true)
+  // The super admin's own sorting: true = active club, false = pending (Volunteers can join, but it
+  // isn't performing yet). Only the super admin sees it, and it changes nothing for Volunteers.
+  performing    Boolean    @default(false)
   deactivatedAt DateTime?
   createdById   String?    @db.Uuid
   createdAt     DateTime   @default(now())

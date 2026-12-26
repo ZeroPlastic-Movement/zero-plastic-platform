@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { TrophyIcon } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { FormError } from "@/components/form-error";
 import { VolunteerAvatar } from "@/components/volunteer-badges";
 import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -113,11 +113,7 @@ export function ChapterMonthView({ defaultMonth }: { defaultMonth: string }) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {clubs.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
+                  <ClubOptions clubs={clubs} />
                 </SelectContent>
               </Select>
             </div>

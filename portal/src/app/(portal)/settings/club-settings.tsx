@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SettingsIcon } from "lucide-react";
+import { ClubOptions } from "@/components/club-options";
 import { AlertSwitches } from "@/components/alert-switches";
 import { FormError } from "@/components/form-error";
 import { PageHeader } from "@/components/page-header";
@@ -20,7 +21,6 @@ import {
 import {
   Select,
   SelectContent,
-  SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -147,11 +147,7 @@ export function ClubSettings() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {clubs.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
+                  <ClubOptions clubs={clubs} />
                 </SelectContent>
               </Select>
             </div>

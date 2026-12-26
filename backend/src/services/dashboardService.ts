@@ -284,7 +284,7 @@ export async function districtDashboard(access: PortalAccess, districtId: string
   const prev = shiftMonth(month, -1);
   const clubs = await prisma.club.findMany({
     where: { deletedAt: null, ...(district ? { districtId: district.id } : {}) },
-    select: { id: true, name: true, type: true, status: true, shownInApp: true, createdAt: true },
+    select: { id: true, name: true, type: true, status: true, shownInApp: true, performing: true, createdAt: true },
     orderBy: { name: 'asc' },
   });
   const clubIds = clubs.map((c) => c.id);
@@ -335,7 +335,8 @@ export async function districtDashboard(access: PortalAccess, districtId: string
   const overdue = completed.filter((r) => r.status === 'OVERDUE');
   const led = new Set(leaders.map((l) => l.scopeId));
   // Clubs hidden from the app aren't running yet, so they don't need a leader now.
-  const noLeader = clubs.filter((c) => c.status === 'ACTIVE' && (c.type === 'DISTRICT' || c.shownInApp) && !led.has(c.id));
+  // For the super admin that goes for pending clubs too.
+  const noLeader = clubs.filter((c) => (!access.superAdmin || c.performing) && c.status === 'ACTIVE' && (c.type === 'DISTRICT' || c.shownInApp) && !led.has(c.id));
   const longWait = waitingReports.filter((r) => now.getTime() - (r.p.report!.submittedAt?.getTime() ?? now.getTime()) > 7 * DAY).length;
   const names = (ids: string[]) => [...new Set(ids.map((id) => clubName.get(id) ?? ''))].slice(0, 3).join(', ');
   const waiting = [
