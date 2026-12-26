@@ -4,7 +4,7 @@ import { checkApns } from './config/apns';
 import { prisma } from './config/prisma';
 import { logger } from './utils/logger';
 import { setUpClubPresidentAccess } from './services/clubPresidentAccess';
-import { addPastProject } from './services/pastProjects';
+import { addPastProjects } from './services/pastProjects';
 import { startReminderJob } from './services/reminderService';
 import { logVerifiedCounts } from './services/volunteerVerificationService';
 
@@ -26,8 +26,8 @@ const server = app.listen(Number(env.port), () => {
   // One-time: the university clubs' own email addresses get President access. Finished clubs are skipped.
   if (env.nodeEnv === 'production') {
     setUpClubPresidentAccess().catch((err) => logger.error(`Club access setup failed: ${err instanceof Error ? err.message : String(err)}`));
-    // One-time: a project held before the portal, ready to publish.
-    addPastProject().catch((err) => logger.error(`Past project setup failed: ${err instanceof Error ? err.message : String(err)}`));
+    // One-time: projects held before the portal, ready to publish.
+    void addPastProjects();
   }
 });
 
