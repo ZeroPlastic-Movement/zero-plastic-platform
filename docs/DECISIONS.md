@@ -496,7 +496,8 @@ who did what, kept forever.
 ## Active and pending clubs (26 Dec 2026)
 
 - The founder asked to keep the performing clubs apart from the rest in the super admin's own portal view.
-  The super admin marks a club **active** or **pending**, for one club or many at once. All clubs start pending.
+  The super admin marks a club **active** or **pending**, for one club or many at once. New clubs start pending;
+  the first active clubs were set by migration `20261226093000_first_active_clubs`.
 - Pending clubs stay open: Volunteers find and join them as before. It is not "Shown in app" (which stops new
   joins) and not "Deactivate". Only the super admin sees the mark; everyone else's portal is unchanged.
 - For the super admin: Chapters has an Active and a Pending tab with a universities or districts filter, club
