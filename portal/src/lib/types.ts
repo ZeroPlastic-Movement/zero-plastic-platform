@@ -105,6 +105,16 @@ export type StudentVerifyStatus =
 export type VolunteerType =
   "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
 
+/** Verified Volunteer or not, the comment, and how many check-ins they have. */
+export interface Verification {
+  verified: boolean;
+  method: "PAST_MARKS" | "CHECK_INS" | "STUDENT" | null;
+  verifiedAt: string | null;
+  note: string | null;
+  checkIns: number;
+  checkInsNeeded: number;
+}
+
 export interface ClubVolunteer {
   volunteerType?: VolunteerType | null;
   companyName?: string | null;
@@ -178,6 +188,7 @@ export interface AllVolunteersPage {
 export interface AllVolunteersSummary {
   total: number;
   active: number;
+  verified?: number;
   /** Null for anyone outside the national team. */
   noClub: number | null;
   closeToNextLevel: number;
@@ -193,6 +204,7 @@ export interface FeedStatus {
 }
 
 export interface ClubVolunteerDetails extends ClubVolunteer {
+  verification?: Verification;
   /** A university club that a Volunteer who isn't a student follows. */
   interestUniversity?: string | null;
   positions: {

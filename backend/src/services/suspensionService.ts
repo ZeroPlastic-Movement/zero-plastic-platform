@@ -1,3 +1,4 @@
+import { refreshProjectCheckIns } from './volunteerVerificationService';
 import { BonusStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { PortalAccess } from './portalAccess';
@@ -105,6 +106,8 @@ export async function suspendProject(access: PortalAccess, projectId: string, re
     });
   });
 
+  await refreshProjectCheckIns(projectId);
+
   const changes: Change[] = [
     ...entries.map((e) => ({ userId: e.userId, points: Number(e.points), kind: 'PROJECT' as const, id: e.id })),
     ...bonuses.filter((b) => b.status === 'ADDED').map((b) => ({ userId: b.userId, points: b.points, kind: 'BONUS' as const, id: b.id })),
@@ -155,6 +158,8 @@ export async function liftSuspension(access: PortalAccess, projectId: string, re
       data: { projectId, actorId: access.portalUserId, type: 'SUSPENSION_LIFTED', data: { reason: why } as Prisma.InputJsonValue },
     });
   });
+
+  await refreshProjectCheckIns(projectId);
 
   const changes: Change[] = [
     ...entries.map((e) => ({ userId: e.userId, points: Number(e.points), kind: 'PROJECT' as const, id: e.id })),

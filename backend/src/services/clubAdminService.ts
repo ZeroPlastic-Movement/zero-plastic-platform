@@ -1,4 +1,5 @@
-import { verifiedIds } from '../utils/verified';
+import { VERIFIED_USER, verifiedIds } from '../utils/verified';
+import { verificationOf } from './volunteerVerificationService';
 import { districtClubName } from '../utils/sriLanka';
 import { ClubType, MembershipStatus, Prisma, StudentVerifyStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -333,27 +334,34 @@ export async function deleteClub(access: PortalAccess, clubId: string, confirmNa
 
 // ---------- volunteers of a chapter ----------
 
+/** Verified or unverified Volunteers only; left out: both. */
+function verifiedFilter(verified: boolean | undefined): Prisma.UserWhereInput {
+  if (verified === undefined) return {};
+  return verified ? { AND: [VERIFIED_USER] } : { NOT: VERIFIED_USER };
+}
+
 export async function listClubVolunteers(
   access: PortalAccess,
   clubId: string,
-  query: { status?: MembershipStatus; verify?: StudentVerifyStatus; q?: string; page: number; pageSize: number },
+  query: { status?: MembershipStatus; verify?: StudentVerifyStatus; verified?: boolean; q?: string; page: number; pageSize: number },
 ) {
   await requireManagedClub(access, clubId);
   const where: Prisma.ClubMembershipWhereInput = {
     clubId,
     status: query.status ?? { in: ['ACTIVE', 'SUSPENDED'] },
     ...(query.verify ? { verifyStatus: query.verify } : {}),
-    ...(query.q
-      ? {
-          user: {
+    user: {
+      ...(query.q
+        ? {
             OR: [
               { email: { contains: query.q, mode: 'insensitive' as const } },
               { phone: { contains: query.q } },
               { profile: { name: { contains: query.q, mode: 'insensitive' as const } } },
             ],
-          },
-        }
-      : {}),
+          }
+        : {}),
+      ...verifiedFilter(query.verified),
+    },
   };
   const [items, total, pendingCount] = await Promise.all([
     prisma.clubMembership.findMany({
@@ -395,6 +403,7 @@ export interface AllVolunteersQuery {
   q?: string;
   /** Only Volunteers of the clubs the super admin marked active. */
   activeClubs?: boolean;
+  verified?: boolean;
   page: number;
   pageSize: number;
 }
@@ -418,7 +427,7 @@ const NO_CLUB_USER: Prisma.UserWhereInput = {
   memberships: { none: { status: { in: CURRENT } } },
 };
 
-function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q' | 'activeClubs'>): Prisma.UserWhereInput {
+function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q' | 'activeClubs' | 'verified'>): Prisma.UserWhereInput {
   const inClub = (status: Prisma.ClubMembershipWhereInput['status']): Prisma.UserWhereInput => ({
     memberships: { some: { ...membershipScope(access, query.activeClubs), status } },
   });
@@ -435,6 +444,7 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
     deletedAt: null,
     AND: [
       shown,
+      verifiedFilter(query.verified),
       query.q
         ? {
             OR: [
@@ -507,9 +517,10 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
 export async function allVolunteersSummary(access: PortalAccess, { activeClubs }: { activeClubs?: boolean } = {}) {
   const active: Prisma.UserWhereInput = allVolunteersWhere(access, { status: 'ACTIVE', activeClubs });
   const counted = { status: 'ADDED' as const, user: active };
-  const [total, activeCount, noClub, entries, bonuses, old] = await Promise.all([
+  const [total, activeCount, verified, noClub, entries, bonuses, old] = await Promise.all([
     prisma.user.count({ where: allVolunteersWhere(access, { activeClubs }) }),
     prisma.user.count({ where: active }),
+    prisma.user.count({ where: allVolunteersWhere(access, { activeClubs, verified: true }) }),
     access.national ? prisma.user.count({ where: allVolunteersWhere(access, { status: 'NO_CLUB' }) }) : null,
     prisma.pointsEntry.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
     prisma.bonusPoints.groupBy({ by: ['userId'], where: counted, _sum: { points: true } }),
@@ -521,7 +532,7 @@ export async function allVolunteersSummary(access: PortalAccess, { activeClubs }
   }
   // Volunteers with no points at all are never close: the first level up is at 500.
   const closeToNextLevel = [...points.values()].filter(isCloseToNextLevel).length;
-  return { total, active: activeCount, noClub, closeToNextLevel };
+  return { total, active: activeCount, verified, noClub, closeToNextLevel };
 }
 
 function isCloseToNextLevel(points: number) {
@@ -552,8 +563,8 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     status: m.status,
     name: m.user.profile?.name ?? null,
     photoUrl: m.user.profile?.imageUrl ?? null,
-    // Tick on the picture: only while they are in this club.
-    verified: CURRENT.includes(m.status) && m.verifyStatus === 'VERIFIED',
+    // Tick on the picture. A student profile gives it only while they are in this club.
+    verified: !!m.user.verifiedAt || (CURRENT.includes(m.status) && m.verifyStatus === 'VERIFIED'),
     // Leaders see phone and email (design: Volunteer profile).
     email: m.user.email,
     phone: m.user.phone,
@@ -589,6 +600,7 @@ export async function getClubVolunteer(access: PortalAccess, clubId: string, mem
   const names = await clubNames([m.previousClubId]);
   return {
     ...volunteerView(m, names),
+    verification: await verificationOf(m.userId),
     interestUniversity: m.user.profile?.interestClub?.name ?? null,
     positions: await positionsForUser(m.userId),
     blacklisted: m.user.status === 'BANNED',

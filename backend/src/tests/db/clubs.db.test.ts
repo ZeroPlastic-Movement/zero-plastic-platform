@@ -522,8 +522,8 @@ describeDb('Districts, chapters and membership (database)', () => {
       await prisma.bonusPoints.create({ data: { userId: people.old, clubId: a.id, points: 420, reason: 'Design work', status: 'ADDED', createdById: admin.id } });
       const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
       const summary = async (auth: Record<string, string>) => (await request(app).get('/portal/volunteers/summary').set(auth).expect(200)).body;
-      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, noClub: 2, closeToNextLevel: 1 });
-      expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, noClub: null, closeToNextLevel: 0 });
+      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, verified: 0, noClub: 2, closeToNextLevel: 1 });
+      expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, verified: 0, noClub: null, closeToNextLevel: 0 });
     });
   });
 });

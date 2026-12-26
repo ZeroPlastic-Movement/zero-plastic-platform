@@ -58,7 +58,7 @@ export async function retention(access: PortalAccess, q: { clubId?: string; dist
       userId: true,
       joinedAt: true,
       requestedAt: true,
-      user: { select: { phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
+      user: { select: { phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
     },
   });
   const ids = members.map((m) => m.userId);

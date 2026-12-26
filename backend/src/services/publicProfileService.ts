@@ -85,6 +85,7 @@ export async function publicProfile(code: string) {
       deletedAt: true,
       createdAt: true,
       volunteerSince: true,
+      verifiedAt: true,
       profile: { select: { name: true, imageUrl: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
       memberships: {
         where: { status: { in: ['ACTIVE', 'SUSPENDED'] } },

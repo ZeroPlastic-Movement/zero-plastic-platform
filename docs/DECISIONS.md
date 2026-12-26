@@ -598,10 +598,23 @@ who did what, kept forever.
 
 - A blue tick on the corner of a Volunteer's picture shows that their profile was really checked. It appears
   wherever the picture does: the app, the public profile and the portal.
-- Today it means a verified student profile in the Volunteer's current university club (university email code, or
-  a leader's check). A confirmed sign-in email alone never gives it. It goes when leaders take the check back or
-  the Volunteer leaves the club.
+- It means a verified Volunteer (next section), or a verified student profile in the Volunteer's current university
+  club (university email code, or a leader's check). A confirmed sign-in email alone never gives it.
 - `backend/src/utils/verified.ts` is the one place that decides who gets it. Test: `studentVerification.db.test.ts`.
+
+## Verified Volunteers (founder, 26 Dec 2026)
+
+- **New Volunteers are unverified** until they have checked in at 3 different in-person projects. Then it changes by itself
+  and the Volunteer gets an alert. All Volunteers, district clubs included (before, only students could be verified).
+- **What counts as a check-in**: at the location in the app, or marked as here by a leader during the project (weak GPS).
+  Online projects, no-shows, and suspended or cancelled projects don't count; losing one can make a Volunteer unverified again.
+- **Past records** (once, 26 Dec 2026): everyone with 100 marks or more, old app marks included, and at least one check-in
+  or check-out was verified, with a comment leaders see in the portal. An old app record linked later follows the same rule.
+- 508 old records have 100 marks or more but no check-in at all (marks added by hand only). They stay unverified for now.
+- **Certificate and letters**: a verified Volunteer in a university club no longer needs a verified student profile for them.
+  A university email or student ID still verifies a student at once. District clubs never needed either, and still don't.
+- To undo the one-time update: clear the three `verified...` columns where `verifiedMethod` is `PAST_MARKS`. Nothing else was changed.
+- Code: `volunteerVerificationService.ts`, `utils/verified.ts`, columns on `users`. Test: `verifiedVolunteers.db.test.ts`.
 
 ## Sharing a level on social media (founder, 25 Dec 2026)
 

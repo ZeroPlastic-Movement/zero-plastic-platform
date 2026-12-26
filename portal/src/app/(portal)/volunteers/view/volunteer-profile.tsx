@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   StudentVerifyBadge,
+  VerifiedBadge,
   VolunteerAvatar,
   VolunteerStatusBadge,
   formatDate,
@@ -34,6 +35,7 @@ import { ReasonDialog } from "@/components/reason-dialog";
 import type { VolunteerPosition, VolunteerProjectRole } from "@/lib/types";
 import type {
   ClubVolunteerDetails,
+  Verification,
   PointsHistoryItem,
   PointsOverview,
 } from "@/lib/types";
@@ -213,6 +215,7 @@ export function VolunteerProfile() {
           <h1 className="text-display-md text-contrast">{name}</h1>
           <div className="flex flex-wrap items-center gap-3">
             <VolunteerStatusBadge status={v.status} />
+            <VerifiedBadge verified={!!v.verified} />
             {v.club.type === "UNIVERSITY" && v.verifyStatus ? (
               <StudentVerifyBadge status={v.verifyStatus} />
             ) : null}
@@ -325,6 +328,11 @@ export function VolunteerProfile() {
                     </Row>
                   </>
                 ) : null}
+                {v.verification ? (
+                  <Row label="Verified Volunteer">
+                    {verificationText(v.verification)}
+                  </Row>
+                ) : null}
                 <Row label="Previous chapter">
                   {v.previousClubName ?? "None"}
                 </Row>
@@ -399,7 +407,9 @@ export function VolunteerProfile() {
               <p className="px-2 pb-2 text-body-sm text-muted-foreground">
                 {v.verifyStatus === "VERIFIED"
                   ? "Verified. They can download their certificate and letters."
-                  : "Needed before they download their certificate or recommendation letters."}
+                  : v.verification?.verified
+                    ? "Not needed: they are a verified Volunteer, so their certificate and letters are open."
+                    : "Needed before they download their certificate or recommendation letters."}
               </p>
               {v.verifyStatus === "VERIFIED" ? (
                 <ActionButton
@@ -629,6 +639,13 @@ function StatusBanner({
       </p>
     </div>
   );
+}
+
+function verificationText(x: Verification): string {
+  if (!x.verified)
+    return `Not yet. Checked in at ${x.checkIns} of ${x.checkInsNeeded} projects.`;
+  const when = x.verifiedAt ? ` since ${formatDate(x.verifiedAt)}` : "";
+  return `Yes${when}.${x.note ? ` Comment: ${x.note}` : ""}`;
 }
 
 function Row({

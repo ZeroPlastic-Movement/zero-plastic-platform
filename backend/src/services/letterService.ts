@@ -155,7 +155,7 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
   if (query.clubId) await requireManagedClub(access, query.clubId);
   const rows = await prisma.recommendationLetter.findMany({
     where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.status ? { status: query.status } : {}) },
-    include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
     take: 200,
   });

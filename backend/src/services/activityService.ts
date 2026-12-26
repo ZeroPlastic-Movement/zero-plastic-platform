@@ -142,6 +142,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
     where: { id: { in: [...totals.keys()] }, status: 'ACTIVE', deletedAt: null },
     select: {
       id: true,
+      verifiedAt: true,
       profile: { select: { name: true, imageUrl: true } },
       memberships: { where: { status: 'ACTIVE' }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 },
     },
@@ -192,7 +193,7 @@ export async function leaderboards(userId: string, year = currentYear()) {
       photoUrls: true,
       happenedOn: true,
       club: { select: { name: true } },
-      user: { select: { id: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
+      user: { select: { id: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
     },
   });
   return {

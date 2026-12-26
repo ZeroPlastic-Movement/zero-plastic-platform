@@ -44,6 +44,7 @@ router.patch('/me', authenticate, validateBody(updateProfileSchema), userControl
 router.delete('/me', authenticate, userController.deleteMe);
 // Points and levels (design journey 6). The certificate unlocks at 500 points.
 router.get('/me/points', authenticate, points.myPoints);
+router.get('/me/verification', authenticate, points.myVerification);
 // Not linked by itself: ask the club's leaders to find my history in the old app.
 router.post('/me/old-app', authenticate, validateBody(oldAppAskSchema), oldApp.ask);
 router.get('/me/positions', authenticate, positionsCtl.mine);
