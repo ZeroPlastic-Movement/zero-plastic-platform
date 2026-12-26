@@ -8,7 +8,7 @@ import app from '../../app';
 import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { setClient } from '../../services/storageService';
-import { REBLOOM, addPastProject } from '../../services/pastProjects';
+import { REBLOOM, SCENT_OF_SIGIRIYA, addPastProject } from '../../services/pastProjects';
 import { articleHtml, forgetConnected, linkedInText, publishingIdle } from '../../services/publishingService';
 import { signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
@@ -58,7 +58,7 @@ describeDb('Publishing finished projects (database)', () => {
         });
         return;
       }
-      if (req.url?.startsWith('/media/report-photos/')) return void res.end(jpeg);
+      if (req.url?.startsWith('/media/report-photos/')) return void res.writeHead(200, { 'content-type': 'image/jpeg' }).end(jpeg);
       res.writeHead(404).end();
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -286,13 +286,13 @@ describeDb('Publishing finished projects (database)', () => {
   });
 
   it('adds the project held before the portal once, ready to publish, without alerts or marks for Volunteers', async () => {
-    expect(await addPastProject()).toBeNull();
+    expect(await addPastProject(REBLOOM)).toBeNull();
     const ruhuna = await prisma.club.create({
       data: { districtId: (await prisma.district.findFirstOrThrow()).id, type: 'UNIVERSITY', name: 'Ruhuna Club', university: REBLOOM.university, performing: true },
     });
-    const id = (await addPastProject())!;
+    const id = (await addPastProject(REBLOOM))!;
     await publishingIdle();
-    expect(await addPastProject()).toBeNull();
+    expect(await addPastProject(REBLOOM)).toBeNull();
     expect(await prisma.project.count({ where: { clubId: ruhuna.id } })).toBe(1);
 
     const view = (await request(app).get(url(id)).set(manager).expect(200)).body;
@@ -303,5 +303,24 @@ describeDb('Publishing finished projects (database)', () => {
     expect(facts.summary).not.toContain('Volunteers who took part');
     expect(await prisma.pointsEntry.count()).toBe(0);
     expect(await prisma.auditLog.count({ where: { targetId: id, action: 'SYSTEM past-project' } })).toBe(1);
+  });
+
+  it('adds a project without a club, with its photo and texts in place, and publishes it for the Impact Center', async () => {
+    const past = { ...SCENT_OF_SIGIRIYA, photo: `${base}/media/report-photos/scent.jpg` };
+    answers.pages.text = `${ALL_PAGES},IMPACT_CENTER:WEBSITE`;
+    await expect(addPastProject({ ...past, photo: `${base}/gone.jpg` })).rejects.toThrow('photo');
+    expect(await prisma.project.count()).toBe(0);
+
+    const id = (await addPastProject(past))!;
+    await publishingIdle();
+    expect(await addPastProject(past)).toBeNull();
+    const view = (await request(app).get(url(id)).set(manager).expect(200)).body;
+    expect(view).toMatchObject({ brand: 'IMPACT_CENTER', textStatus: 'READY', caption: past.texts.caption, blogTitle: past.texts.blogTitle, project: { organiser: 'ZeroPlastic National Movement' } });
+    expect(view.photoUrls).toHaveLength(1);
+    expect(asked.some((a) => a.action.startsWith('write-'))).toBe(false);
+
+    await request(app).post(`${url(id)}/publish`).set(manager).send({ channels: ['WEBSITE'] }).expect(200);
+    await publishingIdle();
+    expect(asked.find((a) => a.action === 'post-website')).toMatchObject({ brand: 'IMPACT_CENTER', title: past.texts.blogTitle, photoCount: 1 });
   });
 });

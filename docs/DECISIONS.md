@@ -723,6 +723,8 @@ who did what, kept forever.
 - "Demo:" projects can't be published. A published post is changed or removed on the network itself.
 - `MAKE_WEBHOOK_URL` (Azure app setting, a secret) is the address of the Make scenario. Without it, texts can be typed
   and saved but not posted.
+- Projects held before the portal can be added once at API start, finished and ready to publish (`pastProjects.ts`), with no
+  alerts and no marks. One without a club is organised by ZeroPlastic National Movement.
 - Code: `publishingService.ts`, `config/make.ts`, portal `publish/`. Test: `publishing.db.test.ts`.
 
 ## How changes are made
