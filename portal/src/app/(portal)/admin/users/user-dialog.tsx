@@ -41,7 +41,8 @@ function toDrafts(user: PortalUser | null): RoleDraft[] {
 function toInput(roles: RoleDraft[]): RoleInput[] {
   return roles.map((r) => ({
     scope: r.scope,
-    scopeId: r.scope === "NATIONAL" ? null : r.scopeId,
+    scopeId:
+      r.scope === "NATIONAL" || r.scope === "SOCIAL_MEDIA" ? null : r.scopeId,
     title: r.title.trim() || null,
     isClubAdmin: r.scope === "CLUB" ? r.isClubAdmin : false,
     isCoordinator: r.scope === "CLUB" ? r.isCoordinator : false,

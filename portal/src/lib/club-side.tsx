@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { canManageChapters } from "./access";
+import { canManageChapters, canPublish } from "./access";
 import { api } from "./api";
 import type { GroupableClub } from "./clubs";
 import { CLUB_SIDES_CHANGED, NOTIFICATIONS_CHANGED } from "./events";
@@ -70,7 +70,7 @@ export function ClubSideProvider({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const allowed = canManageChapters(user);
+  const allowed = canManageChapters(user) || canPublish(user);
   const [sides, setSides] = useState<Sides | null>(null);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState<ClubSide | null>(null);

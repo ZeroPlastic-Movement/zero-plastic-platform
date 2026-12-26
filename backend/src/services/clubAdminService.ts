@@ -122,7 +122,10 @@ export async function listClubs(
  */
 export async function clubSides(access: PortalAccess) {
   if (!seesClubSides(access)) throw new ForbiddenError('Only District Directors and the national team see this.');
-  const mine: Prisma.ClubWhereInput = { deletedAt: null, ...(access.national ? {} : { districtId: { in: access.districtIds } }) };
+  const approves = access.national || access.districtIds.length > 0;
+  // A Social Media Manager works for every club, and approves nothing.
+  const everywhere = access.national || !approves;
+  const mine: Prisma.ClubWhereInput = { deletedAt: null, ...(everywhere ? {} : { districtId: { in: access.districtIds } }) };
   const side = async (key: ClubSide) => {
     const where: Prisma.ClubWhereInput = { AND: [mine, clubSideWhere(key)] };
     const project: Prisma.ProjectWhereInput = {
@@ -134,7 +137,7 @@ export async function clubSides(access: PortalAccess) {
       prisma.project.count({ where: { ...project, status: 'PENDING_REVIEW' } }),
       prisma.projectReport.count({ where: { status: 'WAITING_FOR_REVIEW', project: { ...project, status: 'APPROVED' } } }),
     ]);
-    return { clubs: clubs.length, districtIds: [...new Set(clubs.map((c) => c.districtId))], waiting: projects + reports };
+    return { clubs: clubs.length, districtIds: [...new Set(clubs.map((c) => c.districtId))], waiting: approves ? projects + reports : 0 };
   };
   const [active, pending] = await Promise.all([side('active'), side('pending')]);
   return { active, pending };

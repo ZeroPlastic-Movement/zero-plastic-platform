@@ -13,7 +13,7 @@ import { BadRequestError } from '../utils/errors';
  * presigned URL, so photos never pass through (or load) the API server.
  */
 
-export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos' | 'founder-inbox' | 'excellence-evidence' | 'excellence-private';
+export type MediaFolder = 'profile-photos' | 'project-photos' | 'project-flyers' | 'report-photos' | 'report-files' | 'gem-photos' | 'partner-logos' | 'founder-inbox' | 'excellence-evidence' | 'excellence-private' | 'publish-photos';
 
 const IMAGE_TYPES: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -26,6 +26,8 @@ const ALLOWED_TYPES: Record<string, Record<string, string>> = {
   'project-photos': IMAGE_TYPES,
   'project-flyers': { ...IMAGE_TYPES, 'application/pdf': 'pdf' },
   'report-photos': IMAGE_TYPES,
+  // Extra photos for social media, and the copies made for posting.
+  'publish-photos': IMAGE_TYPES,
   'gem-photos': IMAGE_TYPES,
   'partner-logos': IMAGE_TYPES,
   // Complaints and suggestions to the founder: private, never given a public URL.

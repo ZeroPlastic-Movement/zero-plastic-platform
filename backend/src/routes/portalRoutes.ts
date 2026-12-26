@@ -21,8 +21,9 @@ import * as registrations from '../controllers/registrationController';
 import * as founderInbox from '../controllers/founderInboxController';
 import * as oldApp from '../controllers/oldAppController';
 import * as auditLog from '../controllers/auditController';
+import * as publishing from '../controllers/publishingController';
 import excellenceRoutes from './excellenceRoutes';
-import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
+import { authenticatePortal, limitSocialMedia, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
 import { requireUuidParam, validateBody, validateQuery, refreshSchema } from '../utils/validators';
 import {
   appointLeaderSchema,
@@ -132,6 +133,11 @@ import {
   founderMessageUpdateSchema,
   auditQuerySchema,
   feedVisibilitySchema,
+  listPublishingQuerySchema,
+  savePublishingSchema,
+  publishSchema,
+  notPublishingSchema,
+  checkPostSchema,
 } from '../utils/schemas';
 
 // Web portal: separate login from the volunteer app.
@@ -157,6 +163,10 @@ router.param('partnerId', requireUuidParam);
 router.param('linkId', requireUuidParam);
 router.param('requestId', requireUuidParam);
 router.param('entryId', requireUuidParam);
+router.param('postId', requireUuidParam);
+
+// Someone who is only a Social Media Manager gets the Publish page and nothing else.
+router.use(limitSocialMedia);
 
 router.post('/auth/login', validateBody(portalLoginSchema), portal.login);
 router.post('/auth/refresh', validateBody(refreshSchema), portal.refresh);
@@ -305,8 +315,17 @@ router.post(`${project}/report/marks/correct`, authenticatePortal, validateBody(
 router.put(`${project}/attendance/:userId`, authenticatePortal, validateBody(fixAttendanceSchema), reports.fixAttendance);
 router.put(`${project}/feedback/:feedbackId`, authenticatePortal, validateBody(highlightSchema), reports.highlight);
 
+// Publishing finished projects to social media and the websites (Social Media Managers, super admin).
+router.get('/publishing', authenticatePortal, validateQuery(listPublishingQuerySchema), publishing.list);
+router.get('/publishing/:projectId', authenticatePortal, publishing.get);
+router.put('/publishing/:projectId', authenticatePortal, validateBody(savePublishingSchema), publishing.save);
+router.post('/publishing/:projectId/write', authenticatePortal, publishing.write);
+router.post('/publishing/:projectId/publish', authenticatePortal, validateBody(publishSchema), publishing.publish);
+router.put('/publishing/:projectId/not-publishing', authenticatePortal, validateBody(notPublishingSchema), publishing.notPublishing);
+router.post('/publication-posts/:postId/check', authenticatePortal, validateBody(checkPostSchema), publishing.checkPost);
+
 // Portal uploads (project cover, partner logos, documents): the file is the raw request body.
-const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files', 'partner-logos', 'excellence-evidence', 'excellence-private'] as const;
+const PORTAL_UPLOAD_FOLDERS = ['project-photos', 'project-flyers', 'report-photos', 'report-files', 'partner-logos', 'excellence-evidence', 'excellence-private', 'publish-photos'] as const;
 router.post(
   '/media/upload',
   authenticatePortal,

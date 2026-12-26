@@ -704,6 +704,27 @@ who did what, kept forever.
   on Portal users.
 - Code: `clubPresidentAccess.ts`. Test: `clubPresidentAccess.db.test.ts`.
 
+## Publishing finished projects (founder, 26 Dec 2026)
+
+- Once a report is approved, the project shows on the portal's **Publish** page. Make.com writes a caption, a blog title
+  and a blog post with the movement's own prompts. **Nothing is posted until a person presses Publish.** Monday isn't used.
+- Role **Social Media Manager**: sees only the Publish page and its alerts, for all clubs. The super admin can publish too,
+  nobody else can. The API refuses everything else for someone who only has this role (`limitSocialMedia`).
+- Each project is published for **ZeroPlastic** or **Impact Center**. Each has its own Facebook, LinkedIn, Instagram and
+  website. ZeroPlastic is preselected, and the publisher changes it.
+- Make itself answers which pages it can post to, so connecting another page there needs no release here. Pages that aren't
+  connected can't be ticked.
+- Make gets the project's name, organiser, date, place, description, highlights, partners and totals. Never the problems,
+  the spending, or a Volunteer's name.
+- Posting sends JPEG copies without the place and phone details hidden in photos. LinkedIn gets the first photo only, and
+  Instagram photos are cropped to 4:5.
+- Each page gets a project once (unique index). A failed post can be tried again. When Make gives no clear answer, the
+  portal doesn't guess: the publisher looks at the page and says whether the post is there, so nothing is posted twice.
+- "Demo:" projects can't be published. A published post is changed or removed on the network itself.
+- `MAKE_WEBHOOK_URL` (Azure app setting, a secret) is the address of the Make scenario. Without it, texts can be typed
+  and saved but not posted.
+- Code: `publishingService.ts`, `config/make.ts`, portal `publish/`. Test: `publishing.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

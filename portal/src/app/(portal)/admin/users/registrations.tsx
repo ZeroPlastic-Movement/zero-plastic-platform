@@ -61,7 +61,12 @@ interface SignupLink {
 type RegFilter = "PENDING" | "APPROVED" | "REJECTED";
 /** UNVERIFIED people wait too: they registered but haven't confirmed their email. */
 type RegStatus = RegFilter | "UNVERIFIED";
-type ApproveAs = "COORDINATOR" | "ADVISOR" | "DISTRICT_DIRECTOR" | "PRESIDENT";
+type ApproveAs =
+  | "COORDINATOR"
+  | "ADVISOR"
+  | "DISTRICT_DIRECTOR"
+  | "PRESIDENT"
+  | "SOCIAL_MEDIA_MANAGER";
 
 interface Registration {
   id: string;
@@ -97,6 +102,7 @@ const AS_LABEL: Record<ApproveAs, string> = {
   ADVISOR: "Advisor",
   DISTRICT_DIRECTOR: "District Director",
   PRESIDENT: "President",
+  SOCIAL_MEDIA_MANAGER: "Social Media Manager",
 };
 
 const AS_HINT: Record<ApproveAs, string> = {
@@ -104,6 +110,7 @@ const AS_HINT: Record<ApproveAs, string> = {
   ADVISOR: "From the university, same access as a Coordinator",
   DISTRICT_DIRECTOR: "Looks after one or more districts",
   PRESIDENT: "Leads one club",
+  SOCIAL_MEDIA_MANAGER: "Only publishes finished projects",
 };
 
 function day(iso: string | null): string {
@@ -603,9 +610,11 @@ function ReviewForm({
         {
           method: "POST",
           body:
-            as === "DISTRICT_DIRECTOR"
-              ? { as, districtIds: picked }
-              : { as, clubIds: picked },
+            as === "SOCIAL_MEDIA_MANAGER"
+              ? { as }
+              : as === "DISTRICT_DIRECTOR"
+                ? { as, districtIds: picked }
+                : { as, clubIds: picked },
         },
       );
       if (res.emailSent === false) {
@@ -642,6 +651,7 @@ function ReviewForm({
     }
   }
 
+  const needsPlace = as !== "SOCIAL_MEDIA_MANAGER";
   const noun = as === "DISTRICT_DIRECTOR" ? "districts" : "clubs";
 
   return (
@@ -719,7 +729,7 @@ function ReviewForm({
               ))}
             </RadioGroup>
           </div>
-          {as ? (
+          {as && needsPlace ? (
             <div className="space-y-2">
               <Label>
                 {as === "PRESIDENT"
@@ -807,7 +817,9 @@ function ReviewForm({
                 Reject
               </Button>
               <Button
-                disabled={saving || !as || picked.length === 0}
+                disabled={
+                  saving || !as || (needsPlace && picked.length === 0)
+                }
                 onClick={() => void approve()}
               >
                 {saving ? "Saving…" : "Save and approve"}

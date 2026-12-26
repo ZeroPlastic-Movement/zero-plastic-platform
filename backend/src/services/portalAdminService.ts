@@ -105,13 +105,16 @@ async function checkAdvisorRoles(roles: PortalRoleInput[]) {
   if (found !== new Set(ids).size) throw new BadRequestError('Only university clubs have an advisor.');
 }
 
+/** Roles for the whole movement, not one club, district or project. */
+const EVERYWHERE: PortalRoleScope[] = ['NATIONAL', 'SOCIAL_MEDIA'];
+
 function toRoleData(role: PortalRoleInput) {
-  if (role.scope !== 'NATIONAL' && !role.scopeId) {
+  if (!EVERYWHERE.includes(role.scope) && !role.scopeId) {
     throw new BadRequestError(`A ${role.scope.toLowerCase()} role needs the ${role.scope.toLowerCase()} it applies to.`);
   }
   return {
     scope: role.scope,
-    scopeId: role.scope === 'NATIONAL' ? null : role.scopeId,
+    scopeId: EVERYWHERE.includes(role.scope) ? null : role.scopeId,
     title: role.title?.trim() || null,
     isClubAdmin: role.scope === 'CLUB' ? Boolean(role.isClubAdmin) : false,
     isCoordinator: role.scope === 'CLUB' ? Boolean(role.isCoordinator) : false,
