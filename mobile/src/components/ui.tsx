@@ -324,7 +324,7 @@ export function Field({
         focus && { borderColor: colors.ring },
         error ? { borderColor: colors.error } : null,
         input.editable === false && { backgroundColor: colors.page, color: colors.disabledForeground },
-        left ? { flex: 1 } : null,
+        left ? { flex: 1, minWidth: 0 } : null,
         input.style,
       ]}
     />
