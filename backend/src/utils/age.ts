@@ -1,12 +1,18 @@
 // Ages are counted by the calendar day in Sri Lanka.
 const SL_OFFSET = 5.5 * 60 * 60 * 1000;
 const ADULT_AGE = 18;
+const MINIMUM_AGE = 13;
 
 function ageOn(birthday: Date, now: Date) {
   const today = new Date(now.getTime() + SL_OFFSET);
   const age = today.getUTCFullYear() - birthday.getUTCFullYear();
   const before = today.getUTCMonth() < birthday.getUTCMonth() || (today.getUTCMonth() === birthday.getUTCMonth() && today.getUTCDate() < birthday.getUTCDate());
   return before ? age - 1 : age;
+}
+
+/** The app is for people aged 13 and over, as in both stores' age rating. */
+export function isTooYoung(birthday: Date, now: Date) {
+  return ageOn(birthday, now) < MINIMUM_AGE;
 }
 
 /** False when there is no birthday: callers decide what an unknown age means. */
