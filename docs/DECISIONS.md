@@ -753,8 +753,14 @@ who did what, kept forever.
   the student types its name and it waits under Chapters, Suggested schools, for the District Director and the national team:
   create the club, match it to an existing one, or dismiss it. Everyone waiting joins the club and is told.
 - **Independent Volunteers** have no club and can join any project. They and students waiting for a school club see every project.
-  They can follow a university. Gem claims, recommendation letters and Volunteer of the Month still need a club, because its
-  leaders check them.
+  They can follow a university.
+- A suggested school stays in the portal until the team decides, whether its student leaves or not (founder, 27 Dec 2026). It is
+  also listed in Chapters under Schools.
+- **Every feature is open without a club** (founder, later on 27 Dec 2026, replacing "gem claims and letters need a club"). The
+  head office (national team and super admins) checks their gem claims (portal Gems, "Volunteers without a club") and letters
+  (portal Recommendation letters), and is told of new ones. `clubId` is null on these. The certificate needs no club. They can be
+  on a national project's committee. Only what belongs to a club or a district stays there: Volunteer of the Month, Exco and
+  board positions, club messages and the club leaderboard.
 - **Changing club** is in the app (Profile, Change club), at any time, between any clubs, at once and without approval. This
   replaces "club changes are made in the portal" (21 Dec 2026). Marks, gems, history, project roles and RSVPs stay. Both clubs'
   leaders are told. The District Director's own move in the portal is unchanged and still cancels upcoming RSVPs.

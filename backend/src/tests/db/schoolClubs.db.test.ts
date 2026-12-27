@@ -185,6 +185,69 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     expect((await request(app).post('/clubs/me/independent').set(v.auth).expect(200)).body).toMatchObject({ state: 'INDEPENDENT', current: null });
   });
 
+  it('a suggested school stays in the portal after its student deletes the account or picks another club', async () => {
+    const gone = await volunteer('gone', 'SCHOOL_STUDENT');
+    const moved = await volunteer('moved', 'SCHOOL_STUDENT');
+    await suggest(gone.auth, 'Royal College').expect(201);
+    await suggest(moved.auth, 'Trinity College').expect(201);
+    await request(app).delete('/users/me').set(gone.auth).expect(204);
+    await request(app).post(`/clubs/${districtClub}/join`).set(moved.auth).send({}).expect(201);
+    const list = await waiting(director);
+    expect(list.map((s: { name: string; studentCount: number }) => [s.name, s.studentCount]).sort()).toEqual([['Royal College', 0], ['Trinity College', 0]]);
+    // Its club can still be created, and the next student finds it.
+    const royal = list.find((s: { name: string }) => s.name === 'Royal College').id;
+    const made = await request(app).post(`/portal/school-suggestions/${royal}/create-club`).set(director).send({ name: 'Royal College', districtId: colombo }).expect(201);
+    expect(made.body.joined).toBe(0);
+    const next = await volunteer('next', 'SCHOOL_STUDENT');
+    expect((await suggest(next.auth, 'royal college').expect(201)).body.status).toBe('ACTIVE');
+  });
+
+  it('independent Volunteers claim gems and get letters, checked by the head office', async () => {
+    const v = await volunteer('solo', 'PROFESSIONAL');
+    const claim = { title: 'Sorted recycling', description: 'With my neighbours', happenedOn: '2026-01-10', photoUrls: ['https://media.example.org/a.jpg'] };
+    // Someone who left sign-up before choosing still can't.
+    await request(app).post('/gems/claims').set(v.auth).send(claim).expect(403);
+    await request(app).post('/clubs/me/independent').set(v.auth).expect(200);
+
+    const nat = await prisma.portalUser.create({ data: { email: 'national@example.org', name: 'Nimali', roles: { create: [{ scope: 'NATIONAL' }] } } });
+    const national: Auth = { Authorization: `Bearer ${signPortalAccessToken({ sub: nat.id, superAdmin: false })}` };
+    const told = (type: string) => prisma.notification.findMany({ where: { type }, select: { portalUserId: true } }).then((r) => r.map((n) => n.portalUserId).sort());
+
+    const sent = (await request(app).post('/gems/claims').set(v.auth).send(claim).expect(201)).body;
+    expect(sent.clubId).toBeNull();
+    expect(await told('GEM_CLAIM_NEW')).toEqual([adminId, nat.id].sort());
+    await request(app).get('/portal/gems/no-club').set(director).expect(403);
+    await request(app).get(`/portal/gem-claims/${sent.id}`).set(director).expect(403);
+    await request(app).post(`/portal/gem-claims/${sent.id}/approve`).set(director).send({}).expect(403);
+    expect((await request(app).get('/portal/gems/no-club').set(national).expect(200)).body).toMatchObject({ club: null, canReview: true, metrics: { claimsWaiting: 1 }, waiting: [{ id: sent.id }] });
+    expect((await request(app).post(`/portal/gem-claims/${sent.id}/approve`).set(national).send({ gems: 5 }).expect(200)).body).toMatchObject({ status: 'APPROVED', gems: 5 });
+    expect((await request(app).get('/portal/gems/no-club').set(admin).expect(200)).body).toMatchObject({ metrics: { totalGems: 5, claimsWaiting: 0 }, items: [{ userId: v.id, membershipId: null }] });
+    expect((await request(app).get('/activity/leaderboards').set(v.auth)).status).not.toBe(500);
+
+    for (let i = 0; i < 2; i++) {
+      const p = await project(districtClub, `Clean-up ${i}`, { startAt: new Date(Date.now() - (i + 2) * DAY) });
+      await prisma.pointsEntry.create({ data: { userId: v.id, projectId: p.id, minutes: 360, points: 60 } });
+    }
+    const letter = (await request(app).post('/users/me/letters').set(v.auth).send({ purpose: 'a scholarship' }).expect(201)).body;
+    expect(await told('LETTER_REQUEST')).toEqual([adminId, nat.id].sort());
+    expect((await request(app).get('/portal/letters').set(director).expect(200)).body.items).toEqual([]);
+    await request(app).get(`/portal/letters/${letter.id}`).set(director).expect(403);
+    for (const side of ['', '?clubs=active']) expect((await request(app).get(`/portal/letters${side}`).set(national).expect(200)).body.items).toMatchObject([{ id: letter.id, chapter: null, canReview: true }]);
+    expect((await request(app).get('/portal/letters?clubs=pending').set(national).expect(200)).body.items).toEqual([]);
+    const signed = (await request(app).post(`/portal/letters/${letter.id}/approve`).set(national).send({}).expect(200)).body;
+    expect(signed).toMatchObject({ status: 'APPROVED', signerName: 'Nimali', signerTitle: 'National team, Zero Plastic Movement' });
+    const pdf = await request(app).get(`/users/me/letters/${letter.id}/pdf`).set(v.auth).buffer(true).expect(200);
+    expect(pdf.body.slice(0, 4).toString()).toBe('%PDF');
+
+    // They can be on the committee of a national project, not on another club's.
+    const national1 = await project(null, 'National clean-up');
+    const found = (await request(app).get(`/portal/projects/${national1.id}/volunteer-search?q=solo`).set(admin)).body;
+    expect(found.items).toMatchObject([{ userId: v.id, membershipId: null, clubName: 'No club' }]);
+    await request(app).post(`/portal/projects/${national1.id}/committee`).set(admin).send({ userId: v.id, title: 'Logistics' }).expect(201);
+    const clubs = await project(districtClub, 'Club clean-up');
+    await request(app).post(`/portal/projects/${clubs.id}/committee`).set(admin).send({ userId: v.id, title: 'Logistics' }).expect(400);
+  });
+
   it('tells independent Volunteers about projects of the university they follow, and about national projects', async () => {
     const v = await volunteer('indy', 'PROFESSIONAL');
     await request(app).post('/clubs/me/independent').set(v.auth).expect(200);

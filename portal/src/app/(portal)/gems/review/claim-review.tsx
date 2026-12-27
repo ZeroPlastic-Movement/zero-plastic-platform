@@ -53,6 +53,10 @@ const REJECT_REASONS: Record<GemRejectReason, { label: string; hint: string }> =
     },
   };
 
+/** The Gems page the claim belongs to; without a club it is the head office's. */
+const gemsHref = (c: GemClaimDetails) =>
+  `/gems/?clubId=${c.clubId ?? "NO_CLUB"}`;
+
 export function ClaimReview() {
   const router = useRouter();
   const params = useSearchParams();
@@ -85,7 +89,7 @@ export function ClaimReview() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(load, [load]);
 
-  const listHref = c ? `/gems/?clubId=${c.clubId}` : "/gems/";
+  const listHref = c ? gemsHref(c) : "/gems/";
 
   /** After a review: toast with Undo, then open the next claim (design: Approved, next claim). */
   function afterReview(res: GemClaimDetails, message: string) {
@@ -108,7 +112,7 @@ export function ClaimReview() {
     if (res.nextWaitingId) router.push(`/gems/review/?id=${res.nextWaitingId}`);
     else {
       toast.message("That was the last claim waiting");
-      router.push(`/gems/?clubId=${res.clubId}`);
+      router.push(gemsHref(res));
     }
   }
 
@@ -283,6 +287,7 @@ export function ClaimReview() {
                   {c.volunteer.name}
                 </p>
                 <p className="text-body-sm">
+                  {c.clubId ? "" : "No club · "}
                   {c.volunteer.totalGems} gems so far
                 </p>
               </div>
@@ -339,7 +344,9 @@ export function ClaimReview() {
               ) : null}
               {c.status === "WAITING" ? (
                 <p className="text-body-md">
-                  Waiting for the chapter&apos;s leaders to review.
+                  {c.clubId
+                    ? "Waiting for the chapter's leaders to review."
+                    : "Waiting for the head office to review."}
                 </p>
               ) : null}
               {c.reviewedAt ? (

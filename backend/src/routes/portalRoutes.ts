@@ -372,6 +372,8 @@ router.post('/month/awards', authenticatePortal, validateBody(chooseWinnerSchema
 router.delete('/month/awards/:awardId', authenticatePortal, awards.removeWinner);
 // Leaders see the gem table when reviewing claims.
 router.get('/gem-activities', authenticatePortal, gems.listActivities);
+// Volunteers without a club: the head office reviews their claims.
+router.get('/gems/no-club', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.noClubGems);
 router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);
 router.get('/gem-claims/:claimId', authenticatePortal, gems.getClaim);
 router.post('/gem-claims/:claimId/approve', authenticatePortal, validateBody(approveGemSchema), gems.approve);

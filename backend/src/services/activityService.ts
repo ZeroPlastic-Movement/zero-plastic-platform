@@ -211,7 +211,7 @@ export async function leaderboards(userId: string, year = currentYear()) {
       gems: c.gems,
       photoUrl: c.photoUrls[0] ?? null,
       happenedOn: c.happenedOn,
-      chapter: c.club.name,
+      chapter: c.club?.name ?? 'Independent Volunteer',
       volunteer: { name: c.user.profile?.name ?? 'Volunteer', imageUrl: c.user.id === userId ? (c.user.profile?.imageUrl ?? null) : photoForOthers(c.user.profile, now), verified: isVerified(c.user), isMe: c.user.id === userId },
     })),
   };

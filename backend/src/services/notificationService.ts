@@ -122,6 +122,14 @@ export function notifyClubLeaders(clubId: string, type: ClubAlert, msg: Message)
   });
 }
 
+/** Alerts the head office, i.e. the national team and super admins, about a Volunteer without a club. */
+export function notifyHeadOffice(type: ClubAlert, msg: Message) {
+  return safely(type, async () => {
+    const users = await prisma.portalUser.findMany({ where: { OR: [{ isSuperAdmin: true }, { roles: { some: { scope: 'NATIONAL' } } }] }, select: { id: true } });
+    await toPortalUsers(users.map((u) => u.id), type, msg);
+  });
+}
+
 /** Alerts a district's team (District Directors), unless the district switched this alert off. */
 export function notifyDistrictTeam(districtId: string, type: DistrictAlert, msg: Message) {
   return safely(type, async () => {
