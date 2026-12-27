@@ -37,8 +37,8 @@ export default function ClaimView() {
             <Meta icon="calendar" label={shortDate(c.happenedOn)} />
             {c.locationName ? <Meta icon="map-pin" label={c.locationName} /> : null}
           </Row>
-          {c.status === 'APPROVED' && <Banner tone="success" title={`Your leader gave you ${c.gems ?? 0} gems`} />}
-          {c.status === 'WAITING' && <Banner tone="warning" title="Waiting for your club’s leaders" body="Claims can’t be edited after they’re sent." />}
+          {c.status === 'APPROVED' && <Banner tone="success" title={`${c.clubId ? 'Your leader' : 'Our team'} gave you ${c.gems ?? 0} gems`} />}
+          {c.status === 'WAITING' && <Banner tone="warning" title={`Waiting for ${c.clubId ? 'your club’s leaders' : 'our team'}`} body="Claims can’t be edited after they’re sent." />}
           {c.status === 'REJECTED' && (
             <Banner
               tone="error"

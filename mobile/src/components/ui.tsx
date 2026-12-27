@@ -423,6 +423,7 @@ export function SelectCard({
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={[s.select, selected && { borderColor: colors.contrast, backgroundColor: colors.accent }, disabled && { opacity: 0.5 }]}
     >

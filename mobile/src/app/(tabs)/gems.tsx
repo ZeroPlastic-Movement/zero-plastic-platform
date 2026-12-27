@@ -61,18 +61,11 @@ export default function GemsHome() {
               </Row>
             </Pressable>
           </Card>
-          <Button label="Submit a claim" icon={<Icon name="plus" size={18} />} style={{ marginTop: space(4) }} disabled={suspended || noClub} onPress={() => router.push('/claim/new')} />
+          <Button label="Submit a claim" icon={<Icon name="plus" size={18} />} style={{ marginTop: space(4) }} disabled={suspended} onPress={() => router.push('/claim/new')} />
           {suspended && (
             <Txt v="bodySm" color={colors.error} style={{ marginTop: space(2) }}>
               Your account is suspended, so you can’t claim gems right now.
             </Txt>
-          )}
-
-          {noClub && (
-            <View style={{ marginTop: space(2) }}>
-              <Txt v="bodySm">A club’s leaders check each claim, so you need a club to send one.</Txt>
-              <LinkText label="Join a club" onPress={() => router.push('/change-club')} />
-            </View>
           )}
 
           <SectionLabel>Your claims</SectionLabel>
@@ -84,7 +77,7 @@ export default function GemsHome() {
             </Row>
           )}
           {gems.data!.claims.length === 0 ? (
-            <Empty icon="heart" title="No claims yet" body="Did something kind for the planet? Submit a claim and your leader can give you gems for it." />
+            <Empty icon="heart" title="No claims yet" body={`Did something kind for the planet? Submit a claim and ${noClub ? 'our team' : 'your leader'} can give you gems for it.`} />
           ) : claims.length === 0 ? (
             <Empty icon="filter" title="No claims here" />
           ) : (

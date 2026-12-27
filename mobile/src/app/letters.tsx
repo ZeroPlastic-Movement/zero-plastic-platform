@@ -4,7 +4,9 @@ import { View } from 'react-native';
 import { Banner, BottomBar, Button, Card, Empty, ErrorState, Field, ListSkeleton, Row, Screen, Sheet, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { openPdf } from '@/lib/download';
+import { checkers, withoutClub } from '@/lib/club';
 import { shortDate } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
 import type { Letters } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -12,6 +14,8 @@ import { useApi } from '@/lib/useApi';
 // Recommendation letters: who can ask, the Volunteer's requests and the signed PDF once a leader approves.
 export default function LettersScreen() {
   const toast = useToast();
+  const { club } = useSession();
+  const who = checkers(club);
   const data = useApi<Letters>('/users/me/letters');
   const [asking, setAsking] = useState(false);
   const [purpose, setPurpose] = useState('');
@@ -30,7 +34,7 @@ export default function LettersScreen() {
       setPurpose('');
       setAddressedTo('');
       setNote('');
-      toast('Request sent to your club’s leaders');
+      toast(`Request sent to ${who}`);
       data.reload();
     } catch (e) {
       setError((e as Error).message);
@@ -59,7 +63,7 @@ export default function LettersScreen() {
         <>
           <Card style={{ marginBottom: space(4) }}>
             <Txt>
-              Your club’s leaders can sign a letter about your volunteering, for a job, a university or a scholarship. You can ask once you have {d.minPoints} points and {d.minProjects} projects attended.
+              {withoutClub(club) ? 'Our team' : 'Your club’s leaders'} can sign a letter about your volunteering, for a job, a university or a scholarship. You can ask once you have {d.minPoints} points and {d.minProjects} projects attended.
             </Txt>
           </Card>
           {d.needsStudentVerification ? (
@@ -68,7 +72,7 @@ export default function LettersScreen() {
               <Button kind="outline" small label="Verify student profile" onPress={() => router.push('/verify-student')} />
             </View>
           ) : null}
-          {d.waiting ? <Banner tone="info" title="Your request is with your club’s leaders" body="You can ask for another letter once they answer." /> : null}
+          {d.waiting ? <Banner tone="info" title={`Your request is with ${who}`} body="You can ask for another letter once they answer." /> : null}
           {!d.canAsk && !d.waiting && d.missing.length ? <Banner tone="warning" title="Not yet" body={`You still need: ${d.missing.join(', ')}.`} /> : null}
           {d.letters.length === 0 ? (
             <Empty icon="file-text" title="No letters yet" body="Letters you ask for show here." />
@@ -110,7 +114,7 @@ export default function LettersScreen() {
       <Sheet visible={asking} onClose={() => setAsking(false)} title="Ask for a letter">
         <Field label="What is it for?" value={purpose} onChangeText={setPurpose} maxLength={200} placeholder="e.g. Master’s application" />
         <Field label="Addressed to" optional value={addressedTo} onChangeText={setAddressedTo} maxLength={200} placeholder="e.g. Admissions Office, University of Colombo" />
-        <Field label="Note to your leaders" optional value={note} onChangeText={setNote} multiline maxLength={1000} />
+        <Field label={withoutClub(club) ? 'Note to our team' : 'Note to your leaders'} optional value={note} onChangeText={setNote} multiline maxLength={1000} />
         {error ? <Banner tone="error" title={error} /> : null}
         <Button label="Send request" disabled={purpose.trim().length < 3} loading={busy} onPress={request} />
       </Sheet>

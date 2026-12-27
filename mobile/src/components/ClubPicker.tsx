@@ -242,7 +242,7 @@ export function ClubPicker({
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
-                  <Txt v="bodyLgStrong" color={colors.contrast} lines={1}>
+                  <Txt v="bodyLgStrong" color={colors.contrast} lines={2}>
                     {item.name}
                   </Txt>
                   <Txt

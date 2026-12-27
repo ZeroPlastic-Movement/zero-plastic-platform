@@ -6,8 +6,10 @@ import { Image } from 'expo-image';
 import { DateField } from '@/components/DateField';
 import { Banner, BottomBar, Button, Field, Icon, Row, Screen, SelectCard, Sheet, TopBar, Txt, useToast } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
+import { checkers, withoutClub } from '@/lib/club';
 import { isoDay } from '@/lib/format';
 import { pickPhotos, Picked } from '@/lib/photos';
+import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
 import type { GemActivity, GemClaim } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -19,6 +21,8 @@ const MAX_PHOTOS = 10;
 export default function NewClaim() {
   const { resubmit } = useLocalSearchParams<{ resubmit?: string }>();
   const toast = useToast();
+  const { club } = useSession();
+  const noClub = withoutClub(club);
   const activities = useApi<{ activities: GemActivity[] }>('/gems/activities');
   const original = useApi<GemClaim>(resubmit ? `/gems/claims/${resubmit}` : null);
   const [activity, setActivity] = useState<GemActivity | null | 'OTHER'>(null);
@@ -82,7 +86,7 @@ export default function NewClaim() {
           resubmitOf: resubmit || undefined,
         },
       });
-      toast('Claim sent to your club’s leaders');
+      toast(`Claim sent to ${checkers(club)}`);
       router.back();
     } catch (e) {
       setError((e as Error).message);
@@ -114,7 +118,7 @@ export default function NewClaim() {
         <Icon name="chevron-down" size={20} color={colors.mutedForeground} />
       </Pressable>
       <Field label="Title" value={title} onChangeText={setTitle} maxLength={120} placeholder="e.g. Brought reusable bags for a shop" />
-      <Field label="What happened" value={description} onChangeText={setDescription} multiline maxLength={2000} placeholder="Tell your leaders what you did" />
+      <Field label="What happened" value={description} onChangeText={setDescription} multiline maxLength={2000} placeholder={noClub ? 'Tell us what you did' : 'Tell your leaders what you did'} />
       <DateField label="When" value={date} onChange={setDate} />
       <Field label="Where" optional value={place} onChangeText={setPlace} placeholder="Place name" />
       <Row style={{ marginTop: -space(2), marginBottom: space(4) }}>
@@ -166,7 +170,7 @@ export default function NewClaim() {
         ))}
         <SelectCard
           title="Other act of kindness"
-          subtitle="Something not on the list. Your leader decides the gems."
+          subtitle={`Something not on the list. ${noClub ? 'Our team' : 'Your leader'} decides the gems.`}
           selected={activity === 'OTHER'}
           onPress={() => {
             setActivity('OTHER');

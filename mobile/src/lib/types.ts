@@ -229,6 +229,8 @@ export type Points = {
 
 export type GemClaim = {
   id: string;
+  /** Null: sent without a club, checked by the head office. */
+  clubId: string | null;
   activity: { id: string; name: string } | null;
   maxGems: number | null;
   title: string;

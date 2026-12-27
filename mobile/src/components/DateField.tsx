@@ -28,7 +28,7 @@ function toIso([d, m, y]: string[]) {
 export function DateField({ label, value, onChange, error, ref }: { label: string; value?: string | null; onChange: (iso: string | null) => void; error?: string | null; ref?: Ref<{ focus: () => void }> }) {
   const [parts, setParts] = useState(() => {
     const [y, m, d] = (value ?? '').split('-');
-    return [d ? String(Number(d)) : '', m ? String(Number(m)) : '', y ?? ''];
+    return [d ?? '', m ?? '', y ?? ''];
   });
   const inputs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
 
