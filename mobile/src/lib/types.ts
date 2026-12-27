@@ -24,6 +24,9 @@ export type Me = {
   } | null;
 };
 
+/** Verified Volunteer or not, and how many project check-ins they have. */
+export type Verification = { verified: boolean; verifiedAt: string | null; checkIns: number; checkInsNeeded: number };
+
 export type InterestClub = { id: string; name: string; university: string | null; logoUrl: string | null };
 
 export type ClubState = {
