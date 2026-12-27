@@ -52,6 +52,7 @@ export const DISTRICT_ALERTS = {
   MONTH_CANDIDATES: { group: 'Volunteers', label: 'Volunteer of the month', hint: 'Candidates are ready for you to pick from at the start of each month.' },
   SAFETY_CONCERN: { group: 'Projects and reports', label: 'Safety concerns', hint: 'A Volunteer rates safety 2 or less after a project.' },
   PROJECT_CHANGED: { group: 'Projects and reports', label: 'Approved project changed', hint: 'A chapter moves the time or place of an approved project.' },
+  SCHOOL_SUGGESTED: { group: 'Clubs', label: 'New school suggested', hint: 'A student’s school has no club yet and waits for you to create it.' },
 } as const;
 export type DistrictAlert = keyof typeof DISTRICT_ALERTS;
 
@@ -76,7 +77,7 @@ export const VOLUNTEER_ALERTS = {
 } as const;
 export type VolunteerAlert = keyof typeof VOLUNTEER_ALERTS;
 
-const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'STUDENT_ID_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'OLD_APP_REQUEST', 'MONTH_CANDIDATES', 'EXCELLENCE_SUBMITTED', 'EXCELLENCE_ASSIGNED', 'EXCELLENCE_MODERATION', 'EXCELLENCE_APPROVAL', 'EXCELLENCE_TARGET_CHANGE', 'EXCELLENCE_CLARIFICATION', 'EXCELLENCE_CONFLICT', 'PUBLISH_READY']);
+const NEEDS_ACTION = new Set<string>(['VOLUNTEER_WAITING', 'STUDENT_ID_WAITING', 'PROJECT_SUBMITTED', 'REPORT_SUBMITTED', 'GEM_CLAIM_NEW', 'MESSAGE_APPROVAL', 'BONUS_APPROVAL', 'PARTNER_APPROVAL', 'REGISTRATION_WAITING', 'FOUNDER_MESSAGE', 'LETTER_REQUEST', 'OLD_APP_REQUEST', 'MONTH_CANDIDATES', 'EXCELLENCE_SUBMITTED', 'EXCELLENCE_ASSIGNED', 'EXCELLENCE_MODERATION', 'EXCELLENCE_APPROVAL', 'EXCELLENCE_TARGET_CHANGE', 'EXCELLENCE_CLARIFICATION', 'EXCELLENCE_CONFLICT', 'PUBLISH_READY', 'SCHOOL_SUGGESTED']);
 
 export interface Message {
   title: string;

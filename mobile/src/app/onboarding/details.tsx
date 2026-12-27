@@ -13,11 +13,12 @@ import { LOCATION_ASKED, secure } from '@/lib/storage';
 import { colors, space } from '@/lib/theme';
 import type { InterestClub, VolunteerType } from '@/lib/types';
 
-const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'book-open' | 'briefcase' | 'home' | 'user' }[] = [
-  { value: 'UNIVERSITY_STUDENT', title: 'University student', subtitle: 'You can join your university club or a district club', icon: 'book-open' },
-  { value: 'PROFESSIONAL', title: 'Professional', subtitle: 'You join your district club', icon: 'briefcase' },
-  { value: 'CORPORATE', title: 'Corporate employee', subtitle: 'You join your district club', icon: 'home' },
-  { value: 'OTHER', title: 'Other', subtitle: 'You join your district club', icon: 'user' },
+const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'edit-3' | 'book-open' | 'briefcase' | 'home' | 'user' }[] = [
+  { value: 'SCHOOL_STUDENT', title: 'School student', subtitle: 'You can join your school’s club', icon: 'edit-3' },
+  { value: 'UNIVERSITY_STUDENT', title: 'University student', subtitle: 'You can join your university’s club', icon: 'book-open' },
+  { value: 'PROFESSIONAL', title: 'Professional', subtitle: 'You can join your district club or be independent', icon: 'briefcase' },
+  { value: 'CORPORATE', title: 'Corporate employee', subtitle: 'You can join your district club or be independent', icon: 'home' },
+  { value: 'OTHER', title: 'Other', subtitle: 'You can join your district club or be independent', icon: 'user' },
 ];
 
 // Onboarding 5: Your details. The name locks after sign-up because it prints on the certificate.
@@ -37,13 +38,14 @@ export default function Details() {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
+  const canFollow = !!type && type !== 'UNIVERSITY_STUDENT' && type !== 'SCHOOL_STUDENT';
   const answers = {
     name: name.trim(),
     phone: fullNumber(phone),
     birthday,
     volunteerType: type,
     companyName: type === 'CORPORATE' ? company.trim() : undefined,
-    interestClubId: type !== 'UNIVERSITY_STUDENT' && interest ? interest.id : undefined,
+    interestClubId: canFollow && interest ? interest.id : undefined,
     inviteCode: invite.trim() || undefined,
   };
   const now = JSON.stringify(answers);
@@ -138,7 +140,7 @@ export default function Details() {
         </Txt>
       ) : null}
       {type === 'CORPORATE' && <Field label="Company name" value={company} onChangeText={edit('company', setCompany)} error={errors.company} />}
-      {type && type !== 'UNIVERSITY_STUDENT' ? (
+      {canFollow ? (
         <View style={{ marginTop: space(2) }}>
           <InterestUniversityField value={interest} onChange={setInterest} />
         </View>

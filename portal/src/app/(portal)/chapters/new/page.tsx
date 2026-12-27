@@ -71,7 +71,7 @@ export default function CreateChapterPage() {
     setSaving(true);
     setError(null);
     try {
-      const club = await api<ClubDetails>("/portal/clubs", {
+      const club = await api<ClubDetails & { joined?: number }>("/portal/clubs", {
         method: "POST",
         body: {
           districtId,
@@ -90,7 +90,9 @@ export default function CreateChapterPage() {
         },
       });
       toast.success(
-        `${club.name} created. Volunteers can join it in the app now.`,
+        club.joined
+          ? `${club.name} created. ${club.joined} waiting ${club.joined === 1 ? "student" : "students"} joined it.`
+          : `${club.name} created. Volunteers can join it in the app now.`,
       );
       router.push(`/chapters/view/?id=${club.id}`);
     } catch (err) {

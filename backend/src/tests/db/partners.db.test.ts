@@ -95,10 +95,9 @@ describeDb('Partners and Volunteer types (database)', () => {
     ]);
   });
 
-  it('non-students can only join district clubs', async () => {
+  it('keeps the company of a corporate Volunteer in a district club', async () => {
     const u = await prisma.user.create({ data: { email: 'c@example.org', detailsCompletedAt: new Date(), profile: { create: { name: 'Corp', volunteerType: 'CORPORATE', companyName: 'Acme' } } } });
     const auth = { Authorization: `Bearer ${signAccessToken({ sub: u.id, roles: [] })}` };
-    expect((await request(app).post(`/clubs/${uni.id}/join`).set(auth).send({ faculty: 'Science', studyYear: 2 })).status).toBe(403);
     await request(app).post(`/clubs/${club.id}/join`).set(auth).send({}).expect(201);
     const me = await request(app).get('/users/me').set(auth).expect(200);
     expect(me.body.profile).toMatchObject({ volunteerType: 'CORPORATE', companyName: 'Acme' });

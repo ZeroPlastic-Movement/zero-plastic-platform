@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import type { ClubType } from "@/lib/types";
 
 export function ChapterStatusBadge({
   status,
@@ -12,6 +13,8 @@ export function ChapterStatusBadge({
   );
 }
 
-export function chapterTypeLabel(type: "DISTRICT" | "UNIVERSITY"): string {
-  return type === "UNIVERSITY" ? "University" : "District";
+export function chapterTypeLabel(type: ClubType): string {
+  return { UNIVERSITY: "University", SCHOOL: "School", DISTRICT: "District" }[
+    type
+  ];
 }

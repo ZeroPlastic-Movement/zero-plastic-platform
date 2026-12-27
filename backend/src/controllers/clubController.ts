@@ -1,8 +1,10 @@
+import { ClubType } from '@prisma/client';
 import { Request, Response, NextFunction } from 'express';
 import * as clubService from '../services/clubService';
 import * as feed from '../services/feedService';
 import * as clubAdmin from '../services/clubAdminService';
 import { loadPortalAccess } from '../services/portalAccess';
+import * as schools from '../services/schoolService';
 import * as studentVerify from '../services/studentVerificationService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -20,7 +22,7 @@ export const listDistricts = asyncHandler(async (_req, res) => {
 });
 
 export const listClubs = asyncHandler(async (req, res) => {
-  const { type, districtId, q } = req.query as { type?: 'DISTRICT' | 'UNIVERSITY'; districtId?: string; q?: string };
+  const { type, districtId, q } = req.query as { type?: ClubType; districtId?: string; q?: string };
   res.json(await clubService.listJoinableClubs({ type, districtId, q }));
 });
 
@@ -39,6 +41,14 @@ export const myClub = asyncHandler(async (req, res) => {
 export const join = asyncHandler(async (req, res) => {
   const result = await clubService.joinClub(req.user!.sub, req.params.clubId, req.body);
   res.status(result.status === 'ACTIVE' ? 201 : 202).json(result);
+});
+
+export const goIndependent = asyncHandler(async (req, res) => {
+  res.json(await clubService.goIndependent(req.user!.sub));
+});
+
+export const suggestSchool = asyncHandler(async (req, res) => {
+  res.status(201).json(await clubService.suggestSchool(req.user!.sub, req.body));
 });
 
 export const cancelRequest = asyncHandler(async (req, res) => {
@@ -74,6 +84,24 @@ export const portalClubSides = asyncHandler(async (req, res) => {
 
 export const portalCreateClub = asyncHandler(async (req, res) => {
   res.status(201).json(await clubAdmin.createClub(await access(req), req.body));
+});
+
+// Schools suggested by students, waiting for a club.
+export const listSchoolSuggestions = asyncHandler(async (req, res) => {
+  res.json(await schools.listSuggestions(await access(req)));
+});
+
+export const createSchoolClub = asyncHandler(async (req, res) => {
+  res.status(201).json(await clubAdmin.createClub(await access(req), { ...req.body, type: 'SCHOOL' }, req.params.suggestionId));
+});
+
+export const useSchoolClub = asyncHandler(async (req, res) => {
+  res.json(await schools.useExistingClub(await access(req), req.params.suggestionId, req.body.clubId));
+});
+
+export const dismissSchool = asyncHandler(async (req, res) => {
+  await schools.dismissSuggestion(await access(req), req.params.suggestionId);
+  res.status(204).send();
 });
 
 export const portalGetClub = asyncHandler(async (req, res) => {

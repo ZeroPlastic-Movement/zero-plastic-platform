@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { api, errorMessage } from "@/lib/api";
 import type { ClubDetails } from "@/lib/types";
 
-/** University clubs: whether Volunteers can find and join this club in the app (super admin only). */
+/** University and school clubs: whether Volunteers can find and join this club in the app (super admin only). */
 export function AppVisibility({
   club,
   canEdit,

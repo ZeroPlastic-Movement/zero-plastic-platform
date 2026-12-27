@@ -57,12 +57,14 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const PAGE_SIZE = 25;
 const EVERYONE = "EVERYONE";
 const NO_CLUB = "NO_CLUB";
+const INDEPENDENT = "INDEPENDENT";
 
 const STATUS_OPTIONS = [
   { value: EVERYONE, label: "All volunteers" },
   { value: "ACTIVE", label: "Active" },
   { value: "SUSPENDED", label: "Suspended" },
-  { value: NO_CLUB, label: "No club yet" },
+  { value: NO_CLUB, label: "No club" },
+  { value: INDEPENDENT, label: "Independent" },
   { value: "REMOVED", label: "Removed" },
   { value: "LEFT", label: "Left" },
   { value: "REJECTED", label: "Rejected" },
@@ -86,6 +88,13 @@ function allVolunteersPath(
   const v = verifiedParam(verified);
   if (v) qs.set("verified", v);
   return `/portal/volunteers?${qs}`;
+}
+
+function noClubLabel(v: VolunteerWithClub): string {
+  if (v.noClub === "INDEPENDENT") return "Independent";
+  return v.noClub === "SCHOOL_REQUESTED"
+    ? "Waiting for school club"
+    : "No club yet";
 }
 
 function formatTime(iso: string): string {
@@ -203,7 +212,7 @@ export function AllVolunteers({
           v.email ?? "",
           v.phone ?? "",
           v.club?.name ?? "",
-          v.status ? volunteerStatusLabel(v.status) : "No club yet",
+          v.status ? volunteerStatusLabel(v.status) : noClubLabel(v),
           v.verified ? "Verified" : "Unverified",
           `${formatDate(v.registeredAt)} ${formatTime(v.registeredAt)}`,
           String(v.points),
@@ -249,7 +258,7 @@ export function AllVolunteers({
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Volunteers"
-        description={`${side === "active" ? "Active clubs" : side === "pending" ? (national ? "Pending clubs, and Volunteers with no club yet" : "Pending clubs") : "All clubs"} · newest registered first`}
+        description={`${side === "active" ? "Active clubs" : side === "pending" ? (national ? "Pending clubs, and Volunteers with no club" : "Pending clubs") : "All clubs"} · newest registered first`}
         actions={
           <>
             {clubs?.length ? (
@@ -281,7 +290,7 @@ export function AllVolunteers({
         <Metric label="Verified volunteers" value={summary?.verified} />
         <Metric label="Close to next level" value={summary?.closeToNextLevel} />
         {national && side !== "active" ? (
-          <Metric label="No club yet" value={summary?.noClub ?? undefined} />
+          <Metric label="No club" value={summary?.noClub ?? undefined} />
         ) : null}
       </div>
 
@@ -309,7 +318,8 @@ export function AllVolunteers({
             </SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.filter(
-                (o) => (national && side !== "active") || o.value !== NO_CLUB,
+                (o) => (national && side !== "active") ||
+                  (o.value !== NO_CLUB && o.value !== INDEPENDENT),
               ).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
@@ -411,7 +421,8 @@ export function AllVolunteers({
                     </div>
                   </TableCell>
                   <TableCell className="max-w-[200px] text-body-md whitespace-normal">
-                    {v.club?.name ?? "—"}
+                    {v.club?.name ??
+                      (v.schoolName ? `${v.schoolName} (suggested)` : "—")}
                   </TableCell>
                   <TableCell className="text-body-md">
                     {v.phone ?? "—"}
@@ -435,7 +446,7 @@ export function AllVolunteers({
                       {v.status ? (
                         <VolunteerStatusBadge status={v.status} />
                       ) : (
-                        <Badge data-tone="outlined">No club yet</Badge>
+                        <Badge data-tone="outlined">{noClubLabel(v)}</Badge>
                       )}
                       <VerifiedBadge verified={!!v.verified} />
                     </div>

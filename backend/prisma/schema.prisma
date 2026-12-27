@@ -23,6 +23,7 @@ enum RoleCategory {
 enum ClubType {
   DISTRICT
   UNIVERSITY
+  SCHOOL // for school students, named after the school
 }
 
 enum ClubStatus {
@@ -285,31 +286,38 @@ model User {
 // credentials, and so a future EmployeeProfile can sit alongside this one
 // without redesigning User.
 model Profile {
-  id             String         @id @default(uuid()) @db.Uuid
-  userId         String         @unique @db.Uuid
-  name           String?
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @unique @db.Uuid
+  name               String?
   // Name locks once onboarding is done: it prints on the volunteer's certificate.
-  nameLockedAt   DateTime?
-  birthday       DateTime?      @db.Date
-  bio            String?
-  imageUrl       String?
-  tier           UserTier       @default(ROOKIE)
+  nameLockedAt       DateTime?
+  birthday           DateTime?      @db.Date
+  bio                String?
+  imageUrl           String?
+  tier               UserTier       @default(ROOKIE)
   // Asked at sign-up. Only university students may join university clubs.
-  volunteerType  VolunteerType?
-  companyName    String?
+  volunteerType      VolunteerType?
+  companyName        String?
   // What the Volunteer can contribute (preset names or their own words) and the causes they care about.
-  skills         String[]
-  interests      String[]
+  skills             String[]
+  interests          String[]
   // "Interest university": a university club that a non-student (e.g. a lecturer) follows. Not a membership.
-  interestClubId String?        @db.Uuid
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  interestClubId     String?        @db.Uuid
+  // Independent Volunteer: chose to take part without a club. Cleared when they join one.
+  independentAt      DateTime?
+  // School student whose school has no club yet: the name they typed, waiting in the portal. Like an
+  // independent Volunteer they can take part meanwhile. Cleared once they are in a club.
+  schoolSuggestionId String?        @db.Uuid
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
-  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  achievements UserAchievement[]
-  interestClub Club?             @relation(fields: [interestClubId], references: [id])
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievements     UserAchievement[]
+  interestClub     Club?             @relation(fields: [interestClubId], references: [id])
+  schoolSuggestion SchoolSuggestion? @relation(fields: [schoolSuggestionId], references: [id])
 
   @@index([interestClubId])
+  @@index([schoolSuggestionId])
   @@map("profiles")
 }
 
@@ -669,10 +677,11 @@ model District {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  clubs       Club[]
-  partners    Partner[]
-  projects    ProjectDistrict[]
-  monthAwards MonthAward[]
+  clubs             Club[]
+  schoolSuggestions SchoolSuggestion[]
+  partners          Partner[]
+  projects          ProjectDistrict[]
+  monthAwards       MonthAward[]
 
   @@map("districts")
 }
@@ -695,7 +704,7 @@ model Club {
   // University email domains (e.g. pdn.ac.lk; subdomains like eng.pdn.ac.lk count too).
   // A code sent to such an email verifies the student without a leader.
   emailDomains  String[]
-  // University clubs: false hides the club from the app's club list (super admin only). Volunteers
+  // University and school clubs: false hides the club from the app's club list (super admin only). Volunteers
   // already in it keep everything. District clubs are always shown.
   shownInApp    Boolean    @default(true)
   // The super admin's own sorting: true = active club, false = pending (Volunteers can join, but it
@@ -717,9 +726,40 @@ model Club {
   letters            RecommendationLetter[]
   monthAwards        ChapterMonthAward[]
   interestedProfiles Profile[]
+  schoolSuggestions  SchoolSuggestion[]
 
   @@index([districtId, type, status])
   @@map("clubs")
+}
+
+enum SchoolSuggestionStatus {
+  WAITING
+  ADDED // a club was created for it, or it was matched to a club that already exists
+  DISMISSED
+}
+
+// A school a student typed at sign-up that has no club yet. One waiting row per school and district;
+// the national team or the District Director creates the club, and everyone waiting joins it.
+model SchoolSuggestion {
+  id          String                 @id @default(uuid()) @db.Uuid
+  districtId  String                 @db.Uuid
+  name        String
+  // The name in small letters without punctuation, so the same school isn't suggested twice.
+  nameKey     String
+  status      SchoolSuggestionStatus @default(WAITING)
+  clubId      String?                @db.Uuid
+  // Portal user who decided.
+  decidedById String?                @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  district District  @relation(fields: [districtId], references: [id])
+  club     Club?     @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  waiting  Profile[]
+
+  @@index([status, districtId])
+  @@map("school_suggestions")
 }
 
 model ClubMembership {
@@ -1591,6 +1631,7 @@ model BonusPoints {
 // ============ Partners ============
 
 enum VolunteerType {
+  SCHOOL_STUDENT
   UNIVERSITY_STUDENT
   PROFESSIONAL
   CORPORATE

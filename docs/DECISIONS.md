@@ -45,7 +45,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - The Institute of Technology, University of Moratuwa (**ITUM**) has its own club, separate from the
   University of Moratuwa club: Colombo District, email domain `itum.mrt.ac.lk`, logo in
   `portal/public/clubs/`. Migration `20261223090000_itum_club`.
-- Volunteers who are not university students may only join district clubs. Volunteer types: University
+- Anyone may join any kind of club (27 Dec 2026, see "School clubs, independent Volunteers and changing club"). Volunteer types: University
   student, Professional, Corporate employee (company name), Other. Test: `partners.db.test.ts`.
 - A deactivated chapter's upcoming projects are cancelled; moving a Volunteer cancels their RSVPs.
 
@@ -550,8 +550,8 @@ who did what, kept forever.
   type Professional, Corporate employee or Other join a district club as their one club and may also choose one
   **interest university**, at sign-up or later in Edit profile. It is optional and can be changed or removed.
 - It is not a membership: they aren't counted in the university club, get no messages from it and can't be verified
-  as a student. University clubs stay for students only, so students and anyone in a university club can't choose one,
-  and changing the Volunteer type to student removes it.
+  as a student. Students and anyone in a university club can't choose one, except independent Volunteers,
+  and becoming a student in a club removes it.
 - They see that club's projects with their own club's on Home and in Projects, get the "New projects" alert for them,
   and can filter by it. It shows on their app profile, public profile and the portal's Volunteer profile.
 - Only active university clubs shown in the app are offered. Hiding a club later keeps existing choices.
@@ -737,6 +737,30 @@ who did what, kept forever.
 - Going back during sign-up never signs anyone out. "Your details", the name included, can be corrected until the Volunteer has
   joined a club. After that the server refuses (409).
 - Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
+
+## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)
+
+- **Kinds of club:** district, university and school. School clubs have no age limit. Anyone can pick any of them at sign-up,
+  whatever they chose under "I am a" and whatever their email. Joining a student club makes them that kind of student. A
+  university club asks for faculty and year.
+- **School clubs** are created in the portal with the school's name, one per school in a district. When a school isn't listed,
+  the student types its name and it waits under Chapters, Suggested schools, for the District Director and the national team:
+  create the club, match it to an existing one, or dismiss it. Everyone waiting joins the club and is told.
+- **Independent Volunteers** have no club and can join any project. They and students waiting for a school club see every project.
+  They can follow a university. Gem claims, recommendation letters and Volunteer of the Month still need a club, because its
+  leaders check them.
+- **Changing club** is in the app (Profile, Change club), at any time, between any clubs, at once and without approval. This
+  replaces "club changes are made in the portal" (21 Dec 2026). Marks, gems, history, project roles and RSVPs stay. Both clubs'
+  leaders are told. The District Director's own move in the portal is unchanged and still cancels upcoming RSVPs.
+- Exco and board positions of this year and later end in the club they leave, since officials must be its Volunteers. The app says
+  so before they confirm, and the positions stay as history.
+- Student verification belongs to one university club. It comes back when they return to that club. A district or school club never needs it.
+- A suspended or blocked Volunteer can't change club. Someone in a club who suggests a school stays there until its club opens.
+- Under 18: the public profile leaves out their email, leaderboards leave out their photo, and adults don't get them in the list for
+  Volunteer of the Month nominations, because anyone can join a school club. They start hidden in the Feed as before.
+- Apps before this version don't list school clubs (`GET /clubs` returns them only for `type=SCHOOL`).
+- Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
+  portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
 
 ## How changes are made
 

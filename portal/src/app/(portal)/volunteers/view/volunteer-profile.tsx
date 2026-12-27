@@ -57,6 +57,7 @@ import {
 } from "../volunteer-dialogs";
 
 const VOLUNTEER_TYPE_LABEL = {
+  SCHOOL_STUDENT: "School student",
   UNIVERSITY_STUDENT: "University student",
   PROFESSIONAL: "Professional",
   CORPORATE: "Corporate employee",

@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Button, Card, Chip, Empty, ErrorState, GemIcon, H, Icon, LinkText, ListSkeleton, Row, Screen, SectionLabel, Txt } from '@/components/ui';
 import { claimTag } from '@/components/ClaimTag';
 import { shortDate } from '@/lib/format';
+import { withoutClub } from '@/lib/club';
 import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
 import type { Gems } from '@/lib/types';
@@ -18,6 +19,7 @@ export default function GemsHome() {
   const [filter, setFilter] = useState<Filter>('ALL');
   const gems = useApi<Gems>('/gems');
   const suspended = club?.state === 'SUSPENDED';
+  const noClub = withoutClub(club);
   const claims = (gems.data?.claims ?? []).filter((c) => filter === 'ALL' || c.status === filter);
 
   return (
@@ -59,11 +61,18 @@ export default function GemsHome() {
               </Row>
             </Pressable>
           </Card>
-          <Button label="Submit a claim" icon={<Icon name="plus" size={18} />} style={{ marginTop: space(4) }} disabled={suspended} onPress={() => router.push('/claim/new')} />
+          <Button label="Submit a claim" icon={<Icon name="plus" size={18} />} style={{ marginTop: space(4) }} disabled={suspended || noClub} onPress={() => router.push('/claim/new')} />
           {suspended && (
             <Txt v="bodySm" color={colors.error} style={{ marginTop: space(2) }}>
               Your account is suspended, so you can’t claim gems right now.
             </Txt>
+          )}
+
+          {noClub && (
+            <View style={{ marginTop: space(2) }}>
+              <Txt v="bodySm">A club’s leaders check each claim, so you need a club to send one.</Txt>
+              <LinkText label="Join a club" onPress={() => router.push('/change-club')} />
+            </View>
           )}
 
           <SectionLabel>Your claims</SectionLabel>

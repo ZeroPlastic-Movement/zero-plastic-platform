@@ -251,7 +251,7 @@ export function ChapterPage() {
         <ClubStanding club={club} onSaved={setClub} />
       ) : null}
 
-      {club.type === "UNIVERSITY" && !deactivated ? (
+      {club.type !== "DISTRICT" && !deactivated ? (
         <AppVisibility
           club={club}
           canEdit={user.isSuperAdmin}

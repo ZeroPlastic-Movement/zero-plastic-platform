@@ -26,6 +26,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CLUB_TYPE, clubLine, withoutClub } from '@/lib/club';
 import { openPdf } from '@/lib/download';
 import { isToday, num, time, timer } from '@/lib/format';
 import { useSession } from '@/lib/session';
@@ -135,7 +136,7 @@ export default function Home() {
                 {me?.profile?.name ?? 'Volunteer'}
               </Txt>
               <Txt v="bodySm" color={colors.info} lines={1} style={{ marginTop: 2 }}>
-                {club?.current?.clubName ?? ''}
+                {clubLine(club)}
               </Txt>
             </View>
           </Pressable>
@@ -273,7 +274,7 @@ export default function Home() {
             <Card tone="white" onPress={() => router.push('/club')}>
               <Row gap={3}>
                 <View style={s.clubIcon}>
-                  <Icon name={club.current.clubType === 'UNIVERSITY' ? 'book-open' : 'map'} size={24} />
+                  <Icon name={CLUB_TYPE[club.current.clubType].icon} size={24} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Txt v="labelCard" color={colors.contrast}>
@@ -290,9 +291,28 @@ export default function Home() {
               </Row>
             </Card>
           </View>
+        ) : withoutClub(club) ? (
+          <View style={{ marginTop: space(3) }}>
+            <Card tone="white" onPress={() => router.push('/change-club')}>
+              <Row gap={3}>
+                <View style={s.clubIcon}>
+                  <Icon name={club?.schoolRequest ? 'clock' : 'users'} size={24} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Txt v="bodyLgStrong" color={colors.contrast}>
+                    {club?.schoolRequest ? 'Your school’s club isn’t open yet' : 'Want to join a club?'}
+                  </Txt>
+                  <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: 2 }}>
+                    {club?.schoolRequest ? 'We’ll tell you when it opens. You can join any project meanwhile.' : 'You can join any project. A club adds leaders and friends.'}
+                  </Txt>
+                </View>
+                <Icon name="chevron-right" size={20} color={colors.mutedForeground} />
+              </Row>
+            </Card>
+          </View>
         ) : null}
 
-        <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>{me?.profile?.interestClub ? 'Upcoming for you' : 'Upcoming in your club'}</SectionLabel>
+        <SectionLabel right={<LinkText label="View all" onPress={() => router.push('/projects')} />}>{withoutClub(club) ? 'Upcoming projects' : me?.profile?.interestClub ? 'Upcoming for you' : 'Upcoming in your club'}</SectionLabel>
       </View>
 
       {upcoming.loading ? (
@@ -300,7 +320,7 @@ export default function Home() {
           <Skeleton h={300} r={radius.lg} />
         </View>
       ) : (upcoming.data ?? []).length === 0 ? (
-        <Empty icon="calendar" title="No upcoming projects yet" body="When your club posts a project, it shows here. You can also join other clubs' projects." action={<Button kind="outline" label="Find projects" onPress={() => router.push('/projects')} />} />
+        <Empty icon="calendar" title="No upcoming projects yet" body={withoutClub(club) ? 'When a club posts a project, it shows here.' : 'When your club posts a project, it shows here. You can also join other clubs’ projects.'} action={<Button kind="outline" label="Find projects" onPress={() => router.push('/projects')} />} />
       ) : (
         <FlatList
           horizontal
