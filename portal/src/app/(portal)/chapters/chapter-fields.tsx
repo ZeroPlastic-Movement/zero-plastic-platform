@@ -42,7 +42,7 @@ const TYPES: Array<{ value: ChapterType; title: string; text: string }> = [
   {
     value: "SCHOOL",
     title: "School",
-    text: "For school students. Use the school's name.",
+    text: "For school students up to age 18. Use the school's name.",
   },
   {
     value: "DISTRICT",
