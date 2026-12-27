@@ -8,11 +8,13 @@ type Pick = 'DISTRICT' | 'UNIVERSITY' | 'INDEPENDENT';
 
 // Onboarding 7 to 9: pick District, University or Independent (coming soon).
 export default function ClubTypeStep() {
-  const { me, club, signOut } = useSession();
+  const { me, club } = useSession();
   const [pick, setPick] = useState<Pick | null>(null);
   const [soon, setSoon] = useState(false);
   const student = me?.profile?.volunteerType === 'UNIVERSITY_STUDENT';
   const removed = club?.state === 'REMOVED' || club?.state === 'REJECTED';
+  // "Your details" is the step before, and is still open with the answers unless the app was restarted.
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/onboarding/details'));
 
   return (
     <Screen
@@ -26,7 +28,7 @@ export default function ClubTypeStep() {
         </BottomBar>
       }
     >
-      <TopBar title="Pick your club" onBack={removed ? undefined : () => void signOut()} />
+      <TopBar title="Pick your club" onBack={removed ? undefined : back} />
       <Txt v="bodyLg" style={{ marginBottom: space(6) }}>
         Every Volunteer belongs to one club. To change club later, ask your club leaders.
       </Txt>

@@ -21,7 +21,7 @@ export default function Rejected() {
         </Txt>
         {club?.lastDecision?.reason ? <Banner tone="error" title="Reason from the club" body={club.lastDecision.reason} /> : null}
       </View>
-      <Button label="Pick another club" onPress={() => router.replace('/onboarding/type')} />
+      <Button label="Pick another club" onPress={() => router.push('/onboarding/type')} />
       <Button kind="ghost" label="Log out" onPress={() => void signOut()} style={{ marginTop: space(2) }} />
     </Screen>
   );

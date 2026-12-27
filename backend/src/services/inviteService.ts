@@ -111,6 +111,12 @@ export async function useInviteCode(userId: string, rawCode: string, now = new D
   return { invitedBy: (await prisma.profile.findUnique({ where: { userId: inviter.id }, select: { name: true } }))?.name ?? null };
 }
 
+/** The code is the one they already added, e.g. when "Your details" is saved a second time during sign-up. */
+export async function isInvitedWith(userId: string, rawCode: string) {
+  const inviter = await prisma.user.findUnique({ where: { inviteCode: rawCode.trim().toUpperCase() }, select: { id: true } });
+  return !!inviter && !!(await prisma.user.findFirst({ where: { id: userId, invitedById: inviter.id }, select: { id: true } }));
+}
+
 /** Has the Volunteer done a verified activity: project points added, or a gem claim approved? */
 async function hasVerifiedActivity(userId: string) {
   const [points, claim] = await Promise.all([
