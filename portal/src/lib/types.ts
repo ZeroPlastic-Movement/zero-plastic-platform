@@ -841,7 +841,8 @@ export type GemActivity = "COLLECTING" | "QUIET" | "STOPPED" | "NONE";
 
 export interface GemClaim {
   id: string;
-  clubId: string;
+  /** Null: from a Volunteer without a club, reviewed by the head office. */
+  clubId: string | null;
   activity?: { id: string; name: string; maxGems: number } | null;
   maxGems?: number;
   title: string;
@@ -898,8 +899,9 @@ export interface GemClaimDetails extends GemClaim {
 
 export interface GemHolder {
   userId: string;
-  membershipId: string;
-  status: VolunteerStatus;
+  /** Null for Volunteers without a club. */
+  membershipId: string | null;
+  status: VolunteerStatus | null;
   name: string;
   photoUrl: string | null;
   /** Verified tick on the picture. */
@@ -911,7 +913,8 @@ export interface GemHolder {
 }
 
 export interface ClubGemsPage {
-  club: { id: string; name: string; districtId: string };
+  /** Null on the head office's page for Volunteers without a club. */
+  club: { id: string; name: string; districtId: string } | null;
   canReview: boolean;
   metrics: {
     totalGems: number;

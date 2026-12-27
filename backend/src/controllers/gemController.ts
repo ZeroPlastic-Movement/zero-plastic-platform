@@ -40,6 +40,10 @@ export const clubGems = asyncHandler(async (req, res) => {
   res.json(await gems.clubGems(await access(req), req.params.clubId, req.query as never));
 });
 
+export const noClubGems = asyncHandler(async (req, res) => {
+  res.json(await gems.clubGems(await access(req), null, req.query as never));
+});
+
 export const getClaim = asyncHandler(async (req, res) => {
   res.json(await gems.getClaim(await access(req), req.params.claimId));
 });

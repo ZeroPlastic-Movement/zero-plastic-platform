@@ -1,3 +1,4 @@
+import { noClubStateOf } from './noClub';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
@@ -46,11 +47,11 @@ async function requireProject(access: PortalAccess, projectId: string) {
 
 export async function addRole(access: PortalAccess, projectId: string, input: { userId: string; title: string; contactPhone?: string | null }) {
   const project = await requireProject(access, projectId);
-  // A national project's committee can come from any chapter.
+  // A national project's committee can come from any chapter, or have no club.
   const member = await prisma.clubMembership.findFirst({
     where: { ...(project.clubId ? { clubId: project.clubId } : {}), userId: input.userId, status: 'ACTIVE' },
   });
-  if (!member) {
+  if (!member && (project.clubId || !(await noClubStateOf(input.userId)))) {
     throw new BadRequestError(project.clubId ? 'Committee members must be active Volunteers of this chapter' : 'Committee members must be active Volunteers');
   }
   const count = await prisma.projectRole.count({ where: { projectId } });

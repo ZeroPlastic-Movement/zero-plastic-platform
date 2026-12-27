@@ -37,7 +37,12 @@ interface LetterItem {
   createdAt: string;
   pdfReady: boolean;
   canReview: boolean;
-  volunteer?: { name: string; email: string | null; photoUrl: string | null; verified?: boolean };
+  volunteer?: {
+    name: string;
+    email: string | null;
+    photoUrl: string | null;
+    verified?: boolean;
+  };
 }
 
 interface LetterDetail extends LetterItem {
@@ -151,7 +156,7 @@ export function LettersPage() {
                     {l.volunteer?.name}
                   </p>
                   <p className="truncate text-body-sm text-muted-foreground">
-                    {l.purpose} · {day(l.createdAt)}
+                    {l.chapter ?? "No club"} · {l.purpose} · {day(l.createdAt)}
                   </p>
                 </div>
                 <Badge data-tone={STATUS[l.status].tone}>
@@ -220,7 +225,7 @@ function LetterPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
         <div>
           <h2 className="text-heading-md text-contrast">{f.name}</h2>
           <p className="text-body-sm text-muted-foreground">
-            {f.chapter}
+            {f.chapter || "No club"}
             {f.memberSince ? ` · Volunteer since ${f.memberSince}` : ""}
           </p>
         </div>

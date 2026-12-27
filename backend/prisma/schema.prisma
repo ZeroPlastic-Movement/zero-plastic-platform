@@ -1330,7 +1330,8 @@ enum GemRejectReason {
 model GemClaim {
   id                String           @id @default(uuid()) @db.Uuid
   userId            String           @db.Uuid
-  clubId            String           @db.Uuid
+  // Null: sent by a Volunteer without a club, checked by the head office.
+  clubId            String?          @db.Uuid
   // The gem activity claimed (null for claims sent before the gem table existed).
   activityId        String?          @db.Uuid
   title             String
@@ -1351,7 +1352,7 @@ model GemClaim {
   updatedAt         DateTime         @updatedAt
 
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  club            Club         @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  club            Club?        @relation(fields: [clubId], references: [id], onDelete: Cascade)
   activity        GemActivity? @relation(fields: [activityId], references: [id], onDelete: SetNull)
   resubmittedFrom GemClaim?    @relation("GemResubmit", fields: [resubmittedFromId], references: [id], onDelete: SetNull)
   resubmission    GemClaim?    @relation("GemResubmit")
@@ -1785,7 +1786,8 @@ model RecommendationLetter {
   id           String       @id @default(uuid()) @db.Uuid
   number       Int          @default(autoincrement())
   userId       String       @db.Uuid
-  clubId       String       @db.Uuid
+  // Null: asked by a Volunteer without a club, answered by the head office.
+  clubId       String?      @db.Uuid
   purpose      String
   addressedTo  String?
   note         String?
@@ -1800,7 +1802,7 @@ model RecommendationLetter {
   createdAt    DateTime     @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  club Club?@relation(fields: [clubId], references: [id], onDelete: Cascade)
 
   @@unique([number])
   @@index([clubId, status])

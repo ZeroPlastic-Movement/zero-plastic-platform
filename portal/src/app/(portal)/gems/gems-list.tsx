@@ -27,6 +27,7 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -40,7 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { VolunteerAvatar } from "@/components/volunteer-badges";
-import { canSeeVolunteers, clubIds } from "@/lib/access";
+import { canSeeVolunteers, clubIds, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
@@ -48,6 +49,8 @@ import type { ClubGemsPage, ClubListItem, GemActivity } from "@/lib/types";
 
 const PAGE_SIZE = 25;
 const ALL = "ALL";
+/** In place of a chapter: Volunteers without a club, whose claims the head office reviews. */
+const NO_CLUB = "NO_CLUB";
 const ACTIVITY_ORDER: GemActivity[] = [
   "COLLECTING",
   "QUIET",
@@ -65,7 +68,11 @@ function gemsPath(clubId: string, params: Record<string, string | number>) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params))
     if (v !== "" && v !== ALL) qs.set(k, String(v));
-  return `/portal/clubs/${clubId}/gems${qs.size ? `?${qs}` : ""}`;
+  const base =
+    clubId === NO_CLUB
+      ? "/portal/gems/no-club"
+      : `/portal/clubs/${clubId}/gems`;
+  return `${base}${qs.size ? `?${qs}` : ""}`;
 }
 
 function csvCell(value: string): string {
@@ -104,12 +111,16 @@ export function GemsList() {
   const requested = params.get("clubId");
   const clubs = loadedClubs && pick(loadedClubs, requested);
   const own = user ? clubIds(user) : [];
-  const club =
-    clubs?.find((c) => c.id === requested) ??
-    clubs?.find((c) => own.includes(c.id)) ??
-    clubs?.[0] ??
-    null;
-  const clubId = club?.id ?? null;
+  const headOffice = user ? isNational(user) : false;
+  const noClub = headOffice && requested === NO_CLUB;
+  const club = noClub
+    ? null
+    : (clubs?.find((c) => c.id === requested) ??
+      clubs?.find((c) => own.includes(c.id)) ??
+      clubs?.[0] ??
+      null);
+  const clubId = noClub ? NO_CLUB : (club?.id ?? null);
+  const title = noClub ? "Volunteers without a club" : club?.name;
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -145,7 +156,7 @@ export function GemsList() {
   }
 
   async function exportCsv() {
-    if (!clubId || !club) return;
+    if (!clubId || !title) return;
     setExporting(true);
     try {
       const res = await api<ClubGemsPage>(
@@ -183,7 +194,7 @@ export function GemsList() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${club.name.replace(/[^\w-]+/g, "-")}-gems.csv`;
+      a.download = `${title.replace(/[^\w-]+/g, "-")}-gems.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -205,19 +216,25 @@ export function GemsList() {
       <PageHeader
         title="Gems"
         description={
-          club
-            ? `${club.name} · Kindness Quest claims and gem holders`
-            : undefined
+          title ? `${title} · Kindness Quest claims and gem holders` : undefined
         }
         actions={
           <>
-            {clubs && clubs.length > 1 && clubId ? (
+            {clubs && (clubs.length > 1 || headOffice) && clubId ? (
               <div className="w-[260px]">
                 <Select value={clubId} onValueChange={pickChapter}>
                   <SelectTrigger aria-label="Chapter">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {headOffice ? (
+                      <>
+                        <SelectItem value={NO_CLUB}>
+                          Volunteers without a club
+                        </SelectItem>
+                        <SelectSeparator />
+                      </>
+                    ) : null}
                     <ClubOptions clubs={clubs} />
                   </SelectContent>
                 </Select>
@@ -433,13 +450,15 @@ export function GemsList() {
                   {ACTIVITY_LABELS[r.activity]}
                 </TableCell>
                 <TableCell className="pr-6 text-right">
-                  <Link
-                    href={`/volunteers/view/?clubId=${clubId}&id=${r.membershipId}&tab=gems`}
-                    className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
-                  >
-                    View profile
-                    <ChevronRightIcon className="size-4" />
-                  </Link>
+                  {r.membershipId ? (
+                    <Link
+                      href={`/volunteers/view/?clubId=${clubId}&id=${r.membershipId}&tab=gems`}
+                      className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                    >
+                      View profile
+                      <ChevronRightIcon className="size-4" />
+                    </Link>
+                  ) : null}
                 </TableCell>
               </TableRow>
             ))}
