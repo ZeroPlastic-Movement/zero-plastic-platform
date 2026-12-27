@@ -653,14 +653,22 @@ who did what, kept forever.
 - A pop-up shows once at first sign-in and once at each new level, with a picture to share: the Volunteer's photo inside
   the "0" of the logo ("Zero frame"), one colour per level. It never comes back for a level already shown, also when marks
   go down and up again (`users.shareLevelSeen`). One popup at a time: welcome bonus, certificate, then this.
-- Under 500 marks there is no level to share. New Volunteers get "I'm a new Volunteer", others "I'm a Volunteer".
+- **A photo first** (founder, 27 Dec 2026, app 2.1.2): without a profile photo the pop-up asks for one, showing the picture with an
+  empty place, and then turns into the finished picture. "Not now" is remembered on the phone for that level. The share pop-up
+  isn't marked as seen, so it comes once there is a photo. The profile shows the same unfinished picture with "Add photo", and
+  without a photo there is nothing to share. The API sends the words (`addPhoto`); older apps ignore it and share the initials.
+- **Under 18:** the photo step says to ask a parent or guardian, and the pictures show the first name only, without school or club.
+- The camera mark on the profile picture adds or changes the photo there and saves it at once.
+- Initials are the first and last name everywhere ("Kasun de Silva" is KS).
+- Under 500 marks there is no level to share. The picture says "Happy to be a ZeroPlastic Volunteer", with the joining date until
+  there are hours to show.
 - The same pictures are always in the profile: my level, my hours, when I started.
 - We only make the picture. The app opens the phone's share menu, and the Volunteer picks Instagram, Facebook, LinkedIn or
   any other app and writes their own caption there. The app prepares and copies no text.
 - Hours are rounded down, so a picture never claims more than was recorded. Suspended Volunteers don't get the pop-up.
 - The API draws the pictures, so the design and wording can change without an app release (raise `DESIGN` in
   `shareService.ts`). It opens profile photos only from our own storage.
-- Code: `sharePicture.ts`, `shareService.ts`, app `share.tsx`, `ShareLevelPopup.tsx`. Test: `share.db.test.ts`.
+- Code: `sharePicture.ts`, `shareService.ts`, app `share.tsx`, `ShareLevelPopup.tsx`, `PhotoChoice.tsx`. Test: `share.db.test.ts`.
 
 ## Titan and Platinum levels (founder, 25 Dec 2026)
 

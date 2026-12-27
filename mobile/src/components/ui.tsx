@@ -21,6 +21,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { initials } from '@/lib/format';
 import { colors, radius, space, text } from '@/lib/theme';
 
 export type IconName = keyof typeof Feather.glyphMap;
@@ -594,18 +595,12 @@ export const ListSkeleton = ({ rows = 3, h = 96 }: { rows?: number; h?: number }
 
 /** Profile picture (or initials). `verified` adds the blue tick on the corner. */
 export function Avatar({ uri, name, size = 48, verified }: { uri?: string | null; name?: string | null; size?: number; verified?: boolean }) {
-  const initials = (name || '?')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join('');
   const picture = uri ? (
     <Image source={{ uri }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.accent }} contentFit="cover" />
   ) : (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
       <Txt v={size > 56 ? 'headingMd' : 'bodyMdStrong'} color={colors.contrast}>
-        {initials}
+        {initials(name || '?')}
       </Txt>
     </View>
   );

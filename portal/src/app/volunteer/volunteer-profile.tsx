@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VerifiedTick } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
+import { initials } from "@/lib/utils";
 
 type PublicProfile = {
   code: string;
@@ -81,14 +82,6 @@ const fmtMonth = (key: string) => {
     timeZone: "UTC",
   });
 };
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("");
 
 export function VolunteerProfile() {
   const code = useSearchParams().get("id");

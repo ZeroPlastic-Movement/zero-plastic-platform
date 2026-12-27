@@ -1,10 +1,12 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Share, View } from 'react-native';
+import { Linking, Pressable, Share, View } from 'react-native';
 import { openPrivacy, openTerms } from '@/components/LegalLinks';
 import { universityName } from '@/components/InterestUniversityField';
+import { PhotoChoice } from '@/components/PhotoChoice';
 import { ShareCards } from '@/components/ShareCards';
+import { type ShareClose, ShareLevelPopup } from '@/components/ShareLevelPopup';
 import { TitleCard } from '@/components/TitleCard';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -12,6 +14,7 @@ import { CLUB_TYPE, canFollowUniversity, clubLine, withoutClub } from '@/lib/clu
 import { openPdf } from '@/lib/download';
 import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
+import { markShareSeen } from '@/lib/share';
 import { colors, space } from '@/lib/theme';
 import type { Points, Positions, ShareInfo, StudentVerification, Verification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -38,6 +41,8 @@ export default function Profile() {
   const share = useApi<ShareInfo>('/users/me/share');
   const verified = useApi<Verification>('/users/me/verification');
   const verify = useApi<StudentVerification>('/clubs/me/student-verification');
+  const [photo, setPhoto] = useState<'share' | 'change' | null>(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [logout, setLogout] = useState(false);
   const [del, setDel] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -54,6 +59,20 @@ export default function Profile() {
       : verify.data.status === 'WAITING'
         ? ' You’re also verified as soon as your leaders approve your student ID.'
         : ' Or verify your student profile below.';
+  // Without a photo: the picture to share with an empty place. With one: a small choice.
+  const openPhoto = () => setPhoto(share.data?.addPhoto ? 'share' : 'change');
+  const photoSaved = () => {
+    setPhoto(null);
+    toast('Your photo is saved');
+  };
+  const closeShare = (how: ShareClose) => {
+    if (how === 'saved') return photoSaved();
+    setPhoto(null);
+    // Still without a photo: the pop-up stays for when there is one.
+    if (share.data?.addPhoto || !share.data?.popup) return;
+    markShareSeen(share.data.popup.level);
+    if (how === 'share') router.push({ pathname: '/share', params: { card: 'level' } });
+  };
   const cancelRequest = async () => {
     await api('/clubs/me/request', { method: 'DELETE' }).catch((e: Error) => toast(e.message, 'error'));
     await reload();
@@ -62,7 +81,13 @@ export default function Profile() {
   return (
     <Screen onRefresh={() => void reload()}>
       <View style={{ alignItems: 'center', paddingTop: space(6) }}>
-        <Avatar uri={profile?.imageUrl} verified={me?.verified} name={profile?.name} size={96} />
+        <Pressable accessibilityRole="button" accessibilityLabel={profile?.imageUrl ? 'Change your photo' : 'Add a photo'} onPress={openPhoto} style={({ pressed }) => pressed && { opacity: 0.8 }}>
+          <Avatar uri={profile?.imageUrl} verified={me?.verified} name={profile?.name} size={96} />
+          {/* The verified tick has the right corner. */}
+          <View style={{ position: 'absolute', bottom: 0, ...(me?.verified ? { left: 0 } : { right: 0 }), backgroundColor: colors.primary, borderRadius: 16, padding: 6 }}>
+            <Icon name="camera" size={16} />
+          </View>
+        </Pressable>
         <H v="headingLg" style={{ marginTop: space(3), textAlign: 'center' }}>
           {profile?.name ?? 'Volunteer'}
         </H>
@@ -109,7 +134,7 @@ export default function Profile() {
         </View>
       ) : null}
 
-      {share.data ? <ShareCards share={share.data} /> : null}
+      {share.data ? <ShareCards share={share.data} onAddPhoto={openPhoto} /> : null}
 
       <SectionLabel>Club</SectionLabel>
       <Card tone="white">
@@ -258,6 +283,18 @@ export default function Profile() {
         ZeroPlastic One · version {Constants.expoConfig?.version}
       </Txt>
 
+      {photo === 'share' && share.data ? <ShareLevelPopup share={share.data} onShare={(s) => share.setData(() => s)} onClose={closeShare} /> : null}
+      <Popup visible={photo === 'change'} onClose={() => (savingPhoto ? undefined : setPhoto(null))} title={profile?.imageUrl ? 'Change your photo' : 'Add your photo'}>
+        <PhotoChoice
+          busy={savingPhoto}
+          onBusy={setSavingPhoto}
+          onSaved={async () => {
+            await share.reload();
+            photoSaved();
+          }}
+        />
+        <Button kind="ghost" label="Cancel" disabled={savingPhoto} onPress={() => setPhoto(null)} />
+      </Popup>
       <Popup visible={logout} onClose={() => setLogout(false)} icon="log-out" iconTone="info" title="Log out?" body="You can sign in again any time with the same email.">
         <Button label="Log out" onPress={() => void signOut()} />
         <Button kind="ghost" label="Cancel" onPress={() => setLogout(false)} />

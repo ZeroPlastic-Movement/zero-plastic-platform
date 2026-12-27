@@ -19,7 +19,7 @@ export const seen = asyncHandler(async (req, res) => {
 });
 
 export const picture = asyncHandler(async (req, res) => {
-  const jpeg = await share.sharePicture(req.user!.sub, req.params.card);
+  const jpeg = await share.sharePicture(req.user!.sub, req.params.card, req.query.ask === 'photo');
   res.setHeader('Content-Type', 'image/jpeg');
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(jpeg);
