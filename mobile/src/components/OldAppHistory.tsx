@@ -14,7 +14,7 @@ export function OldAppHistory({ oldApp }: { oldApp?: OldApp }) {
     if (request?.status === 'WAITING') {
       return (
         <View style={{ marginTop: space(6) }}>
-          <Banner tone="warning" title="Finding your old app history" body="Your leaders are checking the old records. Your marks and projects show here when they find you." />
+          <Banner tone="warning" title="Finding your old app history" body="We’re checking the old records. Your marks and projects show here when they find you." />
         </View>
       );
     }

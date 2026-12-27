@@ -6,8 +6,18 @@ export const CLUB_TYPE: Record<ClubType, { label: string; icon: 'map' | 'edit-3'
   UNIVERSITY: { label: 'University club', icon: 'book-open' },
 };
 
+/** School clubs are for students up to age 18: closed from the 19th birthday, as on the server. */
+export function tooOldForSchool(birthday: string | null | undefined): boolean {
+  if (!birthday) return false;
+  const [y, m, d] = birthday.slice(0, 10).split('-').map(Number);
+  return new Date(y + 19, m - 1, d) <= new Date();
+}
+
 /** Taking part without a club: independent, or a school student whose school has no club yet. */
 export const withoutClub = (club: ClubState | null) => club?.state === 'INDEPENDENT' || club?.state === 'SCHOOL_REQUESTED';
+
+/** Who checks gem claims, letters and old records: the club's leaders, or the head office for those without a club. */
+export const checkers = (club: ClubState | null) => (withoutClub(club) ? 'our team' : 'your club’s leaders');
 
 /** The line under the Volunteer's name. */
 export function clubLine(club: ClubState | null): string {

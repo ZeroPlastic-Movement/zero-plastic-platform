@@ -2,7 +2,9 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Avatar, Card, Empty, ErrorState, GemIcon, ListSkeleton, Row, Screen, Segmented, TopBar, Txt } from '@/components/ui';
+import { withoutClub } from '@/lib/club';
 import { num, shortDate } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 
@@ -15,6 +17,7 @@ type Tab = 'POINTS' | 'CHAPTER' | 'GEMS' | 'DEEDS';
 // Leaderboards for the year: the whole movement by points, your chapter, gem earners and the
 // top good deeds (approved gem claims). Each list shows your own rank when you're not in the top.
 export default function Leaderboards() {
+  const { club } = useSession();
   const boards = useApi<Boards>('/users/me/leaderboards');
   const [tab, setTab] = useState<Tab>('POINTS');
   const d = boards.data;
@@ -29,7 +32,7 @@ export default function Leaderboards() {
         onChange={setTab}
         options={[
           { value: 'POINTS', label: 'Movement' },
-          { value: 'CHAPTER', label: 'Chapter' },
+          ...(withoutClub(club) ? [] : [{ value: 'CHAPTER' as const, label: 'Chapter' }]),
           { value: 'GEMS', label: 'Gems' },
           { value: 'DEEDS', label: 'Good deeds' },
         ]}

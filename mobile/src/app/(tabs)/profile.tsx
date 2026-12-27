@@ -7,7 +7,7 @@ import { universityName } from '@/components/InterestUniversityField';
 import { ShareCards } from '@/components/ShareCards';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
-import { CLUB_TYPE, canFollowUniversity, clubLine } from '@/lib/club';
+import { CLUB_TYPE, canFollowUniversity, clubLine, withoutClub } from '@/lib/club';
 import { openPdf } from '@/lib/download';
 import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
@@ -206,8 +206,8 @@ export default function Profile() {
       />
       <ListRow icon="gift" title="Rewards" subtitle="Spend your gems" onPress={() => router.push('/rewards')} />
       <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement" onPress={() => router.push('/leaderboards')} />
-      <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />
-      <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask your leaders for a signed letter" onPress={() => router.push('/letters')} />
+      {withoutClub(club) ? null : <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />}
+      <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask for a signed letter" onPress={() => router.push('/letters')} />
       <ListRow icon="users" title="Feed settings" subtitle="Choose if Volunteers you’ve met can see you" onPress={() => router.push('/feed-settings')} />
       <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
 

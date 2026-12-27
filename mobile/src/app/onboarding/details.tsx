@@ -6,6 +6,7 @@ import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
 import { Avatar, Banner, Button, Field, Gap, Icon, Popup, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
+import { tooOldForSchool } from '@/lib/club';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
 import { pickPhotos } from '@/lib/photos';
 import { goHome, homeFor, useSession } from '@/lib/session';
@@ -38,7 +39,7 @@ export default function Details() {
   const [name, setName] = useState(me?.profile?.name ?? '');
   const [phone, setPhone] = useState(() => phoneEntry(me?.phone));
   const [birthday, setBirthday] = useState<string | null>(me?.profile?.birthday?.slice(0, 10) ?? null);
-  const [type, setType] = useState<VolunteerType | null>(me?.profile?.volunteerType ?? null);
+  const [chosenType, setType] = useState<VolunteerType | null>(me?.profile?.volunteerType ?? null);
   const [company, setCompany] = useState(me?.profile?.companyName ?? '');
   const [interest, setInterest] = useState<InterestClub | null>(me?.profile?.interestClub ?? null);
   const [invite, setInvite] = useState('');
@@ -48,6 +49,9 @@ export default function Details() {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
+  // Over 18 has left school: the choice is disabled, and cleared if it was made before the birthday.
+  const noSchool = tooOldForSchool(birthday);
+  const type = noSchool && chosenType === 'SCHOOL_STUDENT' ? null : chosenType;
   const canFollow = !!type && type !== 'UNIVERSITY_STUDENT' && type !== 'SCHOOL_STUDENT';
   const answers = {
     name: name.trim(),
@@ -195,7 +199,15 @@ export default function Details() {
             </Txt>
           ) : null}
           {TYPES.map((t) => (
-            <SelectCard key={t.value} title={t.title} subtitle={t.subtitle} icon={t.icon} selected={type === t.value} onPress={() => edit('type', setType)(t.value)} />
+            <SelectCard
+              key={t.value}
+              title={t.title}
+              subtitle={t.value === 'SCHOOL_STUDENT' && noSchool ? 'For students up to age 18' : t.subtitle}
+              icon={t.icon}
+              selected={type === t.value}
+              disabled={t.value === 'SCHOOL_STUDENT' && noSchool}
+              onPress={() => edit('type', setType)(t.value)}
+            />
           ))}
         </>,
       )}
