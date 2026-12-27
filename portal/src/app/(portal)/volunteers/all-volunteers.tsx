@@ -51,6 +51,7 @@ import type {
 import { ALL_CLUBS, ClubPicker, SIDE_CLUBS } from "./club-picker";
 import { Metric } from "./metric";
 import { ANY_VERIFIED, VerifiedFilter, verifiedParam } from "./verified-filter";
+import { NoClubPoints } from "./no-club-points";
 import { NotJoined } from "./not-joined";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -140,6 +141,9 @@ export function AllVolunteers({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [view, setView] = useState<"joined" | "old">("joined");
+  const [givingTo, setGivingTo] = useState<VolunteerWithClub | null>(null);
+  // Counts up to load the list again after points were given.
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const next = query.trim();
@@ -167,7 +171,7 @@ export function AllVolunteers({
     return () => {
       stale = true;
     };
-  }, [debounced, status, page, side, verified]);
+  }, [debounced, status, page, side, verified, reload]);
 
   useEffect(() => {
     let stale = false;
@@ -318,7 +322,8 @@ export function AllVolunteers({
             </SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.filter(
-                (o) => (national && side !== "active") ||
+                (o) =>
+                  (national && side !== "active") ||
                   (o.value !== NO_CLUB && o.value !== INDEPENDENT),
               ).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
@@ -440,6 +445,17 @@ export function AllVolunteers({
                     <p className="text-body-sm text-muted-foreground">
                       {v.level}
                     </p>
+                    {national && v.noClub ? (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        aria-label={`Give points to ${volunteerName(v)}`}
+                        onClick={() => setGivingTo(v)}
+                      >
+                        Give points
+                      </Button>
+                    ) : null}
                   </TableCell>
                   <TableCell className="pr-6">
                     <div className="flex flex-wrap gap-1.5">
@@ -486,6 +502,13 @@ export function AllVolunteers({
             </Button>
           </div>
         </div>
+      ) : null}
+      {givingTo ? (
+        <NoClubPoints
+          volunteer={givingTo}
+          onClose={() => setGivingTo(null)}
+          onChanged={() => setReload((n) => n + 1)}
+        />
       ) : null}
     </div>
   );

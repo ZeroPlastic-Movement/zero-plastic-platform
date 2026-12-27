@@ -21,7 +21,7 @@ import { logger } from '../utils/logger';
 import { feedStatus } from './feedService';
 import { notifyVolunteers } from './notificationService';
 import { noClubState } from './noClub';
-import { openSchoolClub } from './schoolService';
+import { openSchoolClub, requireSchoolAge } from './schoolService';
 import { positionsForUser } from './positionService';
 import { cleanDomains } from './studentVerificationService';
 
@@ -749,6 +749,7 @@ export async function moveVolunteer(access: PortalAccess, clubId: string, member
   if (!target || target.id === clubId) {
     throw new BadRequestError('Pick another active chapter in this district.');
   }
+  if (target.type === 'SCHOOL') await requireSchoolAge(membership.userId);
   const now = new Date();
   await prisma.$transaction([
     prisma.clubMembership.update({

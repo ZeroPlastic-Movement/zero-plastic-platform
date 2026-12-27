@@ -625,41 +625,40 @@ export async function setRsvpClosed(access: PortalAccess, projectId: string, clo
   return getProject(access, projectId);
 }
 
-/** Committee picker: active Volunteers of the chapter, or of any chapter for a national project. */
+/** Committee picker: active Volunteers of the chapter; for a national project of any chapter, or without a club. */
 export async function searchVolunteers(access: PortalAccess, projectId: string, q?: string) {
   const project = await loadForPortal(access, projectId);
-  const rows = await prisma.clubMembership.findMany({
-    where: {
-      status: 'ACTIVE',
-      ...(project.clubId ? { clubId: project.clubId } : {}),
-      ...(q
-        ? {
-            user: {
-              OR: [
-                { email: { contains: q, mode: 'insensitive' as const } },
-                { phone: { contains: q } },
-                { profile: { name: { contains: q, mode: 'insensitive' as const } } },
-              ],
-            },
-          }
-        : {}),
-    },
-    include: { user: { include: { memberships: verifiedMemberships, profile: true } }, club: { select: { name: true } } },
-    orderBy: { joinedAt: 'desc' },
-    take: 8,
+  const matching: Prisma.UserWhereInput = q
+    ? { OR: [{ email: { contains: q, mode: 'insensitive' } }, { phone: { contains: q } }, { profile: { name: { contains: q, mode: 'insensitive' } } }] }
+    : {};
+  const include = { memberships: verifiedMemberships, profile: true } as const;
+  const [rows, noClub] = await Promise.all([
+    prisma.clubMembership.findMany({
+      where: { status: 'ACTIVE', ...(project.clubId ? { clubId: project.clubId } : {}), user: matching },
+      include: { user: { include }, club: { select: { name: true } } },
+      orderBy: { joinedAt: 'desc' },
+      take: 8,
+    }),
+    project.clubId
+      ? []
+      : prisma.user.findMany({
+          where: { ...matching, deletedAt: null, status: 'ACTIVE', profile: { is: { AND: [TAKES_PART_WITHOUT_CLUB] } }, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED'] } } } },
+          include,
+          orderBy: { createdAt: 'desc' },
+          take: 8,
+        }),
+  ]);
+  const view = (user: (typeof rows)[number]['user'], membershipId: string | null, clubName: string) => ({
+    membershipId,
+    userId: user.id,
+    name: user.profile?.name ?? null,
+    email: user.email,
+    phone: user.phone,
+    photoUrl: user.profile?.imageUrl ?? null,
+    verified: isVerified(user),
+    clubName,
   });
-  return {
-    items: rows.map((m) => ({
-      membershipId: m.id,
-      userId: m.userId,
-      name: m.user.profile?.name ?? null,
-      email: m.user.email,
-      phone: m.user.phone,
-      photoUrl: m.user.profile?.imageUrl ?? null,
-      verified: isVerified(m.user),
-      clubName: m.club.name,
-    })),
-  };
+  return { items: [...rows.map((m) => view(m.user, m.id, m.club.name)), ...noClub.map((u) => view(u, null, 'No club'))] };
 }
 
 // ---------- portal reads ----------

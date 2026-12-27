@@ -154,7 +154,7 @@ function Card({ b, children }: { b: BonusAward; children?: React.ReactNode }) {
         <VolunteerAvatar name={b.name} photoUrl={b.photoUrl} verified={b.verified} size={40} />
         <div className="min-w-0 flex-1">
           <p className="text-body-md-strong text-contrast">
-            {b.name ?? "Volunteer"} · {b.club.name}
+            {b.name ?? "Volunteer"} · {b.club?.name ?? "No club"}
           </p>
           <p className="text-body-sm text-muted-foreground">
             By {b.createdBy ?? "a coordinator"}, {formatDate(b.createdAt)}

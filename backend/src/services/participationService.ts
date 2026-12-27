@@ -378,13 +378,33 @@ export async function checkOut(userId: string, projectId: string, confirmEarly: 
 
 // ---------- web portal ----------
 
+type PastMembership = { clubId: string; joinedAt: Date | null; createdAt: Date; endedAt: Date | null; club: { name: string } };
+
+/**
+ * The club someone was in at a moment, from their membership history, so changing club later doesn't
+ * change past projects. Null: no club then. `clubs` are the memberships that were really joined.
+ */
+export function clubAt<T extends PastMembership>(clubs: T[], at: Date, accountCreatedAt: Date): T | null {
+  const since = (m: T) => (m.joinedAt ?? m.createdAt).getTime();
+  const sorted = [...clubs].sort((a, b) => since(b) - since(a));
+  const then = sorted.find((m) => since(m) <= at.getTime() && (!m.endedAt || m.endedAt > at));
+  if (then) return then;
+  // On the project before their account existed (imported or demo projects): their first club.
+  return accountCreatedAt > at ? (sorted[sorted.length - 1] ?? null) : null;
+}
+
+const JOINED_CLUBS = {
+  where: { status: { in: ['ACTIVE', 'SUSPENDED', 'LEFT', 'REMOVED'] } },
+  select: { userId: true, clubId: true, status: true, joinedAt: true, createdAt: true, decidedAt: true, endedAt: true, club: { select: { name: true } } },
+} satisfies Prisma.ClubMembershipFindManyArgs;
+
 /** One row per RSVP, with check-ins and any leader fix applied. Used by the Volunteers tab and the report. */
 export async function attendanceRows(project: Project, now = new Date()) {
   const projectId = project.id;
   const [rsvps, atts, fixes] = await Promise.all([
     prisma.rsvp.findMany({
       where: { projectId },
-      include: { user: { select: { id: true, email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+      include: { user: { select: { id: true, email: true, phone: true, createdAt: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     }),
     prisma.attendance.findMany({ where: { projectId } }),
     prisma.attendanceFix.findMany({ where: { projectId } }),
@@ -400,6 +420,15 @@ export async function attendanceRows(project: Project, now = new Date()) {
       })
     : [];
   const membershipBy = new Map(memberships.map((m) => [m.userId, m.id]));
+  const joined = await prisma.clubMembership.findMany({ ...JOINED_CLUBS, where: { ...JOINED_CLUBS.where, userId: { in: rsvps.map((r) => r.userId) } } });
+  const clubsBy = new Map<string, PastMembership[]>();
+  for (const m of joined) {
+    // Deleting an account ends the membership without an end date.
+    const endedAt = m.endedAt ?? (m.status === 'LEFT' || m.status === 'REMOVED' ? m.decidedAt : null);
+    clubsBy.set(m.userId, [...(clubsBy.get(m.userId) ?? []), { ...m, endedAt }]);
+  }
+  // Their club is settled at check-in, or at the start for those who never checked in. Until then it's today's.
+  const settledAt = project.startAt && project.startAt < now ? project.startAt : now;
 
   return rsvps
     .map((r) => {
@@ -408,9 +437,13 @@ export async function attendanceRows(project: Project, now = new Date()) {
       const view = attendanceView(project, att, now);
       const status: AttendanceStatus | null = fix ? fix.status : attendanceStatus(project, r, att, now);
       const minutes = fix ? fix.minutes : (view?.minutes ?? 0);
+      const club = clubAt(clubsBy.get(r.userId) ?? [], att?.checkedInAt ?? settledAt, r.user.createdAt);
       return {
         userId: r.userId,
         membershipId: membershipBy.get(r.userId) ?? null,
+        club: club ? { id: club.clubId, name: club.club.name } : null,
+        // From another club than the one that published the project, or from none. Never on a national project.
+        external: !!project.clubId && club?.clubId !== project.clubId,
         name: r.user.profile?.name ?? r.user.email ?? 'Volunteer',
         email: r.user.email,
         phone: r.user.phone,

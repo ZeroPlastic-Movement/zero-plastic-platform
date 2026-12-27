@@ -95,6 +95,15 @@ export async function requireManagedClub(access: PortalAccess, clubId: string) {
   return club;
 }
 
+/**
+ * Letters and gem claims of Volunteers without a club (no `clubId`) belong to the head office: the
+ * national team and super admins. All others belong to the club, as in requireManagedClub.
+ */
+export async function requireClubOrHeadOffice(access: PortalAccess, clubId: string | null) {
+  if (clubId) await requireManagedClub(access, clubId);
+  else if (!access.national) throw new ForbiddenError('Only the head office handles requests from Volunteers without a club.');
+}
+
 export async function requireDistrictClub(access: PortalAccess, clubId: string) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
   if (!club) throw new NotFoundError('Chapter not found.');

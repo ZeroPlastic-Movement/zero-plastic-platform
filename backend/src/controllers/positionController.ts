@@ -70,6 +70,14 @@ export const awardBonus = asyncHandler(async (req, res) => {
   res.status(201).json(await bonus.awardBonus(await access(req), req.params.clubId, req.body));
 });
 
+export const awardBonusWithoutClub = asyncHandler(async (req, res) => {
+  res.status(201).json(await bonus.awardBonus(await access(req), null, { ...req.body, userId: req.params.userId }));
+});
+
+export const bonusesWithoutClub = asyncHandler(async (req, res) => {
+  res.json(await bonus.bonusesWithoutClub(await access(req), req.params.userId));
+});
+
 export const bonusApprovals = asyncHandler(async (req, res) => {
   res.json(await bonus.bonusApprovals(await access(req)));
 });

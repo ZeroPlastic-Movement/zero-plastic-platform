@@ -385,6 +385,10 @@ export interface ProjectAttendance {
 export interface ProjectVolunteerRow {
   userId: string;
   membershipId: string | null;
+  /** Their club on the day of the project. Null: no club. */
+  club?: { id: string; name: string } | null;
+  /** From another club than the one that published the project, or from none. */
+  external?: boolean;
   name: string;
   email: string | null;
   phone: string | null;
@@ -841,7 +845,8 @@ export type GemActivity = "COLLECTING" | "QUIET" | "STOPPED" | "NONE";
 
 export interface GemClaim {
   id: string;
-  clubId: string;
+  /** Null: from a Volunteer without a club, reviewed by the head office. */
+  clubId: string | null;
   activity?: { id: string; name: string; maxGems: number } | null;
   maxGems?: number;
   title: string;
@@ -898,8 +903,9 @@ export interface GemClaimDetails extends GemClaim {
 
 export interface GemHolder {
   userId: string;
-  membershipId: string;
-  status: VolunteerStatus;
+  /** Null for Volunteers without a club. */
+  membershipId: string | null;
+  status: VolunteerStatus | null;
   name: string;
   photoUrl: string | null;
   /** Verified tick on the picture. */
@@ -911,7 +917,8 @@ export interface GemHolder {
 }
 
 export interface ClubGemsPage {
-  club: { id: string; name: string; districtId: string };
+  /** Null on the head office's page for Volunteers without a club. */
+  club: { id: string; name: string; districtId: string } | null;
   canReview: boolean;
   metrics: {
     totalGems: number;
@@ -1227,7 +1234,8 @@ export interface BonusAward {
   /** Verified tick on the picture. */
   verified?: boolean;
   phone: string | null;
-  club: { id: string; name: string };
+  /** Null: given by the head office to a Volunteer without a club. */
+  club: { id: string; name: string } | null;
   project: { id: string; title: string | null } | null;
   /** What the points are for. Missing on awards from before 25 Dec 2026. */
   projectName?: string | null;

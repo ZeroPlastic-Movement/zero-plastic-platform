@@ -1,4 +1,4 @@
-import { BadgeCheckIcon } from "lucide-react";
+import { BadgeCheckIcon, GlobeIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import type { StudentVerifyStatus, VolunteerStatus } from "@/lib/types";
@@ -127,4 +127,14 @@ export function formatDate(iso: string | null): string {
     month: "short",
     year: "numeric",
   });
+}
+
+/** Next to a Volunteer who isn't from the club that published the project. */
+export function ExternalBadge() {
+  return (
+    <Badge data-tone="info">
+      <GlobeIcon />
+      External
+    </Badge>
+  );
 }

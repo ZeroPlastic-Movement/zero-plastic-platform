@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 import { CurrentClub, earlierVerification, leaveClub, tellOldClub } from './changeClub';
 import { noClubState } from './noClub';
 import { notifyClubLeaders } from './notificationService';
-import { findSchoolClub, saveSuggestion } from './schoolService';
+import { findSchoolClub, requireSchoolAge, saveSuggestion } from './schoolService';
 
 // Volunteer side of clubs (design: Onboarding 7-15, My Club, My Profile switch/removed).
 
@@ -222,6 +222,7 @@ export async function goIndependent(userId: string) {
  */
 export async function suggestSchool(userId: string, input: { name: string; districtId: string }) {
   const from = await requireCanChoose(userId);
+  await requireSchoolAge(userId);
   const club = await findSchoolClub(input.districtId, input.name);
   if (club?.status === 'ACTIVE' && club.shownInApp) {
     await joinClub(userId, club.id, {});
@@ -242,13 +243,14 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   if (!club || club.status !== 'ACTIVE' || hidden) throw new NotFoundError('This club isn’t open for new Volunteers.');
 
   const from = await requireCanChoose(userId, clubId);
+  if (club.type === 'SCHOOL') await requireSchoolAge(userId);
 
   const isUni = club.type === 'UNIVERSITY';
   if (isUni && (!input.faculty || !input.studyYear)) {
     throw new BadRequestError('Faculty and year of study are needed to join a university club.');
   }
-  // Anyone can pick a student club, whatever they chose under "I am a" before and whatever their
-  // age or email (founder, 27 Dec 2026): picking it says what kind of student they are.
+  // Anyone can pick a university club, and anyone up to 18 a school club, whatever they chose under
+  // "I am a" before and whatever their email (founder, 27 Dec 2026): picking it says what kind of student they are.
   const student = isUni ? ('UNIVERSITY_STUDENT' as const) : club.type === 'SCHOOL' ? ('SCHOOL_STUDENT' as const) : null;
 
   const created = await prisma.$transaction(async (tx) => {

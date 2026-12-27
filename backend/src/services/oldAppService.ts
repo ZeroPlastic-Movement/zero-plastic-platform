@@ -5,7 +5,7 @@ import { isVerified } from '../utils/verified';
 import { COORDINATOR_ACCESS, PortalAccess, canManageClub, isCoordinatorOrAbove, isDistrictLevel } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { notifyClubLeaders, notifyVolunteers } from './notificationService';
+import { notifyClubLeaders, notifyHeadOffice, notifyVolunteers } from './notificationService';
 import { issueDueCertificates } from './pointsService';
 import { Archive, OldAppDump, archiveSummary, buildArchive, compare, repairedEmail } from './oldAppImport';
 
@@ -297,14 +297,12 @@ export async function askForHistory(userId: string, input: { email?: string; mob
   await prisma.oldAppRequest.create({
     data: { userId, email: input.email?.trim().toLowerCase() || null, mobile: input.mobile?.trim() || null, note: input.note?.trim() || null },
   });
-  const m = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } }, select: { clubId: true, user: { select: { profile: { select: { name: true } } } } } });
-  if (m) {
-    await notifyClubLeaders(m.clubId, 'OLD_APP_REQUEST', {
-      title: 'Find old app history',
-      body: `${m.user.profile?.name ?? 'A Volunteer'} asks for their history from the old app.`,
-      link: '/old-app/',
-    });
-  }
+  const [m, profile] = await Promise.all([
+    prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } }, select: { clubId: true } }),
+    prisma.profile.findUnique({ where: { userId }, select: { name: true } }),
+  ]);
+  const alert = { title: 'Find old app history', body: `${profile?.name ?? 'A Volunteer'} asks for their history from the old app.`, link: '/old-app/' };
+  await (m ? notifyClubLeaders(m.clubId, 'OLD_APP_REQUEST', alert) : notifyHeadOffice('OLD_APP_REQUEST', alert));
   return myOldApp(userId);
 }
 

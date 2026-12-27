@@ -372,6 +372,8 @@ router.post('/month/awards', authenticatePortal, validateBody(chooseWinnerSchema
 router.delete('/month/awards/:awardId', authenticatePortal, awards.removeWinner);
 // Leaders see the gem table when reviewing claims.
 router.get('/gem-activities', authenticatePortal, gems.listActivities);
+// Volunteers without a club: the head office reviews their claims.
+router.get('/gems/no-club', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.noClubGems);
 router.get('/clubs/:clubId/gems', authenticatePortal, validateQuery(clubGemsQuerySchema), gems.clubGems);
 router.get('/gem-claims/:claimId', authenticatePortal, gems.getClaim);
 router.post('/gem-claims/:claimId/approve', authenticatePortal, validateBody(approveGemSchema), gems.approve);
@@ -417,6 +419,9 @@ router.post(`${project}/committee`, authenticatePortal, validateBody(committeeRo
 router.patch('/committee/:roleId', authenticatePortal, validateBody(updateCommitteeRoleSchema), positions.updateCommitteeRole);
 router.delete('/committee/:roleId', authenticatePortal, positions.removeCommitteeRole);
 router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonusPointsSchema), positions.awardBonus);
+// Volunteers without a club: the head office gives them.
+router.get('/volunteers/:userId/bonus-points', authenticatePortal, positions.bonusesWithoutClub);
+router.post('/volunteers/:userId/bonus-points', authenticatePortal, validateBody(bonusPointsSchema), positions.awardBonusWithoutClub);
 router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
 router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
 router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);

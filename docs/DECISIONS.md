@@ -57,6 +57,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   the DD sets or changes it on approval. Test: `pointsSites.db.test.ts`.
 - **Manual points**: Coordinator and above (not President), with a reason, no cap. An award over 100
   waits for DD approval on the Points approvals list. Test: `committee.db.test.ts`.
+- **Manual points without a club** (founder, 27 Dec 2026, "all the features are available for anyone"): the head office (national
+  team and super admins) gives them from Volunteers ("Give points" on the row), with the same project, date and reason. It is
+  above the District Directors, so any amount is added at once. `clubId` is null. Test: `schoolClubs.db.test.ts`.
 - **Deleting manual points** (founder, 25 Dec 2026): super admin only, with a reason, from the Volunteer's points
   history (`POST /portal/bonus-points/:id/delete`). The total, level, certificate (withdrawn under 500), letters and
   leaderboards follow at once and the Volunteer is told. The row stays as `DELETED` and the audit log has who and why.
@@ -85,6 +88,10 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **University Presidents appoint too** (founder, 26 Dec 2026): in their own university club only. They can remove an
   active position they appointed themselves; suspending, renaming and other people's appointments stay with the
   Coordinator and above. The Appoint window lists the usual titles plus **Other** for a typed title, for Exco and board.
+- **Title card** (founder, 27 Dec 2026, "design 3"): a Volunteer's Exco and board titles show on a dark card near the top of
+  their own profile in the app, the profile people they've met see, and the profile they share. It holds the titles of the
+  running term that aren't suspended, Exco before board. Past titles stay in the Positions list; next term's titles move to
+  the card on 1 January.
 - **Blacklist** (DD and above): removes the Volunteer from the chapter, cancels RSVPs, blocks joining,
   RSVPs and app sign-in. Only DD and above can lift it.
 
@@ -744,16 +751,25 @@ who did what, kept forever.
 
 ## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)
 
-- **Kinds of club:** district, university and school. School clubs have no upper age limit. Anyone can pick any of them at sign-up,
+- **Kinds of club:** district, university and school. Anyone can pick any of them at sign-up,
   whatever they chose under "I am a" and whatever their email. Joining a student club makes them that kind of student. A
   university club asks for faculty and year.
+- **School clubs are for students up to age 18** (founder, later on 27 Dec 2026, replacing "no age limit"). From the 19th
+  birthday the choice is disabled in the app, and the server refuses joining, suggesting a school and a District Director's move
+  into one. Someone who turns 19 in a school club, or while waiting for one, stays until they change club themselves.
 - **Minimum age 13**, to match both stores' rating: a younger birthday is refused at sign-up. Existing accounts are kept.
 - **School clubs** are created in the portal with the school's name, one per school in a district. When a school isn't listed,
   the student types its name and it waits under Chapters, Suggested schools, for the District Director and the national team:
   create the club, match it to an existing one, or dismiss it. Everyone waiting joins the club and is told.
 - **Independent Volunteers** have no club and can join any project. They and students waiting for a school club see every project.
-  They can follow a university. Gem claims, recommendation letters and Volunteer of the Month still need a club, because its
-  leaders check them.
+  They can follow a university.
+- A suggested school stays in the portal until the team decides, whether its student leaves or not (founder, 27 Dec 2026). It is
+  also listed in Chapters under Schools.
+- **Every feature is open without a club** (founder, later on 27 Dec 2026, replacing "gem claims and letters need a club"). The
+  head office (national team and super admins) checks their gem claims (portal Gems, "Volunteers without a club") and letters
+  (portal Recommendation letters), and is told of new ones. `clubId` is null on these. The certificate needs no club. They can be
+  on a national project's committee. Only what belongs to a club or a district stays there: Volunteer of the Month, Exco and
+  board positions, club messages and the club leaderboard.
 - **Changing club** is in the app (Profile, Change club), at any time, between any clubs, at once and without approval. This
   replaces "club changes are made in the portal" (21 Dec 2026). Marks, gems, history, project roles and RSVPs stay. Both clubs'
   leaders are told. The District Director's own move in the portal is unchanged and still cancels upcoming RSVPs.
@@ -766,6 +782,17 @@ who did what, kept forever.
 - Apps before this version don't list school clubs (`GET /clubs` returns them only for `type=SCHOOL`).
 - Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
   portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
+
+## External participants (founder, 27 Dec 2026)
+
+- On a project published by a club, everyone from another club (university, district or school) or without a club is an
+  **external participant**, both when they say they're coming and when they check in.
+- The project's Volunteers tab shows where Volunteers come from (own club, external, and the external ones by club), a filter,
+  and an External label by each name. The label is also in the report's attendance table. Portal only.
+- Someone's club is the one they were in at check-in, or at the start if they never checked in, read from their membership
+  history. Changing club later doesn't change past projects.
+- A national project has no publishing club, so nobody is external: the same summary lists every club.
+- Code: `participationService.ts` (`clubAt`), portal `where-from.tsx`. Test: `participation.db.test.ts`.
 
 ## How changes are made
 

@@ -5,6 +5,7 @@ import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { deleteOwnAccount } from '../../services/userService';
+import { currentTerm } from '../../services/positionService';
 import { describeDb, resetDatabase } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -143,6 +144,28 @@ describeDb('Volunteer Feed (database)', () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { id: ruwan.id } });
     const all = JSON.stringify([await feed(me), prof, search]);
     for (const secret of [user.email!, user.phone!, '1998', 'SECRETCODE', 'birthday']) expect(all).not.toContain(secret);
+  });
+
+  it('shows the Exco and board titles held now, Exco first', async () => {
+    await project('Beach Cleanup', 2, [me, ruwan]);
+    const term = currentTerm();
+    const base = { clubId, userId: ruwan.id, appointedById: leadId };
+    await prisma.clubPosition.createMany({
+      data: [
+        { ...base, term, kind: 'BOARD', title: 'Director of Media' },
+        { ...base, term, kind: 'EXCO', title: 'Secretary' },
+        { ...base, term, kind: 'EXCO', title: 'Treasurer', status: 'SUSPENDED' },
+        { ...base, term, kind: 'EXCO', title: 'President', status: 'REMOVED' },
+        { ...base, term: term - 1, kind: 'EXCO', title: 'Assistant Secretary' },
+        { ...base, term: term + 1, kind: 'EXCO', title: 'Vice President' },
+      ],
+    });
+    const club = { clubName: 'Colombo District Club', term };
+    expect((await profile(me, ruwan.id).expect(200)).body.titles).toEqual([
+      { title: 'Secretary', kind: 'EXCO', ...club },
+      { title: 'Director of Media', kind: 'BOARD', ...club },
+    ]);
+    expect((await profile(ruwan, me.id).expect(200)).body.titles).toEqual([]);
   });
 
   it('searches by name or project, only among people they have met', async () => {

@@ -59,7 +59,7 @@ describeDb('Public Volunteer profile (database)', () => {
     });
     expect(res.body.projectsTakenPart.map((p: { title: string }) => p.title)).toEqual(['Beach clean-up']);
     expect(res.body.projectRoles).toEqual([expect.objectContaining({ title: 'Project head', projectTitle: 'Mangrove planting' })]);
-    expect(res.body.positions).toEqual([{ title: 'President', clubName: 'Colombo District Club', term: currentTerm(), current: true }]);
+    expect(res.body.positions).toEqual([{ title: 'President', clubName: 'Colombo District Club', kind: 'EXCO', term: currentTerm(), current: true }]);
     const text = JSON.stringify(res.body);
     expect(text).not.toContain('771234567');
     expect(text).not.toContain('2001-05-04');

@@ -495,6 +495,7 @@ export function ProjectDetails() {
             <ProjectVolunteers
               projectId={p.id}
               clubId={p.club?.id ?? null}
+              clubName={p.club?.name ?? null}
               minuteMarks={usesMinuteMarks(p)}
             />
           </TabsContent>

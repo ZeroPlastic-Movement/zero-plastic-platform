@@ -220,4 +220,52 @@ describeDb('RSVP and event day (database)', () => {
     const left = await prisma.rsvp.findMany({ where: { userId: a.id } });
     expect(left.map((r) => r.projectId)).toEqual([past.id]);
   });
+
+  it('marks Volunteers from other clubs as external, by the club they were in on the day', async () => {
+    const start = new Date(Date.now() - 2 * DAY);
+    const p = await project(club.id, start);
+    const longAgo = new Date(Date.now() - 30 * DAY);
+    const since = (id: string, createdAt = longAgo) => prisma.user.update({ where: { id }, data: { createdAt, memberships: { updateMany: { where: {}, data: { joinedAt: longAgo } } } } });
+    const own = await volunteer('own@example.org', club.id);
+    const guest = await volunteer('guest@example.org', other.id);
+    const left = await volunteer('left@example.org', club.id);
+    const came = await volunteer('came@example.org', other.id);
+    const alone = await prisma.user.create({ data: { email: 'alone@example.org', createdAt: longAgo, profile: { create: { name: 'alone' } } } });
+    for (const v of [own, guest, left, came]) await since(v.id);
+    // Both changed club after the project.
+    const changed = new Date(Date.now() - DAY);
+    for (const [v, to] of [[left, other], [came, club]] as const) {
+      await prisma.clubMembership.update({ where: { id: v.membershipId }, data: { status: 'LEFT', endedAt: changed } });
+      await prisma.clubMembership.create({ data: { clubId: to.id, userId: v.id, status: 'ACTIVE', joinedAt: changed } });
+    }
+    // On the list from before their account existed: their first club counts.
+    const imported = await volunteer('imported@example.org', club.id);
+    for (const v of [own, guest, left, came, imported, alone]) await prisma.rsvp.create({ data: { projectId: p.id, userId: v.id, status: 'GOING' } });
+    for (const v of [own, guest, left]) await prisma.attendance.create({ data: { projectId: p.id, userId: v.id, checkedInAt: start } });
+
+    const seen = async (projectId: string) => {
+      const res = await request(app).get(`/portal/projects/${projectId}/volunteers`).set(ddAuth).expect(200);
+      return Object.fromEntries(res.body.volunteers.map((v: { name: string; external: boolean; club: { name: string } | null }) => [v.name, [v.external, v.club?.name ?? null]]));
+    };
+    expect(await seen(p.id)).toEqual({
+      own: [false, 'Colombo North'],
+      guest: [true, 'Colombo South'],
+      left: [false, 'Colombo North'],
+      came: [true, 'Colombo South'],
+      imported: [false, 'Colombo North'],
+      alone: [true, null],
+    });
+
+    // Before the start, today's club counts.
+    const next = await project(club.id, new Date(Date.now() + 3 * DAY));
+    for (const v of [left, came]) await prisma.rsvp.create({ data: { projectId: next.id, userId: v.id, status: 'GOING' } });
+    expect(await seen(next.id)).toEqual({ left: [true, 'Colombo South'], came: [false, 'Colombo North'] });
+
+    // Nobody is external on a national project.
+    const national = await prisma.project.create({
+      data: { clubId: null, isNational: true, status: 'APPROVED', title: 'National', format: 'IN_PERSON', startAt: start, durationMinutes: 60, createdById: p.createdById, districts: { create: [{ districtId: (await prisma.district.findFirstOrThrow()).id }] } },
+    });
+    await prisma.rsvp.create({ data: { projectId: national.id, userId: guest.id, status: 'GOING' } });
+    expect(await seen(national.id)).toEqual({ guest: [false, 'Colombo South'] });
+  });
 });

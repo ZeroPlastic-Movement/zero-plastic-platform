@@ -55,7 +55,7 @@ type PublicProfile = {
     level: string;
     certificate: boolean;
   };
-  positions: { title: string; clubName: string; term: number; current: boolean }[];
+  positions: { title: string; clubName: string; kind?: "EXCO" | "BOARD"; term: number; current: boolean }[];
   projectRoles: { title: string; projectTitle: string; date: string | null; clubName: string }[];
   projectsTakenPart: { title: string | null; date: string | null; clubName: string; hours: number; points: number }[];
   awards: { title: string; month: string; district: string }[];
@@ -145,6 +145,9 @@ export function VolunteerProfile() {
 
 function ProfileBody({ p }: { p: PublicProfile }) {
   const [copied, setCopied] = useState(false);
+  // Titles held now are on the title card; the Positions list keeps the other terms.
+  const titles = p.positions.filter((r) => r.current);
+  const otherTerms = p.positions.filter((r) => !r.current);
   const share = async () => {
     const text = `${p.name}, a Volunteer with the Zero Plastic Movement`;
     if (navigator.share) {
@@ -177,7 +180,7 @@ function ProfileBody({ p }: { p: PublicProfile }) {
             {p.verified ? <VerifiedTick size={32} /> : null}
           </div>
           <h1 className="mt-3 text-heading-lg text-contrast">{p.name}</h1>
-          <p className="text-body-md text-muted-foreground">{p.title}</p>
+          {titles.length ? null : <p className="text-body-md text-muted-foreground">{p.title}</p>}
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             <Badge data-tone="navy">{p.stats.level}</Badge>
             {p.verified ? <Badge data-tone="brand">Verified Volunteer</Badge> : null}
@@ -189,6 +192,7 @@ function ProfileBody({ p }: { p: PublicProfile }) {
               </Badge>
             ) : null}
           </div>
+          {titles.length ? <TitleCard titles={titles} /> : null}
           {p.bio ? <p className="mt-4 max-w-xl whitespace-pre-line text-body-md">{p.bio}</p> : null}
           <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1 text-body-sm text-muted-foreground">
             {p.email ? (
@@ -265,16 +269,16 @@ function ProfileBody({ p }: { p: PublicProfile }) {
         </Section>
       ) : null}
 
-      {p.positions.length ? (
+      {otherTerms.length ? (
         <Section title="Positions">
           <ul className="divide-y">
-            {p.positions.map((r, i) => (
+            {otherTerms.map((r, i) => (
               <li key={i} className="flex items-start justify-between gap-3 py-2.5">
                 <div>
                   <p className="text-body-md-strong text-contrast">{r.title}</p>
                   <p className="text-body-sm text-muted-foreground">{r.clubName}</p>
                 </div>
-                <Badge data-tone={r.current ? "brand" : "muted"}>{r.current ? `${r.term} · now` : r.term}</Badge>
+                <Badge data-tone="muted">{r.term}</Badge>
               </li>
             ))}
           </ul>
@@ -343,6 +347,28 @@ function ProfileBody({ p }: { p: PublicProfile }) {
         </Button>
       </section>
     </>
+  );
+}
+
+/** Exco and board titles held now. */
+function TitleCard({ titles }: { titles: PublicProfile["positions"] }) {
+  return (
+    <ul className="mt-4 w-full max-w-md divide-y divide-white/20 rounded-lg bg-sidebar px-4 text-left" aria-label="Exco and board titles">
+      {titles.map((t, i) => (
+        <li key={i} className="flex items-center gap-3.5 py-4">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <AwardIcon className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-heading-md break-words text-white">{t.title}</p>
+            <p className="mt-0.5 text-body-md text-white">{t.clubName}</p>
+            <p className="mt-0.5 text-body-sm font-semibold text-sidebar-primary">
+              {t.kind === "BOARD" ? "Board" : t.kind === "EXCO" ? "Exco" : "Term"} {t.term}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -2,18 +2,20 @@ import PDFDocument from 'pdfkit';
 import { Prisma, RecommendationLetter } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
+import { PortalAccess, requireClubOrHeadOffice, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { addedTotals, hoursText, sinceDate } from './pointsService';
 import { oldAppItems } from './oldAppService';
 import { gemTotals } from './gemService';
 import { awardEligibility } from './gemActivityService';
 import { getSetting } from './settingsService';
-import { notifyClubLeaders, notifyVolunteers } from './notificationService';
+import { noClubStateOf } from './noClub';
+import { notifyClubLeaders, notifyHeadOffice, notifyVolunteers } from './notificationService';
 import { requireVerifiedStudent, studentVerificationNeeded } from './studentVerificationService';
 
 // Recommendation letters. A Volunteer who meets the rules (compulsory gem activities done, enough
-// volunteer points and projects) asks; a leader of their chapter checks it and approves; the system
+// volunteer points and projects) asks; a leader of their chapter checks it and approves (the head
+// office for a Volunteer without a club, founder 27 Dec 2026); the system
 // writes the letter from verified contributions only (added points, attended projects, committee
 // roles, Exco/board positions, approved gems), frozen at approval.
 
@@ -79,7 +81,7 @@ export async function letterRules(userId: string) {
   return { canAsk: missing.length === 0, minPoints, minProjects, missing };
 }
 
-function letterView(l: RecommendationLetter & { club?: { name: string } }) {
+function letterView(l: RecommendationLetter & { club?: { name: string } | null }) {
   return {
     id: l.id,
     number: l.number,
@@ -118,21 +120,22 @@ export async function myLetters(userId: string) {
 
 export async function requestLetter(userId: string, input: { purpose: string; addressedTo?: string; note?: string }) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, include: { club: true } });
-  if (!membership) throw new ForbiddenError('Join a chapter first.');
+  if (!membership && !(await noClubStateOf(userId))) throw new ForbiddenError('Join a chapter first.');
   await requireVerifiedStudent(userId, 'ask for a recommendation letter');
   const rules = await letterRules(userId);
   if (!rules.canAsk) throw new ForbiddenError(`Not yet: you still need ${rules.missing.join(', ')}.`);
   if (await prisma.recommendationLetter.findFirst({ where: { userId, status: 'WAITING' } })) throw new ConflictError('You already have a letter waiting.');
   const letter = await prisma.recommendationLetter.create({
-    data: { userId, clubId: membership.clubId, purpose: input.purpose.trim(), addressedTo: input.addressedTo?.trim() || null, note: input.note?.trim() || null },
+    data: { userId, clubId: membership?.clubId ?? null, purpose: input.purpose.trim(), addressedTo: input.addressedTo?.trim() || null, note: input.note?.trim() || null },
     include: { club: { select: { name: true } } },
   });
   const name = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A Volunteer';
-  await notifyClubLeaders(membership.clubId, 'LETTER_REQUEST', {
+  const alert = {
     title: 'Recommendation letter request',
     body: `${name} asks for a letter: ${letter.purpose}`,
     link: `/letters/?id=${letter.id}`,
-  });
+  };
+  await (membership ? notifyClubLeaders(membership.clubId, 'LETTER_REQUEST', alert) : notifyHeadOffice('LETTER_REQUEST', alert));
   return letterView(letter);
 }
 
@@ -145,8 +148,9 @@ export async function myLetterPdf(userId: string, letterId: string) {
 
 // ---------- portal ----------
 
-/** Only the chapter's own leaders (Coordinator, President) or the super admin sign letters. */
-function canSign(access: PortalAccess, clubId: string) {
+/** Only the chapter's own leaders (Coordinator, President) or the super admin sign letters; the national team too without a club. */
+function canSign(access: PortalAccess, clubId: string | null) {
+  if (!clubId) return access.national;
   return access.superAdmin || access.clubIds.includes(clubId);
 }
 
@@ -154,7 +158,7 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
   const clubIds = query.clubId ? [query.clubId] : access.national ? undefined : access.clubIds;
   if (query.clubId) await requireManagedClub(access, query.clubId);
   const rows = await prisma.recommendationLetter.findMany({
-    where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.clubs && !query.clubId ? { club: clubSideWhere(query.clubs) } : {}), ...(query.status ? { status: query.status } : {}) },
+    where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.clubs && !query.clubId ? (query.clubs === 'active' ? { OR: [{ clubId: null }, { club: clubSideWhere(query.clubs) }] } : { club: clubSideWhere(query.clubs) }) : {}), ...(query.status ? { status: query.status } : {}) },
     include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
     take: 200,
@@ -173,14 +177,14 @@ export async function listLetters(access: PortalAccess, query: { clubId?: string
 async function loadForReview(access: PortalAccess, letterId: string) {
   const l = await prisma.recommendationLetter.findUnique({ where: { id: letterId } });
   if (!l) throw new NotFoundError('Letter not found.');
-  await requireManagedClub(access, l.clubId);
+  await requireClubOrHeadOffice(access, l.clubId);
   return l;
 }
 
 /** The letter page: the request plus what the letter would say. */
 export async function getLetter(access: PortalAccess, letterId: string) {
   const l = await loadForReview(access, letterId);
-  const club = await prisma.club.findUniqueOrThrow({ where: { id: l.clubId }, select: { name: true } });
+  const club = l.clubId ? await prisma.club.findUnique({ where: { id: l.clubId }, select: { name: true } }) : null;
   return {
     ...letterView({ ...l, club }),
     clubId: l.clubId,
@@ -190,8 +194,12 @@ export async function getLetter(access: PortalAccess, letterId: string) {
   };
 }
 
-async function signer(access: PortalAccess, clubId: string) {
+async function signer(access: PortalAccess, clubId: string | null) {
   const user = await prisma.portalUser.findUniqueOrThrow({ where: { id: access.portalUserId }, include: { roles: true } });
+  if (!clubId) {
+    const national = user.roles.find((r) => r.scope === 'NATIONAL');
+    return { name: user.name, title: `${national?.title || (user.isSuperAdmin ? 'Founder' : 'National team')}, Zero Plastic Movement` };
+  }
   const club = await prisma.club.findUniqueOrThrow({ where: { id: clubId }, select: { name: true } });
   const role = user.roles.find((r) => r.scope === 'CLUB' && r.scopeId === clubId);
   const title = role?.title || (role?.isCoordinator ? 'Coordinator' : role?.isAdvisor ? 'Advisor' : role ? 'President' : user.isSuperAdmin ? 'Founder' : 'Chapter leader');
@@ -248,7 +256,7 @@ export async function portalLetterPdf(access: PortalAccess, letterId: string) {
 // ---------- PDF ----------
 
 async function letterPdf(l: RecommendationLetter): Promise<{ filename: string; pdf: Buffer }> {
-  if (l.status !== 'APPROVED' || !l.facts) throw new ConflictError('The letter is ready once a chapter leader approves it.');
+  if (l.status !== 'APPROVED' || !l.facts) throw new ConflictError('The letter is ready once it is approved.');
   const f = l.facts as unknown as LetterFacts;
   const doc = new PDFDocument({ size: 'A4', margin: 64, info: { Title: `Recommendation letter ${l.number}`, Author: 'Zero Plastic Movement' } });
   const chunks: Buffer[] = [];
@@ -281,7 +289,7 @@ async function letterPdf(l: RecommendationLetter): Promise<{ filename: string; p
     for (const p of f.positions.slice(0, 6)) doc.text(`•  ${p.title}, ${p.chapter} (${p.term})`, { indent: 12 });
   }
   if (f.gems > 0) {
-    doc.moveDown().text(`${f.name} has also earned ${f.gems} gems for good deeds for the environment, checked by chapter leaders.`, { align: 'justify' });
+    doc.moveDown().text(`${f.name} has also earned ${f.gems} gems for good deeds for the environment, checked by ${l.clubId ? 'chapter leaders' : 'our team'}.`, { align: 'justify' });
   }
   if (l.leaderNote) doc.moveDown().text(l.leaderNote, { align: 'justify' });
   doc.moveDown().text(`We recommend ${f.name} ${l.purpose ? `for ${l.purpose}` : 'without reservation'}.`, { align: 'justify' });

@@ -1,15 +1,17 @@
 import { GemClaim, GemRejectReason, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, requireManagedClub } from './portalAccess';
+import { PortalAccess, requireClubOrHeadOffice, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { notifyClubLeaders, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
+import { TAKES_PART_WITHOUT_CLUB, noClubStateOf } from './noClub';
+import { notifyClubLeaders, notifyHeadOffice, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
 import { rewardInviter } from './inviteService';
 import { awardEligibility, competitionAwards, giveWelcomeBonus, welcomeBonus } from './gemActivityService';
 
 // Gems / Kindness Quest (plan build step 6; volunteer journey 7, chapter leader journey 8,
 // Volunteer profile Gems tab). Volunteers claim, chapter leaders review one by one, DDs only view.
+// The head office reviews claims of Volunteers without a club (founder, 27 Dec 2026): their clubId is null.
 
 export const MAX_GEMS = 5;
 export const MAX_PHOTOS = 10;
@@ -139,8 +141,8 @@ export interface ClaimInput {
 
 export async function submitClaim(userId: string, input: ClaimInput, now = new Date()) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
-  if (!membership || membership.status === 'PENDING') throw new ForbiddenError('Join a chapter before you claim gems.');
-  if (membership.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
+  if (membership ? membership.status === 'PENDING' : !(await noClubStateOf(userId))) throw new ForbiddenError('Join a chapter before you claim gems.');
+  if (membership?.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
   const happenedOn = new Date(input.happenedOn);
   if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future.');
   if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos.`);
@@ -162,7 +164,7 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
   const claim = await prisma.gemClaim.create({
     data: {
       userId,
-      clubId: membership.clubId,
+      clubId: membership?.clubId ?? null,
       activityId: activity?.id ?? null,
       title: input.title.trim(),
       description: input.description.trim(),
@@ -176,29 +178,31 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
     include: claimInclude,
   });
   const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
-  await notifyClubLeaders(membership.clubId, 'GEM_CLAIM_NEW', {
+  const alert = {
     title: 'New gem claim',
     body: `${who}: ${claim.title}`,
     link: `/gems/review/?id=${claim.id}`,
-  });
+  };
+  await (membership ? notifyClubLeaders(membership.clubId, 'GEM_CLAIM_NEW', alert) : notifyHeadOffice('GEM_CLAIM_NEW', alert));
   return claimView(claim);
 }
 
 // ---------- portal ----------
 
-/** Only the chapter's own leaders review claims; District Directors and the national team only view. */
-function reviewer(access: PortalAccess, clubId: string) {
+/** Only the chapter's own leaders review claims; District Directors and the national team only view. Without a club, the national team reviews. */
+function reviewer(access: PortalAccess, clubId: string | null) {
+  if (!clubId) return access.national;
   return access.clubIds.includes(clubId) || access.superAdmin;
 }
 
-function requireReviewer(access: PortalAccess, clubId: string) {
+function requireReviewer(access: PortalAccess, clubId: string | null) {
   if (!reviewer(access, clubId)) throw new ForbiddenError('Only the chapter’s leaders can review gem claims.');
 }
 
 async function loadClaim(access: PortalAccess, claimId: string) {
   const claim = await prisma.gemClaim.findUnique({ where: { id: claimId }, include: claimInclude });
   if (!claim) throw new NotFoundError('Claim not found.');
-  await requireManagedClub(access, claim.clubId);
+  await requireClubOrHeadOffice(access, claim.clubId);
   return claim;
 }
 
@@ -206,18 +210,16 @@ function volunteerName(u: { email: string | null; profile: { name: string | null
   return u.profile?.name ?? u.email ?? 'Volunteer';
 }
 
-/** Gems page: metrics, activity bar, claims waiting and the table of gem holders. */
+/** Gems page: metrics, activity bar, claims waiting and the table of gem holders. `clubId` null: Volunteers without a club. */
 export async function clubGems(
   access: PortalAccess,
-  clubId: string,
+  clubId: string | null,
   query: { q?: string; activity?: GemActivity; page: number; pageSize: number },
   now = new Date(),
 ) {
-  const club = await requireManagedClub(access, clubId);
-  const members = await prisma.clubMembership.findMany({
-    where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-    include: { user: { select: { id: true, email: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
-  });
+  await requireClubOrHeadOffice(access, clubId);
+  const club = clubId ? await requireManagedClub(access, clubId) : null;
+  const members = clubId ? await clubVolunteers(clubId) : await volunteersWithoutClub();
   const userIds = members.map((m) => m.userId);
   const [totals, claimStats, lastClaims, approved, waiting] = await Promise.all([
     gemTotals(userIds, { earnedOnly: true }),
@@ -259,7 +261,7 @@ export async function clubGems(
     .sort((a, b) => b.gems - a.gems || a.name.localeCompare(b.name));
 
   return {
-    club: { id: club.id, name: club.name, districtId: club.districtId },
+    club: club && { id: club.id, name: club.name, districtId: club.districtId },
     canReview: reviewer(access, clubId),
     metrics: {
       totalGems: rows.reduce((s, r) => s + r.gems, 0),
@@ -284,12 +286,29 @@ export async function clubGems(
   };
 }
 
+const holderSelect = { id: true, email: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } satisfies Prisma.UserSelect;
+
+function clubVolunteers(clubId: string) {
+  return prisma.clubMembership.findMany({
+    where: { clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+    select: { id: true, userId: true, status: true, user: { select: holderSelect } },
+  });
+}
+
+async function volunteersWithoutClub() {
+  const users = await prisma.user.findMany({
+    where: { deletedAt: null, profile: TAKES_PART_WITHOUT_CLUB, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED'] } } } },
+    select: holderSelect,
+  });
+  return users.map((user) => ({ id: null, userId: user.id, status: null, user }));
+}
+
 /** Review claim page (or a claim opened from a Volunteer profile). */
 export async function getClaim(access: PortalAccess, claimId: string, now = new Date()) {
   const claim = await loadClaim(access, claimId);
   const [user, membership, totals, edits, next, earlier] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: claim.userId }, select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } }),
-    prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }),
+    claim.clubId ? prisma.clubMembership.findFirst({ where: { userId: claim.userId, clubId: claim.clubId }, orderBy: { requestedAt: 'desc' }, select: { id: true, status: true } }) : null,
     gemTotals([claim.userId], { earnedOnly: true }),
     prisma.gemEdit.findMany({ where: { claimId }, orderBy: { createdAt: 'desc' } }),
     prisma.gemClaim.findFirst({ where: { clubId: claim.clubId, status: 'WAITING', id: { not: claim.id } }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
@@ -432,7 +451,7 @@ export async function volunteerGems(access: PortalAccess, clubId: string, member
     activity: gemActivity(last, now),
     claims: claims.map((c) => ({
       ...claimView(c),
-      clubName: c.club.name,
+      clubName: c.club?.name ?? 'Without a club',
       // Claims from another chapter show, but only that chapter's leaders can act on them.
       canReview: reviewer(access, c.clubId) && c.status === 'WAITING',
       canEditGems: reviewer(access, c.clubId) && c.status === 'APPROVED',
