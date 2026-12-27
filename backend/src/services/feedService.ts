@@ -4,6 +4,7 @@ import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { verifiedIds } from '../utils/verified';
 import { PortalAccess, requireCoordinatorClub } from './portalAccess';
+import { currentTitles } from './positionService';
 import { LEVELS, addedTotals, levelFor } from './pointsService';
 import { notifyVolunteers } from './notificationService';
 import { send as sendToFounder } from './founderInboxService';
@@ -381,9 +382,13 @@ export async function personProfile(userId: string, personId: string, now = new 
   const theirs = [...(await partsOf(personId, now)).values()].filter((p) => p.ended || shared.has(p.key));
   const latest = person.shared[0];
   const day = recentDay(latest, now);
-  const sent = await prisma.feedThanks.findUnique({ where: { fromId_toId_about: { fromId: userId, toId: personId, about: latest.key } } });
+  const [sent, titles] = await Promise.all([
+    prisma.feedThanks.findUnique({ where: { fromId_toId_about: { fromId: userId, toId: personId, about: latest.key } } }),
+    currentTitles(personId),
+  ]);
   return {
     ...card,
+    titles,
     metAt: person.shared.length,
     committeeWithYou: person.committeeWithYou,
     projectCount: theirs.length,
