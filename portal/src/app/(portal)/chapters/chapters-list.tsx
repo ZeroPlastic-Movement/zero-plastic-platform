@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRightIcon, PlusIcon, SchoolIcon, SearchIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  PlusIcon,
+  SchoolIcon,
+  SearchIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ChapterStatusBadge } from "@/components/chapter-badges";
 import { FormError } from "@/components/form-error";
@@ -139,6 +144,18 @@ export function ChaptersList() {
         (sort === "VOLUNTEERS" ? b.volunteerCount - a.volunteerCount : 0) ||
         a.name.localeCompare(b.name),
     );
+  // Schools students asked for that have no club yet: listed under Schools, and found by search.
+  const asked =
+    tab === "DEACTIVATED"
+      ? []
+      : schools.filter(
+          (s) => districtId === ALL || s.district.id === districtId,
+        );
+  const askedRows = asked.filter(
+    (s) =>
+      (kind === "SCHOOL" || (kind === ALL && q)) &&
+      s.name.toLowerCase().includes(q),
+  );
   // Only clubs still in the list count as selected.
   const picked = list.filter((c) => selected.includes(c.id));
   const canTick = admin && tab !== "DEACTIVATED";
@@ -320,7 +337,9 @@ export function ChaptersList() {
               )}
             >
               {k.label} (
-              {inTab.filter((c) => k.key === ALL || c.type === k.key).length})
+              {inTab.filter((c) => k.key === ALL || c.type === k.key).length +
+                (k.key === "SCHOOL" ? asked.length : 0)}
+              )
             </button>
           ))}
         </div>
@@ -426,7 +445,7 @@ export function ChaptersList() {
                   </TableRow>
                 ))
               : null}
-            {clubs && list.length === 0 ? (
+            {clubs && list.length === 0 && askedRows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columns} className="py-16 text-center">
                   <p className="text-heading-sm text-contrast">
@@ -457,6 +476,44 @@ export function ChaptersList() {
                 </TableCell>
               </TableRow>
             ) : null}
+            {askedRows.map((s) => (
+              <TableRow key={s.id}>
+                {canTick ? <TableCell className="pl-6" /> : null}
+                <TableCell
+                  className={cn(
+                    "py-4 whitespace-normal",
+                    canTick ? "" : "pl-6",
+                  )}
+                >
+                  <Link
+                    href="/chapters/schools/"
+                    className="text-body-md-strong text-contrast hover:underline"
+                  >
+                    {s.name}
+                  </Link>
+                  <p className="text-body-sm text-muted-foreground">
+                    Suggested by a student, no club yet
+                  </p>
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {s.district.name}
+                </TableCell>
+                <TableCell className="text-body-md">
+                  {s.studentCount} waiting
+                </TableCell>
+                <TableCell className="text-body-md">–</TableCell>
+                <TableCell className="text-body-md">–</TableCell>
+                <TableCell className="pr-6 text-right">
+                  <Link
+                    href="/chapters/schools/"
+                    className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
+                  >
+                    Review
+                    <ChevronRightIcon className="size-4" />
+                  </Link>
+                </TableCell>
+              </TableRow>
+            ))}
             {list.map((c) => (
               <TableRow key={c.id}>
                 {canTick ? (

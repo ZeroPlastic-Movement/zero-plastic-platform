@@ -97,9 +97,9 @@ export default function SchoolSuggestionsPage() {
       <header>
         <h1 className="text-heading-lg text-contrast">Suggested schools</h1>
         <p className="mt-1 text-body-md text-muted-foreground">
-          Students typed these names because their school has no club yet. Create
-          the club and everyone waiting joins it. They can already take part in
-          projects.
+          Students typed these names because their school has no club yet.
+          Create the club and everyone waiting joins it. A school stays here
+          until you decide, even if the student leaves.
         </p>
       </header>
 
@@ -149,7 +149,9 @@ export default function SchoolSuggestionsPage() {
                 <TableCell className="max-w-[260px] whitespace-normal">
                   <p className="text-body-md text-contrast">{s.studentCount}</p>
                   <p className="text-body-sm text-muted-foreground">
-                    {s.students.join(", ")}
+                    {s.studentCount === 0
+                      ? "The student who asked has left or chosen another club"
+                      : s.students.join(", ")}
                     {s.studentCount > s.students.length
                       ? ` and ${s.studentCount - s.students.length} more`
                       : ""}

@@ -754,6 +754,8 @@ who did what, kept forever.
   create the club, match it to an existing one, or dismiss it. Everyone waiting joins the club and is told.
 - **Independent Volunteers** have no club and can join any project. They and students waiting for a school club see every project.
   They can follow a university.
+- A suggested school stays in the portal until the team decides, whether its student leaves or not (founder, 27 Dec 2026). It is
+  also listed in Chapters under Schools.
 - **Every feature is open without a club** (founder, later on 27 Dec 2026, replacing "gem claims and letters need a club"). The
   head office (national team and super admins) checks their gem claims (portal Gems, "Volunteers without a club") and letters
   (portal Recommendation letters), and is told of new ones. `clubId` is null on these. The certificate needs no club. They can be

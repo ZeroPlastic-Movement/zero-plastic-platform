@@ -185,6 +185,23 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     expect((await request(app).post('/clubs/me/independent').set(v.auth).expect(200)).body).toMatchObject({ state: 'INDEPENDENT', current: null });
   });
 
+  it('a suggested school stays in the portal after its student deletes the account or picks another club', async () => {
+    const gone = await volunteer('gone', 'SCHOOL_STUDENT');
+    const moved = await volunteer('moved', 'SCHOOL_STUDENT');
+    await suggest(gone.auth, 'Royal College').expect(201);
+    await suggest(moved.auth, 'Trinity College').expect(201);
+    await request(app).delete('/users/me').set(gone.auth).expect(204);
+    await request(app).post(`/clubs/${districtClub}/join`).set(moved.auth).send({}).expect(201);
+    const list = await waiting(director);
+    expect(list.map((s: { name: string; studentCount: number }) => [s.name, s.studentCount]).sort()).toEqual([['Royal College', 0], ['Trinity College', 0]]);
+    // Its club can still be created, and the next student finds it.
+    const royal = list.find((s: { name: string }) => s.name === 'Royal College').id;
+    const made = await request(app).post(`/portal/school-suggestions/${royal}/create-club`).set(director).send({ name: 'Royal College', districtId: colombo }).expect(201);
+    expect(made.body.joined).toBe(0);
+    const next = await volunteer('next', 'SCHOOL_STUDENT');
+    expect((await suggest(next.auth, 'royal college').expect(201)).body.status).toBe('ACTIVE');
+  });
+
   it('independent Volunteers claim gems and get letters, checked by the head office', async () => {
     const v = await volunteer('solo', 'PROFESSIONAL');
     const claim = { title: 'Sorted recycling', description: 'With my neighbours', happenedOn: '2026-01-10', photoUrls: ['https://media.example.org/a.jpg'] };
