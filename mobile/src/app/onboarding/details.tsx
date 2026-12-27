@@ -71,7 +71,8 @@ export default function Details() {
     };
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const tops = useRef<Partial<Record<Required, number>>>({});
+  const top = useRef<ComponentRef<typeof View>>(null);
+  const places = useRef<Partial<Record<Required, ComponentRef<typeof View> | null>>>({});
   const nameBox = useRef<ComponentRef<typeof TextInput>>(null);
   const phoneBox = useRef<ComponentRef<typeof TextInput>>(null);
   const birthdayBox = useRef<{ focus: () => void }>(null);
@@ -79,8 +80,9 @@ export default function Details() {
 
   const part = (field: Required, children: ReactNode) => (
     <View
-      onLayout={(e) => {
-        tops.current[field] = e.nativeEvent.layout.y;
+      collapsable={false}
+      ref={(el) => {
+        places.current[field] = el;
       }}
     >
       {children}
@@ -93,7 +95,7 @@ export default function Details() {
     const first = missing[0];
     // Once the red messages are on the screen, because they move the fields below them.
     setTimeout(() => {
-      scroll.current?.scrollTo({ y: Math.max(0, (tops.current[first] ?? 0) - space(4)), animated: true });
+      top.current?.measureInWindow((_x, start) => places.current[first]?.measureInWindow((_x2, y) => scroll.current?.scrollTo({ y: Math.max(0, y - start - space(4)), animated: true })));
       if (first === 'type') Keyboard.dismiss();
       else ({ name: nameBox, phone: phoneBox, birthday: birthdayBox, company: companyBox })[first].current?.focus();
     }, 80);
@@ -134,6 +136,7 @@ export default function Details() {
 
   return (
     <Screen scrollRef={scroll}>
+      <View ref={top} collapsable={false} />
       <TopBar title="Your details" onBack={() => setLeaving(true)} />
       <Txt>Please fill in every field. Only the ones marked “Optional” can be left empty.</Txt>
       <Pressable
