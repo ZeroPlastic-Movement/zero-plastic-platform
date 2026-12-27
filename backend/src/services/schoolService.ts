@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { isTooOldForSchool } from '../utils/age';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { leaveClub } from './changeClub';
@@ -12,6 +13,12 @@ import { PortalAccess, isDistrictLevel } from './portalAccess';
 type Tx = Prisma.TransactionClient;
 
 const STUDENT_PROFILE = { independentAt: null, volunteerType: 'SCHOOL_STUDENT', companyName: null, interestClubId: null } as const;
+
+/** Someone over 18 has left school. Volunteers already in a school club, or waiting for one, are left as they are. */
+export async function requireSchoolAge(userId: string) {
+  const p = await prisma.profile.findUnique({ where: { userId }, select: { birthday: true } });
+  if (isTooOldForSchool(p?.birthday, new Date())) throw new BadRequestError('School clubs are for students up to age 18. Please pick another kind of club.');
+}
 
 /** "St. Mary's College Club" and "st marys college" are the same school. */
 export function schoolKey(name: string): string {

@@ -742,9 +742,12 @@ who did what, kept forever.
 
 ## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)
 
-- **Kinds of club:** district, university and school. School clubs have no upper age limit. Anyone can pick any of them at sign-up,
+- **Kinds of club:** district, university and school. Anyone can pick any of them at sign-up,
   whatever they chose under "I am a" and whatever their email. Joining a student club makes them that kind of student. A
   university club asks for faculty and year.
+- **School clubs are for students up to age 18** (founder, later on 27 Dec 2026, replacing "no age limit"). From the 19th
+  birthday the choice is disabled in the app, and the server refuses joining, suggesting a school and a District Director's move
+  into one. Someone who turns 19 in a school club, or while waiting for one, stays until they change club themselves.
 - **Minimum age 13**, to match both stores' rating: a younger birthday is refused at sign-up. Existing accounts are kept.
 - **School clubs** are created in the portal with the school's name, one per school in a district. When a school isn't listed,
   the student types its name and it waits under Chapters, Suggested schools, for the District Director and the national team:

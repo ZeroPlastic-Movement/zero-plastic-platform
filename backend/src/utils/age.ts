@@ -2,6 +2,7 @@
 const SL_OFFSET = 5.5 * 60 * 60 * 1000;
 const ADULT_AGE = 18;
 const MINIMUM_AGE = 13;
+const SCHOOL_MAX_AGE = 18;
 
 function ageOn(birthday: Date, now: Date) {
   const today = new Date(now.getTime() + SL_OFFSET);
@@ -13,6 +14,11 @@ function ageOn(birthday: Date, now: Date) {
 /** The app is for people aged 13 and over, as in both stores' age rating. */
 export function isTooYoung(birthday: Date, now: Date) {
   return ageOn(birthday, now) < MINIMUM_AGE;
+}
+
+/** School clubs are for students up to age 18: closed from the 19th birthday. An unknown age is let in. */
+export function isTooOldForSchool(birthday: Date | null | undefined, now: Date) {
+  return !!birthday && ageOn(birthday, now) > SCHOOL_MAX_AGE;
 }
 
 /** False when there is no birthday: callers decide what an unknown age means. */
