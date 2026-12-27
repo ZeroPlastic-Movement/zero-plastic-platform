@@ -43,6 +43,13 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const suspended = club?.state === 'SUSPENDED';
   const profile = me?.profile;
+  // A verified student profile also makes a Volunteer verified, so the banner says so.
+  const studentHint =
+    club?.current?.clubType !== 'UNIVERSITY' || !verify.data?.required
+      ? ''
+      : verify.data.status === 'WAITING'
+        ? ' You’re also verified as soon as your leaders approve your student ID.'
+        : ' Or verify your student profile below.';
   const cancelRequest = async () => {
     await api('/clubs/me/request', { method: 'DELETE' }).catch((e: Error) => toast(e.message, 'error'));
     await reload();
@@ -92,7 +99,7 @@ export default function Profile() {
           <Banner
             tone="warning"
             title="You’re not verified yet"
-            body={`Check in at ${verified.data.checkInsNeeded} projects to become a verified Volunteer. You’ve checked in at ${verified.data.checkIns} so far.`}
+            body={`Check in at ${verified.data.checkInsNeeded} projects to become a verified Volunteer. You’ve checked in at ${verified.data.checkIns} so far.${studentHint}`}
           />
         </View>
       ) : null}
@@ -139,7 +146,7 @@ export default function Profile() {
               ? 'Verified student'
               : verify.data.status === 'WAITING'
                 ? 'Student ID sent, waiting for your leaders'
-                : 'Not verified: needed for your certificate and letters'
+                : 'Verify that you’re a student, for your certificate and letters'
           }
           onPress={() => router.push('/verify-student')}
           right={verify.data.status === 'VERIFIED' ? <Tag label="Verified" tone="brand" /> : undefined}
