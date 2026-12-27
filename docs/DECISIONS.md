@@ -57,6 +57,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   the DD sets or changes it on approval. Test: `pointsSites.db.test.ts`.
 - **Manual points**: Coordinator and above (not President), with a reason, no cap. An award over 100
   waits for DD approval on the Points approvals list. Test: `committee.db.test.ts`.
+- **Manual points without a club** (founder, 27 Dec 2026, "all the features are available for anyone"): the head office (national
+  team and super admins) gives them from Volunteers ("Give points" on the row), with the same project, date and reason. It is
+  above the District Directors, so any amount is added at once. `clubId` is null. Test: `schoolClubs.db.test.ts`.
 - **Deleting manual points** (founder, 25 Dec 2026): super admin only, with a reason, from the Volunteer's points
   history (`POST /portal/bonus-points/:id/delete`). The total, level, certificate (withdrawn under 500), letters and
   leaderboards follow at once and the Volunteer is told. The row stays as `DELETED` and the audit log has who and why.

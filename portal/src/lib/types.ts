@@ -1230,7 +1230,8 @@ export interface BonusAward {
   /** Verified tick on the picture. */
   verified?: boolean;
   phone: string | null;
-  club: { id: string; name: string };
+  /** Null: given by the head office to a Volunteer without a club. */
+  club: { id: string; name: string } | null;
   project: { id: string; title: string | null } | null;
   /** What the points are for. Missing on awards from before 25 Dec 2026. */
   projectName?: string | null;
