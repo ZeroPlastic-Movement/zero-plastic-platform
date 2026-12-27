@@ -4,7 +4,7 @@ import { createContext, useContext, useState } from "react";
 import { MessageSquareIcon, StarIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SECTION_TITLES } from "@/components/report-badges";
-import { VolunteerAvatar } from "@/components/volunteer-badges";
+import { ExternalBadge, VolunteerAvatar } from "@/components/volunteer-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -172,7 +172,13 @@ export function AttendanceTable({
                     />
                     <span className="text-body-md-strong text-contrast">
                       {r.name}
+                      {r.external ? (
+                        <span className="block text-body-sm font-normal text-muted-foreground">
+                          {r.club?.name ?? "No club"}
+                        </span>
+                      ) : null}
                     </span>
+                    {r.external ? <ExternalBadge /> : null}
                   </div>
                 </TableCell>
                 <TableCell>

@@ -781,6 +781,17 @@ who did what, kept forever.
 - Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
   portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
 
+## External participants (founder, 27 Dec 2026)
+
+- On a project published by a club, everyone from another club (university, district or school) or without a club is an
+  **external participant**, both when they say they're coming and when they check in.
+- The project's Volunteers tab shows where Volunteers come from (own club, external, and the external ones by club), a filter,
+  and an External label by each name. The label is also in the report's attendance table. Portal only.
+- Someone's club is the one they were in at check-in, or at the start if they never checked in, read from their membership
+  history. Changing club later doesn't change past projects.
+- A national project has no publishing club, so nobody is external: the same summary lists every club.
+- Code: `participationService.ts` (`clubAt`), portal `where-from.tsx`. Test: `participation.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
