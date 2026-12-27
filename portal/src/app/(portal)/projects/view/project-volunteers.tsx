@@ -5,7 +5,7 @@ import Link from "next/link";
 import { MapPinIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
 import { FormError } from "@/components/form-error";
-import { VolunteerAvatar } from "@/components/volunteer-badges";
+import { ExternalBadge, VolunteerAvatar } from "@/components/volunteer-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { api, errorMessage } from "@/lib/api";
 import { MonitorMap } from "./monitor-map";
+import { WhereFrom } from "./where-from";
 import type {
   AttendanceStatus,
   ProjectVolunteerRow,
@@ -60,13 +61,17 @@ function hours(minutes: number): string {
 export function ProjectVolunteers({
   projectId,
   clubId,
+  clubName,
   minuteMarks = false,
 }: {
   projectId: string;
   clubId: string | null;
+  /** The club that published the project. Null for a national project. */
+  clubName: string | null;
   /** Projects from 25 Dec 2026: 1 mark a minute. */
   minuteMarks?: boolean;
 }) {
+  const [show, setShow] = useState<"all" | "own" | "external">("all");
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [marking, setMarking] = useState<string | null>(null);
@@ -142,6 +147,18 @@ export function ProjectVolunteers({
         ];
 
   const showTimes = live || ended;
+  const external = data.volunteers.filter((v) => v.external);
+  const own = data.volunteers.filter((v) => !v.external);
+  // With nobody external there is nothing to filter, also if the last one drops out while filtered.
+  const filters =
+    clubName && external.length
+      ? ([
+          ["all", "Everyone", data.volunteers],
+          ["own", clubName, own],
+          ["external", "External participants", external],
+        ] as const)
+      : null;
+  const shown = filters?.find(([key]) => key === show)?.[2] ?? data.volunteers;
 
   return (
     <div className="space-y-6">
@@ -176,6 +193,11 @@ export function ProjectVolunteers({
         </div>
       ) : null}
       {(live || ended) && !online ? <MonitorMap data={data} /> : null}
+      <WhereFrom
+        rows={data.volunteers}
+        host={clubName}
+        stage={ended ? "ended" : live ? "live" : "upcoming"}
+      />
       {ended ? (
         <p className="text-body-sm text-muted-foreground">
           Volunteers who forgot to check out are counted until the end time.
@@ -183,6 +205,22 @@ export function ProjectVolunteers({
             ? "Each minute is 1 mark. Marks reach Volunteers once the report is approved."
             : "Hours count in 15-minute steps, and points (10 per hour) reach Volunteers once the report is approved."}
         </p>
+      ) : null}
+
+      {filters ? (
+        <div className="flex flex-wrap gap-2">
+          {filters.map(([key, label, rows]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={show === key ? "default" : "outline"}
+              aria-pressed={show === key}
+              onClick={() => setShow(key)}
+            >
+              {label} ({rows.length})
+            </Button>
+          ))}
+        </div>
       ) : null}
 
       <div className="overflow-hidden rounded-md border bg-card">
@@ -216,7 +254,7 @@ export function ProjectVolunteers({
                 </TableCell>
               </TableRow>
             ) : null}
-            {data.volunteers.map((v) => {
+            {shown.map((v) => {
               const s = v.status ? STATUS[v.status] : null;
               const a = v.attendance;
               return (
@@ -230,20 +268,27 @@ export function ProjectVolunteers({
                         size={36}
                       />
                       <div className="min-w-0">
-                        {v.membershipId ? (
-                          <Link
-                            href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
-                            className="block truncate text-body-md-strong text-contrast hover:underline"
-                          >
-                            {v.name}
-                          </Link>
-                        ) : (
-                          <span className="block truncate text-body-md-strong text-contrast">
-                            {v.name}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {v.membershipId ? (
+                            <Link
+                              href={`/volunteers/view/?clubId=${clubId}&id=${v.membershipId}`}
+                              className="truncate text-body-md-strong text-contrast hover:underline"
+                            >
+                              {v.name}
+                            </Link>
+                          ) : (
+                            <span className="truncate text-body-md-strong text-contrast">
+                              {v.name}
+                            </span>
+                          )}
+                          {v.external ? <ExternalBadge /> : null}
+                        </div>
                         <p className="text-body-sm text-muted-foreground">
-                          {v.membershipId ? v.email : "From another chapter"}
+                          {v.membershipId && !v.external
+                            ? v.email
+                            : v.club === undefined
+                              ? "From another club"
+                              : (v.club?.name ?? "No club")}
                         </p>
                       </div>
                     </div>

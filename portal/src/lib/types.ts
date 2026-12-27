@@ -385,6 +385,10 @@ export interface ProjectAttendance {
 export interface ProjectVolunteerRow {
   userId: string;
   membershipId: string | null;
+  /** Their club on the day of the project. Null: no club. */
+  club?: { id: string; name: string } | null;
+  /** From another club than the one that published the project, or from none. */
+  external?: boolean;
   name: string;
   email: string | null;
   phone: string | null;
