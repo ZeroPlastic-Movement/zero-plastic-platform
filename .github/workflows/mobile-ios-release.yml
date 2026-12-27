@@ -17,7 +17,7 @@ on:
         required: true
         default: '2.0.0'
       replaces:
-        description: Approved but unreleased version to cancel and replace (optional, e.g. 2.0.0)
+        description: Version waiting for review, or approved but unreleased, to withdraw and replace (optional, e.g. 2.0.0)
         required: false
         default: ''
       release_type:

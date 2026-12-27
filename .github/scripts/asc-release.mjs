@@ -6,7 +6,8 @@
 //   MODE=submit  does "prepare", then sends the version to App Review.
 //   MODE=release publishes an approved version that waits for the developer. Can't be undone. Refuses
 //                while the public list still shows demo projects.
-//   REPLACES     version approved but never released that STORE_VERSION takes over (prepare and submit).
+//   REPLACES     version waiting for review, or approved but never released, that STORE_VERSION takes over
+//                (prepare and submit).
 // Needs: ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID, ASC_APP_ID.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -105,8 +106,8 @@ if (MODE === 'release') {
   process.exit(0);
 }
 
-// Only one unreleased version can exist. An approved one that was never released can be given up for VERSION:
-// cancel its release, then rename it, so its description and screenshots carry over. Only when REPLACES names it.
+// Only one unreleased version can exist. One that waits for review, or was approved but never released, can be
+// given up for VERSION: withdraw it, then rename it, so its description and screenshots carry over. Only when REPLACES names it.
 const REPLACES = process.env.REPLACES || '';
 if (!version && MODE !== 'check' && REPLACES) {
   const old = versions.data.find((v) => v.attributes.versionString === REPLACES);
@@ -115,6 +116,12 @@ if (!version && MODE !== 'check' && REPLACES) {
     const submission = (await asc('GET', `/v1/appStoreVersions/${old.id}/appStoreVersionSubmission`)).data;
     await asc('DELETE', `/v1/appStoreVersionSubmissions/${submission.id}`);
     log(`Cancelled the release of ${REPLACES}`);
+  } else if (old.attributes.appStoreState === 'WAITING_FOR_REVIEW') {
+    // Taken out of the queue. Once Apple has started (IN_REVIEW) it's left alone, and the check below stops here.
+    const waiting = (await asc('GET', `/v1/reviewSubmissions?filter[app]=${APP_ID}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW`)).data;
+    if (waiting.length !== 1) throw new Error(`Expected one submission waiting for review, found ${waiting.length}`);
+    await asc('PATCH', `/v1/reviewSubmissions/${waiting[0].id}`, { data: { type: 'reviewSubmissions', id: waiting[0].id, attributes: { canceled: true } } });
+    log(`Took ${REPLACES} out of review`);
   }
   const editable = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'];
   let state = '';
@@ -203,6 +210,7 @@ const FEED_NOTES = [
   'The Feed tab shows only Volunteers this person has met: both checked in to the same in-person project. This account has met sample Volunteers (names end in "Demo").',
   'User content in the Feed is limited to a profile photo and name. There are no posts, comments or chat; "Say thanks" sends a fixed message.',
   'Report and block: open a person in the Feed > Report this profile > Block them too. Reports go to our national team, who can hide a profile or suspend an account. Unblock: Profile > Feed settings.',
+  'Sign-up with a new account: the choices under "I am a" open after the birthday is entered. Profile > Change club moves an account to another club at once.',
   'Hide yourself: Profile > Feed settings. Volunteers under 18 start hidden. Offensive words in names and bios are refused.',
   'Terms and Privacy policy: on the sign-in screen, before the Feed opens the first time, and in Profile.',
   'Check-in only works at a project location in Sri Lanka during the project, so it cannot be tried remotely.',
