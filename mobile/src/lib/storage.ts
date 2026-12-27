@@ -1,6 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+/** Set once the sign-up step about location has been shown. */
+export const LOCATION_ASKED = 'zp.locationAsked';
+
 // Tokens live in the phone's secure store (Keychain / Keystore). The web preview uses localStorage.
 export const secure = {
   async get(key: string): Promise<string | null> {
