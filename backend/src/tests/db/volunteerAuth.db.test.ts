@@ -292,8 +292,8 @@ describeDb('Volunteer sign-in (database)', () => {
   });
 
   describe('tokens and onboarding details', () => {
-    async function signIn() {
-      mockGoogle.mockResolvedValue({ providerUserId: 'g-7', email: 'd@example.org', emailVerified: true, name: null });
+    async function signIn(email = 'd@example.org') {
+      mockGoogle.mockResolvedValue({ providerUserId: `g-${email}`, email, emailVerified: true, name: null });
       return (await request(app).post('/auth/google').send({ idToken: 't' })).body;
     }
 
@@ -367,6 +367,31 @@ describeDb('Volunteer sign-in (database)', () => {
 
       const me = await request(app).get('/auth/me').set(auth);
       expect(me.status).toBe(200);
+    });
+
+    it('lets under-18s share a parent\'s mobile number, and keeps an adult\'s number to one adult', async () => {
+      const birthday = (age: number) => `${new Date().getUTCFullYear() - age - 1}-06-15`;
+      const signUp = async (email: string, age: number, phone: string) => {
+        const auth = { Authorization: `Bearer ${(await signIn(email)).tokens.accessToken}` };
+        const res = await request(app).post('/users/me/details').set(auth).send({ name: 'Test Person', phone, birthday: birthday(age) });
+        return { auth, status: res.status };
+      };
+      const family = '0771234567';
+      // Children first, then the parent with their own number, then one more child.
+      expect((await signUp('child1@example.org', 13, family)).status).toBe(200);
+      const second = await signUp('child2@example.org', 15, family);
+      expect(second.status).toBe(200);
+      expect((await signUp('parent@example.org', 45, family)).status).toBe(200);
+      expect((await signUp('child3@example.org', 14, family)).status).toBe(200);
+      expect(await prisma.user.count({ where: { phone: '+94771234567' } })).toBe(4);
+
+      // Another adult can't use it, at sign-up or later in the profile.
+      expect((await signUp('other@example.org', 30, family)).status).toBe(409);
+      const adult = await signUp('other@example.org', 30, '0777654321');
+      expect(adult.status).toBe(200);
+      expect((await request(app).patch('/users/me').set(adult.auth).send({ phone: family })).status).toBe(409);
+      // A child can change to a parent's number in the profile.
+      expect((await request(app).patch('/users/me').set(second.auth).send({ phone: '0777654321' })).status).toBe(200);
     });
   });
   describe('delete account from the web page', () => {

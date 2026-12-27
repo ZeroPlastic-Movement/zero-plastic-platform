@@ -117,7 +117,7 @@ describe('updateProfile', () => {
 
   it('updates the mobile number when it is free', async () => {
     mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
-    mockRepo.findUserByPhone.mockResolvedValue(null);
+    mockRepo.isPhoneTaken.mockResolvedValue(false);
     mockRepo.updatePhone.mockResolvedValue({} as never);
 
     await userService.updateProfile('user-1', { phone: '+94771234567' });
@@ -128,7 +128,7 @@ describe('updateProfile', () => {
 
   it('rejects a mobile number used by another account', async () => {
     mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
-    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser, id: 'user-2' } as never);
+    mockRepo.isPhoneTaken.mockResolvedValue(true);
 
     await expect(userService.updateProfile('user-1', { phone: '+94771234567' })).rejects.toBeInstanceOf(
       ConflictError,
@@ -148,7 +148,7 @@ describe('completeDetails', () => {
 
   it('saves the details once and returns the profile', async () => {
     mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: null } as never);
-    mockRepo.findUserByPhone.mockResolvedValue(null);
+    mockRepo.isPhoneTaken.mockResolvedValue(false);
     mockRepo.completeDetails.mockResolvedValue([] as never);
     mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
 
@@ -161,7 +161,7 @@ describe('completeDetails', () => {
   it('can be corrected until the Volunteer has joined a club', async () => {
     mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: new Date() } as never);
     mockRepo.hasJoinedClub.mockResolvedValue(false);
-    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser } as never);
+    mockRepo.isPhoneTaken.mockResolvedValue(false);
     mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
     await userService.completeDetails('user-1', details);
     expect(mockRepo.completeDetails).toHaveBeenCalledWith('user-1', details);
@@ -175,7 +175,7 @@ describe('completeDetails', () => {
 
   it('refuses a mobile number used by someone else', async () => {
     mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: null } as never);
-    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser, id: 'user-2' } as never);
+    mockRepo.isPhoneTaken.mockResolvedValue(true);
     await expect(userService.completeDetails('user-1', details)).rejects.toBeInstanceOf(ConflictError);
   });
 

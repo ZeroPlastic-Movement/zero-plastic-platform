@@ -1,3 +1,4 @@
+import { adultSince, isUnder18 } from '../utils/age';
 import { verifiedMemberships } from '../utils/verified';
 import { Prisma, UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -41,8 +42,18 @@ export async function updateProfile(
   return prisma.profile.update({ where: { userId }, data });
 }
 
-export async function findUserByPhone(phone: string) {
-  return prisma.user.findUnique({ where: { phone } });
+/**
+ * An adult's mobile number belongs to one adult account. Under-18s may share a number: a parent's, or
+ * the one their brothers and sisters use. Without a birthday, someone counts as an adult.
+ */
+export async function isPhoneTaken(phone: string, userId: string, birthday: Date | null | undefined) {
+  const now = new Date();
+  if (isUnder18(birthday, now)) return false;
+  const other = await prisma.user.findFirst({
+    where: { phone, id: { not: userId }, OR: [{ profile: null }, { profile: { birthday: null } }, { profile: { birthday: { lte: adultSince(now) } } }] },
+    select: { id: true },
+  });
+  return !!other;
 }
 
 export async function updatePhone(userId: string, phone: string) {

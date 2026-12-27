@@ -173,8 +173,7 @@ export async function updateProfile(
     await checkInterestClub(userId, rest.interestClubId, rest.volunteerType ?? existing.profile?.volunteerType, !!existing.profile?.independentAt);
   }
   if (phone && phone !== existing.phone) {
-    const taken = await userRepository.findUserByPhone(phone);
-    if (taken && taken.id !== userId) throw new ConflictError('This mobile number is already used by another account.');
+    if (await userRepository.isPhoneTaken(phone, userId, existing.profile?.birthday)) throw new ConflictError('This mobile number is already used by another account.');
     await userRepository.updatePhone(userId, phone);
   }
   if (Object.keys(profileFields).length > 0) {
@@ -218,8 +217,7 @@ export async function completeDetails(
   }
   // Any country; numbers without a country code are read as Sri Lankan by default.
   const phone = normalizePhone(input.phone, input.phoneCountry);
-  const taken = await userRepository.findUserByPhone(phone);
-  if (taken && taken.id !== userId) {
+  if (await userRepository.isPhoneTaken(phone, userId, input.birthday)) {
     throw new ConflictError('This mobile number is already used by another account.');
   }
   const { inviteCode, phoneCountry: _country, skills, interests, ...rest } = input;

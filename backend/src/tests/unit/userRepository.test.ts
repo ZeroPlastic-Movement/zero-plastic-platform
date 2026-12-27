@@ -74,16 +74,18 @@ describe('updateProfile', () => {
   });
 });
 
-describe('updatePhone / findUserByPhone', () => {
-  it('updates and looks up by phone', async () => {
+describe('updatePhone / isPhoneTaken', () => {
+  it('updates the number, and asks about other adults only for an adult', async () => {
     mockPrisma.user.update.mockResolvedValue({});
-    mockPrisma.user.findUnique.mockResolvedValue(null);
+    mockPrisma.user.findFirst.mockResolvedValue({ id: 'user-2' });
 
     await userRepository.updatePhone('user-1', '+94771234567');
-    await userRepository.findUserByPhone('+94771234567');
+    const child = new Date(Date.UTC(new Date().getUTCFullYear() - 15, 0, 1));
+    expect(await userRepository.isPhoneTaken('+94771234567', 'user-1', child)).toBe(false);
+    expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+    expect(await userRepository.isPhoneTaken('+94771234567', 'user-1', null)).toBe(true);
 
     expect(mockPrisma.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { phone: '+94771234567' } });
-    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({ where: { phone: '+94771234567' } });
   });
 });
 
