@@ -1,6 +1,6 @@
 // Shapes returned by the Zero Plastic API (backend/). Only the fields the app uses.
 
-export type VolunteerType = 'UNIVERSITY_STUDENT' | 'PROFESSIONAL' | 'CORPORATE' | 'OTHER';
+export type VolunteerType = 'SCHOOL_STUDENT' | 'UNIVERSITY_STUDENT' | 'PROFESSIONAL' | 'CORPORATE' | 'OTHER';
 
 export type Me = {
   id: string;
@@ -27,14 +27,18 @@ export type Me = {
 export type InterestClub = { id: string; name: string; university: string | null; logoUrl: string | null };
 
 export type ClubState = {
-  state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED';
+  state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED' | 'INDEPENDENT' | 'SCHOOL_REQUESTED';
   current: ClubBrief | null;
   pendingRequest: ClubBrief | null;
+  /** The school they typed, waiting for its club. They can be in another club meanwhile. */
+  schoolRequest?: { name: string } | null;
   lastDecision: (ClubBrief & { reason: string | null; decidedAt: string | null }) | null;
 };
 
 export type ClubBrief = { membershipId: string; clubId: string; clubName: string; clubType: ClubType; status: string };
-export type ClubType = 'DISTRICT' | 'UNIVERSITY';
+export type ClubType = 'DISTRICT' | 'SCHOOL' | 'UNIVERSITY';
+
+export type Positions = { current: { id: string; clubId: string; clubName: string; term: number; title: string; status: string }[] };
 
 export type District = { id: string; name: string };
 

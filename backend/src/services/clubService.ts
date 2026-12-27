@@ -2,6 +2,7 @@ import { ClubType, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { CurrentClub, earlierVerification, leaveClub, tellOldClub } from './changeClub';
 import { noClubState } from './noClub';
 import { notifyClubLeaders } from './notificationService';
 import { findSchoolClub, saveSuggestion } from './schoolService';
@@ -108,8 +109,8 @@ export async function getMyClubState(userId: string) {
     state,
     current: brief(current),
     pendingRequest: brief(pending),
-    // The school a student typed, waiting for its club.
-    schoolRequest: state === 'SCHOOL_REQUESTED' ? { name: profile!.schoolSuggestion!.name } : null,
+    // The school a student typed, waiting for its club. They may be in another club meanwhile.
+    schoolRequest: profile?.schoolSuggestion ? { name: profile.schoolSuggestion.name } : null,
     // Only shown when the volunteer has no current club.
     lastDecision:
       !current && !pending && !without && lastClosed
@@ -179,62 +180,68 @@ export interface JoinInput {
   universityEmail?: string;
 }
 
-/** Shared checks before a Volunteer without a club joins one, suggests a school or goes independent. */
-async function requireNoClub(userId: string, clubId?: string) {
+/**
+ * Shared checks before a Volunteer picks a club, suggests a school or goes independent. Returns the club
+ * they are in now, if any: Volunteers change club themselves, at any time and between any kinds of
+ * club (founder, 27 Dec 2026).
+ */
+async function requireCanChoose(userId: string, clubId?: string): Promise<CurrentClub | null> {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
   if (!user) throw new NotFoundError('We couldn’t find this account.');
   if (!user.detailsCompletedAt) throw new BadRequestError('Please fill in your details first.');
   if (user.status === 'BANNED') throw new ForbiddenError("Your account is blocked, so you can't join a club");
 
-  const current = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } } });
+  const current = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } }, include: { club: { select: { name: true } } } });
   if (current?.status === 'SUSPENDED') {
-    throw new ForbiddenError("Your account is suspended, so you can't switch clubs");
+    throw new ForbiddenError("Your account is suspended, so you can't change club");
   }
   if (current && current.clubId === clubId) throw new ConflictError("You're already in this club");
-  if (current) {
-    throw new ForbiddenError('Only your club leaders can move you to another club. Please contact them.');
-  }
 
   const pending = await prisma.clubMembership.findFirst({ where: { userId, status: 'PENDING' } });
   if (pending) {
     throw new ConflictError('You already have a join request waiting. Cancel it before you pick another club.');
   }
+  return current && { id: current.id, clubId: current.clubId, clubName: current.club.name };
 }
 
 /** Take part without a club: any project, any club (founder, 27 Dec 2026). They can still join a club later. */
 export async function goIndependent(userId: string) {
-  await requireNoClub(userId);
-  await prisma.profile.update({ where: { userId }, data: { independentAt: new Date(), schoolSuggestionId: null } });
+  const from = await requireCanChoose(userId);
+  await prisma.$transaction(async (tx) => {
+    if (from) await leaveClub(tx, userId, from, 'Became an independent Volunteer');
+    await tx.profile.update({ where: { userId }, data: { independentAt: new Date(), schoolSuggestionId: null } });
+  });
+  if (from) await tellOldClub(userId, from, 'is now an independent Volunteer');
   return getMyClubState(userId);
 }
 
 /**
  * A school student's school isn't in the list: joins its club when there is one after all, otherwise
- * the name waits in the portal and the student can use the app meanwhile.
+ * the name waits in the portal and the student can use the app meanwhile. Someone who is in a club
+ * stays in it until the school's club opens.
  */
 export async function suggestSchool(userId: string, input: { name: string; districtId: string }) {
-  await requireNoClub(userId);
+  const from = await requireCanChoose(userId);
   const club = await findSchoolClub(input.districtId, input.name);
   if (club?.status === 'ACTIVE' && club.shownInApp) {
     await joinClub(userId, club.id, {});
     return { status: 'ACTIVE' as const, club: { id: club.id, name: club.name } };
   }
-  const saved = await saveSuggestion(userId, input.districtId, input.name);
+  const saved = await saveSuggestion(userId, input.districtId, input.name, !!from);
   return { status: 'SCHOOL_REQUESTED' as const, school: saved.name };
 }
 
 /**
- * Join a club: immediate for district and university clubs alike (university students verify
- * their student profile later, see studentVerificationService).
- * Volunteers who already have a club can't switch from the app (Nish, 21 Dec 2026): club
- * changes are made in the portal (District Director "move"). Removed Volunteers pick again here.
+ * Join a club, or change to it from another one: immediate for every kind of club (university
+ * students verify their student profile later, see studentVerificationService). Marks, gems, history
+ * and projects they said yes to stay as they are; see changeClub.ts for what a change does.
  */
 export async function joinClub(userId: string, clubId: string, input: JoinInput) {
   const club = await prisma.club.findFirst({ where: { id: clubId, deletedAt: null } });
   const hidden = !!club && club.type !== 'DISTRICT' && !club.shownInApp;
   if (!club || club.status !== 'ACTIVE' || hidden) throw new NotFoundError('This club isn’t open for new Volunteers.');
 
-  await requireNoClub(userId, clubId);
+  const from = await requireCanChoose(userId, clubId);
 
   const isUni = club.type === 'UNIVERSITY';
   if (isUni && (!input.faculty || !input.studyYear)) {
@@ -244,35 +251,43 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
   // age or email (founder, 27 Dec 2026): picking it says what kind of student they are.
   const student = isUni ? ('UNIVERSITY_STUDENT' as const) : club.type === 'SCHOOL' ? ('SCHOOL_STUDENT' as const) : null;
 
-  // University chapters too join straight away (Nish, 21 Dec 2026): no approval step. The
-  // student verifies their profile later, before the certificate or a recommendation letter.
-  const [created] = await prisma.$transaction([
-    prisma.clubMembership.create({
+  const created = await prisma.$transaction(async (tx) => {
+    if (from) await leaveClub(tx, userId, from, `Moved to ${club.name}`);
+    const membership = await tx.clubMembership.create({
       data: {
         clubId,
         userId,
         status: 'ACTIVE',
         joinedAt: new Date(),
-        ...(isUni ? { faculty: input.faculty, studyYear: input.studyYear, universityEmail: input.universityEmail } : {}),
+        previousClubId: from?.clubId,
+        ...(isUni ? { faculty: input.faculty, studyYear: input.studyYear, universityEmail: input.universityEmail, ...(await earlierVerification(tx, userId, clubId)) } : {}),
       },
-    }),
+    });
     // No longer independent or waiting for a school. A student's own club takes the place of a followed one.
-    prisma.profile.updateMany({
+    await tx.profile.updateMany({
       where: { userId },
       data: { independentAt: null, schoolSuggestionId: null, ...(student ? { volunteerType: student, companyName: null, interestClubId: null } : {}) },
-    }),
-  ]);
+    });
+    return membership;
+  });
   const who = (await prisma.profile.findUnique({ where: { userId }, select: { name: true } }))?.name ?? 'A volunteer';
   await notifyClubLeaders(clubId, 'VOLUNTEER_JOINED', {
     title: 'New volunteer joined',
-    body: `${who} joined ${club.name}.`,
+    body: from ? `${who} moved from ${from.clubName} to ${club.name}.` : `${who} joined ${club.name}.`,
     link: `/volunteers/view/?clubId=${clubId}&id=${created.id}`,
   });
-  return { status: 'ACTIVE' as const, membershipId: created.id, verifyStudent: isUni };
+  if (from) await tellOldClub(userId, from, `moved to ${club.name}`);
+  return { status: 'ACTIVE' as const, membershipId: created.id, verifyStudent: isUni && created.verifyStatus !== 'VERIFIED' };
 }
 
+/** Withdraws an open join request, or the wait for a school's club by someone who is in another club. */
 export async function cancelJoinRequest(userId: string): Promise<void> {
   const pending = await prisma.clubMembership.findFirst({ where: { userId, status: 'PENDING' } });
-  if (!pending) throw new NotFoundError('No join request waiting.');
+  if (!pending) {
+    const inClub = await prisma.clubMembership.count({ where: { userId, status: { in: [...CURRENT] } } });
+    const { count } = inClub ? await prisma.profile.updateMany({ where: { userId, schoolSuggestionId: { not: null } }, data: { schoolSuggestionId: null } }) : { count: 0 };
+    if (!count) throw new NotFoundError('No join request waiting.');
+    return;
+  }
   await prisma.clubMembership.update({ where: { id: pending.id }, data: { status: 'CANCELLED', endedAt: new Date() } });
 }

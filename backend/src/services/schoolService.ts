@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { leaveClub } from './changeClub';
 import { notifyDistrictTeam, notifyPortalUsers, notifyVolunteers } from './notificationService';
 import { PortalAccess, isDistrictLevel } from './portalAccess';
 
@@ -9,6 +10,8 @@ import { PortalAccess, isDistrictLevel } from './portalAccess';
 // the District Director creates the club, uses one that already exists, or dismisses the name.
 
 type Tx = Prisma.TransactionClient;
+
+const STUDENT_PROFILE = { independentAt: null, volunteerType: 'SCHOOL_STUDENT', companyName: null, interestClubId: null } as const;
 
 /** "St. Mary's College Club" and "st marys college" are the same school. */
 export function schoolKey(name: string): string {
@@ -28,8 +31,11 @@ export async function findSchoolClub(districtId: string, name: string, tx: Tx = 
   return clubs.find((c) => schoolKey(c.name) === key) ?? null;
 }
 
-/** Puts the student on the waiting suggestion for this school, starting one when it's the first. */
-export async function saveSuggestion(userId: string, districtId: string, rawName: string) {
+/**
+ * Puts the student on the waiting suggestion for this school, starting one when it's the first.
+ * `inClub`: they keep their club, and their profile, until the school's club opens.
+ */
+export async function saveSuggestion(userId: string, districtId: string, rawName: string, inClub = false) {
   const name = rawName.trim().replace(/\s+/g, ' ');
   const nameKey = schoolKey(name);
   if (nameKey.length < 3) throw new BadRequestError('Enter the full name of your school.');
@@ -43,7 +49,7 @@ export async function saveSuggestion(userId: string, districtId: string, rawName
       SELECT "id" FROM "school_suggestions"
       WHERE "districtId" = ${districtId}::uuid AND "nameKey" = ${nameKey} AND "status" = 'WAITING' FOR UPDATE`;
     if (!row) throw new ConflictError('This school was just added. Please search for it again.');
-    await tx.profile.update({ where: { userId }, data: { schoolSuggestionId: row.id, independentAt: null, volunteerType: 'SCHOOL_STUDENT', companyName: null, interestClubId: null } });
+    await tx.profile.update({ where: { userId }, data: { schoolSuggestionId: row.id, ...(inClub ? {} : STUDENT_PROFILE) } });
     return added.count > 0;
   });
   if (isNew) {
@@ -90,14 +96,21 @@ async function requireWaiting(access: PortalAccess, id: string) {
 async function settle(tx: Tx, access: PortalAccess, ids: string[], clubId: string): Promise<string[]> {
   const now = new Date();
   await tx.schoolSuggestion.updateMany({ where: { id: { in: ids }, status: 'WAITING' }, data: { status: 'ADDED', clubId, decidedById: access.portalUserId, decidedAt: now } });
+  const { name } = await tx.club.findUniqueOrThrow({ where: { id: clubId }, select: { name: true } });
   const joining = await tx.profile.findMany({
     where: {
       schoolSuggestionId: { in: ids },
-      user: { deletedAt: null, status: { not: 'BANNED' }, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } } },
+      user: { deletedAt: null, status: { not: 'BANNED' }, memberships: { none: { OR: [{ status: { in: ['SUSPENDED', 'PENDING'] } }, { status: 'ACTIVE', clubId }] } } },
     },
-    select: { userId: true },
+    select: { userId: true, user: { select: { memberships: { where: { status: 'ACTIVE' }, select: { id: true, clubId: true, club: { select: { name: true } } } } } } },
   });
-  await tx.clubMembership.createMany({ data: joining.map((p) => ({ clubId, userId: p.userId, status: 'ACTIVE' as const, joinedAt: now })) });
+  // Those who waited in another club leave it now.
+  const from = new Map(joining.flatMap((p) => p.user.memberships.map((m) => [p.userId, { id: m.id, clubId: m.clubId, clubName: m.club.name }] as const)));
+  for (const [userId, club] of from) await leaveClub(tx, userId, club, `Moved to ${name}`);
+  await tx.clubMembership.createMany({
+    data: joining.map((p) => ({ clubId, userId: p.userId, status: 'ACTIVE' as const, joinedAt: now, previousClubId: from.get(p.userId)?.clubId })),
+  });
+  await tx.profile.updateMany({ where: { userId: { in: joining.map((p) => p.userId) } }, data: STUDENT_PROFILE });
   await tx.profile.updateMany({ where: { schoolSuggestionId: { in: ids } }, data: { schoolSuggestionId: null } });
   return joining.map((p) => p.userId);
 }

@@ -5,6 +5,7 @@ import { DateField } from '@/components/DateField';
 import { PastLabel, ProjectCard, rsvpOf } from '@/components/ProjectCard';
 import { Button, Chip, Empty, ErrorState, H, Icon, ListSkeleton, Row, Segmented, Sheet, Txt } from '@/components/ui';
 import { isoDay } from '@/lib/format';
+import { withoutClub } from '@/lib/club';
 import { useSession } from '@/lib/session';
 import { colors, radius, space, text } from '@/lib/theme';
 import type { District, MyProjectItem, Project } from '@/lib/types';
@@ -41,7 +42,9 @@ function range(f: Filters): { from?: string; to?: string } {
 
 // Projects tab: Upcoming / Past, search and the filter sheet (Journey 2).
 export default function Projects() {
-  const { me } = useSession();
+  const { me, club } = useSession();
+  // Without a club, every project is theirs to join.
+  const noClub = withoutClub(club);
   const interest = me?.profile?.interestClub ?? null;
   const [tab, setTab] = useState<'UPCOMING' | 'PAST'>('UPCOMING');
   const [q, setQ] = useState('');
@@ -138,9 +141,11 @@ export default function Projects() {
                 action={<Button kind="outline" label="Clear search" onPress={() => setQ('')} />}
               />
             ) : tab === 'PAST' ? (
-              <Empty icon="archive" title="No past projects yet" body="Projects your club has run will show here." />
+              <Empty icon="archive" title="No past projects yet" body={noClub ? 'Projects that have ended show here.' : 'Projects your club has run will show here.'} />
             ) : active ? (
               <Empty icon="filter" title="No projects match these filters" action={<Button kind="outline" label="Reset filters" onPress={() => setFilters(DEFAULT)} />} />
+            ) : noClub ? (
+              <Empty icon="calendar" title="No upcoming projects" body="New projects show here as soon as a club posts them." />
             ) : (
               <Empty
                 icon="calendar"
@@ -158,14 +163,14 @@ export default function Projects() {
           Where
         </Txt>
         <Row gap={2} style={{ flexWrap: 'wrap' }}>
-          <Chip label={interest ? 'My club and university' : 'My club'} selected={draft.where === 'MY_CLUB'} onPress={() => setDraft({ ...draft, where: 'MY_CLUB' })} />
+          <Chip label={noClub ? 'All projects' : interest ? 'My club and university' : 'My club'} selected={draft.where === 'MY_CLUB'} onPress={() => setDraft({ ...draft, where: 'MY_CLUB' })} />
           {interest ? <Chip label="Interest university" selected={draft.where === 'INTEREST'} onPress={() => setDraft({ ...draft, where: 'INTEREST' })} /> : null}
-          <Chip label="District" selected={draft.where === 'DISTRICT'} onPress={() => setDraft({ ...draft, where: 'DISTRICT' })} />
-          <Chip label="All districts" selected={draft.where === 'ALL'} onPress={() => setDraft({ ...draft, where: 'ALL' })} />
+          <Chip label="District" selected={draft.where === 'DISTRICT'} onPress={() => setDraft({ ...draft, where: 'DISTRICT', districtId: draft.districtId ?? (noClub ? (districts.data?.[0]?.id ?? null) : null) })} />
+          {noClub ? null : <Chip label="All districts" selected={draft.where === 'ALL'} onPress={() => setDraft({ ...draft, where: 'ALL' })} />}
         </Row>
         {draft.where === 'DISTRICT' && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(2), paddingTop: space(3) }}>
-            <Chip label="My district" selected={!draft.districtId} onPress={() => setDraft({ ...draft, districtId: null })} />
+            {noClub ? null : <Chip label="My district" selected={!draft.districtId} onPress={() => setDraft({ ...draft, districtId: null })} />}
             {(districts.data ?? []).map((d) => (
               <Chip key={d.id} label={d.name} selected={draft.districtId === d.id} onPress={() => setDraft({ ...draft, districtId: d.id })} />
             ))}

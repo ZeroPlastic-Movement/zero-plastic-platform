@@ -152,9 +152,8 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     await request(app).post(`/clubs/${districtClub}/join`).set(v.auth).send({}).expect(201);
     expect((await state(v.auth)).state).toBe('ACTIVE');
     expect(await prisma.profile.findUniqueOrThrow({ where: { userId: v.id } })).toMatchObject({ independentAt: null, interestClubId: uni });
-    // With a club, only leaders can change it.
-    await request(app).post('/clubs/me/independent').set(v.auth).expect(403);
-    await suggest(v.auth, 'Some School').expect(403);
+    // And leave it again.
+    expect((await request(app).post('/clubs/me/independent').set(v.auth).expect(200)).body).toMatchObject({ state: 'INDEPENDENT', current: null });
   });
 
   it('tells independent Volunteers about projects of the university they follow, and about national projects', async () => {
@@ -178,5 +177,98 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     const email = async (auth: Auth) => (await publicProfile((await request(app).get('/users/me/public-profile').set(auth).expect(200)).body.code)).email;
     expect(await email(child.auth)).toBeNull();
     expect(await email(adult.auth)).toBe('adult@example.org');
+  });
+
+  describe('changing club', () => {
+    const join = (auth: Auth, clubId: string, body: object = {}) => request(app).post(`/clubs/${clubId}/join`).set(auth).send(body);
+    const studies = { faculty: 'Science', studyYear: 1 };
+
+    it('moves at once between any kinds of club, keeping marks, plans and history, and tells both clubs', async () => {
+      const school = (await request(app).post('/portal/clubs').set(admin).send({ districtId: colombo, type: 'SCHOOL', name: 'Royal College' }).expect(201)).body.id;
+      const leader = async (email: string, clubId: string) =>
+        (await prisma.portalUser.create({ data: { email, name: email, roles: { create: [{ scope: 'CLUB', scopeId: clubId, isClubAdmin: true }] } } })).id;
+      const schoolLeader = await leader('school@example.org', school);
+      const uniLeader = await leader('uni@example.org', uni);
+      const v = await volunteer('mover', 'SCHOOL_STUDENT', '2008-01-01');
+      await join(v.auth, school).expect(201);
+      const p = await project(school, 'School clean-up');
+      await request(app).put(`/projects/${p.id}/rsvp`).set(v.auth).send({ status: 'GOING', answers: { transport: 'OWN', agreeGuidelines: true } }).expect(200);
+      const points = (await request(app).get('/users/me/points').set(v.auth).expect(200)).body.points;
+
+      await join(v.auth, uni).expect(400);
+      expect((await state(v.auth)).current.clubId).toBe(school);
+      await join(v.auth, uni, studies).expect(201);
+      expect((await state(v.auth)).current).toMatchObject({ clubId: uni, clubType: 'UNIVERSITY' });
+      expect((await request(app).get('/users/me').set(v.auth)).body.profile.volunteerType).toBe('UNIVERSITY_STUDENT');
+      expect((await request(app).get('/users/me/points').set(v.auth)).body.points).toBe(points);
+      expect(await prisma.rsvp.count({ where: { userId: v.id, status: 'GOING' } })).toBe(1);
+      expect(await prisma.clubMembership.findFirst({ where: { userId: v.id, clubId: school } })).toMatchObject({ status: 'LEFT', reason: 'Moved to UoC Club' });
+      expect(await prisma.notification.findFirst({ where: { portalUserId: schoolLeader, title: 'A Volunteer left your club' } })).toMatchObject({ body: 'mover moved to UoC Club.' });
+      expect(await prisma.notification.findFirst({ where: { portalUserId: uniLeader, title: 'New volunteer joined' } })).toMatchObject({ body: 'mover moved from Royal College to UoC Club.' });
+
+      await join(v.auth, uni, studies).expect(409);
+      await join(v.auth, districtClub).expect(201);
+      await join(v.auth, school).expect(201);
+      expect(await prisma.clubMembership.count({ where: { userId: v.id, status: 'ACTIVE' } })).toBe(1);
+    });
+
+    it('ends this year’s positions in the club they leave and keeps them as history', async () => {
+      const v = await volunteer('president', 'PROFESSIONAL');
+      await join(v.auth, districtClub).expect(201);
+      const year = new Date().getFullYear();
+      const base = { clubId: districtClub, userId: v.id, kind: 'EXCO' as const, title: 'President', appointedById: adminId };
+      await prisma.clubPosition.createMany({ data: [{ ...base, term: year }, { ...base, term: year - 1 }] });
+      await join(v.auth, uni, studies).expect(201);
+      const { current, history } = (await request(app).get('/users/me/positions').set(v.auth).expect(200)).body;
+      expect(current).toEqual([]);
+      expect(history.map((x: { term: number; status: string }) => [x.term, x.status])).toEqual([[year, 'REMOVED'], [year - 1, 'ACTIVE']]);
+    });
+
+    it('keeps a verified student verified when they come back to the same university, not in another one', async () => {
+      const other = (await prisma.club.create({ data: { districtId: galle, type: 'UNIVERSITY', name: 'Ruhuna Club', university: 'University of Ruhuna' } })).id;
+      const v = await volunteer('verified', 'UNIVERSITY_STUDENT');
+      await join(v.auth, uni, studies).expect(201);
+      await prisma.clubMembership.updateMany({ where: { userId: v.id }, data: { verifyStatus: 'VERIFIED', verifiedAt: new Date() } });
+      const status = async () => (await request(app).get('/clubs/me/student-verification').set(v.auth).expect(200)).body.status;
+      await join(v.auth, other, studies).expect(201);
+      expect(await status()).toBe('NOT_VERIFIED');
+      await join(v.auth, uni, studies).expect(201);
+      expect(await status()).toBe('VERIFIED');
+    });
+
+    it('a suspended Volunteer can’t leave their club', async () => {
+      const v = await volunteer('suspended', 'PROFESSIONAL');
+      await join(v.auth, districtClub).expect(201);
+      await prisma.clubMembership.updateMany({ where: { userId: v.id }, data: { status: 'SUSPENDED' } });
+      await join(v.auth, uni, studies).expect(403);
+      await request(app).post('/clubs/me/independent').set(v.auth).expect(403);
+      await suggest(v.auth, 'Some School').expect(403);
+    });
+
+    it('two taps at the same time still leave one club', async () => {
+      const v = await volunteer('double', 'PROFESSIONAL');
+      await join(v.auth, districtClub).expect(201);
+      const r = await Promise.all([join(v.auth, uni, studies), join(v.auth, uni, studies)]);
+      expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
+      expect(await prisma.clubMembership.count({ where: { userId: v.id, status: 'ACTIVE' } })).toBe(1);
+    });
+
+    it('someone in a club who suggests a school stays there until its club opens, or cancels', async () => {
+      const v = await volunteer('waits', 'PROFESSIONAL');
+      await join(v.auth, districtClub).expect(201);
+      await suggest(v.auth, 'Ananda College').expect(201);
+      expect(await state(v.auth)).toMatchObject({ state: 'ACTIVE', current: { clubId: districtClub }, schoolRequest: { name: 'Ananda College' } });
+      expect((await request(app).get('/users/me').set(v.auth)).body.profile.volunteerType).toBe('PROFESSIONAL');
+      await request(app).delete('/clubs/me/request').set(v.auth).expect(204);
+      expect((await state(v.auth)).schoolRequest).toBeNull();
+      await request(app).delete('/clubs/me/request').set(v.auth).expect(404);
+
+      await suggest(v.auth, 'Ananda College').expect(201);
+      const [s] = await waiting(admin);
+      const made = await request(app).post(`/portal/school-suggestions/${s.id}/create-club`).set(admin).send({ name: 'Ananda College', districtId: colombo }).expect(201);
+      expect(made.body.joined).toBe(1);
+      expect(await state(v.auth)).toMatchObject({ state: 'ACTIVE', current: { clubId: made.body.id }, schoolRequest: null });
+      expect((await request(app).get('/users/me').set(v.auth)).body.profile.volunteerType).toBe('SCHOOL_STUDENT');
+    });
   });
 });

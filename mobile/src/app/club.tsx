@@ -2,8 +2,10 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Avatar, Banner, Button, Card, ErrorState, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Tag, TopBar, Txt } from '@/components/ui';
+import { Avatar, Banner, Button, Card, Empty, ErrorState, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Tag, TopBar, Txt } from '@/components/ui';
+import { CLUB_TYPE } from '@/lib/club';
 import { num } from '@/lib/format';
+import { useSession } from '@/lib/session';
 import { colors, radius, space } from '@/lib/theme';
 import type { ClubDetails } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -13,6 +15,7 @@ type Board = { top: { rank: number; name: string; imageUrl: string | null; verif
 
 // My club (Journey 8), opened from Home: club info, stats and leaders to contact. Nothing about the Volunteer.
 export default function Club() {
+  const { club } = useSession();
   const { data: c, error, loading, reload, refresh, refreshing } = useApi<ClubDetails>('/clubs/me');
   const boards = useApi<{ year: number; chapter: Board | null }>('/users/me/leaderboards');
   const [leader, setLeader] = useState<Leader | null>(null);
@@ -22,6 +25,18 @@ export default function Club() {
       <Screen>
         <TopBar title="My club" />
         <ListSkeleton rows={4} h={120} />
+      </Screen>
+    );
+  if (club && !club.current)
+    return (
+      <Screen>
+        <TopBar title="My club" />
+        <Empty
+          icon="users"
+          title={club.schoolRequest ? `Waiting for ${club.schoolRequest.name}` : 'You’re not in a club'}
+          body={club.schoolRequest ? 'We’ll tell you when your school has its club. You can join any project meanwhile.' : 'You can join any project. Join a club to meet its leaders and Volunteers.'}
+          action={<Button label="Join a club" onPress={() => router.push('/change-club')} />}
+        />
       </Screen>
     );
   if (error || !c)
@@ -44,13 +59,13 @@ export default function Club() {
       )}
       <View style={{ paddingHorizontal: space(4), marginTop: -40 }}>
         <View style={{ width: 80, height: 80, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-          {c.logoUrl ? <Image source={{ uri: c.logoUrl }} style={{ width: 80, height: 80 }} /> : <Icon name={c.type === 'UNIVERSITY' ? 'book-open' : 'map'} size={32} />}
+          {c.logoUrl ? <Image source={{ uri: c.logoUrl }} style={{ width: 80, height: 80 }} /> : <Icon name={CLUB_TYPE[c.type].icon} size={32} />}
         </View>
         <H v="headingLg" style={{ marginTop: space(3) }}>
           {c.name}
         </H>
         <Row gap={2} style={{ marginTop: space(2) }}>
-          <Tag label={c.type === 'UNIVERSITY' ? 'University club' : 'District club'} tone="navy" />
+          <Tag label={CLUB_TYPE[c.type].label} tone="navy" />
           <Tag label={c.district.name} tone="outline" />
         </Row>
         {c.about ? <Txt style={{ marginTop: space(4) }}>{c.about}</Txt> : null}

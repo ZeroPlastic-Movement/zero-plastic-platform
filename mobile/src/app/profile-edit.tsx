@@ -5,6 +5,7 @@ import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
 import { Avatar, Banner, BottomBar, Button, Chip, Field, Icon, Row, Screen, TopBar, Txt, useToast } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
+import { canFollowUniversity } from '@/lib/club';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
 import { pickPhotos, Picked } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -21,8 +22,7 @@ export default function EditProfile() {
   const [skills, setSkills] = useState<string[]>(me?.profile?.skills ?? []);
   const [interests, setInterests] = useState<string[]>(me?.profile?.interests ?? []);
   const [interest, setInterest] = useState(me?.profile?.interestClub ?? null);
-  // University students have their own university club.
-  const canFollow = me?.profile?.volunteerType !== 'UNIVERSITY_STUDENT' && club?.current?.clubType !== 'UNIVERSITY';
+  const canFollow = canFollowUniversity(me, club);
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

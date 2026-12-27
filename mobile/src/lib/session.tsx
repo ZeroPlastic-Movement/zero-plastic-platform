@@ -40,6 +40,8 @@ export function homeFor(me: Me | null, club: ClubState | null): string {
   switch (club?.state) {
     case 'ACTIVE':
     case 'SUSPENDED':
+    case 'INDEPENDENT':
+    case 'SCHOOL_REQUESTED':
       return '/home';
     case 'PENDING':
       return '/onboarding/waiting';
