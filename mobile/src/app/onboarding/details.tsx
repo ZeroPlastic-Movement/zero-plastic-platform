@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ComponentRef, ReactNode, useRef, useState } from 'react';
+import { AccessibilityInfo, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { DateField } from '@/components/DateField';
 import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
-import { Avatar, Banner, BottomBar, Button, Field, Gap, Icon, Popup, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
+import { Avatar, Banner, Button, Field, Gap, Icon, Popup, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
 import { pickPhotos } from '@/lib/photos';
@@ -20,6 +20,10 @@ const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'edi
   { value: 'CORPORATE', title: 'Corporate employee', subtitle: 'You can join your district club or be independent', icon: 'home' },
   { value: 'OTHER', title: 'Other', subtitle: 'You can join your district club or be independent', icon: 'user' },
 ];
+
+/** The fields that must be filled in, from top to bottom. */
+const REQUIRED = ['name', 'phone', 'birthday', 'type', 'company'] as const;
+type Required = (typeof REQUIRED)[number];
 
 /** Under 13, by the calendar. The screen gives no hint about it before a birthday is entered (Google's rule for age questions). */
 function tooYoung(birthday: string) {
@@ -66,6 +70,38 @@ export default function Details() {
       setErrors((e) => (e[field] ? { ...e, [field]: '' } : e));
     };
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const top = useRef<ComponentRef<typeof View>>(null);
+  const places = useRef<Partial<Record<Required, ComponentRef<typeof View> | null>>>({});
+  const nameBox = useRef<ComponentRef<typeof TextInput>>(null);
+  const phoneBox = useRef<ComponentRef<typeof TextInput>>(null);
+  const birthdayBox = useRef<{ focus: () => void }>(null);
+  const companyBox = useRef<ComponentRef<typeof TextInput>>(null);
+
+  const part = (field: Required, children: ReactNode) => (
+    <View
+      collapsable={false}
+      ref={(el) => {
+        places.current[field] = el;
+      }}
+    >
+      {children}
+    </View>
+  );
+
+  /** Goes to the first field that needs something, with the cursor in it, and says what is wrong. */
+  function show(e: Record<string, string>) {
+    const missing = REQUIRED.filter((f) => e[f]);
+    const first = missing[0];
+    // Once the red messages are on the screen, because they move the fields below them.
+    setTimeout(() => {
+      top.current?.measureInWindow((_x, start) => places.current[first]?.measureInWindow((_x2, y) => scroll.current?.scrollTo({ y: Math.max(0, y - start - space(4)), animated: true })));
+      if (first === 'type') Keyboard.dismiss();
+      else ({ name: nameBox, phone: phoneBox, birthday: birthdayBox, company: companyBox })[first].current?.focus();
+    }, 80);
+    AccessibilityInfo.announceForAccessibility(missing.length > 1 ? `${missing.length} fields need your attention. ${e[first]}` : e[first]);
+  }
+
   async function save() {
     const e: Record<string, string> = {};
     if (name.trim().length < 2) e.name = 'Enter your full name';
@@ -76,7 +112,7 @@ export default function Details() {
     if (!type) e.type = 'Pick what describes you';
     if (type === 'CORPORATE' && company.trim().length < 2) e.company = 'Enter your company name';
     setErrors(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) return show(e);
     setBusy(true);
     setFormError(null);
     try {
@@ -99,14 +135,10 @@ export default function Details() {
   }
 
   return (
-    <Screen
-      footer={
-        <BottomBar>
-          <Button label="Continue" onPress={save} loading={busy} />
-        </BottomBar>
-      }
-    >
+    <Screen scrollRef={scroll}>
+      <View ref={top} collapsable={false} />
       <TopBar title="Your details" onBack={() => setLeaving(true)} />
+      <Txt>Please fill in every field. Only the ones marked “Optional” can be left empty.</Txt>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add a photo"
@@ -124,29 +156,50 @@ export default function Details() {
           Photo (Optional)
         </Txt>
       </Pressable>
-      <Field
-        label="Full name"
-        value={name}
-        onChangeText={edit('name', setName)}
-        autoComplete="name"
-        textContentType="name"
-        error={errors.name}
-        hint="Shown on your certificate. You can't change it later."
-      />
-      <PhoneField label="Mobile number" value={phone} onChange={(v) => (v.text === phone.text && v.country === phone.country ? undefined : edit('phone', setPhone)(v))} error={errors.phone} />
-      <DateField label="Birthday" value={birthday} onChange={edit('birthday', setBirthday)} error={errors.birthday} />
-      <Txt v="bodyMdStrong" color={colors.contrast} style={{ marginBottom: space(2) }}>
-        I am a
-      </Txt>
-      {TYPES.map((t) => (
-        <SelectCard key={t.value} title={t.title} subtitle={t.subtitle} icon={t.icon} selected={type === t.value} onPress={() => edit('type', setType)(t.value)} />
-      ))}
-      {errors.type ? (
-        <Txt v="bodySm" color={colors.error}>
-          {errors.type}
-        </Txt>
-      ) : null}
-      {type === 'CORPORATE' && <Field label="Company name" value={company} onChangeText={edit('company', setCompany)} error={errors.company} />}
+      {part(
+        'name',
+        <Field
+          ref={nameBox}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => phoneBox.current?.focus()}
+          label="Full name"
+          value={name}
+          onChangeText={edit('name', setName)}
+          autoComplete="name"
+          textContentType="name"
+          error={errors.name}
+          hint="Shown on your certificate. You can't change it later."
+        />,
+      )}
+      {part(
+        'phone',
+        <PhoneField
+          ref={phoneBox}
+          label="Mobile number"
+          value={phone}
+          onChange={(v) => (v.text === phone.text && v.country === phone.country ? undefined : edit('phone', setPhone)(v))}
+          error={errors.phone}
+        />,
+      )}
+      {part('birthday', <DateField ref={birthdayBox} label="Birthday" value={birthday} onChange={edit('birthday', setBirthday)} error={errors.birthday} />)}
+      {part(
+        'type',
+        <>
+          <Txt v="bodyMdStrong" color={colors.contrast} style={{ marginBottom: space(2) }}>
+            I am a
+          </Txt>
+          {errors.type ? (
+            <Txt v="bodySm" color={colors.error} style={{ marginBottom: space(2) }}>
+              {errors.type}
+            </Txt>
+          ) : null}
+          {TYPES.map((t) => (
+            <SelectCard key={t.value} title={t.title} subtitle={t.subtitle} icon={t.icon} selected={type === t.value} onPress={() => edit('type', setType)(t.value)} />
+          ))}
+        </>,
+      )}
+      {type === 'CORPORATE' && part('company', <Field ref={companyBox} label="Company name" value={company} onChangeText={edit('company', setCompany)} error={errors.company} />)}
       {canFollow ? (
         <View style={{ marginTop: space(2) }}>
           <InterestUniversityField value={interest} onChange={setInterest} />
@@ -155,6 +208,7 @@ export default function Details() {
       <Gap h={2} />
       <Field label="Invite code" optional value={invite} onChangeText={(t) => setInvite(t.toUpperCase())} autoCapitalize="characters" hint="From a friend who invited you." />
       {formError ? <Banner tone="error" title={formError} /> : null}
+      <Button label="Continue" onPress={save} loading={busy} style={{ marginTop: space(2) }} />
       <Popup visible={leaving} onClose={() => setLeaving(false)} icon="log-out" iconTone="info" title="Log out?" body="You haven’t finished signing up. To come back, you’ll sign in again.">
         <Button label="Keep going" onPress={() => setLeaving(false)} />
         <Button kind="ghost" label="Log out" onPress={() => void signOut()} />

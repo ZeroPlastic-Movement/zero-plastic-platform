@@ -745,6 +745,8 @@ who did what, kept forever.
   their brothers and sisters, at sign-up and in Edit profile. Someone who turns 18 keeps the number they have.
 - Going back during sign-up never signs anyone out. "Your details", the name included, can be corrected until the Volunteer has
   joined a club. After that the server refuses (409).
+- Continue on "Your details" comes after the last field, never fixed above the keyboard, so nobody misses a field. If something
+  is missing, the app goes to the first field that needs it, puts the cursor there, shows what is wrong and says it to screen readers.
 - Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
 
 ## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)

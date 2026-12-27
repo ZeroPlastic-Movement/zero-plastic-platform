@@ -1,7 +1,7 @@
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useSegments } from 'expo-router';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { ComponentRef, createContext, ReactNode, Ref, useCallback, useContext, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -80,6 +80,7 @@ export function Screen({
   padded = true,
   bg = colors.background,
   edges = ['top'],
+  scrollRef,
 }: {
   children: ReactNode;
   scroll?: boolean;
@@ -89,6 +90,8 @@ export function Screen({
   padded?: boolean;
   bg?: string;
   edges?: ('top' | 'bottom')[];
+  /** To scroll to a part of the screen, e.g. a field that still has to be filled in. */
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const gap = useBottomGap();
   // A bottom bar leaves the space itself.
@@ -99,6 +102,7 @@ export function Screen({
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {scroll ? (
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={[{ flexGrow: 1 }, inner]}
             keyboardShouldPersistTaps="handled"
             refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.contrast} /> : undefined}
@@ -304,11 +308,13 @@ export function Field({
   optional,
   left,
   ...input
-}: TextInputProps & { label: string; error?: string | null; hint?: string; optional?: boolean; /** Sits before the box, on the same row. */ left?: ReactNode }) {
+}: TextInputProps & { label: string; error?: string | null; hint?: string; optional?: boolean; /** Sits before the box, on the same row. */ left?: ReactNode; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [focus, setFocus] = useState(false);
   const box = (
     <TextInput
       placeholderTextColor={colors.placeholder}
+      accessibilityLabel={label}
+      accessibilityHint={error || hint}
       {...input}
       onFocus={(e) => {
         setFocus(true);
