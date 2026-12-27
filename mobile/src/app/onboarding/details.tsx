@@ -6,12 +6,12 @@ import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
 import { Avatar, Banner, Button, Field, Gap, Icon, Popup, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
-import { tooOldForSchool } from '@/lib/club';
+import { firstClubStep, tooOldForSchool } from '@/lib/club';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
 import { pickPhotos } from '@/lib/photos';
 import { goHome, homeFor, useSession } from '@/lib/session';
 import { LOCATION_ASKED, secure } from '@/lib/storage';
-import { colors, space } from '@/lib/theme';
+import { colors, radius, space } from '@/lib/theme';
 import type { InterestClub, VolunteerType } from '@/lib/types';
 
 const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'edit-3' | 'book-open' | 'briefcase' | 'home' | 'user' }[] = [
@@ -49,7 +49,7 @@ export default function Details() {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
-  // Over 18 has left school: the choice is disabled, and cleared if it was made before the birthday.
+  // Over 18 has left school: the choice isn't shown, and is cleared if the birthday changed after it was made.
   const noSchool = tooOldForSchool(birthday);
   const type = noSchool && chosenType === 'SCHOOL_STUDENT' ? null : chosenType;
   const canFollow = !!type && type !== 'UNIVERSITY_STUDENT' && type !== 'SCHOOL_STUDENT';
@@ -73,6 +73,17 @@ export default function Details() {
       set(v);
       setErrors((e) => (e[field] ? { ...e, [field]: '' } : e));
     };
+
+  const choicesShown = useRef(!!birthday);
+  /** The choices under "I am a" open with the first complete birthday: the keyboard makes room, and screen readers hear it. Not again while a date is corrected. */
+  function enterBirthday(v: string | null) {
+    if (v && !choicesShown.current) {
+      choicesShown.current = true;
+      Keyboard.dismiss();
+      AccessibilityInfo.announceForAccessibility('Now pick what describes you');
+    }
+    setBirthday(v);
+  }
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const top = useRef<ComponentRef<typeof View>>(null);
@@ -113,7 +124,7 @@ export default function Details() {
     if (!birthday) e.birthday = 'Enter your birthday as day, month and year';
     else if (new Date(birthday) > new Date()) e.birthday = 'Your birthday must be in the past';
     else if (tooYoung(birthday) && birthday !== me?.profile?.birthday?.slice(0, 10)) e.birthday = 'ZeroPlastic One is for people aged 13 and over. We’d love to see you when you’re 13!';
-    if (!type) e.type = 'Pick what describes you';
+    if (birthday && !type) e.type = 'Pick what describes you';
     if (type === 'CORPORATE' && company.trim().length < 2) e.company = 'Enter your company name';
     setErrors(e);
     if (Object.keys(e).length) return show(e);
@@ -129,7 +140,7 @@ export default function Details() {
       const next = await reload();
       if (next && homeFor(next.me, next.club) === '/onboarding/location') {
         // Opens on top of this screen, so going back finds the answers as they were left.
-        router.push((await secure.get(LOCATION_ASKED)) ? '/onboarding/type' : '/onboarding/location');
+        router.push((await secure.get(LOCATION_ASKED)) ? firstClubStep(next.me.profile?.volunteerType) : '/onboarding/location');
       } else await goHome(reload);
     } catch (err) {
       setFormError((err as Error).message);
@@ -186,7 +197,7 @@ export default function Details() {
           error={errors.phone}
         />,
       )}
-      {part('birthday', <DateField ref={birthdayBox} label="Birthday" value={birthday} onChange={edit('birthday', setBirthday)} error={errors.birthday} />)}
+      {part('birthday', <DateField ref={birthdayBox} label="Birthday" value={birthday} onChange={edit('birthday', enterBirthday)} error={errors.birthday} />)}
       {part(
         'type',
         <>
@@ -198,14 +209,23 @@ export default function Details() {
               {errors.type}
             </Txt>
           ) : null}
-          {TYPES.map((t) => (
+          {birthday ? null : (
+            <View style={{ padding: space(4), borderRadius: radius.lg, backgroundColor: colors.card }}>
+              <Txt>Enter your birthday first. Then you pick what describes you.</Txt>
+            </View>
+          )}
+          {birthday && noSchool && chosenType === 'SCHOOL_STUDENT' ? (
+            <View style={{ marginBottom: space(3) }}>
+              <Banner tone="info" title="Please pick again" body="School student is for ages up to 18." />
+            </View>
+          ) : null}
+          {TYPES.filter((t) => birthday && !(noSchool && t.value === 'SCHOOL_STUDENT')).map((t) => (
             <SelectCard
               key={t.value}
               title={t.title}
-              subtitle={t.value === 'SCHOOL_STUDENT' && noSchool ? 'For students up to age 18' : t.subtitle}
+              subtitle={t.subtitle}
               icon={t.icon}
               selected={type === t.value}
-              disabled={t.value === 'SCHOOL_STUDENT' && noSchool}
               onPress={() => edit('type', setType)(t.value)}
             />
           ))}

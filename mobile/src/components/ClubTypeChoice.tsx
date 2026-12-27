@@ -62,14 +62,13 @@ export function ClubTypeChoice({ header }: { header: React.ReactNode }) {
       }
     >
       {header}
-      {CARDS.map((c) => (
+      {CARDS.filter((c) => !(noSchool && c.type === 'SCHOOL')).map((c) => (
         <SelectCard
           key={c.type}
           icon={CLUB_TYPE[c.type].icon}
           title={CLUB_TYPE[c.type].label}
           subtitle={c.subtitle}
           selected={pick === c.type}
-          disabled={c.type === 'SCHOOL' && noSchool}
           onPress={() => setPick(c.type)}
         />
       ))}

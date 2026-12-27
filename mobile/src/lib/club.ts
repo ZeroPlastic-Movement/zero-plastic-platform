@@ -1,4 +1,4 @@
-import type { ClubState, ClubType, Me } from './types';
+import type { ClubState, ClubType, Me, VolunteerType } from './types';
 
 export const CLUB_TYPE: Record<ClubType, { label: string; icon: 'map' | 'edit-3' | 'book-open' }> = {
   DISTRICT: { label: 'District club', icon: 'map' },
@@ -11,6 +11,13 @@ export function tooOldForSchool(birthday: string | null | undefined): boolean {
   if (!birthday) return false;
   const [y, m, d] = birthday.slice(0, 10).split('-').map(Number);
   return new Date(y + 19, m - 1, d) <= new Date();
+}
+
+/** The first club screen at sign-up: students go straight to their schools or universities, everyone else picks the kind of club. */
+export function firstClubStep(type: VolunteerType | null | undefined) {
+  if (type === 'SCHOOL_STUDENT') return { pathname: '/onboarding/clubs', params: { type: 'SCHOOL', first: '1' } } as const;
+  if (type === 'UNIVERSITY_STUDENT') return { pathname: '/onboarding/clubs', params: { type: 'UNIVERSITY', first: '1' } } as const;
+  return '/onboarding/type' as const;
 }
 
 /** Taking part without a club: independent, or a school student whose school has no club yet. */
