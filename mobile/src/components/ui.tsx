@@ -302,35 +302,47 @@ export function Field({
   error,
   hint,
   optional,
+  left,
   ...input
-}: TextInputProps & { label: string; error?: string | null; hint?: string; optional?: boolean }) {
+}: TextInputProps & { label: string; error?: string | null; hint?: string; optional?: boolean; /** Sits before the box, on the same row. */ left?: ReactNode }) {
   const [focus, setFocus] = useState(false);
+  const box = (
+    <TextInput
+      placeholderTextColor={colors.placeholder}
+      {...input}
+      onFocus={(e) => {
+        setFocus(true);
+        input.onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocus(false);
+        input.onBlur?.(e);
+      }}
+      style={[
+        s.input,
+        input.multiline && { height: 110, paddingTop: space(3), textAlignVertical: 'top' },
+        focus && { borderColor: colors.ring },
+        error ? { borderColor: colors.error } : null,
+        input.editable === false && { backgroundColor: colors.page, color: colors.disabledForeground },
+        left ? { flex: 1 } : null,
+        input.style,
+      ]}
+    />
+  );
   return (
     <View style={{ marginBottom: space(4) }}>
       <Txt v="bodyMdStrong" color={colors.contrast} style={{ marginBottom: space(2) }}>
         {label}
         {optional ? <Txt v="bodyMd" color={colors.mutedForeground}> (Optional)</Txt> : null}
       </Txt>
-      <TextInput
-        placeholderTextColor={colors.placeholder}
-        {...input}
-        onFocus={(e) => {
-          setFocus(true);
-          input.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocus(false);
-          input.onBlur?.(e);
-        }}
-        style={[
-          s.input,
-          input.multiline && { height: 110, paddingTop: space(3), textAlignVertical: 'top' },
-          focus && { borderColor: colors.ring },
-          error ? { borderColor: colors.error } : null,
-          input.editable === false && { backgroundColor: colors.page, color: colors.disabledForeground },
-          input.style,
-        ]}
-      />
+      {left ? (
+        <Row gap={2}>
+          {left}
+          {box}
+        </Row>
+      ) : (
+        box
+      )}
       {error ? (
         <Txt v="bodySm" color={colors.error} style={{ marginTop: space(1) }}>
           {error}

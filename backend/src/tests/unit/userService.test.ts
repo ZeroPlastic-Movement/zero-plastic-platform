@@ -158,7 +158,17 @@ describe('completeDetails', () => {
     expect(result.id).toBe('user-1');
   });
 
-  it('refuses a second time', async () => {
+  it('can be corrected until the Volunteer has joined a club', async () => {
+    mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: new Date() } as never);
+    mockRepo.hasJoinedClub.mockResolvedValue(false);
+    mockRepo.findUserByPhone.mockResolvedValue({ ...baseUser } as never);
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
+    await userService.completeDetails('user-1', details);
+    expect(mockRepo.completeDetails).toHaveBeenCalledWith('user-1', details);
+  });
+
+  it('refuses a second time after joining a club', async () => {
+    mockRepo.hasJoinedClub.mockResolvedValue(true);
     mockRepo.findUserById.mockResolvedValue({ ...baseUser, detailsCompletedAt: new Date() } as never);
     await expect(userService.completeDetails('user-1', details)).rejects.toBeInstanceOf(ConflictError);
   });

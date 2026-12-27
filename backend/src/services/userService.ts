@@ -1,7 +1,7 @@
 import { isVerified } from '../utils/verified';
 import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
-import { useInviteCode } from './inviteService';
+import { isInvitedWith, useInviteCode } from './inviteService';
 import { checkProfileComplete, giveWelcomeBonus } from './gemActivityService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
@@ -186,7 +186,7 @@ export async function updateProfile(
   return getProfile(userId);
 }
 
-/** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
+/** Onboarding step "Your details" (design: Onboarding 5). Can be corrected until the Volunteer has joined a club. */
 export async function completeDetails(
   userId: string,
   input: {
@@ -207,7 +207,7 @@ export async function completeDetails(
   if (!existing) {
     throw new NotFoundError('We couldn’t find this account.');
   }
-  if (existing.detailsCompletedAt) {
+  if (existing.detailsCompletedAt && (await userRepository.hasJoinedClub(userId))) {
     throw new ConflictError('Your details are already saved. You can change them in your profile.');
   }
   // Any country; numbers without a country code are read as Sri Lankan by default.
@@ -225,7 +225,7 @@ export async function completeDetails(
   };
   if (rest.interestClubId) await checkInterestClub(userId, rest.interestClubId, rest.volunteerType);
   // A friend's invite code, if given, is checked before anything is saved.
-  if (inviteCode) await useInviteCode(userId, inviteCode);
+  if (inviteCode && !(await isInvitedWith(userId, inviteCode))) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);
   await giveWelcomeBonus(userId);
   await checkProfileComplete(userId);
