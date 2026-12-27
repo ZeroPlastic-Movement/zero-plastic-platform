@@ -16,6 +16,10 @@ export function openLink(link: string | null | undefined) {
     case 'points':
     case 'certificate':
       return router.push('/points');
+    case 'person':
+      return router.push({ pathname: '/person/[id]', params: { id } });
+    case 'feed':
+      return router.push('/feed');
     case 'club':
       return router.push('/club');
     case 'awards':

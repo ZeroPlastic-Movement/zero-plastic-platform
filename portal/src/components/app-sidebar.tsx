@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDownIcon } from "lucide-react";
-import { clubIds } from "@/lib/access";
+import { clubIds, homeFor } from "@/lib/access";
 import { api } from "@/lib/api";
 import { VOLUNTEERS_CHANGED } from "@/lib/events";
 import { nav as t } from "@/lib/i18n/en";
@@ -132,7 +132,7 @@ export function AppSidebar({ user }: { user: PortalUser }) {
   return (
     <aside className="sticky top-0 flex h-screen w-[260px] shrink-0 flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 shrink-0 items-center px-8">
-        <Link href="/dashboard/" aria-label="Dashboard">
+        <Link href={homeFor(user)} aria-label="First page">
           <Image
             src="/logo-light.png"
             alt="Zero Plastic Movement"

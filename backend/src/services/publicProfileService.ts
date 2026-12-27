@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { NotFoundError } from '../utils/errors';
 import { gemTotals } from './gemService';
 import { historyItems, levelFor, sinceDate } from './pointsService';
+import { isUnder18 } from '../utils/age';
 import { positionsForUser } from './positionService';
 
 // Shareable public profile. Every Volunteer gets a link (/v/<code>) they can forward on WhatsApp
@@ -65,6 +66,7 @@ export async function myPublicProfileLink(userId: string) {
 }
 
 const TYPE_LABEL: Record<string, string> = {
+  SCHOOL_STUDENT: 'School student',
   UNIVERSITY_STUDENT: 'University student',
   PROFESSIONAL: 'Professional',
   CORPORATE: 'Corporate employee',
@@ -86,7 +88,7 @@ export async function publicProfile(code: string) {
       createdAt: true,
       volunteerSince: true,
       verifiedAt: true,
-      profile: { select: { name: true, imageUrl: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
+      profile: { select: { name: true, imageUrl: true, birthday: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
       memberships: {
         where: { status: { in: ['ACTIVE', 'SUSPENDED'] } },
         orderBy: { joinedAt: 'desc' },
@@ -130,7 +132,8 @@ export async function publicProfile(code: string) {
     bio: user.profile?.bio ?? null,
     skills: user.profile?.skills ?? [],
     interests: user.profile?.interests ?? [],
-    email: user.email,
+    // Anyone can open this page, so the email of someone under 18 isn't on it.
+    email: isUnder18(user.profile?.birthday, new Date()) ? null : user.email,
     volunteerSince: sinceDate(user),
     club: m
       ? {

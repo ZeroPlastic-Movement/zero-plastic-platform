@@ -55,7 +55,12 @@ import type {
   PortalRole,
   PortalUser,
 } from "@/lib/types";
-import { SCOPE_LABEL } from "./roles-editor";
+import {
+  KIND_LABEL,
+  kindsOf,
+  SCOPE_LABEL,
+  type RoleKind,
+} from "./roles-editor";
 import { DemoDataButton } from "./demo-data-dialog";
 import { UserDialog } from "./user-dialog";
 import { RegistrationsPanel, SignupLinksPanel } from "./registrations";
@@ -63,7 +68,9 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type View = "accounts" | "registrations" | "links";
 
-type StatusFilter = "ALL" | "ACTIVE" | "DISABLED";
+type StatusFilter = "ALL" | "ACTIVE" | "INVITED" | "DISABLED";
+
+type RoleFilter = "ALL" | "SUPER_ADMIN" | "NO_ROLE" | RoleKind;
 
 function formatDate(iso: string | null): string {
   if (!iso) return "Never";
@@ -94,13 +101,22 @@ export default function PortalUsersPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
+  const [role, setRole] = useState<RoleFilter>("ALL");
+  // How many people registered and wait for access. Null until known.
+  const [waiting, setWaiting] = useState<number | null>(null);
   // ?tab=registrations opens the waiting list (linked from notifications).
   // The page only renders in the browser once signed in, so window is there.
-  const [view, setView] = useState<View>(() => {
-    if (typeof window === "undefined") return "accounts";
+  const [picked, setPicked] = useState<View | null>(() => {
+    if (typeof window === "undefined") return null;
     const tab = new URLSearchParams(window.location.search).get("tab");
-    return tab === "registrations" || tab === "links" ? tab : "accounts";
+    return tab === "registrations" || tab === "links" || tab === "accounts"
+      ? tab
+      : null;
   });
+  // With no tab chosen, people waiting for access come first.
+  const view: View | null =
+    picked ??
+    (waiting === null ? null : waiting > 0 ? "registrations" : "accounts");
 
   // Only super admins manage portal accounts.
   useEffect(() => {
@@ -116,7 +132,8 @@ export default function PortalUsersPage() {
     if (!me?.isSuperAdmin) return;
     const params = new URLSearchParams();
     if (debounced) params.set("q", debounced);
-    if (status !== "ALL") params.set("status", status);
+    if (status !== "ALL")
+      params.set("status", status === "DISABLED" ? "DISABLED" : "ACTIVE");
     // Ignore answers to searches that were replaced by a newer one.
     let stale = false;
     api<PortalUser[]>(`/portal/admin/users${params.size ? `?${params}` : ""}`)
@@ -132,6 +149,13 @@ export default function PortalUsersPage() {
       stale = true;
     };
   }, [me, debounced, status, reloadKey]);
+
+  useEffect(() => {
+    if (!me?.isSuperAdmin) return;
+    api<unknown[]>("/portal/admin/registrations?status=PENDING")
+      .then((l) => setWaiting(l.length))
+      .catch(() => setWaiting((n) => n ?? 0));
+  }, [me, reloadKey]);
 
   useEffect(() => {
     if (!me?.isSuperAdmin) return;
@@ -214,7 +238,22 @@ export default function PortalUsersPage() {
     }
   }
 
-  const filtersOn = Boolean(debounced) || status !== "ALL";
+  const filtersOn = Boolean(debounced) || status !== "ALL" || role !== "ALL";
+  const shown =
+    users?.filter(
+      (u) =>
+        (status === "ALL" ||
+          (status === "DISABLED"
+            ? u.status === "DISABLED"
+            : u.status === "ACTIVE" &&
+              u.hasPassword === (status === "ACTIVE"))) &&
+        (role === "ALL" ||
+          (role === "SUPER_ADMIN"
+            ? u.isSuperAdmin
+            : role === "NO_ROLE"
+              ? !u.isSuperAdmin && u.roles.length === 0
+              : u.roles.some((r) => kindsOf(r).includes(role)))),
+    ) ?? null;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-6">
@@ -222,8 +261,8 @@ export default function PortalUsersPage() {
         <div>
           <h1 className="text-heading-lg text-contrast">Portal users</h1>
           <p className="mt-1 text-body-md text-muted-foreground">
-            Portal accounts are made by you, or by approving a registration.
-            Volunteers sign in to the mobile app separately.
+            Everyone who can sign in to this portal, and people waiting for
+            access. Volunteers sign in to the mobile app separately.
           </p>
         </div>
         <div className="flex gap-3">
@@ -236,28 +275,32 @@ export default function PortalUsersPage() {
       </header>
 
       <Tabs
-        value={view}
+        value={view ?? ""}
         onValueChange={(v) => {
-          setView(v as View);
-          window.history.replaceState(
-            null,
-            "",
-            v === "accounts" ? "?" : `?tab=${v}`,
-          );
+          setPicked(v as View);
+          window.history.replaceState(null, "", `?tab=${v}`);
         }}
       >
         <TabsList>
+          <TabsTrigger value="registrations">
+            Waiting for access{waiting ? ` (${waiting})` : ""}
+          </TabsTrigger>
           <TabsTrigger value="accounts">Accounts</TabsTrigger>
-          <TabsTrigger value="registrations">Registrations</TabsTrigger>
           <TabsTrigger value="links">Sign-up links</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {view === "registrations" ? (
+      {view === null ? (
+        <Skeleton className="h-40 w-full" />
+      ) : view === "registrations" ? (
         <RegistrationsPanel
           clubs={clubs}
           districts={districts}
-          onApproved={reload}
+          onDecided={() => {
+            // Stay on this tab, also when nobody is left waiting.
+            setPicked("registrations");
+            reload();
+          }}
         />
       ) : view === "links" ? (
         <SignupLinksPanel />
@@ -275,7 +318,27 @@ export default function PortalUsersPage() {
                 aria-label="Search portal users"
               />
             </div>
-            <div className="w-[180px]">
+            <div className="w-[200px]">
+              <Select
+                value={role}
+                onValueChange={(v: RoleFilter) => setRole(v)}
+              >
+                <SelectTrigger aria-label="Role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All roles</SelectItem>
+                  <SelectItem value="SUPER_ADMIN">Super admin</SelectItem>
+                  {(Object.keys(KIND_LABEL) as RoleKind[]).map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {KIND_LABEL[k]}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="NO_ROLE">No role</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="w-[200px]">
               <Select
                 value={status}
                 onValueChange={(v: StatusFilter) => setStatus(v)}
@@ -286,6 +349,7 @@ export default function PortalUsersPage() {
                 <SelectContent>
                   <SelectItem value="ALL">All statuses</SelectItem>
                   <SelectItem value="ACTIVE">Active</SelectItem>
+                  <SelectItem value="INVITED">No password yet</SelectItem>
                   <SelectItem value="DISABLED">Disabled</SelectItem>
                 </SelectContent>
               </Select>
@@ -302,7 +366,7 @@ export default function PortalUsersPage() {
                   <TableHead>Roles</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last sign-in</TableHead>
-                  <TableHead className="w-[60px] pr-6">
+                  <TableHead className="w-[190px] pr-6">
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
@@ -318,7 +382,7 @@ export default function PortalUsersPage() {
                     ))
                   : null}
 
-                {users?.length === 0 ? (
+                {shown?.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="py-16 text-center">
                       <UserCogIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
@@ -327,7 +391,7 @@ export default function PortalUsersPage() {
                       </p>
                       <p className="mt-1 text-body-md text-muted-foreground">
                         {filtersOn
-                          ? "Try another name or email, or clear the filters."
+                          ? "Try another name, email, role or status."
                           : "Create the first account."}
                       </p>
                       {filtersOn ? (
@@ -337,6 +401,7 @@ export default function PortalUsersPage() {
                           onClick={() => {
                             setQuery("");
                             setStatus("ALL");
+                            setRole("ALL");
                           }}
                         >
                           Clear search
@@ -346,7 +411,7 @@ export default function PortalUsersPage() {
                   </TableRow>
                 ) : null}
 
-                {users?.map((u) => (
+                {shown?.map((u) => (
                   <TableRow key={u.id}>
                     <TableCell className="py-4 pl-6">
                       <div className="flex items-center gap-3">
@@ -397,13 +462,21 @@ export default function PortalUsersPage() {
                       ) : u.hasPassword ? (
                         <Badge data-tone="navy">Active</Badge>
                       ) : (
-                        <Badge data-tone="dotted">Invite sent</Badge>
+                        <Badge data-tone="dotted">No password yet</Badge>
                       )}
                     </TableCell>
                     <TableCell className="text-body-md">
                       {formatDate(u.lastLoginAt)}
                     </TableCell>
-                    <TableCell className="pr-6">
+                    <TableCell className="pr-6 text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mr-1"
+                        onClick={() => openEdit(u)}
+                      >
+                        Edit access
+                      </Button>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -415,9 +488,6 @@ export default function PortalUsersPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => openEdit(u)}>
-                            Edit
-                          </DropdownMenuItem>
                           {u.status === "ACTIVE" ? (
                             <DropdownMenuItem
                               onSelect={() => void resendLink(u)}
@@ -429,7 +499,9 @@ export default function PortalUsersPage() {
                           ) : null}
                           {u.id !== me.id ? (
                             <>
-                              <DropdownMenuSeparator />
+                              {u.status === "ACTIVE" ? (
+                                <DropdownMenuSeparator />
+                              ) : null}
                               {u.status === "ACTIVE" ? (
                                 <DropdownMenuItem
                                   variant="destructive"

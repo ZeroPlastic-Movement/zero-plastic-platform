@@ -1,7 +1,7 @@
 import { isVerified } from '../utils/verified';
 import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
-import { useInviteCode } from './inviteService';
+import { isInvitedWith, useInviteCode } from './inviteService';
 import { checkProfileComplete, giveWelcomeBonus } from './gemActivityService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
@@ -59,10 +59,12 @@ function interestClubDto(club: NonNullable<UserWithProfile['profile']>['interest
   return { id: club.id, name: club.name, university: club.university, logoUrl: club.logoUrl };
 }
 
-/** Interest university: an open university club, chosen by a Volunteer who isn't a student. */
-async function checkInterestClub(userId: string, clubId: string, type: VolunteerType | null | undefined) {
-  if (type === 'UNIVERSITY_STUDENT') {
-    throw new BadRequestError('Students join their university club, so they can’t choose an interest university.');
+const isStudent = (type: VolunteerType | null | undefined) => type === 'UNIVERSITY_STUDENT' || type === 'SCHOOL_STUDENT';
+
+/** Interest university: an open university club, chosen by a Volunteer who isn't a student, or who is independent. */
+async function checkInterestClub(userId: string, clubId: string, type: VolunteerType | null | undefined, independent = false) {
+  if (isStudent(type) && !independent) {
+    throw new BadRequestError('Students join their own club, so they can’t choose an interest university.');
   }
   const club = await prisma.club.findFirst({
     where: { id: clubId, type: 'UNIVERSITY', status: 'ACTIVE', shownInApp: true, deletedAt: null },
@@ -156,8 +158,8 @@ export async function updateProfile(
     ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
     // Company is only kept for corporate Volunteers.
     ...(rest.volunteerType && rest.volunteerType !== 'CORPORATE' ? { companyName: null } : {}),
-    // Students have their own university club instead.
-    ...(rest.volunteerType === 'UNIVERSITY_STUDENT' && !rest.interestClubId ? { interestClubId: null } : {}),
+    // Students have their own club instead.
+    ...(isStudent(rest.volunteerType) && !existing.profile?.independentAt && !rest.interestClubId ? { interestClubId: null } : {}),
   };
   if (rest.volunteerType === 'CORPORATE' && !rest.companyName && !existing.profile?.companyName) {
     throw new BadRequestError('Enter your company name.');
@@ -167,7 +169,7 @@ export async function updateProfile(
   }
   // Saving the profile again with the same university is always fine, even if it was hidden since.
   if (rest.interestClubId && (rest.interestClubId !== existing.profile?.interestClubId || rest.volunteerType)) {
-    await checkInterestClub(userId, rest.interestClubId, rest.volunteerType ?? existing.profile?.volunteerType);
+    await checkInterestClub(userId, rest.interestClubId, rest.volunteerType ?? existing.profile?.volunteerType, !!existing.profile?.independentAt);
   }
   if (phone && phone !== existing.phone) {
     const taken = await userRepository.findUserByPhone(phone);
@@ -184,7 +186,7 @@ export async function updateProfile(
   return getProfile(userId);
 }
 
-/** Onboarding step "Your details" (design: Onboarding 5). Can only be done once. */
+/** Onboarding step "Your details" (design: Onboarding 5). Can be corrected until the Volunteer has joined a club. */
 export async function completeDetails(
   userId: string,
   input: {
@@ -205,7 +207,7 @@ export async function completeDetails(
   if (!existing) {
     throw new NotFoundError('We couldn’t find this account.');
   }
-  if (existing.detailsCompletedAt) {
+  if (existing.detailsCompletedAt && (await userRepository.hasJoinedClub(userId))) {
     throw new ConflictError('Your details are already saved. You can change them in your profile.');
   }
   // Any country; numbers without a country code are read as Sri Lankan by default.
@@ -223,7 +225,7 @@ export async function completeDetails(
   };
   if (rest.interestClubId) await checkInterestClub(userId, rest.interestClubId, rest.volunteerType);
   // A friend's invite code, if given, is checked before anything is saved.
-  if (inviteCode) await useInviteCode(userId, inviteCode);
+  if (inviteCode && !(await isInvitedWith(userId, inviteCode))) await useInviteCode(userId, inviteCode);
   await userRepository.completeDetails(userId, details);
   await giveWelcomeBonus(userId);
   await checkProfileComplete(userId);
@@ -324,7 +326,7 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.feedBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } }),
     prisma.profile.updateMany({
       where: { userId },
-      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null },
+      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, independentAt: null, schoolSuggestionId: null },
     }),
     prisma.user.update({
       where: { id: userId },

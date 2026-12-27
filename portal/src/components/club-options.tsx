@@ -8,8 +8,8 @@ import {
 import { groupClubs, type GroupableClub } from "@/lib/clubs";
 
 /**
- * The clubs inside a club dropdown. The super admin gets active clubs first, then the pending ones;
- * for everyone else (and until a club is marked active) it is one plain list.
+ * The clubs inside a club dropdown. District Directors and above get active clubs first, then the
+ * pending ones; for club leaders it is one plain list.
  */
 export function ClubOptions<T extends GroupableClub>({
   clubs,

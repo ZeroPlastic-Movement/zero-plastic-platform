@@ -20,6 +20,7 @@ import {
   projectIds,
 } from "@/lib/access";
 import { api } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import type {
   ClubListItem,
@@ -34,6 +35,7 @@ const ALL = "all";
 
 export function DashboardHome() {
   const { user } = useAuth();
+  const { pickDistricts } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const month = params.get("month") ?? currentMonth();
@@ -128,8 +130,12 @@ export function DashboardHome() {
                 {national ? (
                   <SelectItem value={ALL}>All districts</SelectItem>
                 ) : null}
-                {districts
-                  .filter((d) => national || ddDistricts.includes(d.id))
+                {pickDistricts(
+                  districts.filter(
+                    (d) => national || ddDistricts.includes(d.id),
+                  ),
+                  districtId,
+                )
                   .map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.name}

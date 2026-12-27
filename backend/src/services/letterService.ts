@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { Prisma, RecommendationLetter } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, requireManagedClub } from './portalAccess';
+import { PortalAccess, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { addedTotals, hoursText, sinceDate } from './pointsService';
 import { oldAppItems } from './oldAppService';
@@ -150,11 +150,11 @@ function canSign(access: PortalAccess, clubId: string) {
   return access.superAdmin || access.clubIds.includes(clubId);
 }
 
-export async function listLetters(access: PortalAccess, query: { clubId?: string; status?: 'WAITING' | 'APPROVED' | 'REJECTED' }) {
+export async function listLetters(access: PortalAccess, query: { clubId?: string; clubs?: ClubSide; status?: 'WAITING' | 'APPROVED' | 'REJECTED' }) {
   const clubIds = query.clubId ? [query.clubId] : access.national ? undefined : access.clubIds;
   if (query.clubId) await requireManagedClub(access, query.clubId);
   const rows = await prisma.recommendationLetter.findMany({
-    where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.status ? { status: query.status } : {}) },
+    where: { ...(clubIds ? { clubId: { in: clubIds } } : {}), ...(query.clubs && !query.clubId ? { club: clubSideWhere(query.clubs) } : {}), ...(query.status ? { status: query.status } : {}) },
     include: { club: { select: { name: true } }, user: { select: { email: true, phone: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
     orderBy: [{ status: 'desc' }, { createdAt: 'desc' }],
     take: 200,

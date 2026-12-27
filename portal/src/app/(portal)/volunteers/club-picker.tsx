@@ -6,12 +6,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useClubSide } from "@/lib/club-side";
 import type { ClubListItem } from "@/lib/types";
 
-/** Value of `?clubId=` (and of the picker) for the list across clubs. */
+/** Value of `?clubId=` (and of the picker) for the list across every club. */
 export const ALL_CLUBS = "all";
-/** Super admin: the list across the clubs marked active. */
-export const ACTIVE_CLUBS = "active";
+/** The list across the active or the pending clubs, whichever is chosen in the top bar. */
+export const SIDE_CLUBS = "side";
+
+/** The Volunteers page for one club or one of the two lists above. */
+export function clubListHref(value: string) {
+  return value === SIDE_CLUBS ? "/volunteers/" : `/volunteers/?clubId=${value}`;
+}
 
 export function ClubPicker({
   clubs,
@@ -22,9 +28,7 @@ export function ClubPicker({
   value: string;
   onChange: (id: string) => void;
 }) {
-  const active = clubs.filter(
-    (c) => c.performing && c.status === "ACTIVE",
-  ).length;
+  const { on, side, pick } = useClubSide();
   return (
     <div className="w-[260px]">
       <Select value={value} onValueChange={onChange}>
@@ -32,13 +36,19 @@ export function ClubPicker({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL_CLUBS}>All clubs</SelectItem>
-          {active > 0 ? (
-            <SelectItem value={ACTIVE_CLUBS}>
-              All active clubs ({active})
-            </SelectItem>
-          ) : null}
-          <ClubOptions clubs={clubs} />
+          {on ? (
+            <>
+              <SelectItem value={SIDE_CLUBS}>
+                {side === "active" ? "All active clubs" : "All pending clubs"}
+              </SelectItem>
+              <SelectItem value={ALL_CLUBS}>
+                Every club, active and pending
+              </SelectItem>
+            </>
+          ) : (
+            <SelectItem value={ALL_CLUBS}>All clubs</SelectItem>
+          )}
+          <ClubOptions clubs={pick(clubs, value)} />
         </SelectContent>
       </Select>
     </div>

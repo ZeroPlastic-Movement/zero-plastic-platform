@@ -82,9 +82,9 @@ export function RegisterForm() {
         <div className="flex gap-3 rounded-md bg-success-light p-4 text-success">
           <MailIcon className="size-5 shrink-0" />
           <p className="text-body-md">
-            We sent a link to {sentTo}. Open it to confirm your email. After
-            that, the Zero Plastic team reviews your details and emails you when
-            your access is ready.
+            You are registered. We sent a link to {sentTo}. Open it to confirm
+            your email. The Zero Plastic team reviews your details and emails
+            you when your access is ready.
           </p>
         </div>
       </AuthShell>
@@ -161,7 +161,7 @@ export function RegisterForm() {
   return (
     <AuthShell
       title="Register for portal access"
-      subtitle="For chapter Coordinators, Presidents and District Directors. We review every registration."
+      subtitle="For Coordinators, Advisors, Presidents and District Directors. We review every registration."
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <FormError message={error} />

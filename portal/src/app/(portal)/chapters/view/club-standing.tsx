@@ -4,9 +4,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
+import { CLUB_SIDES_CHANGED } from "@/lib/events";
 import type { ClubDetails } from "@/lib/types";
 
-/** Super admin only: whether this club is one of the active clubs or still pending. */
+/** Super admin only: sets whether this club is one of the active clubs or still pending. */
 export function ClubStanding({
   club,
   onSaved,
@@ -25,6 +26,7 @@ export function ClubStanding({
         body: { clubIds: [club.id], performing: !performing },
       });
       onSaved({ ...club, performing: !performing });
+      window.dispatchEvent(new Event(CLUB_SIDES_CHANGED));
       toast.success(
         performing
           ? `${club.name} moved to Pending clubs. Volunteers can still join.`
@@ -45,9 +47,9 @@ export function ClubStanding({
         </h2>
         <p className="mt-1 text-body-sm text-muted-foreground">
           {performing
-            ? "Listed first in your club lists."
-            : "Not performing yet, so it is kept apart from your active clubs. This doesn't stop Volunteers joining."}{" "}
-          Only you, the super admin, see this.
+            ? "Shown first on every page of the portal."
+            : "Not performing yet, so it is kept apart from the active clubs. This doesn't stop Volunteers joining."}{" "}
+          Only you, the super admin, can change this.
         </p>
       </div>
       <Button

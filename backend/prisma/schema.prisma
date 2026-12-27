@@ -23,6 +23,7 @@ enum RoleCategory {
 enum ClubType {
   DISTRICT
   UNIVERSITY
+  SCHOOL // for school students, named after the school
 }
 
 enum ClubStatus {
@@ -134,6 +135,34 @@ enum PortalRoleScope {
   CLUB
   // Project head of one national project: portal access to that project only.
   PROJECT
+  // Social Media Manager: the Publish page only, for every club.
+  SOCIAL_MEDIA
+}
+
+enum PublishBrand {
+  ZEROPLASTIC
+  IMPACT_CENTER
+}
+
+enum PublishChannel {
+  FACEBOOK
+  LINKEDIN
+  INSTAGRAM
+  WEBSITE
+}
+
+enum PublishStatus {
+  POSTING
+  POSTED
+  FAILED
+  // No clear answer came back, so it may be online. A person checks before it can be tried again.
+  UNSURE
+}
+
+enum PublishTextStatus {
+  WRITING
+  READY
+  FAILED
 }
 
 enum PortalTokenPurpose {
@@ -257,31 +286,38 @@ model User {
 // credentials, and so a future EmployeeProfile can sit alongside this one
 // without redesigning User.
 model Profile {
-  id             String         @id @default(uuid()) @db.Uuid
-  userId         String         @unique @db.Uuid
-  name           String?
+  id                 String         @id @default(uuid()) @db.Uuid
+  userId             String         @unique @db.Uuid
+  name               String?
   // Name locks once onboarding is done: it prints on the volunteer's certificate.
-  nameLockedAt   DateTime?
-  birthday       DateTime?      @db.Date
-  bio            String?
-  imageUrl       String?
-  tier           UserTier       @default(ROOKIE)
+  nameLockedAt       DateTime?
+  birthday           DateTime?      @db.Date
+  bio                String?
+  imageUrl           String?
+  tier               UserTier       @default(ROOKIE)
   // Asked at sign-up. Only university students may join university clubs.
-  volunteerType  VolunteerType?
-  companyName    String?
+  volunteerType      VolunteerType?
+  companyName        String?
   // What the Volunteer can contribute (preset names or their own words) and the causes they care about.
-  skills         String[]
-  interests      String[]
+  skills             String[]
+  interests          String[]
   // "Interest university": a university club that a non-student (e.g. a lecturer) follows. Not a membership.
-  interestClubId String?        @db.Uuid
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  interestClubId     String?        @db.Uuid
+  // Independent Volunteer: chose to take part without a club. Cleared when they join one.
+  independentAt      DateTime?
+  // School student whose school has no club yet: the name they typed, waiting in the portal. Like an
+  // independent Volunteer they can take part meanwhile. Cleared once they are in a club.
+  schoolSuggestionId String?        @db.Uuid
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
-  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  achievements UserAchievement[]
-  interestClub Club?             @relation(fields: [interestClubId], references: [id])
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievements     UserAchievement[]
+  interestClub     Club?             @relation(fields: [interestClubId], references: [id])
+  schoolSuggestion SchoolSuggestion? @relation(fields: [schoolSuggestionId], references: [id])
 
   @@index([interestClubId])
+  @@index([schoolSuggestionId])
   @@map("profiles")
 }
 
@@ -560,13 +596,13 @@ model FounderMessage {
 
 // ============ Leader self-registration ============
 // The super admin shares a private sign-up link (WhatsApp, email). People fill in their
-// details and confirm their email; the super admin then approves them as Coordinator,
+// details; the super admin then approves them as Coordinator, Advisor,
 // District Director or President (and picks their chapters or districts), or rejects them.
 // A portal account is only created on approval.
 
 enum RegistrationStatus {
-  UNVERIFIED // email not confirmed yet
-  PENDING // waiting for the super admin
+  UNVERIFIED // waiting for the super admin, email not confirmed yet
+  PENDING // waiting for the super admin, email confirmed
   APPROVED
   REJECTED
 }
@@ -609,7 +645,7 @@ model PortalRegistration {
   verifyTokenHash String?            @unique
   verifyExpiresAt DateTime?
   verifiedAt      DateTime?
-  // COORDINATOR | ADVISOR | DISTRICT_DIRECTOR | PRESIDENT, set on approval.
+  // COORDINATOR | ADVISOR | DISTRICT_DIRECTOR | PRESIDENT | SOCIAL_MEDIA_MANAGER, set on approval.
   approvedAs      String?
   portalUserId    String?            @db.Uuid
   decidedById     String?            @db.Uuid
@@ -641,10 +677,11 @@ model District {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  clubs       Club[]
-  partners    Partner[]
-  projects    ProjectDistrict[]
-  monthAwards MonthAward[]
+  clubs             Club[]
+  schoolSuggestions SchoolSuggestion[]
+  partners          Partner[]
+  projects          ProjectDistrict[]
+  monthAwards       MonthAward[]
 
   @@map("districts")
 }
@@ -667,7 +704,7 @@ model Club {
   // University email domains (e.g. pdn.ac.lk; subdomains like eng.pdn.ac.lk count too).
   // A code sent to such an email verifies the student without a leader.
   emailDomains  String[]
-  // University clubs: false hides the club from the app's club list (super admin only). Volunteers
+  // University and school clubs: false hides the club from the app's club list (super admin only). Volunteers
   // already in it keep everything. District clubs are always shown.
   shownInApp    Boolean    @default(true)
   // The super admin's own sorting: true = active club, false = pending (Volunteers can join, but it
@@ -689,9 +726,40 @@ model Club {
   letters            RecommendationLetter[]
   monthAwards        ChapterMonthAward[]
   interestedProfiles Profile[]
+  schoolSuggestions  SchoolSuggestion[]
 
   @@index([districtId, type, status])
   @@map("clubs")
+}
+
+enum SchoolSuggestionStatus {
+  WAITING
+  ADDED // a club was created for it, or it was matched to a club that already exists
+  DISMISSED
+}
+
+// A school a student typed at sign-up that has no club yet. One waiting row per school and district;
+// the national team or the District Director creates the club, and everyone waiting joins it.
+model SchoolSuggestion {
+  id          String                 @id @default(uuid()) @db.Uuid
+  districtId  String                 @db.Uuid
+  name        String
+  // The name in small letters without punctuation, so the same school isn't suggested twice.
+  nameKey     String
+  status      SchoolSuggestionStatus @default(WAITING)
+  clubId      String?                @db.Uuid
+  // Portal user who decided.
+  decidedById String?                @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  district District  @relation(fields: [districtId], references: [id])
+  club     Club?     @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  waiting  Profile[]
+
+  @@index([status, districtId])
+  @@map("school_suggestions")
 }
 
 model ClubMembership {
@@ -849,6 +917,8 @@ model Project {
   clarifications  ClarificationRequest[]
   followUps       FollowUpCommitment[]
   complianceFlags ComplianceFlag[]
+  publication     ProjectPublication?
+  publishedPosts  PublicationPost[]
 
   @@index([clubId, status])
   @@index([status, startAt])
@@ -1073,6 +1143,52 @@ model ProjectReport {
   @@map("project_reports")
 }
 
+// What goes on social media and the website about a finished project (docs/DECISIONS.md
+// "Publishing finished projects"). Created when the report is approved or the page is first used.
+model ProjectPublication {
+  projectId     String             @id @db.Uuid
+  brand         PublishBrand       @default(ZEROPLASTIC)
+  caption       String?
+  blogTitle     String?
+  blogPost      String?
+  // In posting order: the first is the main photo.
+  photoUrls     String[]
+  textStatus    PublishTextStatus?
+  textStartedAt DateTime?
+  notPublishing Boolean            @default(false)
+  updatedById   String?            @db.Uuid
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("project_publications")
+}
+
+// One try at one post. A partial unique index (in the migration) allows only one per project, brand
+// and channel that is posting, posted or unsure, so nothing is ever posted twice.
+model PublicationPost {
+  id          String         @id @default(uuid()) @db.Uuid
+  projectId   String         @db.Uuid
+  brand       PublishBrand
+  channel     PublishChannel
+  status      PublishStatus  @default(POSTING)
+  link        String?
+  error       String?
+  // The text as it was sent.
+  title       String?
+  text        String
+  photoUrls   String[]
+  createdById String         @db.Uuid
+  createdAt   DateTime       @default(now())
+  finishedAt  DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@map("publication_posts")
+}
+
 // District Director comments, per report section, on one review round.
 model ReportComment {
   id         String   @id @default(uuid()) @db.Uuid
@@ -1094,16 +1210,16 @@ model ReportComment {
 // Points reach a volunteer when the project's report is approved: 10 per hour, 15-minute steps.
 // Before that the app shows them as Pending, worked out from attendance.
 model PointsEntry {
-  id        String       @id @default(uuid()) @db.Uuid
-  userId    String       @db.Uuid
-  projectId String       @db.Uuid
-  minutes   Int
-  points    Decimal      @db.Decimal(8, 2)
+  id            String       @id @default(uuid()) @db.Uuid
+  userId        String       @db.Uuid
+  projectId     String       @db.Uuid
+  minutes       Int
+  points        Decimal      @db.Decimal(8, 2)
   // Marking policy 2 only: the two parts of `points`. Null on older entries, whose split was never recorded.
-  participation Decimal? @db.Decimal(8, 2)
-  contribution  Decimal? @db.Decimal(8, 2)
-  status    PointsStatus @default(ADDED)
-  addedAt   DateTime     @default(now())
+  participation Decimal?     @db.Decimal(8, 2)
+  contribution  Decimal?     @db.Decimal(8, 2)
+  status        PointsStatus @default(ADDED)
+  addedAt       DateTime     @default(now())
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -1515,6 +1631,7 @@ model BonusPoints {
 // ============ Partners ============
 
 enum VolunteerType {
+  SCHOOL_STUDENT
   UNIVERSITY_STUDENT
   PROFESSIONAL
   CORPORATE
@@ -2614,19 +2731,19 @@ model OldAppVolunteer {
 }
 
 model OldAppProject {
-  id      Int       @id
+  id             Int       @id
   // Null: the old app deleted the project but kept the check-ins.
-  name    String?
-  startAt DateTime?
-  endAt   DateTime?
-  place   String?
+  name           String?
+  startAt        DateTime?
+  endAt          DateTime?
+  place          String?
   // The marks the project was set to give.
-  marks   Decimal   @default(0) @db.Decimal(10, 2)
+  marks          Decimal   @default(0) @db.Decimal(10, 2)
   // Everyone with a record in it, and how many of them checked in and out.
-  people     Int @default(0)
-  bothPeople Int @default(0)
+  people         Int       @default(0)
+  bothPeople     Int       @default(0)
   // Why the rules leave it out: TEST. Null: it counts.
-  leftOut    String?
+  leftOut        String?
   // The national team's own decision, which wins over the rules.
   decidedCounted Boolean?
   decidedReason  String?

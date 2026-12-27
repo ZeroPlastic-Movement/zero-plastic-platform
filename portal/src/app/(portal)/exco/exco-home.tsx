@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { VolunteerAvatar, volunteerName } from "@/components/volunteer-badges";
 import { canSeeVolunteers } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import type {
   ClubListItem,
@@ -41,9 +42,10 @@ type Pending = { p: ClubPosition; status: "SUSPENDED" | "REMOVED" } | null;
 
 export function ExcoHome() {
   const { user } = useAuth();
+  const { pick } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
-  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [loadedClubs, setClubs] = useState<ClubListItem[] | null>(null);
   const [page, setPage] = useState<ClubPositionsPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [appointing, setAppointing] = useState(false);
@@ -65,6 +67,7 @@ export function ExcoHome() {
   }, [allowed]);
 
   const requested = params.get("clubId");
+  const clubs = loadedClubs && pick(loadedClubs, requested);
   const clubId =
     clubs?.find((c) => c.id === requested)?.id ?? clubs?.[0]?.id ?? null;
   const selected = clubs?.find((c) => c.id === clubId) ?? null;

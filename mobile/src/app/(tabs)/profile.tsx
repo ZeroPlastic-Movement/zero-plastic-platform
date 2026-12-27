@@ -2,22 +2,24 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
+import { openPrivacy, openTerms } from '@/components/LegalLinks';
 import { universityName } from '@/components/InterestUniversityField';
 import { ShareCards } from '@/components/ShareCards';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
+import { CLUB_TYPE, canFollowUniversity, clubLine } from '@/lib/club';
 import { openPdf } from '@/lib/download';
 import { num, shortDate } from '@/lib/format';
 import { goHome, useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
-import type { Points, ShareInfo, StudentVerification, Verification } from '@/lib/types';
+import type { Points, Positions, ShareInfo, StudentVerification, Verification } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 
-type Positions = { current: { id: string; clubName: string; term: number; title: string; status: string }[] };
 type PublicLink = { code: string; url: string; shareText: string };
 type Invite = { code: string; shareText: string; gemsPerFriend: number; gemsEarned: number; friends: unknown[] };
 
 const TYPE_LABEL: Record<string, string> = {
+  SCHOOL_STUDENT: 'School student',
   UNIVERSITY_STUDENT: 'University student',
   PROFESSIONAL: 'Professional',
   CORPORATE: 'Corporate employee',
@@ -41,6 +43,10 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const suspended = club?.state === 'SUSPENDED';
   const profile = me?.profile;
+  const cancelRequest = async () => {
+    await api('/clubs/me/request', { method: 'DELETE' }).catch((e: Error) => toast(e.message, 'error'));
+    await reload();
+  };
 
   return (
     <Screen onRefresh={() => void reload()}>
@@ -96,21 +102,27 @@ export default function Profile() {
       <SectionLabel>Club</SectionLabel>
       <Card tone="white">
         <Row gap={3}>
-          <Icon name={club?.current?.clubType === 'UNIVERSITY' ? 'book-open' : 'map'} size={22} />
+          <Icon name={club?.current ? CLUB_TYPE[club.current.clubType].icon : club?.schoolRequest ? 'clock' : 'user'} size={22} />
           <View style={{ flex: 1 }}>
             <Txt v="bodyLgStrong" color={colors.contrast}>
-              {club?.current?.clubName ?? '—'}
+              {clubLine(club) || '—'}
             </Txt>
             <Txt v="bodySm" color={colors.mutedForeground}>
-              {club?.current?.clubType === 'UNIVERSITY' ? 'University club' : 'District club'}
-            </Txt>
-            <Txt v="bodySm" color={colors.mutedForeground}>
-              To move to another club, ask your club leaders.
+              {club?.current ? CLUB_TYPE[club.current.clubType].label : club?.schoolRequest ? 'Waiting for its club. You can join any project meanwhile.' : 'No club. You can join any project.'}
             </Txt>
           </View>
         </Row>
+        {suspended ? null : (
+          <Button kind="outline" small label={club?.current ? 'Change club' : 'Join a club'} style={{ marginTop: space(3), alignSelf: 'flex-start' }} onPress={() => router.push('/change-club')} />
+        )}
       </Card>
-      {profile && profile.volunteerType !== 'UNIVERSITY_STUDENT' && club?.current?.clubType !== 'UNIVERSITY' ? (
+      {club?.current && club.schoolRequest ? (
+        <View style={{ marginTop: space(3) }}>
+          <Banner tone="info" title={`Waiting for ${club.schoolRequest.name}`} body="You move to your school’s club when it opens." />
+          <Button kind="ghost" small label="Stay in my club" onPress={cancelRequest} />
+        </View>
+      ) : null}
+      {profile && canFollowUniversity(me, club) ? (
         <ListRow
           icon="book-open"
           title={profile.interestClub ? universityName(profile.interestClub) : 'Interest university'}
@@ -140,10 +152,7 @@ export default function Profile() {
             kind="ghost"
             small
             label="Cancel request"
-            onPress={async () => {
-              await api('/clubs/me/request', { method: 'DELETE' }).catch((e: Error) => toast(e.message, 'error'));
-              await reload();
-            }}
+            onPress={cancelRequest}
           />
         </View>
       )}
@@ -192,6 +201,7 @@ export default function Profile() {
       <ListRow icon="bar-chart-2" title="Leaderboards" subtitle="Top Volunteers across the movement" onPress={() => router.push('/leaderboards')} />
       <ListRow icon="award" title="Volunteer of the Month" subtitle="Nominate someone and see the winners" onPress={() => router.push('/month')} />
       <ListRow icon="file-text" title="Recommendation letters" subtitle="Ask your leaders for a signed letter" onPress={() => router.push('/letters')} />
+      <ListRow icon="users" title="Feed settings" subtitle="Choose if Volunteers you’ve met can see you" onPress={() => router.push('/feed-settings')} />
       <ListRow icon="bell" title="Notification settings" onPress={() => router.push('/notification-settings')} />
 
       {invite.data && (
@@ -228,6 +238,8 @@ export default function Profile() {
 
       <SectionLabel>Account</SectionLabel>
       <ListRow icon="mail" title={me?.email ?? '—'} subtitle="Sign-in email" />
+      <ListRow icon="file-text" title="Terms of use" onPress={openTerms} />
+      <ListRow icon="shield" title="Privacy policy" onPress={openPrivacy} />
       <ListRow icon="log-out" title="Log out" onPress={() => setLogout(true)} />
       <ListRow icon="trash-2" title="Delete my account" danger onPress={() => setDel(true)} />
       <Txt v="bodyXs" color={colors.mutedForeground} center style={{ marginTop: space(6) }}>

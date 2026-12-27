@@ -14,6 +14,8 @@ export interface PortalAccess {
   districtIds: string[];
   /** National projects this person heads (project head login). */
   projectIds: string[];
+  /** Publishes finished projects: Social Media Managers and super admins. */
+  publisher: boolean;
 }
 
 export async function loadPortalAccess(portalUserId: string): Promise<PortalAccess> {
@@ -29,6 +31,7 @@ export async function loadPortalAccess(portalUserId: string): Promise<PortalAcce
     clubIds: [...new Set([...own, ...(await districtClubReach(user.roles))])],
     districtIds: user.roles.filter((r) => r.scope === 'DISTRICT' && r.scopeId).map((r) => r.scopeId!),
     projectIds: user.roles.filter((r) => r.scope === 'PROJECT' && r.scopeId).map((r) => r.scopeId!),
+    publisher: user.isSuperAdmin || user.roles.some((r) => r.scope === 'SOCIAL_MEDIA'),
   };
 }
 
@@ -50,6 +53,30 @@ export async function districtClubReach(roles: Array<{ scope: string; scopeId: s
   if (!districtIds.length) return [];
   const clubs = await prisma.club.findMany({ where: { districtId: { in: districtIds }, deletedAt: null }, select: { id: true } });
   return clubs.map((c) => c.id);
+}
+
+/**
+ * The two sides of every club list in the portal: the clubs the super admin marked active, and all
+ * the others (pending, or deactivated). Without a side a list covers every club.
+ */
+export type ClubSide = 'active' | 'pending';
+
+export function clubSideWhere(side?: ClubSide): Prisma.ClubWhereInput {
+  const active: Prisma.ClubWhereInput = { performing: true, status: 'ACTIVE' };
+  if (!side) return {};
+  return side === 'active' ? active : { NOT: active };
+}
+
+/** Projects run by the clubs of one side. National projects have no club and count as active. */
+export function projectSideWhere(side?: ClubSide): Prisma.ProjectWhereInput {
+  if (!side) return {};
+  const club: Prisma.ProjectWhereInput = { club: { is: clubSideWhere(side) } };
+  return side === 'active' ? { OR: [{ clubId: null }, club] } : club;
+}
+
+/** Who is told which clubs are active: the national team, District Directors and Social Media Managers, not club leaders. */
+export function seesClubSides(access: PortalAccess): boolean {
+  return access.national || access.districtIds.length > 0 || access.publisher;
 }
 
 export function isDistrictLevel(access: PortalAccess, districtId: string): boolean {

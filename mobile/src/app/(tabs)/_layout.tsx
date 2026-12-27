@@ -7,7 +7,7 @@ import { registerPush } from '@/lib/push';
 import { homeFor, useSession } from '@/lib/session';
 import { colors, fonts } from '@/lib/theme';
 
-// Bottom navigation: Home, Projects, Club, Gems, Profile.
+// Bottom navigation: Home, Projects, Feed, Gems, Profile. The club page opens from Home.
 export default function TabsLayout() {
   const { status, me, club } = useSession();
   const insets = useSafeAreaInsets();
@@ -37,7 +37,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: icon('home') }} />
       <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: icon('briefcase') }} />
-      <Tabs.Screen name="club" options={{ title: 'Club', tabBarIcon: icon('users') }} />
+      <Tabs.Screen name="feed" options={{ title: 'Feed', tabBarIcon: icon('users') }} />
       <Tabs.Screen
         name="gems"
         options={{ title: 'Gems', tabBarIcon: ({ color }) => <MaterialCommunityIcons name="diamond-outline" size={24} color={color as string} /> }}

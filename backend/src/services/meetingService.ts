@@ -1,6 +1,6 @@
 import { MeetingStatus, MeetingType } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { PortalAccess, isCoordinatorOrAbove, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { ClubSide, PortalAccess, clubSideWhere, isCoordinatorOrAbove, isDistrictLevel, requireManagedClub } from './portalAccess';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyClubLeaders } from './notificationService';
 
@@ -77,40 +77,69 @@ async function myDistricts(access: PortalAccess) {
   return prisma.district.findMany({ where: { id: { in: ids } }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
 }
 
-/** Chapters of the district this person sees: all for District Directors and above, else their own. */
-async function visibleClubs(access: PortalAccess, districtId: string) {
+/** Chapters of these districts this person sees: all for District Directors and above, else their own. */
+async function visibleClubs(access: PortalAccess, districtIds: string[], side?: ClubSide) {
   const all = await prisma.club.findMany({
-    where: { districtId, deletedAt: null, status: 'ACTIVE' },
+    where: { AND: [{ districtId: { in: districtIds }, deletedAt: null, status: 'ACTIVE' }, clubSideWhere(side)] },
     orderBy: [{ type: 'asc' }, { name: 'asc' }],
-    select: { id: true, name: true, districtId: true, type: true },
+    select: { id: true, name: true, districtId: true, type: true, district: { select: { name: true } } },
   });
-  if (isDistrictLevel(access, districtId)) return all;
-  return all.filter((c) => access.clubIds.includes(c.id));
+  return all.filter((c) => isDistrictLevel(access, c.districtId) || access.clubIds.includes(c.id));
 }
 
-/** The district's Coordinators: portal accounts with a Coordinator role on any of its chapters. */
-async function districtCoordinators(districtId: string) {
-  const clubs = await prisma.club.findMany({ where: { districtId, deletedAt: null }, select: { id: true, name: true } });
-  const names = new Map(clubs.map((c) => [c.id, c.name]));
+/**
+ * The Coordinators of these districts: portal accounts with a Coordinator role on any chapter there.
+ * Meetings are per district, so someone who coordinates in two districts is listed once for each.
+ */
+async function districtCoordinators(districtIds: string[], side?: ClubSide) {
+  const clubs = await prisma.club.findMany({
+    where: { districtId: { in: districtIds }, deletedAt: null, ...clubSideWhere(side) },
+    select: { id: true, name: true, districtId: true },
+  });
+  const byId = new Map(clubs.map((c) => [c.id, c]));
   const roles = await prisma.portalRole.findMany({
     where: { scope: 'CLUB', isCoordinator: true, scopeId: { in: clubs.map((c) => c.id) }, portalUser: { status: 'ACTIVE' } },
     include: { portalUser: { select: { id: true, name: true } } },
   });
-  const byUser = new Map<string, { portalUserId: string; name: string; chapters: string[] }>();
+  const rows = new Map<string, { portalUserId: string; districtId: string; name: string; chapters: string[]; clubIds: string[] }>();
   for (const r of roles) {
-    const entry = byUser.get(r.portalUserId) ?? { portalUserId: r.portalUserId, name: r.portalUser.name, chapters: [] };
-    entry.chapters.push(names.get(r.scopeId!) ?? '');
-    byUser.set(r.portalUserId, entry);
+    const club = byId.get(r.scopeId!)!;
+    const key = `${club.districtId}:${r.portalUserId}`;
+    const entry = rows.get(key) ?? { portalUserId: r.portalUserId, districtId: club.districtId, name: r.portalUser.name, chapters: [], clubIds: [] };
+    entry.chapters.push(club.name);
+    entry.clubIds.push(club.id);
+    rows.set(key, entry);
   }
-  return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-async function requireDistrict(access: PortalAccess, districtId: string | undefined) {
-  const districts = await myDistricts(access);
-  if (!districts.length) throw new ForbiddenError('You don’t lead a chapter or district.');
-  const district = districtId ? districts.find((d) => d.id === districtId) : districts[0];
+/**
+ * The district asked for, or every district the person looks after ('all', where `district` is null).
+ * With a side, only districts with a chapter on that side are offered (all of them when none has one).
+ */
+async function requireDistricts(access: PortalAccess, districtId: string | undefined, side?: ClubSide) {
+  const mine = await myDistricts(access);
+  if (!mine.length) throw new ForbiddenError('You don’t lead a chapter or district.');
+  let districts = mine;
+  if (side) {
+    const has = new Set((await visibleClubs(access, mine.map((d) => d.id), side)).map((c) => c.districtId));
+    if (has.size) districts = mine.filter((d) => has.has(d.id));
+  }
+  if (districtId === 'all') return { district: null, districts, ids: mine.map((d) => d.id) };
+  const district = districtId ? mine.find((d) => d.id === districtId) : districts[0];
   if (!district) throw new ForbiddenError('You can only see meetings of your own district.');
-  return { district, districts };
+  return { district, districts, ids: [district.id] };
+}
+
+/** The latest meetings of these districts by date, newest first. Each record keeps its district. */
+async function meetingsByDate(type: MeetingType, districtIds: string[], take: number) {
+  const where = { districtId: { in: districtIds }, type };
+  const dates = await prisma.meeting.findMany({ where, distinct: ['date'], orderBy: { date: 'desc' }, take, select: { date: true } });
+  const rows = await prisma.meeting.findMany({ where: { ...where, date: { in: dates.map((d) => d.date) } }, include: { records: true } });
+  return dates.map(({ date }) => ({
+    date,
+    records: rows.filter((m) => m.date.getTime() === date.getTime()).flatMap((m) => m.records.map((r) => ({ ...r, districtId: m.districtId }))),
+  }));
 }
 
 async function portalNames(ids: string[]) {
@@ -147,15 +176,10 @@ const missedTwoInRow = (latestFirst: Array<MeetingStatus | null>) =>
 
 // ---------- Meetings page ----------
 
-export async function overview(access: PortalAccess, type: MeetingType, districtId?: string) {
-  const { district, districts } = await requireDistrict(access, districtId);
-  const ddLevel = isDistrictLevel(access, district.id);
-  const meetings = await prisma.meeting.findMany({
-    where: { districtId: district.id, type },
-    orderBy: { date: 'desc' },
-    take: 12,
-    include: { records: true },
-  });
+export async function overview(access: PortalAccess, type: MeetingType, districtId?: string, side?: ClubSide) {
+  const { district, districts, ids } = await requireDistricts(access, districtId, side);
+  const ddLevel = ids.every((id) => isDistrictLevel(access, id));
+  const meetings = await meetingsByDate(type, ids, 12);
   const recent = meetings.slice(0, OVERVIEW_MEETINGS);
   const names = await portalNames(meetings.flatMap((m) => m.records.map((r) => r.recordedById)));
   const base = {
@@ -167,9 +191,9 @@ export async function overview(access: PortalAccess, type: MeetingType, district
   };
 
   if (type === 'EXCO') {
-    const clubs = await visibleClubs(access, district.id);
-    const coords = await districtCoordinators(district.id);
-    const coordOf = (name: string) => coords.filter((c) => c.chapters.includes(name)).map((c) => c.name);
+    const clubs = await visibleClubs(access, ids, side);
+    const coords = await districtCoordinators(ids, side);
+    const coordOf = (clubId: string) => coords.filter((c) => c.clubIds.includes(clubId)).map((c) => c.name);
     const clubIds = new Set(clubs.map((c) => c.id));
     let canRecord = ddLevel;
     if (!canRecord) for (const c of clubs) if (await coordinatesClub(access, c)) canRecord = true;
@@ -183,23 +207,23 @@ export async function overview(access: PortalAccess, type: MeetingType, district
       }),
       chapters: clubs.map((c) => {
         const statuses = recent.map((m) => m.records.find((r) => r.clubId === c.id)?.status ?? null);
-        return { clubId: c.id, name: c.name, coordinators: coordOf(c.name), ...tally(statuses), last: statuses.slice(0, 4), missedTwoInRow: missedTwoInRow(statuses) };
+        return { clubId: c.id, name: c.name, district: c.district.name, coordinators: coordOf(c.id), ...tally(statuses), last: statuses.slice(0, 4), missedTwoInRow: missedTwoInRow(statuses) };
       }),
     };
   }
 
-  const all = await districtCoordinators(district.id);
+  const all = await districtCoordinators(ids, side);
   const coords = ddLevel ? all : all.filter((c) => c.portalUserId === access.portalUserId);
   return {
     ...base,
     canRecord: ddLevel,
     meetings: meetings.map((m) => ({
       date: iso(m.date),
-      ...tally(all.map((c) => m.records.find((r) => r.portalUserId === c.portalUserId)?.status ?? null)),
+      ...tally(all.map((c) => m.records.find((r) => r.portalUserId === c.portalUserId && r.districtId === c.districtId)?.status ?? null)),
       recordedBy: [...new Set(m.records.map((r) => names.get(r.recordedById) ?? ''))].filter(Boolean),
     })),
-    coordinators: coords.map((c) => {
-      const statuses = recent.map((m) => m.records.find((r) => r.portalUserId === c.portalUserId)?.status ?? null);
+    coordinators: coords.map(({ clubIds: _clubIds, ...c }) => {
+      const statuses = recent.map((m) => m.records.find((r) => r.portalUserId === c.portalUserId && r.districtId === c.districtId)?.status ?? null);
       return { ...c, ...tally(statuses), last: statuses.slice(0, 4), missedTwoInRow: missedTwoInRow(statuses) };
     }),
   };
@@ -208,20 +232,18 @@ export async function overview(access: PortalAccess, type: MeetingType, district
 // ---------- Saturday Exco meeting ----------
 
 /** Chapters of one Exco meeting with their result so far. */
-export async function excoMeeting(access: PortalAccess, dateText: string, districtId?: string) {
+export async function excoMeeting(access: PortalAccess, dateText: string, districtId?: string, side?: ClubSide) {
   const date = parseDate(dateText, 'EXCO');
-  const { district } = await requireDistrict(access, districtId);
-  const clubs = await visibleClubs(access, district.id);
-  const meeting = await prisma.meeting.findUnique({
-    where: { districtId_type_date: { districtId: district.id, type: 'EXCO', date } },
-    include: { records: true },
-  });
+  const { district, ids } = await requireDistricts(access, districtId, side);
+  const clubs = await visibleClubs(access, ids, side);
+  const records = await prisma.meetingRecord.findMany({ where: { clubId: { in: clubs.map((c) => c.id) }, meeting: { type: 'EXCO', date } } });
   const chapters = [];
   for (const c of clubs) {
     chapters.push({
       clubId: c.id,
       name: c.name,
-      status: meeting?.records.find((r) => r.clubId === c.id)?.status ?? null,
+      district: c.district.name,
+      status: records.find((r) => r.clubId === c.id)?.status ?? null,
       canRecord: await canRecordClub(access, c, date),
     });
   }
@@ -380,23 +402,20 @@ export async function saveExcoClub(access: PortalAccess, dateText: string, clubI
 
 // ---------- Sunday Coordinators meeting ----------
 
-export async function coordinatorsMeeting(access: PortalAccess, dateText: string, districtId?: string) {
+export async function coordinatorsMeeting(access: PortalAccess, dateText: string, districtId?: string, side?: ClubSide) {
   const date = parseDate(dateText, 'COORDINATORS');
-  const { district } = await requireDistrict(access, districtId);
-  const ddLevel = isDistrictLevel(access, district.id);
-  const all = await districtCoordinators(district.id);
+  const { district, ids } = await requireDistricts(access, districtId, side);
+  const ddLevel = ids.every((id) => isDistrictLevel(access, id));
+  const all = await districtCoordinators(ids, side);
   const coords = ddLevel ? all : all.filter((c) => c.portalUserId === access.portalUserId);
-  const meeting = await prisma.meeting.findUnique({
-    where: { districtId_type_date: { districtId: district.id, type: 'COORDINATORS', date } },
-    include: { records: true },
-  });
-  const names = await portalNames(meeting?.records.map((r) => r.recordedById) ?? []);
+  const meetings = await prisma.meeting.findMany({ where: { districtId: { in: ids }, type: 'COORDINATORS', date }, include: { records: true } });
+  const names = await portalNames(meetings.flatMap((m) => m.records.map((r) => r.recordedById)));
   return {
     date: dateText,
     district,
     canRecord: ddLevel,
-    coordinators: coords.map((c) => {
-      const r = meeting?.records.find((x) => x.portalUserId === c.portalUserId);
+    coordinators: coords.map(({ clubIds: _clubIds, ...c }) => {
+      const r = meetings.find((m) => m.districtId === c.districtId)?.records.find((x) => x.portalUserId === c.portalUserId);
       return { ...c, status: r?.status ?? null, note: r?.note ?? null, recordedBy: r ? (names.get(r.recordedById) ?? null) : null };
     }),
   };
@@ -412,7 +431,7 @@ export async function saveCoordinators(
   const district = await prisma.district.findUnique({ where: { id: districtId } });
   if (!district) throw new NotFoundError('District not found.');
   if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only a District Director records the Coordinators meeting.');
-  const coords = await districtCoordinators(districtId);
+  const coords = await districtCoordinators([districtId]);
   for (const e of entries) {
     if (!coords.some((c) => c.portalUserId === e.portalUserId)) throw new BadRequestError('Only Coordinators of this district can be marked.');
     if (e.status === 'REPRESENTED') throw new BadRequestError('Mark each Coordinator as Present, Excused or Absent.');

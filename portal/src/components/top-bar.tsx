@@ -16,10 +16,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ClubSideSwitch } from "@/components/club-side-switch";
 import { NotificationBell } from "@/components/notification-bell";
 
 /**
- * Top right of every page: settings, alerts and the signed-in person. On narrow
+ * Top of every page: active or pending clubs on the left; on the right settings, alerts and the signed-in person. On narrow
  * screens the settings links move into the person's menu.
  */
 export function TopBar({ user }: { user: PortalUser }) {
@@ -28,7 +29,8 @@ export function TopBar({ user }: { user: PortalUser }) {
   const settings = settingsFor(user);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-end gap-2 border-b bg-background px-3 sm:px-10 lg:gap-4">
+    <header className="sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center justify-end gap-x-2 border-b bg-background px-3 sm:px-10 lg:gap-x-4">
+      <ClubSideSwitch />
       {settings.length > 0 ? (
         <nav aria-label="Settings" className="hidden items-center gap-1 lg:flex">
           {settings.map((item) => {

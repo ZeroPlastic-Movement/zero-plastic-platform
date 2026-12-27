@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
 import type { ClubListItem } from "@/lib/types";
 import { type Candidate, monthLabel, PartBadges } from "./month-page";
@@ -41,11 +42,12 @@ export function ChapterMonthView({ defaultMonth }: { defaultMonth: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const { user } = useAuth();
+  const { pick } = useClubSide();
   // Start on the leader's own chapter (not the first of the district's chapters).
   const ownClub = user?.roles.find(
     (r) => r.scope === "CLUB" && r.scopeId,
   )?.scopeId;
-  const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [loadedClubs, setClubs] = useState<ClubListItem[] | null>(null);
   const [loaded, setLoaded] = useState<{
     key: string;
     data: ChapterMonth;
@@ -59,6 +61,7 @@ export function ChapterMonthView({ defaultMonth }: { defaultMonth: string }) {
   }, []);
 
   const month = params.get("month") ?? defaultMonth;
+  const clubs = loadedClubs && pick(loadedClubs, params.get("clubId"));
   const clubId =
     params.get("clubId") ??
     (clubs?.some((c) => c.id === ownClub) ? ownClub : clubs?.[0]?.id) ??

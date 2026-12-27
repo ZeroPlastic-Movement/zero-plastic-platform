@@ -37,13 +37,13 @@ import {
 import { api, downloadFile, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
-// The permanent audit log: who did what, when, and what changed. Super admin only.
+// The permanent audit log: who did what in the portal, when, and what changed. Super admin only.
 // Nothing here can be edited or deleted, by anyone.
 
 interface Entry {
   id: string;
   createdAt: string;
-  actorType: "PORTAL" | "VOLUNTEER" | "PUBLIC" | "SYSTEM";
+  actorType: "PORTAL" | "PUBLIC" | "SYSTEM";
   actorId: string | null;
   actorName: string | null;
   actorEmail: string | null;
@@ -286,8 +286,9 @@ export default function AuditLogPage() {
         description={
           <span className="inline-flex items-center gap-2">
             <LockIcon className="size-4" />
-            Every approval, points change and admin action, with who did it and
-            when. Kept forever: nobody can edit or delete it, you included.
+            Everything Presidents, Coordinators, Advisors, District Directors
+            and super admins do in the portal. Kept forever: nobody can edit or
+            delete it.
           </span>
         }
         actions={
@@ -322,7 +323,7 @@ export default function AuditLogPage() {
             <ShieldAlertIcon className="size-4 shrink-0" />
           )}
           {check.ok
-            ? `All ${check.checked.toLocaleString()} entries checked. None has been changed or removed.`
+            ? `All ${check.checked.toLocaleString()} entries checked. None has been changed or removed. This includes older Volunteer app entries, which are no longer shown here.`
             : `Entry #${check.brokenAt} does not match its seal: the record was changed outside the app after that point. ${check.checked.toLocaleString()} entries before it are intact.`}
         </div>
       ) : null}
@@ -443,7 +444,7 @@ export default function AuditLogPage() {
                   <p className="mt-1 text-body-md text-muted-foreground">
                     {filtersOn
                       ? "Try another search, or clear the filters."
-                      : "Actions show here as soon as anyone makes a change."}
+                      : "Actions show here as soon as someone makes a change in the portal."}
                   </p>
                 </TableCell>
               </TableRow>
@@ -484,9 +485,6 @@ export default function AuditLogPage() {
                         <span className="text-body-md">{e.label}</span>
                         {e.statusCode >= 400 ? (
                           <Badge variant="destructive">Refused</Badge>
-                        ) : null}
-                        {e.actorType === "VOLUNTEER" ? (
-                          <Badge variant="secondary">Volunteer app</Badge>
                         ) : null}
                       </div>
                     </TableCell>

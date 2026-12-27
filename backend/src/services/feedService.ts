@@ -1,3 +1,4 @@
+import { isUnder18 } from '../utils/age';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
@@ -34,17 +35,9 @@ const visibilityFields = {
 } satisfies Prisma.UserSelect;
 type VisibilityFields = { feedShow: boolean | null; feedHiddenAt: Date | null; profile: { birthday: Date | null } | null };
 
-function ageOn(birthday: Date, now: Date) {
-  const today = new Date(now.getTime() + SL_OFFSET);
-  const age = today.getUTCFullYear() - birthday.getUTCFullYear();
-  const before = today.getUTCMonth() < birthday.getUTCMonth() || (today.getUTCMonth() === birthday.getUTCMonth() && today.getUTCDate() < birthday.getUTCDate());
-  return before ? age - 1 : age;
-}
-
 /** Under 18, or we don't know their age: they start hidden until they switch it on themselves. */
 function startsHidden(u: VisibilityFields, now: Date) {
-  const birthday = u.profile?.birthday;
-  return !birthday || ageOn(birthday, now) < ADULT_AGE;
+  return !u.profile?.birthday || isUnder18(u.profile.birthday, now);
 }
 
 /** Staff's choice wins, then the Volunteer's own, then the starting position. */

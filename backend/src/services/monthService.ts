@@ -1,7 +1,8 @@
+import { adultSince, isUnder18, photoForOthers } from '../utils/age';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { PortalAccess, isDistrictLevel, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { awardEligibility, competitionAwards } from './gemActivityService';
 import { notifyClubLeaders, notifyDistrictTeam, notifyVolunteers } from './notificationService';
@@ -56,20 +57,23 @@ export async function myNomination(userId: string, now = new Date()) {
   };
 }
 
-/** Volunteers of my chapter to pick from (not me). */
+/** Volunteers of my chapter to pick from (not me). Anyone can join a school club, so adults don't get a list of the children in it. */
 export async function chapterVolunteers(userId: string, q?: string) {
   const m = await myMembership(userId);
+  const now = new Date();
+  const mine = await prisma.profile.findUnique({ where: { userId }, select: { birthday: true } });
   const rows = await prisma.clubMembership.findMany({
     where: {
       clubId: m.clubId,
       status: 'ACTIVE',
       userId: { not: userId },
+      ...(isUnder18(mine?.birthday, now) ? {} : { AND: { user: { profile: { OR: [{ birthday: null }, { birthday: { lte: adultSince(now) } }] } } } }),
       ...(q ? { user: { profile: { name: { contains: q, mode: 'insensitive' as const } } } } : {}),
     },
-    include: { user: { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { user: { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true, birthday: true } } } } },
     take: 50,
   });
-  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: r.user.profile?.imageUrl ?? null, verified: isVerified(r.user) }));
+  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: photoForOthers(r.user.profile, now), verified: isVerified(r.user) }));
 }
 
 /** Nominate someone in my chapter for this month. One nomination a month; it can be changed. */
@@ -99,9 +103,9 @@ export interface CandidateParts {
   goodDeeds: number;
 }
 
-export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20) {
+export async function candidates(access: PortalAccess, districtId: string, month: string, limit = 20, side?: ClubSide) {
   if (!isDistrictLevel(access, districtId)) throw new ForbiddenError('Only this district’s District Director or the national team can see candidates.');
-  const list = await rank({ districtId, deletedAt: null }, month);
+  const list = await rank({ districtId, deletedAt: null, ...clubSideWhere(side) }, month);
   // Mark each chapter's own Volunteer of the month (chosen automatically once the month is over).
   const chapterWins = await prisma.chapterMonthAward.findMany({ where: { month, club: { districtId } }, select: { userId: true } });
   const won = new Set(chapterWins.map((w) => w.userId));

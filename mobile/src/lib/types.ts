@@ -1,6 +1,6 @@
 // Shapes returned by the Zero Plastic API (backend/). Only the fields the app uses.
 
-export type VolunteerType = 'UNIVERSITY_STUDENT' | 'PROFESSIONAL' | 'CORPORATE' | 'OTHER';
+export type VolunteerType = 'SCHOOL_STUDENT' | 'UNIVERSITY_STUDENT' | 'PROFESSIONAL' | 'CORPORATE' | 'OTHER';
 
 export type Me = {
   id: string;
@@ -30,14 +30,18 @@ export type Verification = { verified: boolean; verifiedAt: string | null; check
 export type InterestClub = { id: string; name: string; university: string | null; logoUrl: string | null };
 
 export type ClubState = {
-  state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED';
+  state: 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED' | 'INDEPENDENT' | 'SCHOOL_REQUESTED';
   current: ClubBrief | null;
   pendingRequest: ClubBrief | null;
+  /** The school they typed, waiting for its club. They can be in another club meanwhile. */
+  schoolRequest?: { name: string } | null;
   lastDecision: (ClubBrief & { reason: string | null; decidedAt: string | null }) | null;
 };
 
 export type ClubBrief = { membershipId: string; clubId: string; clubName: string; clubType: ClubType; status: string };
-export type ClubType = 'DISTRICT' | 'UNIVERSITY';
+export type ClubType = 'DISTRICT' | 'SCHOOL' | 'UNIVERSITY';
+
+export type Positions = { current: { id: string; clubId: string; clubName: string; term: number; title: string; status: string }[] };
 
 export type District = { id: string; name: string };
 
@@ -349,3 +353,34 @@ export type ShareInfo = {
   popup: { level: string; title: string; body: string } | null;
   cards: ShareCard[];
 };
+
+// ---------- Feed ----------
+/** A Volunteer you've met. Never carries a phone, email or birthday. */
+export type FeedPerson = { id: string; name: string; imageUrl: string | null; verified: boolean; level: string; marks: number };
+export type FeedGroup = { key: string; title: string; date: string | null; people: number; isNew: boolean };
+export type FeedNewsItem = {
+  id: string;
+  type: 'THANKS' | 'WELL_DONE' | 'LEVEL' | 'GOING';
+  person: { id: string; name: string; imageUrl: string | null; verified: boolean } | null;
+  bold: string;
+  text: string;
+  detail: string | null;
+  projectId: string | null;
+  action: { kind: 'THANKS' | 'WELL_DONE' | 'PROJECT'; label: string; doneLabel: string; done: boolean } | null;
+};
+export type Feed = {
+  total: number;
+  groups: FeedGroup[];
+  people: (FeedPerson & { group: string; committeeWithYou: boolean })[];
+  nextOffset: number | null;
+  news: { title: string; items: FeedNewsItem[] } | null;
+};
+export type FeedSearch = { total: number; found: number; items: (FeedPerson & { project: string; date: string | null })[] };
+export type FeedProfile = FeedPerson & {
+  metAt: number;
+  committeeWithYou: boolean;
+  projectCount: number;
+  projects: { key: string; title: string; date: string | null; youWereThere: boolean }[];
+  thanks: { label: string; sent: boolean };
+};
+export type FeedSettings = { show: boolean; lockedByStaff: boolean; startsHidden: boolean; blocked: { id: string; name: string }[] };

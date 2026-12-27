@@ -149,6 +149,8 @@ export async function createDemoData(createdById: string) {
           profile: {
             create: {
               name: VOLUNTEER_NAMES[i],
+              // Adults: Volunteers without a birthday start hidden in the Feed.
+              birthday: new Date(Date.UTC(1995 + (i % 6), i, 10)),
               // District club Volunteers show a mix of types; university ones are students.
               volunteerType: p.club === uniClub.id ? 'UNIVERSITY_STUDENT' : (['PROFESSIONAL', 'CORPORATE', 'UNIVERSITY_STUDENT', 'OTHER'] as const)[i % 4],
               companyName: p.club !== uniClub.id && i % 4 === 1 ? 'Demo Holdings' : null,
@@ -372,6 +374,18 @@ async function createDemoProjects(
       { projectId: past.id, userId: v4, checkedInAt: at(5), checkedOutAt: at(80), checkOutType: 'EARLY', distanceM: 25 },
     ],
   });
+
+  // App store reviewers can't check in at a real project, so their account joined this one: their Feed has people in it.
+  const reviewer = env.reviewAccount.email
+    ? await tx.user.findFirst({ where: { email: env.reviewAccount.email, deletedAt: null }, select: { id: true } })
+    : null;
+  if (reviewer) {
+    await tx.rsvp.create({ data: { projectId: past.id, userId: reviewer.id, status: 'GOING' } });
+    await tx.attendance.create({
+      data: { projectId: past.id, userId: reviewer.id, checkedInAt: at(2), checkedOutAt: at(180), checkOutType: 'NORMAL', distanceM: 25 },
+    });
+    await tx.feedThanks.create({ data: { fromId: v1, toId: reviewer.id, kind: 'THANKS', about: `project:${past.id}`, createdAt: at(200) } });
+  }
 
   await tx.feedback.createMany({
     data: [

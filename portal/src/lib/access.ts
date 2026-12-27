@@ -39,7 +39,9 @@ export function canSeeVolunteers(user: PortalUser): boolean {
 export function canSeeOldApp(user: PortalUser): boolean {
   return (
     canManageChapters(user) ||
-    user.roles.some((r) => r.scope === "CLUB" && (r.isCoordinator || r.isAdvisor))
+    user.roles.some(
+      (r) => r.scope === "CLUB" && (r.isCoordinator || r.isAdvisor),
+    )
   );
 }
 
@@ -67,6 +69,27 @@ export function isProjectHeadOnly(user: PortalUser): boolean {
     projectIds(user).length > 0 &&
     user.roles.every((r) => r.scope === "PROJECT")
   );
+}
+
+/** Publishes finished projects to social media and the websites. */
+export function canPublish(user: PortalUser): boolean {
+  return (
+    user.isSuperAdmin || user.roles.some((r) => r.scope === "SOCIAL_MEDIA")
+  );
+}
+
+/** Social Media Manager and nothing else: sees only the Publish page and its alerts. */
+export function isPublisherOnly(user: PortalUser): boolean {
+  return (
+    !user.isSuperAdmin &&
+    user.roles.length > 0 &&
+    user.roles.every((r) => r.scope === "SOCIAL_MEDIA")
+  );
+}
+
+/** The first page after signing in. */
+export function homeFor(user: PortalUser): string {
+  return isPublisherOnly(user) ? "/publish/" : "/dashboard/";
 }
 
 type ProjectLike = Pick<

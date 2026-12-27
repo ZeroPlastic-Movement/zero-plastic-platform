@@ -27,6 +27,12 @@ export function useSession() {
   return s;
 }
 
+/** Shows this screen with nothing behind it, so going back can't reach a screen from before signing in or out. */
+function startAt(href: string) {
+  if (router.canDismiss()) router.dismissAll();
+  router.replace(href as never);
+}
+
 /** Where a signed-in Volunteer belongs, from their profile and club state. */
 export function homeFor(me: Me | null, club: ClubState | null): string {
   if (!me) return '/welcome';
@@ -34,6 +40,8 @@ export function homeFor(me: Me | null, club: ClubState | null): string {
   switch (club?.state) {
     case 'ACTIVE':
     case 'SUSPENDED':
+    case 'INDEPENDENT':
+    case 'SCHOOL_REQUESTED':
       return '/home';
     case 'PENDING':
       return '/onboarding/waiting';
@@ -78,7 +86,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSignedOutHandler(() => {
       reset();
-      router.replace('/welcome');
+      startAt('/welcome');
     });
     (async () => {
       if (await loadTokens()) await reload();
@@ -97,7 +105,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(async () => {
     await clearTokens();
     reset();
-    router.replace('/welcome');
+    startAt('/welcome');
   }, [reset]);
 
   const signOut = useCallback(async () => {
@@ -114,5 +122,5 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 /** Leaves the current screen for wherever the Volunteer now belongs. */
 export async function goHome(reload: Session['reload']) {
   const r = await reload();
-  router.replace((r ? homeFor(r.me, r.club) : '/') as never);
+  startAt(r ? homeFor(r.me, r.club) : '/');
 }

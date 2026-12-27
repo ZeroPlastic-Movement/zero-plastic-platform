@@ -8,13 +8,13 @@ import { useApi } from '@/lib/useApi';
 // Notifications 4: switches only control phone alerts; everything still shows in the list.
 export default function NotificationSettings() {
   const toast = useToast();
-  const { data, error, loading, reload, setData } = useApi<{ alerts: AlertSwitch[] }>('/notifications/settings');
+  const { data, error, loading, reload, setData } = useApi<{ alerts: AlertSwitch[] }>('/notifications/settings?feed=1');
   const groups = [...new Set((data?.alerts ?? []).map((a) => a.group))];
 
   async function set(a: AlertSwitch, on: boolean) {
     setData((d) => (d ? { alerts: d.alerts.map((x) => (x.type === a.type ? { ...x, on } : x)) } : d));
     try {
-      await api('/notifications/settings', { method: 'PUT', body: { type: a.type, on } });
+      await api('/notifications/settings?feed=1', { method: 'PUT', body: { type: a.type, on } });
     } catch (e) {
       toast((e as Error).message, 'error');
       reload();

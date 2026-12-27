@@ -1,6 +1,6 @@
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
-import { PortalAccess, isDistrictLevel, requireManagedClub } from './portalAccess';
+import { PortalAccess, isDistrictLevel, requireManagedClub, ClubSide, clubSideWhere } from './portalAccess';
 import { ForbiddenError, NotFoundError } from '../utils/errors';
 
 // Volunteer retention: who is new, active, drifting away or never came; who could lead; who often
@@ -23,7 +23,7 @@ export const RULES = {
   declineMinBefore: 3,
 } as const;
 
-async function scopeClubs(access: PortalAccess, q: { clubId?: string; districtId?: string }) {
+async function scopeClubs(access: PortalAccess, q: { clubId?: string; districtId?: string; clubs?: ClubSide }) {
   if (q.clubId) {
     const club = await requireManagedClub(access, q.clubId);
     return { label: club.name, type: 'CLUB' as const, clubs: [{ id: club.id, name: club.name }] };
@@ -32,19 +32,19 @@ async function scopeClubs(access: PortalAccess, q: { clubId?: string; districtId
     if (!isDistrictLevel(access, q.districtId)) throw new ForbiddenError('You can only see your own district.');
     const d = await prisma.district.findUnique({ where: { id: q.districtId } });
     if (!d) throw new NotFoundError('District not found.');
-    const clubs = await prisma.club.findMany({ where: { districtId: d.id, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+    const clubs = await prisma.club.findMany({ where: { districtId: d.id, deletedAt: null, ...clubSideWhere(q.clubs) }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
     return { label: `${d.name} district`, type: 'DISTRICT' as const, clubs };
   }
   if (access.national) {
-    const clubs = await prisma.club.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+    const clubs = await prisma.club.findMany({ where: { deletedAt: null, ...clubSideWhere(q.clubs) }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
     return { label: 'All districts', type: 'NATIONAL' as const, clubs };
   }
-  if (access.districtIds.length) return scopeClubs(access, { districtId: access.districtIds[0] });
+  if (access.districtIds.length) return scopeClubs(access, { districtId: access.districtIds[0], clubs: q.clubs });
   if (access.clubIds.length) return scopeClubs(access, { clubId: access.clubIds[0] });
   throw new ForbiddenError('Only chapter leaders, District Directors and the national team see this.');
 }
 
-export async function retention(access: PortalAccess, q: { clubId?: string; districtId?: string; segment?: Segment }, now = new Date()) {
+export async function retention(access: PortalAccess, q: { clubId?: string; districtId?: string; clubs?: ClubSide; segment?: Segment }, now = new Date()) {
   const scope = await scopeClubs(access, q);
   const clubIds = scope.clubs.map((c) => c.id);
   const t = now.getTime();

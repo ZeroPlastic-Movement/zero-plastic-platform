@@ -49,6 +49,7 @@ jobs:
           REPLACES: ${{ inputs.replaces }}
           WHATS_NEW: ${{ inputs.whats_new }}
           RELEASE_TYPE: ${{ inputs.release_type }}
+          REVIEW_ACCOUNT: ${{ secrets.REVIEW_ACCOUNT }}
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

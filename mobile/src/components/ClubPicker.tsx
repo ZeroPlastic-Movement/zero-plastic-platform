@@ -2,9 +2,12 @@ import { Image } from "expo-image";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
 import { api } from "@/lib/api";
+import { CLUB_TYPE } from "@/lib/club";
+import { useSession } from "@/lib/session";
 import { colors, radius, space } from "@/lib/theme";
 import type { ClubListItem, ClubType, District } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { LeavingNote, StillStudent, useStillStudent } from "./ClubChange";
 import {
   Banner,
   Button,
@@ -23,41 +26,38 @@ import {
 } from "./ui";
 
 /**
- * The club list used in onboarding (Pick district / university club) and
- * "Removed, pick a club". Search plus chips; tapping a club asks to confirm.
+ * The clubs of one kind, at sign-up and for "Change club". Search plus chips; tapping a club asks to
+ * confirm. A school that isn't listed can be suggested.
  */
 export function ClubPicker({
   type,
-  currentClubId,
-  mode,
   header,
-  onJoined,
-  allowTypeFilter,
+  onDone,
 }: {
-  type?: ClubType;
-  currentClubId?: string | null;
-  mode: "join";
+  type: ClubType;
   header?: React.ReactNode;
-  onJoined: (result: {
-    status: "ACTIVE" | "PENDING";
-    club: ClubListItem;
-  }) => void;
-  allowTypeFilter?: boolean;
+  /** After joining, or after suggesting a school. The message is for the toast. */
+  onDone: (message: string) => void;
 }) {
+  const { club: mine } = useSession();
+  const current = mine?.current;
+  const still = useStillStudent();
   const bottomGap = useBottomGap();
   const [q, setQ] = useState("");
   const [districtId, setDistrictId] = useState<string | null>(null);
-  const [typeFilter, setTypeFilter] = useState<ClubType | null>(type ?? null);
   const [picked, setPicked] = useState<ClubListItem | null>(null);
   const [uniForm, setUniForm] = useState(false);
   const [faculty, setFaculty] = useState("");
   const [year, setYear] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [school, setSchool] = useState("");
+  const [schoolDistrict, setSchoolDistrict] = useState<string | null>(null);
 
   const districts = useApi<District[]>("/districts");
   const clubs = useApi<ClubListItem[]>("/clubs", {
-    type: typeFilter ?? undefined,
+    type,
     districtId: districtId ?? undefined,
   });
 
@@ -76,13 +76,16 @@ export function ClubPicker({
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ status: "ACTIVE" | "PENDING" }>(
-        `/clubs/${club.id}/join`,
-        { method: "POST", body: extra ?? {} },
-      );
+      await api(`/clubs/${club.id}/join`, {
+        method: "POST",
+        body: extra ?? {},
+      });
+      if (type === "DISTRICT") await still.save();
       setPicked(null);
       setUniForm(false);
-      onJoined({ status: r.status, club });
+      onDone(
+        current ? `You’re in ${club.name} now` : `Welcome to ${club.name}`,
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -90,7 +93,37 @@ export function ClubPicker({
     }
   }
 
-  const isUni = picked?.type === "UNIVERSITY";
+  async function suggest() {
+    setBusy(true);
+    setError(null);
+    try {
+      const name = school.trim();
+      const r = await api<{ status: "ACTIVE" | "SCHOOL_REQUESTED" }>(
+        "/clubs/me/school",
+        { method: "POST", body: { name, districtId: schoolDistrict } },
+      );
+      setSuggesting(false);
+      onDone(
+        r.status === "ACTIVE"
+          ? `${name} already has a club. Welcome!`
+          : `Thanks! We’ll tell you when ${name} has a club`,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openSuggest() {
+    setError(null);
+    setSchool(q.trim());
+    setSchoolDistrict(districtId);
+    setSuggesting(true);
+  }
+
+  const isUni = type === "UNIVERSITY";
+  const isSchool = type === "SCHOOL";
 
   return (
     <View style={{ flex: 1 }}>
@@ -98,7 +131,7 @@ export function ClubPicker({
         {header}
         <Field
           label="Search"
-          placeholder="Search clubs"
+          placeholder={isSchool ? "Search schools" : "Search clubs"}
           value={q}
           onChangeText={setQ}
           autoCorrect={false}
@@ -114,32 +147,6 @@ export function ClubPicker({
             alignItems: "center",
           }}
         >
-          {allowTypeFilter && (
-            <>
-              <Chip
-                label="All types"
-                selected={!typeFilter}
-                onPress={() => setTypeFilter(null)}
-              />
-              <Chip
-                label="District"
-                selected={typeFilter === "DISTRICT"}
-                onPress={() => setTypeFilter("DISTRICT")}
-              />
-              <Chip
-                label="University"
-                selected={typeFilter === "UNIVERSITY"}
-                onPress={() => setTypeFilter("UNIVERSITY")}
-              />
-              <View
-                style={{
-                  width: 1,
-                  backgroundColor: colors.border,
-                  marginHorizontal: space(1),
-                }}
-              />
-            </>
-          )}
           <Chip
             label="All districts"
             selected={!districtId}
@@ -173,16 +180,29 @@ export function ClubPicker({
           ListEmptyComponent={
             <Empty
               icon="search"
-              title="No clubs found"
-              body="Try another name or district."
+              title={isSchool ? "No school found" : "No clubs found"}
+              body={
+                isSchool
+                  ? "Add your school below and we’ll look into opening its club."
+                  : "Try another name or district."
+              }
             />
           }
+          ListFooterComponent={
+            isSchool ? (
+              <Button
+                kind="outline"
+                label="My school isn’t listed"
+                onPress={openSuggest}
+              />
+            ) : undefined
+          }
           renderItem={({ item }) => {
-            const current = item.id === currentClubId;
+            const isMine = item.id === current?.clubId;
             return (
               <Pressable
                 accessibilityRole="button"
-                disabled={current}
+                disabled={isMine}
                 onPress={() => {
                   setError(null);
                   setPicked(item);
@@ -194,8 +214,8 @@ export function ClubPicker({
                   padding: space(3),
                   borderRadius: radius.lg,
                   borderWidth: 1,
-                  borderColor: current ? colors.contrast : colors.border,
-                  backgroundColor: current ? colors.accent : colors.surface,
+                  borderColor: isMine ? colors.contrast : colors.border,
+                  backgroundColor: isMine ? colors.accent : colors.surface,
                   opacity: pressed ? 0.8 : 1,
                 })}
               >
@@ -216,7 +236,7 @@ export function ClubPicker({
                     }}
                   >
                     <Icon
-                      name={item.type === "UNIVERSITY" ? "book-open" : "map"}
+                      name={CLUB_TYPE[item.type].icon}
                       size={22}
                     />
                   </View>
@@ -235,7 +255,7 @@ export function ClubPicker({
                     {item.volunteerCount === 1 ? "Volunteer" : "Volunteers"}
                   </Txt>
                 </View>
-                {current ? (
+                {isMine ? (
                   <Tag label="Current" tone="navy" />
                 ) : (
                   <Icon
@@ -253,7 +273,7 @@ export function ClubPicker({
       <Popup
         visible={!!picked && !uniForm}
         onClose={() => setPicked(null)}
-        icon={isUni ? "send" : "users"}
+        icon="users"
         title={`Join ${picked?.name}?`}
         body={
           isUni
@@ -261,6 +281,10 @@ export function ClubPicker({
             : "You can start joining projects straight away."
         }
       >
+        <LeavingNote />
+        {type === "DISTRICT" ? (
+          <StillStudent value={still.value} onChange={still.set} />
+        ) : null}
         {error ? <Banner tone="error" title={error} /> : null}
         <Button
           label={
@@ -306,6 +330,50 @@ export function ClubPicker({
             }
           />
         </Row>
+      </Sheet>
+
+      <Sheet
+        visible={suggesting}
+        onClose={() => setSuggesting(false)}
+        title="Add your school"
+      >
+        <Txt style={{ marginBottom: space(4) }}>
+          {current
+            ? `We’ll look into opening a club for your school. You stay in ${current.clubName} until then, and move when it opens.`
+            : "We’ll look into opening a club for your school. You can join projects meanwhile, and you’re in the club when it opens."}
+        </Txt>
+        <Field
+          label="School name"
+          value={school}
+          onChangeText={setSchool}
+          placeholder="The full name of your school"
+          maxLength={120}
+          autoCapitalize="words"
+        />
+        <Txt
+          v="bodyMdStrong"
+          color={colors.contrast}
+          style={{ marginBottom: space(2) }}
+        >
+          District
+        </Txt>
+        <Row gap={2} style={{ flexWrap: "wrap", marginBottom: space(4) }}>
+          {(districts.data ?? []).map((d) => (
+            <Chip
+              key={d.id}
+              label={d.name}
+              selected={schoolDistrict === d.id}
+              onPress={() => setSchoolDistrict(d.id)}
+            />
+          ))}
+        </Row>
+        {error ? <Banner tone="error" title={error} /> : null}
+        <Button
+          label="Add my school"
+          loading={busy}
+          disabled={school.trim().length < 3 || !schoolDistrict}
+          onPress={suggest}
+        />
       </Sheet>
     </View>
   );

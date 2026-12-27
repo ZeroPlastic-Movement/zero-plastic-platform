@@ -3,19 +3,17 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Icon, Screen, Txt } from '@/components/ui';
-import { secure } from '@/lib/storage';
+import { LOCATION_ASKED, secure } from '@/lib/storage';
 import { colors, space } from '@/lib/theme';
-
-const ASKED = 'zp.locationAsked';
 
 // Onboarding 6: location permission, asked once before club selection. "Not now" still continues.
 export default function LocationStep() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    secure.get(ASKED).then((v) => (v ? router.replace('/onboarding/type') : setReady(true)));
+    secure.get(LOCATION_ASKED).then((v) => (v ? router.replace('/onboarding/type') : setReady(true)));
   }, []);
   async function next(ask: boolean) {
-    await secure.set(ASKED, '1');
+    await secure.set(LOCATION_ASKED, '1');
     if (ask) await Location.requestForegroundPermissionsAsync().catch(() => null);
     router.replace('/onboarding/type');
   }

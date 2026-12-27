@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { clubIds, districtIds, isNational } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
 import type { ClubListItem } from "@/lib/types";
@@ -132,6 +133,7 @@ const day = (iso: string) =>
 
 export function RetentionPage() {
   const { user } = useAuth();
+  const { addTo, pickDistricts } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const [districts, setDistricts] = useState<{ id: string; name: string }[]>(
@@ -161,7 +163,9 @@ export function RetentionPage() {
         : myClubs[0]
           ? `clubId=${myClubs[0]}`
           : "";
-  const key = `${scopeQs}&segment=${segment}`;
+  const scope = new URLSearchParams(scopeQs);
+  scope.set("segment", segment);
+  const key = (clubParam ? scope : addTo(scope)).toString();
 
   useEffect(() => {
     if (!user) return;
@@ -230,7 +234,7 @@ export function RetentionPage() {
                   {national ? (
                     <SelectItem value={ALL}>All districts</SelectItem>
                   ) : null}
-                  {districts.map((d) => (
+                  {pickDistricts(districts, districtParam).map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.name}
                     </SelectItem>

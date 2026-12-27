@@ -41,7 +41,8 @@ function toDrafts(user: PortalUser | null): RoleDraft[] {
 function toInput(roles: RoleDraft[]): RoleInput[] {
   return roles.map((r) => ({
     scope: r.scope,
-    scopeId: r.scope === "NATIONAL" ? null : r.scopeId,
+    scopeId:
+      r.scope === "NATIONAL" || r.scope === "SOCIAL_MEDIA" ? null : r.scopeId,
     title: r.title.trim() || null,
     isClubAdmin: r.scope === "CLUB" ? r.isClubAdmin : false,
     isCoordinator: r.scope === "CLUB" ? r.isCoordinator : false,
@@ -163,7 +164,7 @@ function UserForm({
         </DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={onSubmit} className="space-y-6" noValidate>
+      <form onSubmit={onSubmit} className="min-w-0 space-y-6" noValidate>
         <FormError message={error} />
 
         <div className="grid gap-4 sm:grid-cols-2">

@@ -1,3 +1,4 @@
+import { photoForOthers } from '../utils/age';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
 import { historyItems } from './pointsService';
@@ -143,7 +144,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
     select: {
       id: true,
       verifiedAt: true,
-      profile: { select: { name: true, imageUrl: true } },
+      profile: { select: { name: true, imageUrl: true, birthday: true } },
       memberships: { where: { status: 'ACTIVE' }, select: { verifyStatus: true, club: { select: { name: true, type: true } } }, take: 1 },
     },
   });
@@ -151,6 +152,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
     .map((u) => ({ u, value: Math.round((totals.get(u.id) ?? 0) * 100) / 100 }))
     .filter((r) => r.value > 0)
     .sort((a, b) => b.value - a.value || (a.u.profile?.name ?? '').localeCompare(b.u.profile?.name ?? ''));
+  const now = new Date();
   let place = 0;
   const ranked = sorted.map((r, i) => {
     if (i === 0 || r.value !== sorted[i - 1].value) place = i + 1;
@@ -158,7 +160,7 @@ async function rank(totals: Map<string, number>, userId: string, limit = 10) {
       rank: place,
       userId: r.u.id,
       name: r.u.profile?.name ?? 'Volunteer',
-      imageUrl: r.u.profile?.imageUrl ?? null,
+      imageUrl: r.u.id === userId ? (r.u.profile?.imageUrl ?? null) : photoForOthers(r.u.profile, now),
       verified: isVerified(r.u),
       chapter: r.u.memberships[0]?.club.name ?? null,
       value: r.value,
@@ -193,9 +195,10 @@ export async function leaderboards(userId: string, year = currentYear()) {
       photoUrls: true,
       happenedOn: true,
       club: { select: { name: true } },
-      user: { select: { id: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } },
+      user: { select: { id: true, verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true, birthday: true } } } },
     },
   });
+  const now = new Date();
   return {
     year,
     // Chapter top 10 and network top 10, by points added this year.
@@ -209,7 +212,7 @@ export async function leaderboards(userId: string, year = currentYear()) {
       photoUrl: c.photoUrls[0] ?? null,
       happenedOn: c.happenedOn,
       chapter: c.club.name,
-      volunteer: { name: c.user.profile?.name ?? 'Volunteer', imageUrl: c.user.profile?.imageUrl ?? null, verified: isVerified(c.user), isMe: c.user.id === userId },
+      volunteer: { name: c.user.profile?.name ?? 'Volunteer', imageUrl: c.user.id === userId ? (c.user.profile?.imageUrl ?? null) : photoForOthers(c.user.profile, now), verified: isVerified(c.user), isMe: c.user.id === userId },
     })),
   };
 }

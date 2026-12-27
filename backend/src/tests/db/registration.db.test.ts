@@ -73,11 +73,12 @@ describeDb('Leader self-registration (database)', () => {
     expect((await request(app).post('/portal/register').send({ token: link.token, ...form, nicNumber: '' })).status).toBe(400);
 
     await request(app).post('/portal/register').send({ token: link.token, ...form }).expect(201);
-    // Not shown to the super admin until the email is confirmed.
-    expect((await request(app).get('/portal/admin/registrations').set(admin)).body).toHaveLength(0);
+    // On the waiting list at once, before the email is confirmed.
+    const early = (await request(app).get('/portal/admin/registrations?status=PENDING').set(admin)).body;
+    expect(early.map((r: { status: string }) => r.status)).toEqual(['UNVERIFIED']);
     const verify = tokenFromEmail('/register/verify');
     await request(app).post('/portal/register/verify').send({ token: verify }).expect(200);
-    expect((await request(app).post('/portal/register/verify').send({ token: verify })).status).toBe(400);
+    expect((await request(app).post('/portal/register/verify').send({ token: verify })).status).toBe(200);
 
     const list = (await request(app).get('/portal/admin/registrations?status=PENDING').set(admin)).body;
     expect(list).toHaveLength(1);
@@ -101,6 +102,8 @@ describeDb('Leader self-registration (database)', () => {
     expect((await request(app).post(`/portal/admin/registrations/${id}/approve`).set(admin).send({ as: 'COORDINATOR', clubIds: [uoc.id] })).status).toBe(409);
 
     // Access starts once they set a password from the emailed link.
+    expect(sent.mock.calls.at(-1)![1]).toBe('You have been approved for the Zero Plastic portal');
+    expect(sent.mock.calls.at(-1)![2]).toContain('approved as Coordinator of SLIIT Club and UoC Club');
     const setToken = tokenFromEmail('/set-password');
     await request(app).post('/portal/auth/set-password').send({ token: setToken, password: 'CorrectHorse99' }).expect(204);
     const login = await request(app).post('/portal/auth/login').send({ email: 'kamal@example.org', password: 'CorrectHorse99' }).expect(200);
@@ -126,6 +129,62 @@ describeDb('Leader self-registration (database)', () => {
     expect(await prisma.portalUser.count({ where: { email: 'nimal@example.org' } })).toBe(0);
     const rejected = (await request(app).get('/portal/admin/registrations?status=REJECTED').set(admin)).body;
     expect(rejected.map((r: { email: string }) => r.email)).toEqual(['nimal@example.org']);
+  });
+
+  it('approve someone who never confirmed their email, as Advisor', async () => {
+    const link = await newLink();
+    await request(app).post('/portal/register').send({ token: link.token, ...form }).expect(201);
+    const verify = tokenFromEmail('/register/verify');
+    // Registering again before confirming corrects the details and doesn't notify twice.
+    await request(app).post('/portal/register').send({ token: link.token, ...form, firstName: 'Kamala' }).expect(201);
+    expect(await prisma.notification.count({ where: { type: 'REGISTRATION_WAITING' } })).toBe(1);
+    expect((await request(app).post('/portal/register/verify').send({ token: verify })).status).toBe(400);
+
+    const [reg] = (await request(app).get('/portal/admin/registrations?status=PENDING').set(admin)).body;
+    const res = await request(app).post(`/portal/admin/registrations/${reg.id}/approve`).set(admin).send({ as: 'ADVISOR', clubIds: [uoc.id] }).expect(200);
+    expect(res.body).toMatchObject({ name: 'Kamala Perera', emailSent: true, roles: [{ isAdvisor: true, isCoordinator: false, scopeId: uoc.id }] });
+    // Opening the confirmation email afterwards is harmless.
+    expect((await request(app).post('/portal/register/verify').send({ token: tokenFromEmail('/register/verify') })).body.status).toBe('APPROVED');
+
+    const approved = () => request(app).get('/portal/admin/registrations?status=APPROVED').set(admin);
+    expect((await approved()).body[0].account).toEqual({ status: 'ACTIVE', hasPassword: false });
+    await request(app).post('/portal/auth/set-password').send({ token: tokenFromEmail('/set-password'), password: 'CorrectHorse99' }).expect(204);
+    expect((await approved()).body[0].account.hasPassword).toBe(true);
+    expect((await request(app).get('/portal/admin/registrations?status=PENDING').set(admin)).body).toEqual([]);
+  });
+
+  it('approving adds the role to an account made in the meantime, and a failed step can be repeated', async () => {
+    const link = await newLink();
+    await registerAndVerify(link.token);
+    const account = await prisma.portalUser.create({
+      data: {
+        email: 'kamal@example.org',
+        name: 'Kamal',
+        passwordHash: 'x',
+        status: 'DISABLED',
+        roles: { create: { scope: 'CLUB', scopeId: uoc.id, title: 'President', isClubAdmin: true } },
+      },
+    });
+    const [reg] = (await request(app).get('/portal/admin/registrations?status=PENDING').set(admin)).body;
+    const approve = () =>
+      request(app).post(`/portal/admin/registrations/${reg.id}/approve`).set(admin).send({ as: 'COORDINATOR', clubIds: [uoc.id, sliit.id] });
+    // A disabled account isn't opened again by accident, and the person stays on the waiting list.
+    expect((await approve()).status).toBe(400);
+    expect((await prisma.portalRegistration.findUniqueOrThrow({ where: { id: reg.id } })).status).toBe('PENDING');
+
+    await prisma.portalUser.update({ where: { id: account.id }, data: { status: 'ACTIVE' } });
+    sent.mockRejectedValueOnce(new Error('mail server is down'));
+    const res = await approve();
+    expect(res.status).toBe(200);
+    expect(res.body.emailSent).toBe(false);
+    expect(res.body.id).toBe(account.id);
+    expect(res.body.roles).toHaveLength(2);
+    expect(res.body.roles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ scopeId: uoc.id, title: 'President', isClubAdmin: true, isCoordinator: true }),
+        expect.objectContaining({ scopeId: sliit.id, title: 'Coordinator', isClubAdmin: false, isCoordinator: true }),
+      ]),
+    );
   });
 
   it('a turned-off or expired link stops working', async () => {

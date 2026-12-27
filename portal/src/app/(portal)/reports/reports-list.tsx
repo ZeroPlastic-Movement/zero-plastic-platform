@@ -47,6 +47,7 @@ import {
   isNational,
 } from "@/lib/access";
 import { api, downloadFile, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import type {
@@ -113,6 +114,7 @@ function shortDate(iso: string | null): string {
 
 export function ReportsList() {
   const { user } = useAuth();
+  const { addTo, pick } = useClubSide();
   const router = useRouter();
   const allowed = user
     ? canSeeVolunteers(user) || projectIds(user).length > 0
@@ -150,10 +152,12 @@ export function ReportsList() {
 
   useEffect(() => {
     if (!allowed) return;
-    const qs = new URLSearchParams({
-      page: String(page),
-      pageSize: String(PAGE_SIZE),
-    });
+    const qs = addTo(
+      new URLSearchParams({
+        page: String(page),
+        pageSize: String(PAGE_SIZE),
+      }),
+    );
     if (debounced) qs.set("q", debounced);
     if (clubId !== ALL) qs.set("clubId", clubId);
     if (status !== ALL) qs.set("status", status);
@@ -170,7 +174,7 @@ export function ReportsList() {
     return () => {
       stale = true;
     };
-  }, [allowed, debounced, clubId, status, page]);
+  }, [allowed, debounced, clubId, status, page, addTo]);
 
   if (!allowed || !user) return null;
   const leader = canCreateProjects(user);
@@ -180,7 +184,7 @@ export function ReportsList() {
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   const m = list?.metrics;
   async function exportCsv() {
-    const qs = new URLSearchParams();
+    const qs = addTo(new URLSearchParams());
     if (debounced) qs.set("q", debounced);
     if (clubId !== ALL) qs.set("clubId", clubId);
     if (status !== ALL) qs.set("status", status);
@@ -324,7 +328,7 @@ export function ReportsList() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All chapters</SelectItem>
-              <ClubOptions clubs={clubs} />
+              <ClubOptions clubs={pick(clubs, clubId)} />
             </SelectContent>
           </Select>
         ) : null}

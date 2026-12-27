@@ -4,9 +4,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import type { ClubType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export type ChapterType = "DISTRICT" | "UNIVERSITY";
+export type ChapterType = ClubType;
 
 export interface ChapterDraft {
   name: string;
@@ -37,6 +38,11 @@ const TYPES: Array<{ value: ChapterType; title: string; text: string }> = [
     value: "UNIVERSITY",
     title: "University",
     text: "Students join straight away and verify their student profile later.",
+  },
+  {
+    value: "SCHOOL",
+    title: "School",
+    text: "For school students of any age. Use the school's name.",
   },
   {
     value: "DISTRICT",
@@ -72,7 +78,11 @@ export function ChapterFields({
           value={draft.name}
           maxLength={120}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder="e.g. University of Kelaniya"
+          placeholder={
+            draft.type === "SCHOOL"
+              ? "e.g. Ananda College"
+              : "e.g. University of Kelaniya"
+          }
           aria-invalid={Boolean(errors.name)}
         />
         {errors.name ? (
@@ -99,7 +109,7 @@ export function ChapterFields({
         <RadioGroup
           value={draft.type}
           onValueChange={(type: ChapterType) => set({ type })}
-          className="grid gap-3 sm:grid-cols-2"
+          className="grid gap-3 sm:grid-cols-3"
           aria-invalid={Boolean(errors.type)}
         >
           {TYPES.map((t) => (

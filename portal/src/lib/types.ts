@@ -1,4 +1,5 @@
-export type PortalRoleScope = "NATIONAL" | "DISTRICT" | "CLUB" | "PROJECT";
+export type PortalRoleScope =
+  "NATIONAL" | "DISTRICT" | "CLUB" | "PROJECT" | "SOCIAL_MEDIA";
 
 export interface PortalRole {
   id: string;
@@ -35,10 +36,23 @@ export interface District {
   name: string;
 }
 
+export type ClubType = "DISTRICT" | "UNIVERSITY" | "SCHOOL";
+
+/** A school students typed at sign-up that has no club yet. */
+export interface SchoolSuggestion {
+  id: string;
+  name: string;
+  district: { id: string; name: string };
+  createdAt: string;
+  studentCount: number;
+  /** Names of the first few students waiting. */
+  students: string[];
+}
+
 export interface ClubSummary {
   id: string;
   name: string;
-  type: "DISTRICT" | "UNIVERSITY";
+  type: ClubType;
   status: "ACTIVE" | "DEACTIVATED";
   district: { id: string; name: string };
 }
@@ -64,16 +78,16 @@ export interface ClubListItem extends ClubSummary {
   volunteerCount: number;
   leaderCount: number;
   needsLeader: boolean;
-  /** University clubs can be hidden from the app by the super admin. */
+  /** University and school clubs can be hidden from the app by the super admin. */
   shownInApp: boolean;
-  /** Super admin only: true = active club, false = pending (open to join, not performing yet). */
+  /** District Directors and above: true = active club, false = pending (open to join, not performing yet). */
   performing?: boolean;
 }
 
 export interface ClubDetails {
   id: string;
   name: string;
-  type: "DISTRICT" | "UNIVERSITY";
+  type: ClubType;
   university: string | null;
   status: "ACTIVE" | "DEACTIVATED";
   about: string | null;
@@ -82,7 +96,7 @@ export interface ClubDetails {
   contactEmail: string | null;
   contactPhone: string | null;
   shownInApp: boolean;
-  /** Super admin only: active (true) or pending (false). */
+  /** District Directors and above: active (true) or pending (false). */
   performing?: boolean;
   /** University chapters: email domains that verify a student by email code. */
   emailDomains?: string[];
@@ -103,7 +117,7 @@ export type StudentVerifyStatus =
   "NOT_VERIFIED" | "WAITING" | "VERIFIED" | "REJECTED";
 
 export type VolunteerType =
-  "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
+  "SCHOOL_STUDENT" | "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
 
 /** Verified Volunteer or not, the comment, and how many check-ins they have. */
 export interface Verification {
@@ -162,6 +176,9 @@ export interface ClubVolunteerPage {
 
 /** A row of the list across clubs. */
 export interface VolunteerWithClub {
+  /** Why there is no club: independent, or a student whose school has no club yet. */
+  noClub?: "INDEPENDENT" | "SCHOOL_REQUESTED" | null;
+  schoolName?: string | null;
   userId: string;
   name: string | null;
   photoUrl: string | null;
@@ -196,7 +213,11 @@ export interface AllVolunteersSummary {
 
 export interface FeedStatus {
   shows: boolean;
-  hiddenByStaff: { at: string; by: string | null; reason: string | null } | null;
+  hiddenByStaff: {
+    at: string;
+    by: string | null;
+    reason: string | null;
+  } | null;
   /** The Volunteer's own switch in the app; null when they never touched it. */
   ownChoice: boolean | null;
   /** Under 18, or no birthday given: hidden until they switch it on. */
@@ -221,7 +242,7 @@ export interface ClubVolunteerDetails extends ClubVolunteer {
   club: {
     id: string;
     name: string;
-    type: "DISTRICT" | "UNIVERSITY";
+    type: ClubType;
     districtId: string;
     status: "ACTIVE" | "DEACTIVATED";
   };
@@ -264,7 +285,7 @@ export interface PortalProject {
   id: string;
   status: ProjectStatus;
   /** Null for a national project (no chapter). */
-  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" } | null;
+  club: { id: string; name: string; type: ClubType } | null;
   district: { id: string; name: string } | null;
   isNational?: boolean;
   /** National project: districts whose Directors help on the ground (can be empty). */
@@ -985,7 +1006,7 @@ export interface AttentionItem {
 }
 
 export interface ClubDashboard {
-  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
+  club: { id: string; name: string; type: ClubType };
   month: string;
   metrics: {
     totalVolunteers: number;
@@ -1295,4 +1316,73 @@ export interface GemTableActivity {
   sortOrder: number;
   archived: boolean;
   removable: boolean;
+}
+
+// ---------- Publishing finished projects ----------
+
+export type PublishBrand = "ZEROPLASTIC" | "IMPACT_CENTER";
+export type PublishChannel = "FACEBOOK" | "LINKEDIN" | "INSTAGRAM" | "WEBSITE";
+export type PublishTextStatus = "WRITING" | "READY" | "FAILED";
+export type PublishTab = "READY" | "PUBLISHED" | "NOT_PUBLISHING";
+
+export interface PublishPost {
+  id: string;
+  brand: PublishBrand;
+  channel: PublishChannel;
+  /** UNSURE: Make didn't say how it ended, so a person has to look. */
+  status: "POSTING" | "POSTED" | "FAILED" | "UNSURE";
+  link: string | null;
+  error: string | null;
+  at: string;
+}
+
+export interface PublishListItem {
+  projectId: string;
+  title: string | null;
+  organiser: string;
+  startAt: string | null;
+  approvedAt: string | null;
+  photoUrl: string | null;
+  brand: PublishBrand;
+  textStatus: PublishTextStatus | null;
+  posts: PublishPost[];
+}
+
+export interface PublishListPage {
+  /** False until the portal is connected to Make. */
+  connected: boolean;
+  counts: Record<PublishTab, number>;
+  total: number;
+  page: number;
+  pageSize: number;
+  items: PublishListItem[];
+}
+
+/** What the publisher can change. */
+export interface PublishDraft {
+  brand: PublishBrand;
+  caption: string;
+  blogTitle: string;
+  blogPost: string;
+  photoUrls: string[];
+}
+
+export interface PublishDetail extends PublishDraft {
+  project: {
+    id: string;
+    title: string | null;
+    organiser: string;
+    startAt: string | null;
+    locationName: string | null;
+    highlights: string | null;
+    demo: boolean;
+  };
+  textStatus: PublishTextStatus | null;
+  notPublishing: boolean;
+  photoChoices: string[];
+  updatedAt: string | null;
+  connected: boolean;
+  /** The pages connected in Make. Null: Make didn't answer. */
+  pages: Array<{ brand: PublishBrand; channel: PublishChannel }> | null;
+  posts: PublishPost[];
 }

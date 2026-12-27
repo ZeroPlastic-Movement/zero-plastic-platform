@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, downloadFile, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 
 // Recommendation letters: Volunteers ask in the app; the chapter's leaders check what the letter
 // will say (verified contributions only) and approve or decline.
@@ -69,6 +70,7 @@ const day = (iso: string) =>
   });
 
 export function LettersPage() {
+  const { addTo } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const selectedId = params.get("id");
@@ -82,9 +84,9 @@ export function LettersPage() {
 
   useEffect(() => {
     let stale = false;
-    api<{ waiting: number; items: LetterItem[] }>(
-      `/portal/letters${filter === "WAITING" ? "?status=WAITING" : ""}`,
-    )
+    const qs = addTo(new URLSearchParams());
+    if (filter === "WAITING") qs.set("status", "WAITING");
+    api<{ waiting: number; items: LetterItem[] }>(`/portal/letters?${qs}`)
       .then((r) => {
         if (stale) return;
         setData(r);
@@ -94,7 +96,7 @@ export function LettersPage() {
     return () => {
       stale = true;
     };
-  }, [filter, tick]);
+  }, [filter, tick, addTo]);
 
   const open = (id: string | null) =>
     router.replace(id ? `/letters/?id=${id}` : "/letters/");

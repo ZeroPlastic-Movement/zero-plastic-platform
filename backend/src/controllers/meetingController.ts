@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as meetings from '../services/meetingService';
-import { loadPortalAccess } from '../services/portalAccess';
+import { ClubSide, loadPortalAccess } from '../services/portalAccess';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -12,13 +12,14 @@ function asyncHandler(fn: Handler) {
 
 const access = (req: Request) => loadPortalAccess(req.portalUser!.sub);
 const districtOf = (req: Request) => (req.query.districtId as string | undefined) || undefined;
+const sideOf = (req: Request) => req.query.clubs as ClubSide | undefined;
 
 export const overview = asyncHandler(async (req, res) => {
-  res.json(await meetings.overview(await access(req), req.query.type === 'COORDINATORS' ? 'COORDINATORS' : 'EXCO', districtOf(req)));
+  res.json(await meetings.overview(await access(req), req.query.type === 'COORDINATORS' ? 'COORDINATORS' : 'EXCO', districtOf(req), sideOf(req)));
 });
 
 export const exco = asyncHandler(async (req, res) => {
-  res.json(await meetings.excoMeeting(await access(req), req.params.date, districtOf(req)));
+  res.json(await meetings.excoMeeting(await access(req), req.params.date, districtOf(req), sideOf(req)));
 });
 
 export const excoClub = asyncHandler(async (req, res) => {
@@ -30,7 +31,7 @@ export const saveExcoClub = asyncHandler(async (req, res) => {
 });
 
 export const coordinators = asyncHandler(async (req, res) => {
-  res.json(await meetings.coordinatorsMeeting(await access(req), req.params.date, districtOf(req)));
+  res.json(await meetings.coordinatorsMeeting(await access(req), req.params.date, districtOf(req), sideOf(req)));
 });
 
 export const saveCoordinators = asyncHandler(async (req, res) => {

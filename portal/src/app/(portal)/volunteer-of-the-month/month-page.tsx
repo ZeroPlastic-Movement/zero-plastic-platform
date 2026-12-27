@@ -28,6 +28,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import { districtIds, isNational } from "@/lib/access";
 import { useAuth } from "@/lib/auth";
 
@@ -84,6 +85,7 @@ export const monthLabel = (m: string) =>
 
 export function DistrictMonth() {
   const { user } = useAuth();
+  const { addTo, pickDistricts } = useClubSide();
   const router = useRouter();
   const params = useSearchParams();
   const [districts, setDistricts] = useState<District[] | null>(null);
@@ -95,10 +97,14 @@ export function DistrictMonth() {
   const national = user ? isNational(user) : false;
   const own = user ? districtIds(user) : [];
   const month = params.get("month") ?? defaultMonth;
+  const shown = districts
+    ? pickDistricts(districts, params.get("districtId"))
+    : null;
   const districtId =
     params.get("districtId") ??
-    (own[0] || districts?.find((d) => d.name === "Colombo")?.id) ??
-    districts?.[0]?.id ??
+    shown?.find((d) => own.includes(d.id))?.id ??
+    shown?.find((d) => d.name === "Colombo")?.id ??
+    shown?.[0]?.id ??
     null;
 
   useEffect(() => {
@@ -113,7 +119,9 @@ export function DistrictMonth() {
 
   const [tick, setTick] = useState(0);
   const load = useCallback(() => setTick((t) => t + 1), []);
-  const key = `districtId=${districtId}&month=${month}`;
+  const key = addTo(
+    new URLSearchParams({ districtId: districtId ?? "", month }),
+  ).toString();
   const [loaded, setLoaded] = useState<{
     key: string;
     list: Candidate[];
@@ -174,7 +182,7 @@ export function DistrictMonth() {
                 }}
                 className="w-[170px]"
               />
-              {districts && districts.length > 1 && districtId ? (
+              {shown && shown.length > 1 && districtId ? (
                 <div className="w-[220px]">
                   <Select
                     value={districtId}
@@ -187,7 +195,7 @@ export function DistrictMonth() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {districts.map((d) => (
+                      {shown.map((d) => (
                         <SelectItem key={d.id} value={d.id}>
                           {d.name}
                         </SelectItem>

@@ -323,6 +323,24 @@ describeDb('Volunteer sign-in (database)', () => {
       expect(done.body.detailsCompleted).toBe(true);
       expect(done.body.profile.nameLocked).toBe(true);
 
+      // Going back during sign-up: everything can still be corrected, with the same invite code.
+      const friend = await prisma.user.create({ data: { email: 'friend@example.org', inviteCode: 'FRIEND1', detailsCompletedAt: new Date() } });
+      for (const name of ['Dilini Fernand', 'Dilini Fernando']) {
+        const again = await request(app)
+          .post('/users/me/details')
+          .set(auth)
+          .send({ name, phone: '71 234 5678', birthday: '1999-03-16', inviteCode: 'friend1' });
+        expect(again.status).toBe(200);
+        expect(again.body).toMatchObject({ phone: '+94712345678', profile: { name, birthday: '1999-03-16T00:00:00.000Z', nameLocked: true } });
+      }
+      const saved = await prisma.user.findUniqueOrThrow({ where: { id: done.body.id } });
+      expect(saved.invitedById).toBe(friend.id);
+      expect(await prisma.gemAward.count({ where: { userId: saved.id, activity: { key: 'WELCOME' } } })).toBeLessThanOrEqual(1);
+
+      // Once in a club, the details are final.
+      const district = await prisma.district.create({ data: { name: 'Colombo' } });
+      const club = await prisma.club.create({ data: { name: 'Colombo District Club', type: 'DISTRICT', districtId: district.id } });
+      await prisma.clubMembership.create({ data: { userId: saved.id, clubId: club.id, status: 'ACTIVE' } });
       const twice = await request(app)
         .post('/users/me/details')
         .set(auth)

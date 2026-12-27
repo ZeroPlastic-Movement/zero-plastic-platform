@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { LegalLinks } from '@/components/LegalLinks';
 import { Button, Field, Icon, Screen, TopBar, Txt, useToast } from '@/components/ui';
 import { api, ApiError, Tokens } from '@/lib/api';
 import { openGoogle } from '@/lib/googleAndroid';
@@ -126,8 +127,9 @@ export default function SignIn() {
       />
       <Button label="Continue with email" onPress={withEmail} loading={busy === 'email'} disabled={!email.trim()} />
       <Txt v="bodySm" center color={colors.mutedForeground} style={{ marginTop: space(4) }}>
-        By continuing you agree to the Terms and Privacy policy.
+        By continuing you agree to the Terms of use and Privacy policy.
       </Txt>
+      <LegalLinks />
     </Screen>
   );
 }

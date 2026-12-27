@@ -2,8 +2,9 @@ jest.mock('../../config/mailer', () => ({ sendEmail: jest.fn(async () => undefin
 
 import request from 'supertest';
 import app from '../../app';
+import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
-import { signPortalAccessToken } from '../../utils/jwt';
+import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
 
 describeDb('Demo data (database)', () => {
@@ -16,6 +17,26 @@ describeDb('Demo data (database)', () => {
   });
   afterAll(async () => {
     await prisma.$disconnect();
+  });
+
+  it('gives the app store review account people in its Feed, and takes them away again', async () => {
+    const before = env.reviewAccount.email;
+    env.reviewAccount.email = 'reviewer@example.org';
+    try {
+      const reviewer = await prisma.user.create({
+        data: { email: 'reviewer@example.org', profile: { create: { name: 'Play Review', birthday: new Date('1990-01-01') } } },
+      });
+      const mine = { Authorization: `Bearer ${signAccessToken({ sub: reviewer.id, roles: [] })}` };
+      await request(app).post('/portal/admin/demo-data').set(auth).expect(201);
+      const feed = (await request(app).get('/users/me/feed').set(mine).expect(200)).body;
+      expect(feed.people.map((p: { name: string }) => p.name).sort()).toEqual(['Amaya Demo', 'Nimal Demo', 'Ruwan Demo', 'Sachini Demo']);
+      expect(feed.news.items.map((i: { type: string }) => i.type)).toContain('THANKS');
+      await request(app).delete('/portal/admin/demo-data').set(auth);
+      expect((await request(app).get('/users/me/feed').set(mine).expect(200)).body).toMatchObject({ total: 0 });
+      expect(await prisma.user.count({ where: { id: reviewer.id } })).toBe(1);
+    } finally {
+      env.reviewAccount.email = before;
+    }
   });
 
   it('super admin creates demo data, signs in as a demo account, and removes it again', async () => {

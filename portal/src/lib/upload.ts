@@ -7,7 +7,8 @@ export type UploadFolder =
   | "report-files"
   | "partner-logos"
   | "excellence-evidence"
-  | "excellence-private";
+  | "excellence-private"
+  | "publish-photos";
 
 export const MAX_UPLOAD_MB = 5;
 

@@ -369,7 +369,7 @@ export async function certificatePdf(userId: string): Promise<{ filename: string
     doc.fillColor(INK).font(font).fontSize(size).text(text, x0Px * k, topPx * k, { width: (x1Px - x0Px) * k, align: 'center', lineBreak: false, ellipsis: true });
 
   line(name, 428, 20);
-  line(membership?.club.name ?? '', 514, 14, 'Helvetica');
+  line(membership?.club.name ?? (cert.user.profile?.independentAt ? 'Independent Volunteer' : ''), 514, 14, 'Helvetica');
   line(hoursText(minutes), 631, 14);
   line(date, 1036, 11, 'Helvetica', 110, 355);
   doc.fillColor('#555555').font('Helvetica').fontSize(7).text(`Certificate no. ${number}`, 0, 1170 * k, { width: W, align: 'center' });

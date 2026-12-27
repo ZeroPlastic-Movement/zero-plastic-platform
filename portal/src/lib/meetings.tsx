@@ -1,5 +1,8 @@
 // Compulsory meetings: Saturday Exco (chapters) and Sunday Coordinators.
 
+/** Value of `?districtId=` for every district in one list. */
+export const ALL_DISTRICTS = "all";
+
 export type MeetingType = "EXCO" | "COORDINATORS";
 export type MeetingStatus = "PRESENT" | "REPRESENTED" | "ABSENT" | "EXCUSED";
 
@@ -15,7 +18,8 @@ export interface Tally {
 
 export interface MeetingsOverview {
   type: MeetingType;
-  district: { id: string; name: string };
+  /** Null: every district in one list. */
+  district: { id: string; name: string } | null;
   districts: { id: string; name: string }[];
   latestDate: string;
   today: string;
@@ -24,12 +28,14 @@ export interface MeetingsOverview {
   chapters?: (Tally & {
     clubId: string;
     name: string;
+    district: string;
     coordinators: string[];
     last: (MeetingStatus | null)[];
     missedTwoInRow: boolean;
   })[];
   coordinators?: (Tally & {
     portalUserId: string;
+    districtId: string;
     name: string;
     chapters: string[];
     last: (MeetingStatus | null)[];
@@ -39,11 +45,12 @@ export interface MeetingsOverview {
 
 export interface ExcoMeeting {
   date: string;
-  district: { id: string; name: string };
+  district: { id: string; name: string } | null;
   editDays: number;
   chapters: {
     clubId: string;
     name: string;
+    district: string;
     status: MeetingStatus | null;
     canRecord: boolean;
   }[];
@@ -74,10 +81,11 @@ export interface ExcoClubRecord {
 
 export interface CoordinatorsMeeting {
   date: string;
-  district: { id: string; name: string };
+  district: { id: string; name: string } | null;
   canRecord: boolean;
   coordinators: {
     portalUserId: string;
+    districtId: string;
     name: string;
     chapters: string[];
     status: MeetingStatus | null;

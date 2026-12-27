@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { api, errorMessage } from "@/lib/api";
+import { useClubSide } from "@/lib/club-side";
 import type { DistrictDashboard as Data } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -38,12 +39,13 @@ export function DistrictDashboard({
   onMonth: (m: string) => void;
   onLoaded?: (d: Data) => void;
 }) {
+  const { addTo } = useClubSide();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
-    const qs = new URLSearchParams({ month });
+    const qs = addTo(new URLSearchParams({ month }));
     if (districtId) qs.set("districtId", districtId);
     api<Data>(`/portal/dashboard/district?${qs}`)
       .then((d) => {
@@ -58,7 +60,7 @@ export function DistrictDashboard({
     return () => {
       stale = true;
     };
-  }, [districtId, month, onLoaded]);
+  }, [districtId, month, onLoaded, addTo]);
 
   if (error) return <FormError message={error} />;
   if (!data || data.month !== month)

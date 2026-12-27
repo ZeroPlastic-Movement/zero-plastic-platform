@@ -41,7 +41,7 @@ type PublicProfile = {
   volunteerSince: string;
   club: {
     name: string;
-    type: "UNIVERSITY" | "DISTRICT";
+    type: "UNIVERSITY" | "DISTRICT" | "SCHOOL";
     university: string | null;
     logoUrl: string | null;
     district: string;
@@ -221,13 +221,13 @@ function ProfileBody({ p }: { p: PublicProfile }) {
               <img src={p.club.logoUrl} alt="" className="size-12 rounded-md object-cover" />
             ) : (
               <div className="flex size-12 items-center justify-center rounded-md bg-muted">
-                {p.club.type === "UNIVERSITY" ? <BookOpenIcon className="size-5" /> : <MapIcon className="size-5" />}
+                {p.club.type !== "DISTRICT" ? <BookOpenIcon className="size-5" /> : <MapIcon className="size-5" />}
               </div>
             )}
             <div>
               <p className="text-body-md-strong text-contrast">{p.club.name}</p>
               <p className="text-body-sm text-muted-foreground">
-                {[p.club.type === "UNIVERSITY" ? (p.club.university ?? "University club") : "District club", `${p.club.district} district`]
+                {[p.club.type === "UNIVERSITY" ? (p.club.university ?? "University club") : p.club.type === "SCHOOL" ? "School club" : "District club", `${p.club.district} district`]
                   .filter(Boolean)
                   .join(" · ")}
                 {p.club.joinedAt ? ` · Joined ${fmtDate(p.club.joinedAt)}` : ""}

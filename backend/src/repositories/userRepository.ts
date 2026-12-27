@@ -1,6 +1,7 @@
 import { verifiedMemberships } from '../utils/verified';
 import { Prisma, UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { noClubStateOf } from '../services/noClub';
 
 export interface Pagination {
   page: number;
@@ -48,6 +49,12 @@ export async function updatePhone(userId: string, phone: string) {
   return prisma.user.update({ where: { id: userId }, data: { phone } });
 }
 
+/** Has ever been in a club, or was turned down by one. A request they withdrew or still wait for doesn't count. */
+export async function hasJoinedClub(userId: string) {
+  if (await noClubStateOf(userId)) return true; // taking part without a club: their details are final too
+  return !!(await prisma.clubMembership.findFirst({ where: { userId, status: { notIn: ['PENDING', 'CANCELLED'] } }, select: { id: true } }));
+}
+
 /** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
 export async function completeDetails(
   userId: string,
@@ -65,8 +72,8 @@ export async function completeDetails(
         nameLockedAt: now,
         volunteerType: data.volunteerType,
         companyName: data.volunteerType === 'CORPORATE' ? data.companyName : null,
-        skills: data.skills ?? [],
-        interests: data.interests ?? [],
+        skills: data.skills,
+        interests: data.interests,
         interestClubId: data.interestClubId ?? null,
       },
     }),
