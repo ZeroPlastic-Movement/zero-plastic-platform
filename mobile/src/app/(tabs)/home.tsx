@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AutoCheckOutPopup } from '@/components/AutoCheckOutPopup';
 import { ProjectCard } from '@/components/ProjectCard';
-import { ShareLevelPopup } from '@/components/ShareLevelPopup';
+import { type ShareClose, ShareLevelPopup } from '@/components/ShareLevelPopup';
 import { WelcomeBonusPopup } from '@/components/WelcomeBonusPopup';
 import {
   Avatar,
@@ -30,6 +30,8 @@ import { CLUB_TYPE, clubLine, withoutClub } from '@/lib/club';
 import { openPdf } from '@/lib/download';
 import { isToday, num, time, timer } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { markShareSeen } from '@/lib/share';
+import { secure } from '@/lib/storage';
 import { colors, radius, space } from '@/lib/theme';
 import type { Gems, MyProjectItem, Notification, Points, Project, ShareInfo } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
@@ -53,7 +55,14 @@ export default function Home() {
   const certPopup = !welcome && !!points.data?.certificate.showPopup && !certClosed;
   const [shareClosed, setShareClosed] = useState<string | null>(null);
   // After those two, and only once they are known, so it never comes up under another popup.
-  const sharePopup = !!gems.data && !!points.data && !welcome && !certPopup && !!share.data?.popup && share.data.popup.level !== shareClosed;
+  const shareDue = !!gems.data && !!points.data && !welcome && !certPopup && !!share.data?.popup && share.data.popup.level !== shareClosed;
+  // Without a photo it asks for one, once per level on this phone. "Not now" keeps the pop-up for when there is a photo.
+  const askedKey = me ? `zp.photoAsked.${me.id}` : null;
+  const [photoAsked, setPhotoAsked] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (askedKey) void secure.get(askedKey).then(setPhotoAsked, () => setPhotoAsked(null));
+  }, [askedKey]);
+  const sharePopup = shareDue && (!share.data?.addPhoto || (photoAsked !== undefined && photoAsked !== share.data.popup?.level));
   const [downloading, setDownloading] = useState(false);
 
   const refreshing = points.refreshing || upcoming.refreshing;
@@ -105,10 +114,20 @@ export default function Home() {
     if (seeWays) router.push('/gem-table');
   }
 
-  async function closeSharePopup(level: string, shareNow: boolean) {
+  function closeSharePopup(how: ShareClose) {
+    const level = share.data?.popup?.level;
+    if (!level) return;
+    if (share.data?.addPhoto) {
+      // No photo yet, or one was just saved and its picture comes on the next open.
+      if (how === 'later') {
+        setPhotoAsked(level);
+        if (askedKey) void secure.set(askedKey, level).catch(() => {});
+      } else setShareClosed(level);
+      return;
+    }
     setShareClosed(level);
-    void api('/users/me/share/seen', { method: 'POST', body: { level } }).catch(() => {});
-    if (shareNow) router.push({ pathname: '/share', params: { card: 'level' } });
+    markShareSeen(level);
+    if (how === 'share') router.push({ pathname: '/share', params: { card: 'level' } });
   }
 
   async function closeCertPopup() {
@@ -362,7 +381,7 @@ export default function Home() {
         <Button kind="ghost" label="Later" onPress={closeCertPopup} />
       </Popup>
       {welcome && <WelcomeBonusPopup gems={welcome.gems} onClose={closeWelcome} />}
-      {sharePopup && <ShareLevelPopup share={share.data!} fallback={<AutoCheckOutPopup />} onClose={closeSharePopup} />}
+      {sharePopup && <ShareLevelPopup share={share.data!} onShare={(s) => share.setData(() => s)} fallback={<AutoCheckOutPopup />} onClose={closeSharePopup} />}
       {!welcome && !certPopup && !sharePopup && <AutoCheckOutPopup />}
     </Screen>
   );

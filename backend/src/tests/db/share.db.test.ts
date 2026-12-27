@@ -44,7 +44,7 @@ describeDb('Sharing on social media (database)', () => {
   it('gives a new Volunteer without a level a welcome pop-up once', async () => {
     const u = await volunteer('Kasun Silva');
     const s = await share(u.auth);
-    expect(s.popup).toEqual({ level: 'ROOKIE', title: 'Welcome, Kasun!', body: 'Tell people you’ve joined. Your first level, Certified, starts at 500 marks.' });
+    expect(s.popup).toEqual({ level: 'ROOKIE', title: 'You’re a ZeroPlastic Volunteer!', body: 'Your picture is ready. Share the good news with your friends.' });
     expect(s.cards.map((c: { key: string }) => c.key)).toEqual(['level']);
     await seen(u.auth, 'ROOKIE').expect(204);
     expect((await share(u.auth)).popup).toBeNull();
@@ -102,6 +102,40 @@ describeDb('Sharing on social media (database)', () => {
     await prisma.profile.update({ where: { userId: u.id }, data: { imageUrl: 'https://media.example.org/profile-photos/a.jpg' } });
     expect((await middle())[1]).toBeLessThan(40);
     expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a photo first, also with a level, and stops asking once there is one', async () => {
+    const u = await volunteer('Kasun Silva', new Date('2026-12-26T20:00:00Z'));
+    expect((await share(u.auth)).addPhoto).toEqual({ title: 'Add your photo', body: 'Your social media picture is almost ready. It only needs you in it.', note: null });
+    const draw = jest.spyOn(pictures, 'drawSharePicture');
+    const drawn = async (query = '') => {
+      await request(app).get(`/users/me/share/level/picture${query}`).set(u.auth).expect(200);
+      return draw.mock.calls[draw.mock.calls.length - 1][0];
+    };
+    // The joining day is the day in Sri Lanka.
+    expect(await drawn('?ask=photo')).toMatchObject({ askPhoto: true, lead: 'Happy to be a', headline: ['ZeroPlastic', 'Volunteer'], stat: { lines: ['Joined', '27 December 2026'] } });
+    expect(await drawn()).toMatchObject({ askPhoto: false });
+    await attended(u.id, 1200, 1230);
+    expect((await share(u.auth)).addPhoto.title).toBe('You’re a Hero Volunteer!');
+    await seen(u.auth, 'HERO').expect(204);
+    expect((await share(u.auth)).addPhoto.title).toBe('Add your photo');
+    await request(app).patch('/users/me').set(u.auth).send({ imageUrl: 'https://media.example.org/profile-photos/a.jpg' }).expect(200);
+    expect((await share(u.auth)).addPhoto).toBeNull();
+    expect(await drawn('?ask=photo')).toMatchObject({ askPhoto: false });
+  });
+
+  it('puts only the first name of someone under 18 on the picture, without their club', async () => {
+    const u = await volunteer('W.M. Nethmi Perera');
+    const draw = jest.spyOn(pictures, 'drawSharePicture');
+    const born = (years: number) => prisma.profile.update({ where: { userId: u.id }, data: { birthday: new Date(Date.now() - years * 365.25 * DAY - 2 * DAY) } });
+    await born(15);
+    expect((await share(u.auth)).addPhoto.note).toContain('parent or guardian');
+    await request(app).get('/users/me/share/level/picture').set(u.auth).expect(200);
+    expect(draw.mock.calls[0][0]).toMatchObject({ name: 'Nethmi', club: null });
+    await born(18);
+    expect((await share(u.auth)).addPhoto.note).toBeNull();
+    await request(app).get('/users/me/share/level/picture').set(u.auth).expect(200);
+    expect(draw.mock.calls[1][0]).toMatchObject({ name: 'W.M. Nethmi Perera', club: 'Colombo District Club' });
   });
 
   it('refuses unknown pictures and levels, and people who are not signed in', async () => {

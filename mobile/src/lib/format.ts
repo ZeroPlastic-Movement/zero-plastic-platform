@@ -54,3 +54,10 @@ export function isoDay(d: Date) {
 /** Who organises a project: its club, or ZeroPlastic National Movement for a national project. */
 export const organiserName = (p: { organiser?: { name: string }; club: { name: string } | null }) =>
   p.organiser?.name ?? p.club?.name ?? 'ZeroPlastic National Movement';
+
+/** First letters of the first and last name, as in the portal and on the pictures to share. */
+export function initials(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  const first = (w?: string) => (w ? [...w][0].toUpperCase() : '');
+  return first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : '');
+}

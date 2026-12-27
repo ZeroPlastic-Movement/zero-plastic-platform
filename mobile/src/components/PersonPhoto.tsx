@@ -2,15 +2,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { Txt } from '@/components/ui';
+import { initials } from '@/lib/format';
 import { colors, radius, space } from '@/lib/theme';
-
-const initialsOf = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
 
 /** A large photo that fills its box, or the initials. For small round pictures use Avatar. */
 export function PersonPhoto({ uri, name, verified, style }: { uri: string | null; name: string; verified?: boolean; style: StyleProp<ViewStyle> }) {
@@ -20,7 +13,7 @@ export function PersonPhoto({ uri, name, verified, style }: { uri: string | null
         <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="top" transition={150} accessibilityLabel={name} />
       ) : (
         <Txt v="displayLg" color={colors.contrast} maxScale={1.2}>
-          {initialsOf(name)}
+          {initials(name)}
         </Txt>
       )}
       {verified ? (

@@ -354,6 +354,8 @@ export type ShareCard = { key: 'level' | 'hours' | 'start' | string; label: stri
 export type ShareInfo = {
   /** Shown once at first sign-in and at each new level. */
   popup: { level: string; title: string; body: string } | null;
+  /** What to say when asking for a photo. Null when there is one. Missing until the API is updated. */
+  addPhoto?: { title: string; body: string; note: string | null } | null;
   cards: ShareCard[];
 };
 

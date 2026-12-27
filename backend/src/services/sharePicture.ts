@@ -53,6 +53,8 @@ const LOOKS: Record<string, Look> = {
 
 export interface PictureInput {
   look: string;
+  /** A smaller line above the large words. */
+  lead?: string;
   /** The large words at the bottom, on two lines. */
   headline: [string, string];
   /** A large number with small lines under it, or only the small lines. */
@@ -60,6 +62,8 @@ export interface PictureInput {
   name: string;
   club: string | null;
   photo: Buffer | null;
+  /** Shows a camera and "Your photo" in the frame: only to ask for a photo, never to share. */
+  askPhoto?: boolean;
 }
 
 interface Style {
@@ -139,6 +143,10 @@ export function initials(name: string) {
 
 const dataUri = (mime: string, b: Buffer) => `data:${mime};base64,${b.toString('base64')}`;
 
+// The app's camera icon (Feather, 24 x 24).
+const CAMERA = '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>';
+const ASK_STYLE: Style = { size: 42, weight: 700, spacing: -0.02 };
+
 const FRAME = { x: 548, y: 72, w: 460, h: 790, stroke: 26 };
 
 function frameSvg(look: Look) {
@@ -185,7 +193,7 @@ export async function drawSharePicture(input: PictureInput): Promise<Buffer> {
     name = wrap(input.name, nameStyle, colW, lines);
   }
   const parts: string[] = [];
-  let y = FRAME.y + FRAME.h - 8;
+  let y = FRAME.y + FRAME.h - 8 - (input.lead ? 90 : 0); // the lead needs the space under the frame
   for (const l of [...club].reverse()) {
     parts.push(textTag(l, colX, y, { size: 30, weight: 500 }, look.soft));
     y -= 38;
@@ -204,10 +212,11 @@ export async function drawSharePicture(input: PictureInput): Promise<Buffer> {
     if (input.stat.value) parts.push(textTag(input.stat.value, colX - 4, y - 8, fit([input.stat.value], { size: 124, weight: 700, spacing: -0.05 }, colW), look.text));
   }
 
-  const head = fit(input.headline, { size: 184, weight: 700, spacing: -0.055 }, PICTURE_W - 62 - 60);
+  const head = fit(input.headline, { size: input.lead ? 160 : 184, weight: 700, spacing: -0.055 }, PICTURE_W - 62 - 60);
   const base2 = PICTURE_H - 108;
   const mark = initials(input.name) || 'ZP';
   const markStyle: Style = { size: 150, weight: 700, spacing: -0.04 };
+  const centre = (s: string, dy: number, st: Style) => textTag(s, inner.x + (inner.w - widthOf(s, st)) / 2, inner.y + inner.h / 2 + dy, st, NAVY);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PICTURE_W}" height="${PICTURE_H}" viewBox="0 0 ${PICTURE_W} ${PICTURE_H}">
 <defs><linearGradient id="platinum" x1="0.25" y1="0" x2="0.75" y2="1"><stop offset="0" stop-color="#F4F8FA"/><stop offset="0.55" stop-color="#C9D6DE"/><stop offset="1" stop-color="#E9F0F3"/></linearGradient>
@@ -217,10 +226,13 @@ export async function drawSharePicture(input: PictureInput): Promise<Buffer> {
 <g clip-path="url(#zero)"><rect x="${inner.x}" y="${inner.y}" width="${inner.w}" height="${inner.h}" fill="#E8F1F6"/>${
     photo
       ? `<image x="${inner.x}" y="${inner.y}" width="${inner.w}" height="${inner.h}" xlink:href="${dataUri('image/jpeg', photo)}"/>`
-      : textTag(mark, inner.x + (inner.w - widthOf(mark, markStyle)) / 2, inner.y + inner.h / 2 + 54, markStyle, NAVY)
+      : input.askPhoto
+        ? `<g transform="translate(${inner.x + inner.w / 2 - 60} ${inner.y + inner.h / 2 - 122}) scale(5)" fill="none" stroke="${NAVY}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${CAMERA}</g>${centre('Your', 66, ASK_STYLE)}${centre('photo', 114, ASK_STYLE)}`
+        : centre(mark, 54, markStyle)
   }</g>
 ${frameSvg(look)}
 ${parts.join('\n')}
+${input.lead ? textTag(input.lead, 70, base2 - head.size * 0.98 - head.size * 0.73 - 48, { size: 58, weight: 700, spacing: -0.03 }, look.text) : ''}
 ${textTag(input.headline[0], 62, base2 - head.size * 0.98, head, look.text)}
 ${textTag(input.headline[1], 62, base2, head, look.text)}
 </svg>`;

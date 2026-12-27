@@ -2,13 +2,23 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { API_URL, ApiError, freshAccessToken } from './api';
+import { api, API_URL, ApiError, freshAccessToken } from './api';
 import type { ShareCard } from './types';
+
+/** `askPhoto`: the picture with an empty place for the photo, for someone who has none yet. */
+type Drawn = ShareCard & { askPhoto?: boolean };
+
+export const askPhotoCard = (card: ShareCard): Drawn => ({ ...card, version: `${card.version}-ask`, askPhoto: true });
+
+/** The pop-up of this level was shown. */
+export function markShareSeen(level: string) {
+  void api('/users/me/share/seen', { method: 'POST', body: { level } }).catch(() => {});
+}
 
 const running = new Map<string, Promise<string>>();
 
 /** The picture as a file on the phone. Kept until its version changes. */
-function pictureUri(card: ShareCard): Promise<string> {
+function pictureUri(card: Drawn): Promise<string> {
   const id = `${card.key}-${card.version}`;
   const known = running.get(id);
   if (known) return known;
@@ -20,8 +30,8 @@ function pictureUri(card: ShareCard): Promise<string> {
   return job;
 }
 
-async function fetchPicture(card: ShareCard): Promise<string> {
-  const url = `${API_URL}/users/me/share/${card.key}/picture`;
+async function fetchPicture(card: Drawn): Promise<string> {
+  const url = `${API_URL}/users/me/share/${card.key}/picture${card.askPhoto ? '?ask=photo' : ''}`;
   if (Platform.OS !== 'web') {
     const dir = new Directory(Paths.cache, 'share', card.version);
     // The name people see if they save or send the file.
@@ -38,7 +48,7 @@ async function fetchPicture(card: ShareCard): Promise<string> {
 }
 
 /** Loads the picture of a card. `card` may be undefined while the list is loading. */
-export function useSharePicture(card: ShareCard | undefined) {
+export function useSharePicture(card: Drawn | undefined) {
   const id = card ? `${card.key}-${card.version}` : null;
   const [state, setState] = useState<{ id: string | null; uri: string | null; failed: boolean }>({ id, uri: null, failed: false });
   if (state.id !== id) setState({ id, uri: null, failed: false });
