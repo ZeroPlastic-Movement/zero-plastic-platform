@@ -5,6 +5,7 @@ import { Linking, Share, View } from 'react-native';
 import { openPrivacy, openTerms } from '@/components/LegalLinks';
 import { universityName } from '@/components/InterestUniversityField';
 import { ShareCards } from '@/components/ShareCards';
+import { TitleCard } from '@/components/TitleCard';
 import { Avatar, Banner, Button, Card, Field, H, Icon, ListRow, Popup, Row, Screen, SectionLabel, Sheet, Tag, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { CLUB_TYPE, canFollowUniversity, clubLine } from '@/lib/club';
@@ -43,6 +44,9 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const suspended = club?.state === 'SUSPENDED';
   const profile = me?.profile;
+  // Titles held now are on the title card; the list below keeps the paused ones.
+  const titles = positions.data?.current.filter((p) => p.status === 'ACTIVE');
+  const paused = positions.data?.current.filter((p) => p.status !== 'ACTIVE') ?? [];
   // A verified student profile also makes a Volunteer verified, so the banner says so.
   const studentHint =
     club?.current?.clubType !== 'UNIVERSITY' || !verify.data?.required
@@ -68,6 +72,7 @@ export default function Profile() {
           {profile?.volunteerType ? <Tag label={TYPE_LABEL[profile.volunteerType]} tone="outline" /> : null}
           {verified.data ? <Tag label={verified.data.verified ? 'Verified' : 'Unverified'} tone={verified.data.verified ? 'brand' : 'amber'} /> : null}
         </Row>
+        <TitleCard titles={titles} />
         {points.data?.volunteerSince ? (
           <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: space(2) }}>
             Volunteer since {shortDate(points.data.volunteerSince)}
@@ -164,11 +169,11 @@ export default function Profile() {
         </View>
       )}
 
-      {(positions.data?.current.length ?? 0) > 0 && (
+      {paused.length > 0 && (
         <>
           <SectionLabel>Positions</SectionLabel>
-          {positions.data!.current.map((p) => (
-            <ListRow key={p.id} icon="award" title={p.title} subtitle={`${p.clubName} · ${p.term}${p.status !== 'ACTIVE' ? ` · ${p.status.toLowerCase()}` : ''}`} />
+          {paused.map((p) => (
+            <ListRow key={p.id} icon="award" title={p.title} subtitle={`${p.clubName} · ${p.term} · ${p.status.toLowerCase()}`} />
           ))}
         </>
       )}
