@@ -92,6 +92,8 @@ import {
   portalListClubsQuerySchema,
   createClubSchema,
   clubsShownInAppSchema,
+  createSchoolClubSchema,
+  useSchoolClubSchema,
   clubsPerformingSchema,
   allVolunteersSummaryQuerySchema,
   updateClubSchema,
@@ -143,6 +145,7 @@ import {
 // Web portal: separate login from the volunteer app.
 const router = Router();
 router.param('clubId', requireUuidParam);
+router.param('suggestionId', requireUuidParam);
 router.param('membershipId', requireUuidParam);
 router.param('districtId', requireUuidParam);
 router.param('rewardId', requireUuidParam);
@@ -248,6 +251,12 @@ router.patch('/clubs/:clubId', authenticatePortal, validateBody(updateClubSchema
 router.post('/clubs/:clubId/deactivate', authenticatePortal, validateBody(deactivateClubSchema), clubs.portalDeactivateClub);
 router.post('/clubs/:clubId/activate', authenticatePortal, clubs.portalActivateClub);
 router.delete('/clubs/:clubId', authenticatePortal, validateBody(deleteClubSchema), clubs.portalDeleteClub);
+
+// Schools suggested by students at sign-up: District Directors (their district) and the national team.
+router.get('/school-suggestions', authenticatePortal, clubs.listSchoolSuggestions);
+router.post('/school-suggestions/:suggestionId/create-club', authenticatePortal, validateBody(createSchoolClubSchema), clubs.createSchoolClub);
+router.post('/school-suggestions/:suggestionId/use-club', authenticatePortal, validateBody(useSchoolClubSchema), clubs.useSchoolClub);
+router.post('/school-suggestions/:suggestionId/dismiss', authenticatePortal, clubs.dismissSchool);
 
 // Volunteers of every club the caller can see, newest registration first.
 router.get('/volunteers', authenticatePortal, validateQuery(listAllVolunteersQuerySchema), clubs.portalListAllVolunteers);

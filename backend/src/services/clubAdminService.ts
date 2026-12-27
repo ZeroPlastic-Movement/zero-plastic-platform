@@ -20,6 +20,8 @@ import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
 import { feedStatus } from './feedService';
 import { notifyVolunteers } from './notificationService';
+import { noClubState } from './noClub';
+import { openSchoolClub } from './schoolService';
 import { positionsForUser } from './positionService';
 import { cleanDomains } from './studentVerificationService';
 
@@ -154,6 +156,8 @@ export async function createClub(
     contactEmail?: string;
     contactPhone?: string;
   },
+  /** School clubs: the suggestion this club is created for. */
+  suggestionId?: string,
 ) {
   const district = await prisma.district.findUnique({ where: { id: input.districtId } });
   if (!district) throw new NotFoundError('District not found.');
@@ -162,6 +166,11 @@ export async function createClub(
   }
   if (input.type === 'UNIVERSITY' && !input.university) {
     throw new BadRequestError('A university chapter needs the university name.');
+  }
+  if (input.type === 'SCHOOL') {
+    const { clubId, joined } = await openSchoolClub(access, { ...input, createdById: access.portalUserId }, suggestionId);
+    // `joined`: students who suggested this school and are now in the club.
+    return { ...(await clubDetailsFor(access, clubId)), joined };
   }
   const club = await prisma.club.create({ data: { ...input, createdById: access.portalUserId } });
   logger.info(`Chapter created: ${club.id} by ${access.portalUserId}`);
@@ -216,7 +225,7 @@ export async function updateClub(
 }
 
 /**
- * Super admin shows or hides university clubs in the app's club list, one or many at once.
+ * Super admin shows or hides university and school clubs in the app's club list, one or many at once.
  * Only the list and new joins change: Volunteers, projects and portal access stay as they are.
  */
 export async function setClubsShownInApp(access: PortalAccess, input: { clubIds: string[]; shown: boolean }) {
@@ -428,8 +437,8 @@ export async function listClubVolunteers(
 }
 
 export interface AllVolunteersQuery {
-  /** One membership status, or NO_CLUB (national team only). Left out: everyone current. */
-  status?: MembershipStatus | 'NO_CLUB';
+  /** One membership status, or NO_CLUB / INDEPENDENT (national team only). Left out: everyone current. */
+  status?: MembershipStatus | 'NO_CLUB' | 'INDEPENDENT';
   q?: string;
   /** Only Volunteers of the clubs the super admin marked active. */
   clubs?: ClubSide;
@@ -458,9 +467,9 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
     memberships: { some: { ...membershipScope(access, query.clubs), status } },
   });
   let shown: Prisma.UserWhereInput;
-  if (query.status === 'NO_CLUB') {
+  if (query.status === 'NO_CLUB' || query.status === 'INDEPENDENT') {
     if (!access.national) throw new ForbiddenError('Only the national team can see Volunteers without a club.');
-    shown = NO_CLUB_USER;
+    shown = query.status === 'INDEPENDENT' ? { ...NO_CLUB_USER, profile: { independentAt: { not: null } } } : NO_CLUB_USER;
   } else if (query.status) {
     shown = inClub(query.status);
   } else {
@@ -488,7 +497,7 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
 /** Volunteers of every club the caller can see, newest registration first, one row per Volunteer. */
 export async function listAllVolunteers(access: PortalAccess, query: AllVolunteersQuery) {
   const where = allVolunteersWhere(access, query);
-  const status = query.status && query.status !== 'NO_CLUB' ? query.status : { in: CURRENT };
+  const status = query.status && query.status !== 'NO_CLUB' && query.status !== 'INDEPENDENT' ? query.status : { in: CURRENT };
   const [users, total] = await Promise.all([
     prisma.user.findMany({
       where,
@@ -497,7 +506,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: true,
         phone: true,
         createdAt: true,
-        profile: { select: { name: true, imageUrl: true } },
+        profile: { select: { name: true, imageUrl: true, independentAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } },
         memberships: {
           where: { ...membershipScope(access, query.clubs), status },
           select: { id: true, status: true, club: { select: { id: true, name: true } } },
@@ -530,6 +539,9 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         membershipId: membership?.id ?? null,
         status: membership?.status ?? null,
         club: membership?.club ?? null,
+        // Why there is no club: independent, or a student whose school has no club yet.
+        noClub: membership ? null : noClubState(u.profile),
+        schoolName: membership ? null : (u.profile?.schoolSuggestion?.name ?? null),
         points,
         level: levelFor(points).level.name,
       };

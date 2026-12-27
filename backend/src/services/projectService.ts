@@ -1,3 +1,4 @@
+import { TAKES_PART_WITHOUT_CLUB, noClubStateOf } from './noClub';
 import { refreshProjectCheckIns } from './volunteerVerificationService';
 import { CAUSES, SKILLS, cleanTags } from '../utils/discover';
 import { projectPartnerView } from './partnerService';
@@ -316,7 +317,8 @@ async function interestedIn(project: ProjectScope): Promise<string[]> {
   const rows = await prisma.profile.findMany({
     where: {
       interestClubId: project.clubId,
-      user: { deletedAt: null, memberships: { some: { status: 'ACTIVE' }, none: { status: 'ACTIVE', clubId: project.clubId } } },
+      user: { deletedAt: null, status: 'ACTIVE' },
+      OR: [{ user: { memberships: { some: { status: 'ACTIVE' }, none: { status: 'ACTIVE', clubId: project.clubId } } } }, { independentAt: { not: null } }],
     },
     select: { userId: true },
   });
@@ -328,7 +330,11 @@ async function audienceFor(project: ProjectScope): Promise<string[]> {
     ? { status: 'ACTIVE' as const }
     : { status: 'ACTIVE' as const, clubId: project.clubId! };
   const rows = await prisma.clubMembership.findMany({ where, select: { userId: true } });
-  return rows.map((m) => m.userId);
+  // National projects are also for Volunteers who take part without a club.
+  const without = project.isNational
+    ? await prisma.profile.findMany({ where: { ...TAKES_PART_WITHOUT_CLUB, user: { deletedAt: null, status: 'ACTIVE' } }, select: { userId: true } })
+    : [];
+  return [...rows, ...without].map((m) => m.userId);
 }
 
 export async function updateDraft(access: PortalAccess, projectId: string, fields: ProjectFields) {
@@ -808,7 +814,9 @@ export async function listForVolunteer(
 ) {
   const mine = await myClubId(userId);
   const where = query.where ?? 'MY_CLUB';
-  if (!mine && where === 'MY_CLUB') return [];
+  // Without a club (independent, or waiting for a school club) every project is theirs to join.
+  const anywhere = !mine && where === 'MY_CLUB' && !!(await noClubStateOf(userId));
+  if (!mine && where === 'MY_CLUB' && !anywhere) return [];
 
   const interestClubId =
     where === 'MY_CLUB' || where === 'INTEREST'
@@ -819,6 +827,8 @@ export async function listForVolunteer(
   const place: Prisma.ProjectWhereInput =
     where === 'INTEREST'
       ? { clubId: interestClubId }
+      : anywhere
+      ? {}
       : where === 'MY_CLUB'
       ? // My club's projects and my interest university's, plus national projects (open to Volunteers
         // of every chapter and district).

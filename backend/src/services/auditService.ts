@@ -89,8 +89,11 @@ export const ACTION_LABELS: Record<string, string> = {
   'PATCH /portal/districts/:districtId': 'Changed a district',
   'POST /portal/clubs': 'Created a chapter',
   'PATCH /portal/clubs/:clubId': 'Changed a chapter',
+  'POST /portal/school-suggestions/:suggestionId/create-club': 'Created a school club from a suggestion',
+  'POST /portal/school-suggestions/:suggestionId/use-club': 'Moved students of a suggested school to its club',
+  'POST /portal/school-suggestions/:suggestionId/dismiss': 'Dismissed a suggested school',
   'PUT /portal/clubs/performing': 'Marked clubs as active or pending',
-  'PUT /portal/clubs/shown-in-app': 'Showed or hid university clubs in the app',
+  'PUT /portal/clubs/shown-in-app': 'Showed or hid clubs in the app',
   'POST /portal/clubs/:clubId/deactivate': 'Deactivated a chapter',
   'POST /portal/clubs/:clubId/activate': 'Activated a chapter',
   'DELETE /portal/clubs/:clubId': 'Deleted a chapter',
@@ -264,6 +267,7 @@ type Loader = (id: string) => Promise<AnyRecord | null>;
 
 const LOADERS: Record<string, Loader> = {
   project: (id) => prisma.project.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
+  schoolSuggestion: (id) => prisma.schoolSuggestion.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   club: (id) => prisma.club.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   district: (id) => prisma.district.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   portalUser: async (id) => {
@@ -321,6 +325,7 @@ const COLLECTIONS: Record<string, string> = {
   projects: 'project',
   'national-projects': 'project',
   clubs: 'club',
+  'school-suggestions': 'schoolSuggestion',
   districts: 'district',
   leaders: 'leaderRole',
   committee: 'committeeRole',

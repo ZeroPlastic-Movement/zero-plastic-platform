@@ -11,7 +11,7 @@ const phone = Joi.string().trim().pattern(/^\+?[0-9 ()-]{6,25}$/).messages({
 const phoneCountry = Joi.string().trim().uppercase().length(2).default('LK');
 const tags = Joi.array().items(Joi.string().trim().allow('').max(60)).max(30);
 
-const volunteerType = Joi.string().valid('UNIVERSITY_STUDENT', 'PROFESSIONAL', 'CORPORATE', 'OTHER');
+const volunteerType = Joi.string().valid('SCHOOL_STUDENT', 'UNIVERSITY_STUDENT', 'PROFESSIONAL', 'CORPORATE', 'OTHER');
 const companyName = Joi.string().trim().min(2).max(120).when('volunteerType', { is: 'CORPORATE', then: Joi.required() });
 
 export const updateProfileSchema: ObjectSchema = Joi.object({
@@ -143,7 +143,7 @@ export const portalListUsersQuerySchema: ObjectSchema = Joi.object({
 // ---- districts, clubs, membership ----
 const uuid = Joi.string().uuid();
 const optionalText = (max: number) => Joi.string().trim().max(max).allow('');
-const clubType = Joi.string().valid('DISTRICT', 'UNIVERSITY');
+const clubType = Joi.string().valid('DISTRICT', 'UNIVERSITY', 'SCHOOL');
 
 export const listClubsQuerySchema: ObjectSchema = Joi.object({
   type: clubType,
@@ -156,6 +156,19 @@ export const joinClubSchema: ObjectSchema = Joi.object({
   studyYear: Joi.number().integer().min(1).max(10),
   universityEmail: Joi.string().trim().lowercase().email().max(254),
 });
+
+/** A school student's school that has no club yet. */
+export const suggestSchoolSchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(3).max(120).custom(cleanText).required(),
+  districtId: uuid.required(),
+});
+
+export const createSchoolClubSchema: ObjectSchema = Joi.object({
+  name: Joi.string().trim().min(3).max(120).required(),
+  districtId: uuid.required(),
+});
+
+export const useSchoolClubSchema: ObjectSchema = Joi.object({ clubId: uuid.required() });
 
 export const createDistrictSchema: ObjectSchema = Joi.object({
   name: Joi.string().trim().min(2).max(80).required(),
@@ -239,7 +252,7 @@ export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
   verified: Joi.boolean(),
   clubs: clubSide,
   // NO_CLUB: signed up but not in a club (national team only).
-  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB'),
+  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB', 'INDEPENDENT'),
   q: Joi.string().trim().max(100),
   page: Joi.number().integer().min(1).default(1),
   pageSize: Joi.number().integer().min(1).max(100).default(25),
