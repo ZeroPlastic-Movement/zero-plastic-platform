@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Pressable } from 'react-native';
+import { ComponentRef, Ref, useMemo, useState } from 'react';
+import { Pressable, TextInput } from 'react-native';
 import { COUNTRY_NAMES } from '@/lib/countries';
 import { callingCode, COUNTRIES, flag, HOME_COUNTRY, PhoneEntry, tidyPhone } from '@/lib/phone';
 import { colors, radius, space } from '@/lib/theme';
 import { Empty, Field, Icon, ListRow, Sheet, Txt } from './ui';
 
 /** Mobile number with its country. Sri Lanka is chosen at first and stays at the top of the list. */
-export function PhoneField({ label, value, onChange, error }: { label: string; value: PhoneEntry; onChange: (v: PhoneEntry) => void; error?: string | null }) {
+export function PhoneField({ label, value, onChange, error, ref }: { label: string; value: PhoneEntry; onChange: (v: PhoneEntry) => void; error?: string | null; ref?: Ref<ComponentRef<typeof TextInput>> }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
 
@@ -25,6 +25,7 @@ export function PhoneField({ label, value, onChange, error }: { label: string; v
   return (
     <>
       <Field
+        ref={ref}
         label={label}
         value={value.text}
         onChangeText={(text) => onChange({ ...value, text })}

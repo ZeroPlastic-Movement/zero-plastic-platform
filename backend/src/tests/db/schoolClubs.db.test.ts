@@ -248,6 +248,48 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     await request(app).post(`/portal/projects/${clubs.id}/committee`).set(admin).send({ userId: v.id, title: 'Logistics' }).expect(400);
   });
 
+  it('the head office gives independent Volunteers extra points, with the same details as in a club', async () => {
+    const v = await volunteer('extra', 'PROFESSIONAL');
+    const url = `/portal/volunteers/${v.id}/bonus-points`;
+    const body = { userId: v.id, points: 40, reason: 'Designed the posters', projectName: 'Beach clean-up', projectDate: '2026-12-01' };
+    // Not before they chose to be independent.
+    await request(app).post(url).set(admin).send(body).expect(400);
+    await request(app).post('/clubs/me/independent').set(v.auth).expect(200);
+    const nat = await prisma.portalUser.create({ data: { email: 'national2@example.org', name: 'Nimali', roles: { create: [{ scope: 'NATIONAL' }] } } });
+    const national: Auth = { Authorization: `Bearer ${signPortalAccessToken({ sub: nat.id, superAdmin: false })}` };
+
+    await request(app).post(url).set(director).send(body).expect(403);
+    await request(app).get(url).set(director).expect(403);
+    await request(app).post(url).set(national).send({ ...body, projectName: undefined }).expect(400);
+    await request(app).post(url).set(national).send({ ...body, reason: '' }).expect(400);
+    expect((await request(app).post(url).set(national).send(body).expect(201)).body).toMatchObject({ clubId: null, status: 'ADDED', points: 40 });
+    // Any club's project can be picked. Above 100 needs nobody else: the head office is above the District Directors.
+    const p = await project(districtClub, 'Mangrove planting');
+    const big = (await request(app).post(url).set(national).send({ userId: v.id, points: 500, reason: 'Led the logistics', projectId: p.id }).expect(201)).body;
+    expect(big.status).toBe('ADDED');
+
+    const points = async () => (await request(app).get('/users/me/points').set(v.auth).expect(200)).body;
+    expect(await points()).toMatchObject({ points: 540, certificate: { unlocked: true } });
+    expect(await prisma.notification.count({ where: { userId: v.id, type: 'POINTS_ADDED' } })).toBe(2);
+    expect((await request(app).get(url).set(national).expect(200)).body).toMatchObject([
+      { points: 500, projectName: 'Mangrove planting', club: null, createdBy: 'Nimali' },
+      { points: 40, projectName: 'Beach clean-up', reason: 'Designed the posters' },
+    ]);
+    expect((await request(app).get('/portal/bonus-approvals').set(national).expect(200)).body).toMatchObject({ waiting: [], recent: [{ id: big.id, club: null }] });
+    expect((await request(app).get('/portal/bonus-approvals').set(director).expect(200)).body.recent).toEqual([]);
+
+    // Added by mistake: only the super admin deletes it.
+    await request(app).post(`/portal/bonus-points/${big.id}/delete`).set(national).send({ reason: 'Wrong person' }).expect(403);
+    await request(app).post(`/portal/bonus-points/${big.id}/delete`).set(admin).send({ reason: 'Wrong person' }).expect(204);
+    expect(await points()).toMatchObject({ points: 40, certificate: { unlocked: false } });
+    expect((await request(app).get(url).set(admin).expect(200)).body).toHaveLength(1);
+
+    // In a club, its own team gives the points; what the head office gave stays.
+    await request(app).post(`/clubs/${districtClub}/join`).set(v.auth).send({}).expect(201);
+    await request(app).post(url).set(national).send(body).expect(400);
+    expect((await points()).points).toBe(40);
+  });
+
   it('tells independent Volunteers about projects of the university they follow, and about national projects', async () => {
     const v = await volunteer('indy', 'PROFESSIONAL');
     await request(app).post('/clubs/me/independent').set(v.auth).expect(200);

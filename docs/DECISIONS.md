@@ -57,6 +57,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   the DD sets or changes it on approval. Test: `pointsSites.db.test.ts`.
 - **Manual points**: Coordinator and above (not President), with a reason, no cap. An award over 100
   waits for DD approval on the Points approvals list. Test: `committee.db.test.ts`.
+- **Manual points without a club** (founder, 27 Dec 2026, "all the features are available for anyone"): the head office (national
+  team and super admins) gives them from Volunteers ("Give points" on the row), with the same project, date and reason. It is
+  above the District Directors, so any amount is added at once. `clubId` is null. Test: `schoolClubs.db.test.ts`.
 - **Deleting manual points** (founder, 25 Dec 2026): super admin only, with a reason, from the Volunteer's points
   history (`POST /portal/bonus-points/:id/delete`). The total, level, certificate (withdrawn under 500), letters and
   leaderboards follow at once and the Volunteer is told. The row stays as `DELETED` and the audit log has who and why.
@@ -742,6 +745,8 @@ who did what, kept forever.
   their brothers and sisters, at sign-up and in Edit profile. Someone who turns 18 keeps the number they have.
 - Going back during sign-up never signs anyone out. "Your details", the name included, can be corrected until the Volunteer has
   joined a club. After that the server refuses (409).
+- Continue on "Your details" comes after the last field, never fixed above the keyboard, so nobody misses a field. If something
+  is missing, the app goes to the first field that needs it, puts the cursor there, shows what is wrong and says it to screen readers.
 - Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
 
 ## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)
@@ -777,6 +782,17 @@ who did what, kept forever.
 - Apps before this version don't list school clubs (`GET /clubs` returns them only for `type=SCHOOL`).
 - Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
   portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
+
+## External participants (founder, 27 Dec 2026)
+
+- On a project published by a club, everyone from another club (university, district or school) or without a club is an
+  **external participant**, both when they say they're coming and when they check in.
+- The project's Volunteers tab shows where Volunteers come from (own club, external, and the external ones by club), a filter,
+  and an External label by each name. The label is also in the report's attendance table. Portal only.
+- Someone's club is the one they were in at check-in, or at the start if they never checked in, read from their membership
+  history. Changing club later doesn't change past projects.
+- A national project has no publishing club, so nobody is external: the same summary lists every club.
+- Code: `participationService.ts` (`clubAt`), portal `where-from.tsx`. Test: `participation.db.test.ts`.
 
 ## How changes are made
 

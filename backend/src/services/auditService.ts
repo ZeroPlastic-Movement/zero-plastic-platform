@@ -150,6 +150,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'PUT /portal/projects/:projectId/attendance/:userId': 'Fixed a Volunteer attendance (hours)',
   'PUT /portal/projects/:projectId/feedback/:feedbackId': 'Highlighted feedback',
   'POST /portal/clubs/:clubId/bonus-points': 'Added manual points',
+  'POST /portal/volunteers/:userId/bonus-points': 'Added manual points',
   // Old app records
   'POST /portal/admin/old-app/import': 'Imported (or checked) the old app file',
   'PUT /portal/admin/old-app/live': 'Turned old app history on or off',

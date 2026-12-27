@@ -419,6 +419,9 @@ router.post(`${project}/committee`, authenticatePortal, validateBody(committeeRo
 router.patch('/committee/:roleId', authenticatePortal, validateBody(updateCommitteeRoleSchema), positions.updateCommitteeRole);
 router.delete('/committee/:roleId', authenticatePortal, positions.removeCommitteeRole);
 router.post('/clubs/:clubId/bonus-points', authenticatePortal, validateBody(bonusPointsSchema), positions.awardBonus);
+// Volunteers without a club: the head office gives them.
+router.get('/volunteers/:userId/bonus-points', authenticatePortal, positions.bonusesWithoutClub);
+router.post('/volunteers/:userId/bonus-points', authenticatePortal, validateBody(bonusPointsSchema), positions.awardBonusWithoutClub);
 router.get('/bonus-approvals', authenticatePortal, positions.bonusApprovals);
 router.post('/bonus-points/:bonusId/approve', authenticatePortal, positions.approveBonus);
 router.post('/bonus-points/:bonusId/reject', authenticatePortal, validateBody(rejectBonusSchema), positions.rejectBonus);

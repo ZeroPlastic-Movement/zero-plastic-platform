@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
+import { TAKES_PART_WITHOUT_CLUB } from './noClub';
 import { PortalAccess, isDistrictLevel, requireCoordinatorClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { notifyDistrictTeam, notifyPortalUsers, notifyVolunteers } from './notificationService';
@@ -9,7 +10,8 @@ import { addedTotals, issueDueCertificates, levelFor } from './pointsService';
 // above (not the President) can give a Volunteer extra points with a reason, e.g. organizers of a
 // webinar whose attendees get none. No cap, but more than 100 at once waits for the District
 // Director, who is alerted and sees it in a list to approve or reject. District Directors and
-// above add any amount at once.
+// above add any amount at once. A Volunteer without a club gets them from the head office (national
+// team and super admins), which is above the District Directors.
 
 export const BONUS_APPROVAL_OVER = 100;
 
@@ -30,21 +32,25 @@ async function addedNotice(userId: string, points: number, reason: string, befor
 
 export async function awardBonus(
   access: PortalAccess,
-  clubId: string,
+  clubId: string | null,
   input: { userId: string; points: number; reason: string; projectId?: string | null; projectName?: string; projectDate?: Date },
 ) {
-  const club = await requireCoordinatorClub(access, clubId);
-  const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
-  if (!member) throw new BadRequestError('Points can only be given to this chapter’s Volunteers.');
+  const club = clubId ? await requireCoordinatorClub(access, clubId) : null;
+  if (clubId) {
+    const member = await prisma.clubMembership.findFirst({ where: { clubId, userId: input.userId, status: { in: ['ACTIVE', 'SUSPENDED'] } } });
+    if (!member) throw new BadRequestError('Points can only be given to this chapter’s Volunteers.');
+  } else {
+    await requireWithoutClub(access, input.userId);
+  }
   // What the points are for, kept with them: the picked project, or a name and date typed by hand.
   let what = { projectName: input.projectName?.trim() ?? null, projectDate: input.projectDate ?? null };
   if (input.projectId) {
-    const project = await prisma.project.findFirst({ where: { id: input.projectId, clubId, deletedAt: null } });
-    if (!project) throw new BadRequestError('Pick one of this chapter’s projects.');
+    const project = await prisma.project.findFirst({ where: { id: input.projectId, ...(clubId ? { clubId } : {}), deletedAt: null } });
+    if (!project) throw new BadRequestError(clubId ? 'Pick one of this chapter’s projects.' : 'Pick a project from the list.');
     if (project.status === 'SUSPENDED') throw new ConflictError('This project is suspended, so no points can be given for it.');
     what = { projectName: project.title, projectDate: project.startAt ? sriLankaDay(project.startAt) : null };
   }
-  const needsApproval = input.points > BONUS_APPROVAL_OVER && !isDistrictLevel(access, club.districtId);
+  const needsApproval = !!club && input.points > BONUS_APPROVAL_OVER && !isDistrictLevel(access, club.districtId);
   const before = (await addedTotals([input.userId])).get(input.userId)?.points ?? 0;
   const bonus = await prisma.bonusPoints.create({
     data: {
@@ -59,7 +65,7 @@ export async function awardBonus(
       ...(needsApproval ? {} : { reviewedById: access.portalUserId, reviewedAt: new Date() }),
     },
   });
-  if (needsApproval) {
+  if (club && needsApproval) {
     await notifyDistrictTeam(club.districtId, 'BONUS_APPROVAL', {
       title: `${input.points} manual points to approve`,
       body: `${club.name}: ${bonus.reason}`,
@@ -69,6 +75,22 @@ export async function awardBonus(
     await addedNotice(input.userId, input.points, bonus.reason, before);
   }
   return bonus;
+}
+
+/** Head office only, for a Volunteer who takes part without a club. In a club, its own team gives the points. */
+async function requireWithoutClub(access: PortalAccess, userId: string) {
+  if (!access.national) throw new ForbiddenError('Only the head office gives points to Volunteers without a club.');
+  const user = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null, profile: TAKES_PART_WITHOUT_CLUB, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED'] } } } },
+    select: { id: true },
+  });
+  if (!user) throw new BadRequestError('This Volunteer is in a club, or hasn’t finished signing up.');
+}
+
+/** Extra points of a Volunteer without a club, who has no profile page in the portal. */
+export async function bonusesWithoutClub(access: PortalAccess, userId: string) {
+  await requireWithoutClub(access, userId);
+  return (await bonusesForUser(userId)).filter((b) => b.status !== 'DELETED');
 }
 
 /** The calendar day in Sri Lanka, as the date column stores it. */
@@ -95,7 +117,7 @@ async function view(rows: Awaited<ReturnType<typeof prisma.bonusPoints.findMany<
     photoUrl: r.user.profile?.imageUrl ?? null,
     verified: isVerified(r.user),
     phone: r.user.phone,
-    club: { id: r.club.id, name: r.club.name },
+    club: r.club && { id: r.club.id, name: r.club.name },
     project: r.project,
     projectName: r.projectName ?? r.project?.title ?? null,
     projectDate: r.projectDate,
@@ -135,7 +157,7 @@ export async function bonusesForUser(userId: string) {
 async function requireWaiting(access: PortalAccess, bonusId: string) {
   const bonus = await prisma.bonusPoints.findUnique({ where: { id: bonusId }, include: { club: true } });
   if (!bonus) throw new NotFoundError('Manual points not found.');
-  if (!isDistrictLevel(access, bonus.club.districtId)) throw new ForbiddenError('Only the District Director can review these points.');
+  if (bonus.club ? !isDistrictLevel(access, bonus.club.districtId) : !access.national) throw new ForbiddenError('Only the District Director can review these points.');
   if (bonus.status !== 'WAITING_APPROVAL') throw new ConflictError('These points were already reviewed.');
   return bonus;
 }
@@ -151,7 +173,7 @@ export async function approveBonus(access: PortalAccess, bonusId: string) {
   await addedNotice(bonus.userId, bonus.points, bonus.reason, before);
   await notifyPortalUsers([bonus.createdById], 'BONUS_REVIEWED', {
     title: `${bonus.points} manual points approved`,
-    body: `${bonus.club.name}: ${bonus.reason}`,
+    body: bonus.club ? `${bonus.club.name}: ${bonus.reason}` : bonus.reason,
     link: '/volunteers/',
   });
 }
