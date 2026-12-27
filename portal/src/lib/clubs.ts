@@ -22,6 +22,10 @@ export function groupClubs<T extends GroupableClub>(
       clubs: pending.filter((c) => c.type === "UNIVERSITY"),
     },
     {
+      title: "Pending schools",
+      clubs: pending.filter((c) => c.type === "SCHOOL"),
+    },
+    {
       title: "Pending districts",
       clubs: pending.filter((c) => c.type === "DISTRICT"),
     },

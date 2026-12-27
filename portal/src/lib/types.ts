@@ -36,10 +36,23 @@ export interface District {
   name: string;
 }
 
+export type ClubType = "DISTRICT" | "UNIVERSITY" | "SCHOOL";
+
+/** A school students typed at sign-up that has no club yet. */
+export interface SchoolSuggestion {
+  id: string;
+  name: string;
+  district: { id: string; name: string };
+  createdAt: string;
+  studentCount: number;
+  /** Names of the first few students waiting. */
+  students: string[];
+}
+
 export interface ClubSummary {
   id: string;
   name: string;
-  type: "DISTRICT" | "UNIVERSITY";
+  type: ClubType;
   status: "ACTIVE" | "DEACTIVATED";
   district: { id: string; name: string };
 }
@@ -65,7 +78,7 @@ export interface ClubListItem extends ClubSummary {
   volunteerCount: number;
   leaderCount: number;
   needsLeader: boolean;
-  /** University clubs can be hidden from the app by the super admin. */
+  /** University and school clubs can be hidden from the app by the super admin. */
   shownInApp: boolean;
   /** District Directors and above: true = active club, false = pending (open to join, not performing yet). */
   performing?: boolean;
@@ -74,7 +87,7 @@ export interface ClubListItem extends ClubSummary {
 export interface ClubDetails {
   id: string;
   name: string;
-  type: "DISTRICT" | "UNIVERSITY";
+  type: ClubType;
   university: string | null;
   status: "ACTIVE" | "DEACTIVATED";
   about: string | null;
@@ -104,7 +117,7 @@ export type StudentVerifyStatus =
   "NOT_VERIFIED" | "WAITING" | "VERIFIED" | "REJECTED";
 
 export type VolunteerType =
-  "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
+  "SCHOOL_STUDENT" | "UNIVERSITY_STUDENT" | "PROFESSIONAL" | "CORPORATE" | "OTHER";
 
 /** Verified Volunteer or not, the comment, and how many check-ins they have. */
 export interface Verification {
@@ -163,6 +176,9 @@ export interface ClubVolunteerPage {
 
 /** A row of the list across clubs. */
 export interface VolunteerWithClub {
+  /** Why there is no club: independent, or a student whose school has no club yet. */
+  noClub?: "INDEPENDENT" | "SCHOOL_REQUESTED" | null;
+  schoolName?: string | null;
   userId: string;
   name: string | null;
   photoUrl: string | null;
@@ -226,7 +242,7 @@ export interface ClubVolunteerDetails extends ClubVolunteer {
   club: {
     id: string;
     name: string;
-    type: "DISTRICT" | "UNIVERSITY";
+    type: ClubType;
     districtId: string;
     status: "ACTIVE" | "DEACTIVATED";
   };
@@ -269,7 +285,7 @@ export interface PortalProject {
   id: string;
   status: ProjectStatus;
   /** Null for a national project (no chapter). */
-  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" } | null;
+  club: { id: string; name: string; type: ClubType } | null;
   district: { id: string; name: string } | null;
   isNational?: boolean;
   /** National project: districts whose Directors help on the ground (can be empty). */
@@ -990,7 +1006,7 @@ export interface AttentionItem {
 }
 
 export interface ClubDashboard {
-  club: { id: string; name: string; type: "DISTRICT" | "UNIVERSITY" };
+  club: { id: string; name: string; type: ClubType };
   month: string;
   metrics: {
     totalVolunteers: number;

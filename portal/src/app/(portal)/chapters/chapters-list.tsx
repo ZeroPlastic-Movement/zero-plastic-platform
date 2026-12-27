@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon, SchoolIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
 import { ChapterStatusBadge } from "@/components/chapter-badges";
 import { FormError } from "@/components/form-error";
@@ -35,13 +35,13 @@ import { useAuth } from "@/lib/auth";
 import { useClubSide } from "@/lib/club-side";
 import { CLUB_READY_AT } from "@/lib/clubs";
 import { CLUB_SIDES_CHANGED } from "@/lib/events";
-import type { ClubListItem } from "@/lib/types";
+import type { ClubListItem, ClubType, SchoolSuggestion } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ALL = "ALL";
 
 type Tab = "ACTIVE" | "PENDING" | "DEACTIVATED";
-type Kind = typeof ALL | "UNIVERSITY" | "DISTRICT";
+type Kind = typeof ALL | ClubType;
 type Sort = "VOLUNTEERS" | "NAME";
 
 const TABS: { key: Tab; title: string; hint: string }[] = [
@@ -57,6 +57,7 @@ const TABS: { key: Tab; title: string; hint: string }[] = [
 const KINDS: { key: Kind; label: string }[] = [
   { key: ALL, label: "All" },
   { key: "UNIVERSITY", label: "Universities" },
+  { key: "SCHOOL", label: "Schools" },
   { key: "DISTRICT", label: "Districts" },
 ];
 
@@ -79,6 +80,7 @@ export function ChaptersList() {
   const allowed = user ? canManageChapters(user) : false;
   const admin = user?.isSuperAdmin ?? false;
   const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
+  const [schools, setSchools] = useState<SchoolSuggestion[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pickedTab, setPickedTab] = useState<Tab | null>(null);
   const [kind, setKind] = useState<Kind>(ALL);
@@ -97,6 +99,10 @@ export function ChaptersList() {
     api<ClubListItem[]>("/portal/clubs")
       .then(setClubs)
       .catch((err) => setLoadError(errorMessage(err)));
+    // Schools students asked for. The list still works without them.
+    api<SchoolSuggestion[]>("/portal/school-suggestions")
+      .then(setSchools)
+      .catch(() => undefined);
   }, [allowed]);
 
   const districts = useMemo(
@@ -206,7 +212,7 @@ export function ChaptersList() {
     );
 
   // District clubs are always shown in the app.
-  const canHide = picked.every((c) => c.type === "UNIVERSITY");
+  const canHide = picked.every((c) => c.type !== "DISTRICT");
 
   if (!allowed) return null;
 
@@ -232,6 +238,26 @@ export function ChaptersList() {
       />
 
       <FormError message={loadError} />
+
+      {schools.length > 0 ? (
+        <Link
+          href="/chapters/schools/"
+          className="flex items-center gap-4 rounded-md border border-control bg-accent px-6 py-4 hover:border-primary"
+        >
+          <SchoolIcon className="size-6 shrink-0 text-contrast" />
+          <span className="flex-1">
+            <span className="block text-body-md-strong text-contrast">
+              {schools.length === 1
+                ? "1 school is waiting for a club"
+                : `${schools.length} schools are waiting for a club`}
+            </span>
+            <span className="block text-body-sm text-muted-foreground">
+              Students typed these school names when they signed up.
+            </span>
+          </span>
+          <ChevronRightIcon className="size-5 shrink-0" />
+        </Link>
+      ) : null}
 
       <div
         className={cn(
@@ -480,7 +506,7 @@ export function ChaptersList() {
                 <TableCell className="text-body-md">
                   {tab === "DEACTIVATED" ? (
                     <ChapterStatusBadge status={c.status} />
-                  ) : admin && c.type === "UNIVERSITY" ? (
+                  ) : admin && c.type !== "DISTRICT" ? (
                     <Switch
                       aria-label={`Show ${c.name} in the app`}
                       checked={c.shownInApp}
