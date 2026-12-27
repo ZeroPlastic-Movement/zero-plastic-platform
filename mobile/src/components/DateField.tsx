@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Ref, useImperativeHandle, useRef, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Txt } from '@/components/ui';
 import { colors, radius, space, text } from '@/lib/theme';
@@ -25,12 +25,15 @@ function toIso([d, m, y]: string[]) {
  * Day / Month / Year boxes. The cursor moves on by itself when a box is full, and back when an empty
  * box is deleted. Calls onChange with "YYYY-MM-DD", or null while incomplete or invalid.
  */
-export function DateField({ label, value, onChange, error }: { label: string; value?: string | null; onChange: (iso: string | null) => void; error?: string | null }) {
+export function DateField({ label, value, onChange, error, ref }: { label: string; value?: string | null; onChange: (iso: string | null) => void; error?: string | null; ref?: Ref<{ focus: () => void }> }) {
   const [parts, setParts] = useState(() => {
     const [y, m, d] = (value ?? '').split('-');
     return [d ? String(Number(d)) : '', m ? String(Number(m)) : '', y ?? ''];
   });
   const inputs = useRef<(React.ComponentRef<typeof TextInput> | null)[]>([]);
+
+  // Goes to the box that still needs something, or to the day when the date itself is wrong.
+  useImperativeHandle(ref, () => ({ focus: () => inputs.current[Math.max(0, parts.findIndex((p, box) => (box === 2 ? p.length !== 4 : !p)))]?.focus() }), [parts]);
 
   function type(box: number, raw: string) {
     const next = [...parts];
@@ -67,6 +70,7 @@ export function DateField({ label, value, onChange, error }: { label: string; va
             placeholderTextColor={colors.placeholder}
             keyboardType="number-pad"
             accessibilityLabel={`${label} ${hint}`}
+            accessibilityHint={error ?? undefined}
             onChangeText={(t) => type(box, t)}
             onKeyPress={(e) => {
               if (e.nativeEvent.key === 'Backspace' && box > 0 && !parts[box]) inputs.current[box - 1]?.focus();
