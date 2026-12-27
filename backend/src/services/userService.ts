@@ -1,3 +1,4 @@
+import { isTooYoung } from '../utils/age';
 import { isVerified } from '../utils/verified';
 import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
@@ -209,6 +210,11 @@ export async function completeDetails(
   }
   if (existing.detailsCompletedAt && (await userRepository.hasJoinedClub(userId))) {
     throw new ConflictError('Your details are already saved. You can change them in your profile.');
+  }
+  // Someone who signed up before this rule keeps their account.
+  if (isTooYoung(input.birthday, new Date())) {
+    const before = await prisma.profile.findUnique({ where: { userId }, select: { birthday: true } });
+    if (before?.birthday?.getTime() !== input.birthday.getTime()) throw new BadRequestError('ZeroPlastic One is for people aged 13 and over. We’d love to see you when you’re 13!');
   }
   // Any country; numbers without a country code are read as Sri Lankan by default.
   const phone = normalizePhone(input.phone, input.phoneCountry);

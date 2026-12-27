@@ -315,6 +315,17 @@ describeDb('Volunteer sign-in (database)', () => {
       const { tokens } = await signIn();
       const auth = { Authorization: `Bearer ${tokens.accessToken}` };
 
+      // Under 13 is refused, from the day before the 13th birthday down.
+      const young = new Date();
+      young.setUTCFullYear(young.getUTCFullYear() - 13);
+      young.setUTCDate(young.getUTCDate() + 2);
+      const refused = await request(app)
+        .post('/users/me/details')
+        .set(auth)
+        .send({ name: 'Dilini Fernando', phone: '+94771234567', birthday: young.toISOString().slice(0, 10) });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.message).toContain('13 and over');
+
       const done = await request(app)
         .post('/users/me/details')
         .set(auth)

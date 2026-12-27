@@ -124,7 +124,7 @@ export default function PrivacyPage() {
 
       <Section title="Children">
         <p>
-          Volunteers under 18 should use the app with a parent or guardian&apos;s permission, and club leaders
+          The app is for people aged 13 and over. Volunteers under 18 should use the app with a parent or guardian&apos;s permission, and club leaders
           supervise projects. Volunteers under 18 are hidden in the Feed until they switch it on themselves, which
           they should do only with a parent or guardian&apos;s permission.
         </p>

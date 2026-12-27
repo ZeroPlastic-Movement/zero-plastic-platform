@@ -9,7 +9,7 @@ import { LeavingNote, StillStudent, useStillStudent } from './ClubChange';
 
 const CARDS: { type: ClubType; subtitle: string }[] = [
   { type: 'DISTRICT', subtitle: 'The club for where you live.' },
-  { type: 'SCHOOL', subtitle: 'For school students of any age.' },
+  { type: 'SCHOOL', subtitle: 'For school students.' },
   { type: 'UNIVERSITY', subtitle: 'For university students. You don’t need a university email.' },
 ];
 

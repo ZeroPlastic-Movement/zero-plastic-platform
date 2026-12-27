@@ -21,6 +21,12 @@ const TYPES: { value: VolunteerType; title: string; subtitle: string; icon: 'edi
   { value: 'OTHER', title: 'Other', subtitle: 'You can join your district club or be independent', icon: 'user' },
 ];
 
+/** Under 13, by the calendar. The screen gives no hint about it before a birthday is entered (Google's rule for age questions). */
+function tooYoung(birthday: string) {
+  const [y, m, d] = birthday.split('-').map(Number);
+  return new Date(y + 13, m - 1, d) > new Date();
+}
+
 // Onboarding 5: Your details. The name locks after sign-up because it prints on the certificate.
 // Until a club is picked, the Volunteer can come back here from the next step and change anything.
 export default function Details() {
@@ -66,6 +72,7 @@ export default function Details() {
     if (!answers.phone) e.phone = phoneError(phone);
     if (!birthday) e.birthday = 'Enter your birthday as day, month and year';
     else if (new Date(birthday) > new Date()) e.birthday = 'Your birthday must be in the past';
+    else if (tooYoung(birthday) && birthday !== me?.profile?.birthday?.slice(0, 10)) e.birthday = 'ZeroPlastic One is for people aged 13 and over. We’d love to see you when you’re 13!';
     if (!type) e.type = 'Pick what describes you';
     if (type === 'CORPORATE' && company.trim().length < 2) e.company = 'Enter your company name';
     setErrors(e);
