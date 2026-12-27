@@ -74,11 +74,11 @@ export default function Details() {
       setErrors((e) => (e[field] ? { ...e, [field]: '' } : e));
     };
 
-  const choicesShown = useRef(!!birthday);
+  const [choicesShown, setChoicesShown] = useState(!!birthday);
   /** The choices under "I am a" open with the first complete birthday: the keyboard makes room, and screen readers hear it. Not again while a date is corrected. */
   function enterBirthday(v: string | null) {
-    if (v && !choicesShown.current) {
-      choicesShown.current = true;
+    if (v && !choicesShown) {
+      setChoicesShown(true);
       Keyboard.dismiss();
       AccessibilityInfo.announceForAccessibility('Now pick what describes you');
     }
