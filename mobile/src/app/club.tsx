@@ -16,7 +16,7 @@ type Board = { top: { rank: number; name: string; imageUrl: string | null; verif
 // My club (Journey 8), opened from Home: club info, stats and leaders to contact. Nothing about the Volunteer.
 export default function Club() {
   const { club } = useSession();
-  const { data: c, error, loading, reload, refresh, refreshing } = useApi<ClubDetails>('/clubs/me');
+  const { data: c, error, loading, reload, refresh, refreshing } = useApi<ClubDetails>(club && !club.current ? null : '/clubs/me');
   const boards = useApi<{ year: number; chapter: Board | null }>('/users/me/leaderboards');
   const [leader, setLeader] = useState<Leader | null>(null);
 
