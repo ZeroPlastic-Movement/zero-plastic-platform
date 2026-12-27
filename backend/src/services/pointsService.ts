@@ -188,7 +188,7 @@ export async function historyItems(userId: string, now: Date): Promise<HistoryIt
       title: (b.projectName ?? b.project?.title) ? `Extra points: ${b.projectName ?? b.project?.title}` : 'Extra points',
       // The day of the work, so it sits in the right month. Older awards have no date of their own.
       date: b.projectDate ?? b.createdAt,
-      clubName: b.club.name,
+      clubName: b.club?.name ?? 'Zero Plastic Movement',
       minutes: 0,
       points: b.points,
       status: b.status === 'ADDED' ? 'ADDED' : b.status === 'REVERSED' ? 'SUSPENDED' : 'PENDING',

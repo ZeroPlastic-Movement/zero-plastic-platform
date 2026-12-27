@@ -37,15 +37,18 @@ export function GivePointsDialog({
   districtLevel,
   onOpenChange,
   onDone,
+  children,
 }: {
   open: boolean;
-  clubId: string;
+  /** Null: a Volunteer without a club, given by the head office. */
+  clubId: string | null;
   userId: string;
   name: string;
   /** District Directors add any amount at once. */
   districtLevel: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
+  children?: React.ReactNode;
 }) {
   const [points, setPoints] = useState("");
   const [reason, setReason] = useState("");
@@ -57,7 +60,9 @@ export function GivePointsDialog({
 
   useEffect(() => {
     if (!open) return;
-    api<ProjectPage>(`/portal/projects?clubId=${clubId}&pageSize=100`)
+    api<ProjectPage>(
+      `/portal/projects?pageSize=100${clubId ? `&clubId=${clubId}` : ""}`,
+    )
       .then((p) =>
         setProjects(
           p.items.filter((x) =>
@@ -74,7 +79,9 @@ export function GivePointsDialog({
     n >= 1 &&
     reason.trim().length >= 3 &&
     (projectId === OTHER
-      ? projectName.trim().length >= 3 && !!projectDate && projectDate <= today()
+      ? projectName.trim().length >= 3 &&
+        !!projectDate &&
+        projectDate <= today()
       : !!projectId);
   const waits = !districtLevel && n > APPROVAL_OVER;
 
@@ -82,7 +89,9 @@ export function GivePointsDialog({
     setSaving(true);
     try {
       const res = await api<{ status: string }>(
-        `/portal/clubs/${clubId}/bonus-points`,
+        clubId
+          ? `/portal/clubs/${clubId}/bonus-points`
+          : `/portal/volunteers/${userId}/bonus-points`,
         {
           method: "POST",
           body: {
@@ -197,6 +206,7 @@ export function GivePointsDialog({
               Director&apos;s approval. They show as pending until then.
             </p>
           ) : null}
+          {children}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
