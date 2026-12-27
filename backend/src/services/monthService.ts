@@ -1,3 +1,4 @@
+import { adultSince, isUnder18, photoForOthers } from '../utils/age';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
@@ -56,20 +57,23 @@ export async function myNomination(userId: string, now = new Date()) {
   };
 }
 
-/** Volunteers of my chapter to pick from (not me). */
+/** Volunteers of my chapter to pick from (not me). Anyone can join a school club, so adults don't get a list of the children in it. */
 export async function chapterVolunteers(userId: string, q?: string) {
   const m = await myMembership(userId);
+  const now = new Date();
+  const mine = await prisma.profile.findUnique({ where: { userId }, select: { birthday: true } });
   const rows = await prisma.clubMembership.findMany({
     where: {
       clubId: m.clubId,
       status: 'ACTIVE',
       userId: { not: userId },
+      ...(isUnder18(mine?.birthday, now) ? {} : { AND: { user: { profile: { OR: [{ birthday: null }, { birthday: { lte: adultSince(now) } }] } } } }),
       ...(q ? { user: { profile: { name: { contains: q, mode: 'insensitive' as const } } } } : {}),
     },
-    include: { user: { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true } } } } },
+    include: { user: { select: { verifiedAt: true, memberships: verifiedMemberships, profile: { select: { name: true, imageUrl: true, birthday: true } } } } },
     take: 50,
   });
-  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: r.user.profile?.imageUrl ?? null, verified: isVerified(r.user) }));
+  return rows.map((r) => ({ userId: r.userId, name: r.user.profile?.name ?? 'Volunteer', photoUrl: photoForOthers(r.user.profile, now), verified: isVerified(r.user) }));
 }
 
 /** Nominate someone in my chapter for this month. One nomination a month; it can be changed. */

@@ -170,6 +170,23 @@ describeDb('School clubs and independent Volunteers (database)', () => {
     expect(await titles()).toBe(2);
   });
 
+  it('doesn’t show adults the children in a club, and keeps children’s photos to themselves and their leaders', async () => {
+    const a = await volunteer('child-a', 'SCHOOL_STUDENT', '2012-01-01');
+    const b = await volunteer('child-b', 'SCHOOL_STUDENT', '2012-01-01');
+    const adult = await volunteer('grown-up', 'PROFESSIONAL');
+    await prisma.profile.updateMany({ data: { imageUrl: 'https://example.org/p.jpg' } });
+    for (const v of [a, b, adult]) await request(app).post(`/clubs/${districtClub}/join`).set(v.auth).send({}).expect(201);
+    const list = async (auth: Auth) =>
+      (await request(app).get('/users/me/chapter-volunteers').set(auth).expect(200)).body.volunteers.map((v: { name: string; photoUrl: string | null }) => [v.name, !!v.photoUrl]).sort();
+    expect(await list(adult.auth)).toEqual([]);
+    expect(await list(a.auth)).toEqual([['child-b', false], ['grown-up', true]]);
+
+    await prisma.gemClaim.create({ data: { userId: a.id, clubId: districtClub, title: 'Kind', description: 'Kind', happenedOn: new Date(), status: 'APPROVED', gems: 5, reviewedAt: new Date() } });
+    const photo = async (auth: Auth) => (await request(app).get('/users/me/leaderboards').set(auth).expect(200)).body.gemEarners.top[0].imageUrl;
+    expect(await photo(adult.auth)).toBeNull();
+    expect(await photo(a.auth)).toBe('https://example.org/p.jpg');
+  });
+
   it('keeps the email of someone under 18 off the public profile', async () => {
     const child = await volunteer('child', 'SCHOOL_STUDENT', '2014-01-01');
     const adult = await volunteer('adult', 'PROFESSIONAL');

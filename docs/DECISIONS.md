@@ -756,7 +756,8 @@ who did what, kept forever.
   so before they confirm, and the positions stay as history.
 - Student verification belongs to one university club. It comes back when they return to that club. A district or school club never needs it.
 - A suspended or blocked Volunteer can't change club. Someone in a club who suggests a school stays there until its club opens.
-- Under 18: the public profile leaves out their email, and they start hidden in the Feed as before.
+- Under 18: the public profile leaves out their email, leaderboards leave out their photo, and adults don't get them in the list for
+  Volunteer of the Month nominations, because anyone can join a school club. They start hidden in the Feed as before.
 - Apps before this version don't list school clubs (`GET /clubs` returns them only for `type=SCHOOL`).
 - Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
   portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
