@@ -188,12 +188,22 @@ export async function setPositionStatus(access: PortalAccess, positionId: string
   return view(updated);
 }
 
+/** The titles on a Volunteer's title card: held now, not suspended, Exco before board. */
+export async function currentTitles(userId: string) {
+  const rows = await prisma.clubPosition.findMany({
+    where: { userId, term: currentTerm(), status: 'ACTIVE' },
+    include: { club: { select: { name: true } } },
+    orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
+  });
+  return rows.map((p) => ({ title: p.title, clubName: p.club.name, kind: p.kind, term: p.term }));
+}
+
 /** Positions shown on a Volunteer's profile (app and portal): current first, then history. */
 export async function positionsForUser(userId: string) {
   const rows = await prisma.clubPosition.findMany({
     where: { userId },
     include: { club: { select: { name: true } } },
-    orderBy: [{ term: 'desc' }, { sortOrder: 'asc' }],
+    orderBy: [{ term: 'desc' }, { kind: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
   });
   const now = currentTerm();
   const item = (p: (typeof rows)[number]) => ({

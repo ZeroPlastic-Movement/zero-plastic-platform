@@ -158,10 +158,10 @@ export async function publicProfile(code: string) {
       certificate: !!cert,
     },
     positions: [
-      ...current.map((p) => ({ title: p.title, clubName: p.clubName, term: p.term, current: true })),
+      ...current.map((p) => ({ title: p.title, clubName: p.clubName, kind: p.kind, term: p.term, current: true })),
       ...positions.history
         .filter((p) => p.status !== 'REMOVED')
-        .map((p) => ({ title: p.title, clubName: p.clubName, term: p.term, current: false })),
+        .map((p) => ({ title: p.title, clubName: p.clubName, kind: p.kind, term: p.term, current: false })),
     ],
     projectRoles: positions.projects
       .filter((r) => !r.cancelled)
