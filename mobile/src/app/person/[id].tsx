@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PersonPhoto } from '@/components/PersonPhoto';
+import { TitleCard } from '@/components/TitleCard';
 import { Button, Card, Chip, ErrorState, Field, H, Icon, ListRow, ListSkeleton, Row, Screen, SectionLabel, Sheet, Switch, Tag, TopBar, Txt, useToast } from '@/components/ui';
 import { api } from '@/lib/api';
 import { num, shortDate } from '@/lib/format';
@@ -57,6 +58,8 @@ export default function Person() {
             You’ve met at {num(p.metAt)} {p.metAt === 1 ? 'project' : 'projects'}
           </Txt>
         </Row>
+
+        <TitleCard titles={p.titles} />
 
         {p.thanks.sent ? (
           <Row gap={2} style={s.sent}>

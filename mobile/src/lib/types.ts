@@ -41,7 +41,8 @@ export type ClubState = {
 export type ClubBrief = { membershipId: string; clubId: string; clubName: string; clubType: ClubType; status: string };
 export type ClubType = 'DISTRICT' | 'SCHOOL' | 'UNIVERSITY';
 
-export type Positions = { current: { id: string; clubId: string; clubName: string; term: number; title: string; status: string }[] };
+export type ClubTitle = { title: string; clubName: string; kind: 'EXCO' | 'BOARD'; term: number };
+export type Positions = { current: (ClubTitle & { id: string; clubId: string; status: string })[] };
 
 export type District = { id: string; name: string };
 
@@ -377,6 +378,8 @@ export type Feed = {
 };
 export type FeedSearch = { total: number; found: number; items: (FeedPerson & { project: string; date: string | null })[] };
 export type FeedProfile = FeedPerson & {
+  /** Exco and board titles held now. */
+  titles?: ClubTitle[];
   metAt: number;
   committeeWithYou: boolean;
   projectCount: number;
