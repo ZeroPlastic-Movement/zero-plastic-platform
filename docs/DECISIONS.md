@@ -734,6 +734,8 @@ who did what, kept forever.
 
 - A mobile number has a country, Sri Lanka by default, and any country can be chosen. For Sri Lanka 717901094, 0717901094,
   94717901094 and +94717901094 are the same number. It is saved as +94717901094. A typed + or 00 code wins over the chosen country.
+- **Shared numbers:** an adult's number belongs to one adult account. Under-18s may share a number with a parent and with
+  their brothers and sisters, at sign-up and in Edit profile. Someone who turns 18 keeps the number they have.
 - Going back during sign-up never signs anyone out. "Your details", the name included, can be corrected until the Volunteer has
   joined a club. After that the server refuses (409).
 - Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
