@@ -730,6 +730,14 @@ who did what, kept forever.
   alerts and no marks. One without a club is organised by ZeroPlastic National Movement.
 - Code: `publishingService.ts`, `config/make.ts`, portal `publish/`. Test: `publishing.db.test.ts`.
 
+## Sign-up details (founder, 27 Dec 2026)
+
+- A mobile number has a country, Sri Lanka by default, and any country can be chosen. For Sri Lanka 717901094, 0717901094,
+  94717901094 and +94717901094 are the same number. It is saved as +94717901094. A typed + or 00 code wins over the chosen country.
+- Going back during sign-up never signs anyone out. "Your details", the name included, can be corrected until the Volunteer has
+  joined a club. After that the server refuses (409).
+- Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
