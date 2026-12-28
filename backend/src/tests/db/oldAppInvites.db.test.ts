@@ -121,7 +121,7 @@ describeDb('Email to old Volunteers (database)', () => {
     const path = reportsUrl.replace(env.publicApiUrl, '');
     const report = (messageId: string, status: string) => ({ eventType: 'Microsoft.Communication.EmailDeliveryReportReceived', data: { messageId, status, deliveryStatusDetails: { statusMessage: 'No such user' } } });
     await request(app).post(path).send([report(ids[0], 'Bounced'), report(ids[1], 'Delivered'), report('nonsense', 'Bounced')]).expect(200);
-    expect(await page()).toMatchObject({ sent: 56, delivered: 1, problems: 1 });
+    expect(await page()).toMatchObject({ sent: 56, delivered: 1, problems: 1, why: { noAddress: 1, spam: 0, other: 0 } });
     expect(await sendInvites(at(35))).toBe(8); // 1 of 56 is fine
     await request(app).post(path).send([report(ids[1], 'Suppressed')]).expect(200);
     expect(await sendInvites(at(40))).toBe(0);

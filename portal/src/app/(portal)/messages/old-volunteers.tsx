@@ -143,6 +143,21 @@ export function OldVolunteers() {
         ))}
       </div>
 
+      {data.problems ? (
+        <p className="text-body-sm text-muted-foreground">
+          Why {data.problems === 1 ? "it" : "they"} didn&apos;t arrive:{" "}
+          {[
+            data.why.noAddress &&
+              `${fmt(data.why.noAddress)} address no longer works`,
+            data.why.spam && `${fmt(data.why.spam)} treated as spam`,
+            data.why.other && `${fmt(data.why.other)} other reason`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          .
+        </p>
+      ) : null}
+
       <div className="overflow-hidden rounded-md border bg-card">
         <div className="border-b p-5">
           <p className="text-body-sm text-muted-foreground">

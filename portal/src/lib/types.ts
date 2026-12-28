@@ -1129,6 +1129,7 @@ export interface OldAppInvites {
   sent: number;
   delivered: number;
   problems: number;
+  why: { noAddress: number; spam: number; other: number };
   today: { sent: number; limit: number };
   /** Where Azure reports deliveries. A secret. */
   reportsUrl: string | null;
