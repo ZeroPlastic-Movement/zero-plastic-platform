@@ -1,11 +1,14 @@
 jest.mock('../../config/mailer', () => ({ sendEmail: jest.fn(async () => undefined) }));
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
 import { currentTerm } from '../../services/positionService';
+import { record } from '../../services/auditService';
 
 type Auth = Record<string, string>;
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,7 +73,7 @@ describeDb('Exco, board and blacklist (database)', () => {
     const alerts = (await request(app).get('/notifications').set(vol.auth)).body.items;
     expect(alerts[0].type).toBe('POSITION_UPDATE');
 
-    // Suspend (reason needed), reinstate, then remove: moves to history.
+    // Suspend (reason needed), reinstate, then remove: gone for good from the page and the profile, free to appoint again.
     expect((await request(app).post(`/portal/positions/${p.body.id}/status`).set(coordinator).send({ status: 'SUSPENDED' })).status).toBe(400);
     expect((await request(app).post(`/portal/positions/${p.body.id}/status`).set(president).send({ status: 'SUSPENDED', reason: 'x' })).status).toBe(403);
     await request(app).post(`/portal/positions/${p.body.id}/status`).set(coordinator).send({ status: 'SUSPENDED', reason: 'Missed meetings' }).expect(200);
@@ -78,7 +81,11 @@ describeDb('Exco, board and blacklist (database)', () => {
     await request(app).post(`/portal/positions/${p.body.id}/status`).set(coordinator).send({ status: 'REMOVED', reason: 'Stepped down' }).expect(200);
     const after = await request(app).get('/users/me/positions').set(vol.auth).expect(200);
     expect(after.body.current).toHaveLength(0);
-    expect(after.body.history).toHaveLength(2);
+    expect(after.body.history).toHaveLength(1); // next year's board
+    expect((await request(app).get(`/portal/clubs/${club.id}/positions`).set(coordinator)).body.items).toEqual([]);
+    expect(await prisma.clubPosition.count({ where: { id: p.body.id } })).toBe(0);
+    expect((await request(app).post(`/portal/positions/${p.body.id}/status`).set(coordinator).send({ status: 'REMOVED', reason: 'Again' })).status).toBe(404);
+    await request(app).post(`/portal/clubs/${club.id}/positions`).set(coordinator).send(body).expect(201);
   });
 
   it("a university club's President appoints any title in that club, and only takes back their own appointments", async () => {
@@ -110,6 +117,22 @@ describeDb('Exco, board and blacklist (database)', () => {
     expect((await add(president, { title: 'Editor', userId: outsider.id }, otherId)).status).toBe(403);
     // A position is only a title: no portal account is made for the Volunteer.
     expect(await prisma.portalUser.count({ where: { email: 'a@example.org' } })).toBe(0);
+  });
+
+  it('clears positions removed earlier only when the audit log has the removal', async () => {
+    const make = (title: string) => prisma.clubPosition.create({ data: { clubId: club.id, userId: vol.id, term, kind: 'BOARD', title, status: 'REMOVED', reason: 'Old', appointedById: vol.id } });
+    const logged = await make('Logged');
+    const leftClub = await make('Left the club');
+    await record({
+      actor: { type: 'SYSTEM', name: 'Test' }, action: 'POST /portal/positions/:positionId/status', method: 'POST', url: '', statusCode: 200,
+      targetType: 'position', targetId: logged.id, changes: { status: { from: 'ACTIVE', to: 'REMOVED' } },
+    });
+    const sql = readFileSync(join(__dirname, '../../../prisma/migrations/20261228190000_removed_positions_deleted/migration.sql'), 'utf8');
+    await prisma.$executeRawUnsafe(sql);
+    expect((await prisma.clubPosition.findMany({ select: { id: true } })).map((x) => x.id)).toEqual([leftClub.id]);
+    // Still history on the profile, but not on the chapter's page.
+    expect((await request(app).get(`/portal/clubs/${club.id}/positions`).set(coordinator)).body.items).toEqual([]);
+    expect((await request(app).get('/users/me/positions').set(vol.auth)).body.history).toHaveLength(1);
   });
 
   it('District Director blacklists: leaves chapter and positions, RSVPs cancelled, signed out; only DD+ lifts', async () => {

@@ -79,7 +79,7 @@ export function AppointDialog({
   const standard = kind === "EXCO" ? EXCO_TITLES : BOARD_TITLES;
   const titles = [...standard];
   for (const p of officials) {
-    if (p.kind !== kind || p.status === "REMOVED") continue;
+    if (p.kind !== kind) continue;
     if (!titles.some((t) => t.toLowerCase() === p.title.toLowerCase()))
       titles.push(p.title);
   }

@@ -66,10 +66,16 @@ describeDb('Audit log (database)', () => {
       statusCode: 201,
     });
     expect(appointed.changes).toMatchObject({ title: { from: null, to: 'Secretary' } });
-    expect(suspended.label).toBe('Suspended or removed an Exco or board position');
+    expect(suspended.label).toBe('Suspended, reinstated or removed an Exco or board position');
     expect(suspended.changes).toMatchObject({ status: { from: 'ACTIVE', to: 'SUSPENDED' } });
     expect(suspended.details).toEqual({ status: 'SUSPENDED', reason: 'Missed meetings' });
     expect(suspended.prevHash).toBe(appointed.hash);
+
+    // Removing deletes the position; the entry keeps who held it, the title and the reason.
+    await request(app).post(`/portal/positions/${p.body.id}/status`).set(coordinator.auth).send({ status: 'REMOVED', reason: 'New account' }).expect(200);
+    const removed = (await entriesBy(coordinator.id))[2];
+    expect(removed).toMatchObject({ actorName: 'coord', targetLabel: 'Amali Perera · Secretary', clubName: 'UoC Club', details: { status: 'REMOVED', reason: 'New account' } });
+    expect(removed.changes).toMatchObject({ title: { from: 'Secretary', to: null }, term: { from: term, to: null } });
   });
 
   it('records manual points, but not refused requests', async () => {

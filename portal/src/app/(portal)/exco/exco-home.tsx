@@ -118,8 +118,9 @@ export function ExcoHome() {
   if (!allowed) return null;
 
   const canAppoint = page?.canAppoint ?? page?.canManage ?? false;
-  const exco = page?.items.filter((p) => p.kind === "EXCO") ?? [];
-  const board = page?.items.filter((p) => p.kind === "BOARD") ?? [];
+  const items = page?.items.filter((p) => p.status !== "REMOVED") ?? [];
+  const exco = items.filter((p) => p.kind === "EXCO");
+  const board = items.filter((p) => p.kind === "BOARD");
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-6">
@@ -208,7 +209,7 @@ export function ExcoHome() {
                 : "Only the university club's President, or the chapter's coordinator, advisor or District Director, can appoint officials."}
             </p>
           ) : null}
-          {page.items.length ? (
+          {items.length ? (
             <>
               <Group
                 title="Exco"
@@ -243,7 +244,7 @@ export function ExcoHome() {
           key={`${clubId}-${page.term}`}
           open={appointing}
           clubId={clubId}
-          officials={page.items}
+          officials={items}
           terms={[page.currentTerm, page.currentTerm + 1]}
           defaultTerm={
             page.term >= page.currentTerm ? page.term : page.currentTerm
@@ -265,7 +266,7 @@ export function ExcoHome() {
         text={
           pending?.status === "SUSPENDED"
             ? "They keep the title but it shows as suspended until you reinstate them. They see your reason in the app."
-            : "The position ends now and moves to their history. This can't be undone; appoint someone new if needed."
+            : "The position is deleted from this page and from their profile. This can't be undone. They get a notification with your reason."
         }
         button={pending?.status === "SUSPENDED" ? "Suspend" : "Remove"}
         onOpenChange={(o) => !o && setPending(null)}
@@ -316,10 +317,8 @@ function Group({
             </div>
             {p.status === "SUSPENDED" ? (
               <Badge data-tone="amber">Suspended</Badge>
-            ) : p.status === "REMOVED" ? (
-              <Badge data-tone="muted">Removed</Badge>
             ) : null}
-            {(canManage || p.canRemove) && p.status !== "REMOVED" ? (
+            {canManage || p.canRemove ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

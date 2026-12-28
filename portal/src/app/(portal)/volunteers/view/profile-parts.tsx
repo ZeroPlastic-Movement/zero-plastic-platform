@@ -89,7 +89,7 @@ export function Positions({
       {p.status === "SUSPENDED" ? (
         <Badge data-tone="amber">Suspended</Badge>
       ) : p.status === "REMOVED" ? (
-        <Badge data-tone="muted">Removed</Badge>
+        <Badge data-tone="muted">Ended</Badge>
       ) : null}
     </li>
   );
