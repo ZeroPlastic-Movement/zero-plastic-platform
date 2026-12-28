@@ -25,9 +25,10 @@ import { NOTIFICATIONS_CHANGED } from "@/lib/events";
 import type { ClubListItem, ClubMessage, ClubMessagesPage } from "@/lib/types";
 import { ComposeDialog } from "./compose-dialog";
 import { EveryoneMessages } from "./everyone-messages";
+import { OldVolunteers } from "./old-volunteers";
 import { RejectDialog } from "./reject-dialog";
 
-type Tab = "sent" | "approvals" | "everyone";
+type Tab = "sent" | "approvals" | "everyone" | "old";
 
 export function isApprover(user: {
   isSuperAdmin: boolean;
@@ -80,7 +81,9 @@ export function MessagesHome() {
   const tab: Tab =
     params.get("tab") === "everyone" && user?.isSuperAdmin
       ? "everyone"
-      : params.get("tab") === "approvals" && approver
+      : params.get("tab") === "old" && user?.isSuperAdmin
+        ? "old"
+        : params.get("tab") === "approvals" && approver
         ? "approvals"
         : "sent";
   const own = user ? clubIds(user) : [];
@@ -158,10 +161,12 @@ export function MessagesHome() {
         description={
           tab === "everyone"
             ? "Send important news to every Volunteer in the app. Only super admins can see and use this."
-            : "Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
+            : tab === "old"
+              ? "One email to the old app's Volunteers who haven't joined the new app. Only super admins can see and use this."
+              : "Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
         }
         actions={
-          tab === "everyone" ? null : (
+          tab === "everyone" || tab === "old" ? null : (
             <>
               {sendable.length > 1 && clubId ? (
                 <div className="w-[240px]">
@@ -199,7 +204,10 @@ export function MessagesHome() {
               To approve{waitingCount ? ` (${waitingCount})` : ""}
             </TabsTrigger>
             {user?.isSuperAdmin ? (
-              <TabsTrigger value="everyone">All Volunteers</TabsTrigger>
+              <>
+                <TabsTrigger value="everyone">All Volunteers</TabsTrigger>
+                <TabsTrigger value="old">Old Volunteers</TabsTrigger>
+              </>
             ) : null}
           </TabsList>
         </Tabs>
@@ -207,6 +215,8 @@ export function MessagesHome() {
 
       {tab === "everyone" ? (
         <EveryoneMessages />
+      ) : tab === "old" ? (
+        <OldVolunteers />
       ) : tab === "sent" ? (
         !clubId && clubs ? (
           <Empty

@@ -813,3 +813,19 @@ who did what, kept forever.
   create extensions (the app runs in schema `app`).
 - After merge the API image is deployed by `deploy.yml` with the full commit sha, then
   `health-check.yml` confirms the API is up with migrations applied.
+
+## Email to old Volunteers about the new app (approved to set up 28 Dec 2026)
+
+- One email, once, to each old Volunteer who isn't in the new app. Super admin only: portal > Messages > Old Volunteers.
+  It is off until the super admin has sent themselves a test and pressed Start.
+- **Separate service**: Azure Communication Services Email on its own subdomain. Sign-in codes stay on Google Workspace.
+- **Small daily groups**: 100, 300, 500, then 900 a day, at most 90 an hour, 8 am to 8 pm Sri Lanka time. This stays below
+  Azure's starting limit (100 an hour) and below what Google can send in sign-in codes. Gmail addresses first, most recently
+  active first; university addresses last.
+- **Left out**: broken, misspelt and test addresses (a corrected guess could reach a stranger), people already in the app,
+  a second record with the same mailbox, and anyone who unsubscribed.
+- **Never twice**: the record is saved before the email goes out. If the service gives no clear answer, that person isn't tried again.
+- **Pauses by itself** when more than 2% of the emails since the last start didn't arrive (from 50 on), or the service refuses.
+- **Unsubscribe**: opening the link shows a button, because mail scanners open links. Gmail and Apple Mail have their own button.
+- The old app kept no birthdays, so the email says the app is for 13 and over and asks under-18s to ask a parent or guardian.
+- Code: `oldAppInviteService.ts`, `oldAppInviteText.ts`, `bulkMailer.ts`, portal `messages/old-volunteers.tsx`.

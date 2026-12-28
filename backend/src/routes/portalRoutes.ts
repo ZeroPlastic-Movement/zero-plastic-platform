@@ -38,6 +38,7 @@ import {
   bonusPointsSchema,
   oldAppCorrectSchema,
   oldAppLinkSchema,
+  oldAppInvitesSchema,
   oldAppLiveSchema,
   oldAppNotJoinedSchema,
   oldAppProjectSchema,
@@ -214,6 +215,10 @@ router.post('/admin/redemptions/:redemptionId/cancel', validateBody(cancelRedemp
 // Old app history (super admin): import the old database's records, then switch linking on.
 router.post('/admin/old-app/import', express.raw({ type: 'application/vnd.zp-old-app', limit: '25mb' }), oldApp.importDump);
 router.put('/admin/old-app/live', validateBody(oldAppLiveSchema), oldApp.setLive);
+// The email to old Volunteers about the new app: progress, a test to yourself, start and pause.
+router.get('/admin/old-app/invites', oldApp.invites);
+router.put('/admin/old-app/invites', validateBody(oldAppInvitesSchema), oldApp.setInvites);
+router.post('/admin/old-app/invites/test', oldApp.testInvite);
 // Award rules (super admin): what a recommendation letter needs.
 router.get('/admin/settings', awards.getSettings);
 router.put('/admin/settings', validateBody(settingsSchema), awards.putSettings);

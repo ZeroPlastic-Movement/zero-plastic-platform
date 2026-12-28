@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { publicProjects } from '../services/publicProjectService';
+import { deliveryReports, unsubscribe, unsubscribePage } from '../services/oldAppInviteService';
 import { publicProfile } from '../services/publicProfileService';
 
 // No login: the public projects map page.
@@ -23,6 +24,26 @@ router.get('/volunteers/:code', (req, res, next) => {
       res.set('X-Robots-Tag', 'noindex');
       res.json(r);
     })
+    .catch(next);
+});
+
+// The unsubscribe link in the email to old Volunteers. Opening it only shows a button, because mail
+// scanners open every link; the button, and the one in Gmail or Apple Mail, send the POST.
+router.get('/unsubscribe/:id', (req, res, next) => {
+  unsubscribePage(req.params.id)
+    .then((html) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(html))
+    .catch(next);
+});
+router.post('/unsubscribe/:id', (req, res, next) => {
+  unsubscribe(req.params.id)
+    .then((html) => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(html))
+    .catch(next);
+});
+
+// Delivery reports from the email service (Azure Event Grid). The key in the address proves who sends them.
+router.post('/email-events', (req, res, next) => {
+  deliveryReports(req.query.key, req.body)
+    .then((r) => res.json(r))
     .catch(next);
 });
 

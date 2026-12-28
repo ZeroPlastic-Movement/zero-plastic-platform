@@ -30,6 +30,14 @@ export const env = {
     smtpPassword: process.env.SMTP_PASSWORD || '',
     from: process.env.EMAIL_FROM || 'Zero Plastic <no-reply@example.org>',
   },
+  // Azure Communication Services Email, only for the email to old Volunteers. Kept apart from the
+  // sign-in emails above, so a problem here can't stop people signing in. Empty = that email is off.
+  bulkEmail: {
+    connectionString: (process.env.ACS_CONNECTION_STRING || '').trim(),
+    // An address on the domain verified there, such as hello@news.example.org.
+    from: (process.env.ACS_EMAIL_FROM || '').trim(),
+    replyTo: (process.env.ACS_EMAIL_REPLY_TO || '').trim() || 'info@zeroplastic.lk',
+  },
   // One ordinary Volunteer account that app store reviewers sign in to with a fixed 6-digit code,
   // because they can't receive our emails. Off unless both are set. Never use a real person's email.
   reviewAccount: {

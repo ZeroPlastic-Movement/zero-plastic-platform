@@ -324,6 +324,8 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.refreshToken.deleteMany({ where: { userId } }),
     prisma.pushToken.deleteMany({ where: { userId } }),
     // Their record from the old app loses its personal details too.
+    // The email about the new app, sent to their old address. An opt-out stays, so we can respect it.
+    prisma.$executeRaw`DELETE FROM "old_app_invites" WHERE "oldVolunteerId" IN (SELECT "id" FROM "old_app_volunteers" WHERE "userId" = ${userId}::uuid)`,
     eraseOldRecords(userId),
     prisma.oldAppRequest.deleteMany({ where: { userId } }),
     prisma.feedThanks.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } }),
