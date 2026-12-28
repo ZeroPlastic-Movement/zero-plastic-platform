@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   DownloadIcon,
+  MegaphoneIcon,
   SearchIcon,
   UsersIcon,
 } from "lucide-react";
@@ -46,6 +48,7 @@ import type {
   AllVolunteersPage,
   AllVolunteersSummary,
   ClubListItem,
+  IndependentSummary,
   VolunteerWithClub,
 } from "@/lib/types";
 import { ALL_CLUBS, ClubPicker, SIDE_CLUBS } from "./club-picker";
@@ -58,18 +61,26 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 const PAGE_SIZE = 25;
 const EVERYONE = "EVERYONE";
 const NO_CLUB = "NO_CLUB";
-const INDEPENDENT = "INDEPENDENT";
 
 const STATUS_OPTIONS = [
   { value: EVERYONE, label: "All volunteers" },
   { value: "ACTIVE", label: "Active" },
   { value: "SUSPENDED", label: "Suspended" },
-  { value: NO_CLUB, label: "No club" },
-  { value: INDEPENDENT, label: "Independent" },
   { value: "REMOVED", label: "Removed" },
   { value: "LEFT", label: "Left" },
   { value: "REJECTED", label: "Rejected" },
 ];
+
+/** Of Volunteers without a club. */
+const NO_CLUB_OPTIONS = [
+  { value: NO_CLUB, label: "All without a club" },
+  { value: "INDEPENDENT", label: "Independent" },
+  { value: "SCHOOL_REQUESTED", label: "Waiting for school club" },
+  { value: "STILL_CHOOSING", label: "No club yet" },
+  { value: "NO_CLUB_SUSPENDED", label: "Suspended" },
+];
+
+type View = "joined" | "independent" | "old";
 
 function allVolunteersPath(
   q: string,
@@ -93,9 +104,8 @@ function allVolunteersPath(
 
 function noClubLabel(v: VolunteerWithClub): string {
   if (v.noClub === "INDEPENDENT") return "Independent";
-  return v.noClub === "SCHOOL_REQUESTED"
-    ? "Waiting for school club"
-    : "No club yet";
+  if (v.noClub === "SCHOOL_REQUESTED") return "Waiting for school club";
+  return v.turnedDown ? "Turned down by a club" : "No club yet";
 }
 
 function formatTime(iso: string): string {
@@ -105,10 +115,10 @@ function formatTime(iso: string): string {
   });
 }
 
-function profileHref(v: VolunteerWithClub, from: string): string | null {
+function profileHref(v: VolunteerWithClub, from: string): string {
   return v.club && v.membershipId
     ? `/volunteers/view/?clubId=${v.club.id}&id=${v.membershipId}&from=${from}`
-    : null;
+    : `/volunteers/view/?user=${v.userId}`;
 }
 
 /** Volunteers of every club the user can see, newest registration first. */
@@ -130,17 +140,24 @@ export function AllVolunteers({
 }) {
   const club = useClubSide();
   // Null: every club.
-  const side = club.on && !everyClub ? club.side : null;
+  const clubSide = club.on && !everyClub ? club.side : null;
+  const params = useSearchParams();
+  const [view, setView] = useState<View>(
+    national && params.get("tab") === "independent" ? "independent" : "joined",
+  );
+  // Volunteers without a club are a group of their own, on neither side.
+  const without = view === "independent";
+  const side = without ? null : clubSide;
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [status, setStatus] = useState(EVERYONE);
+  const [status, setStatus] = useState(without ? NO_CLUB : EVERYONE);
   const [verified, setVerified] = useState(ANY_VERIFIED);
   const [page, setPage] = useState(1);
   const [list, setList] = useState<AllVolunteersPage | null>(null);
   const [summary, setSummary] = useState<AllVolunteersSummary | null>(null);
+  const [group, setGroup] = useState<IndependentSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [view, setView] = useState<"joined" | "old">("joined");
   const [givingTo, setGivingTo] = useState<VolunteerWithClub | null>(null);
   // Counts up to load the list again after points were given.
   const [reload, setReload] = useState(0);
@@ -187,6 +204,34 @@ export function AllVolunteers({
     };
   }, [side]);
 
+  useEffect(() => {
+    if (!without) return;
+    let stale = false;
+    api<IndependentSummary>("/portal/volunteers/without-club/summary")
+      .then((res) => {
+        if (!stale) setGroup(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [without]);
+
+  function openView(next: View) {
+    setView(next);
+    setStatus(next === "independent" ? NO_CLUB : EVERYONE);
+    setQuery("");
+    setDebounced("");
+    setVerified(ANY_VERIFIED);
+    setPage(1);
+    setList(null);
+    // The address follows, so going back from a profile opens the same list.
+    const qs = new URLSearchParams(params.toString());
+    if (next === "independent") qs.set("tab", next);
+    else qs.delete("tab");
+    window.history.replaceState(null, "", `/volunteers/?${qs}`);
+  }
+
   async function exportCsv() {
     setExporting(true);
     try {
@@ -199,7 +244,9 @@ export function AllVolunteers({
         if (rows.length >= res.total || res.items.length === 0) break;
       }
       downloadCsv(
-        `${side ?? "all"}-clubs-volunteers.csv`,
+        without
+          ? "independent-volunteers.csv"
+          : `${side ?? "all"}-clubs-volunteers.csv`,
         [
           "Name",
           "Email",
@@ -216,7 +263,9 @@ export function AllVolunteers({
           v.email ?? "",
           v.phone ?? "",
           v.club?.name ?? "",
-          v.status ? volunteerStatusLabel(v.status) : noClubLabel(v),
+          v.status
+            ? volunteerStatusLabel(v.status)
+            : `${noClubLabel(v)}${v.noClubSuspended ? ", suspended" : ""}`,
           v.verified ? "Verified" : "Unverified",
           `${formatDate(v.registeredAt)} ${formatTime(v.registeredAt)}`,
           String(v.points),
@@ -230,16 +279,22 @@ export function AllVolunteers({
     }
   }
 
+  const anyStatus = without ? NO_CLUB : EVERYONE;
   const filtersOn =
-    Boolean(debounced) || status !== EVERYONE || verified !== ANY_VERIFIED;
+    Boolean(debounced) || status !== anyStatus || verified !== ANY_VERIFIED;
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
   // What's on screen is the page that came back, which can lag behind a click.
   const shown = list?.page ?? page;
 
   const tabs = oldApp ? (
-    <Tabs value={view} onValueChange={(v) => setView(v as typeof view)}>
+    <Tabs value={view} onValueChange={(v) => openView(v as View)}>
       <TabsList>
-        <TabsTrigger value="joined">In the new app</TabsTrigger>
+        <TabsTrigger value="joined">In clubs</TabsTrigger>
+        {national ? (
+          <TabsTrigger value="independent">
+            Independent{summary?.noClub != null ? ` (${summary.noClub})` : ""}
+          </TabsTrigger>
+        ) : null}
         <TabsTrigger value="old">Old app, not joined yet</TabsTrigger>
       </TabsList>
     </Tabs>
@@ -262,10 +317,14 @@ export function AllVolunteers({
     <div className="mx-auto max-w-[1100px] space-y-6">
       <PageHeader
         title="Volunteers"
-        description={`${side === "active" ? "Active clubs" : side === "pending" ? (national ? "Pending clubs, and Volunteers with no club" : "Pending clubs") : "All clubs"} · newest registered first`}
+        description={
+          without
+            ? "Volunteers without a club, looked after by the head office · newest registered first"
+            : `${side === "active" ? "Active clubs" : side === "pending" ? "Pending clubs" : "All clubs"} · newest registered first`
+        }
         actions={
           <>
-            {clubs?.length ? (
+            {!without && clubs?.length ? (
               <ClubPicker
                 clubs={clubs}
                 value={side ? SIDE_CLUBS : ALL_CLUBS}
@@ -280,6 +339,13 @@ export function AllVolunteers({
               <DownloadIcon />
               {exporting ? "Exporting…" : "Export"}
             </Button>
+            {without ? (
+              <Button asChild>
+                <Link href="/messages/?tab=independent&new=1">
+                  <MegaphoneIcon /> Message them
+                </Link>
+              </Button>
+            ) : null}
           </>
         }
       />
@@ -288,15 +354,32 @@ export function AllVolunteers({
 
       <FormError message={loadError} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Metric label="Total volunteers" value={summary?.total} />
-        <Metric label="Active volunteers" value={summary?.active} />
-        <Metric label="Verified volunteers" value={summary?.verified} />
-        <Metric label="Close to next level" value={summary?.closeToNextLevel} />
-        {national && side !== "active" ? (
-          <Metric label="No club" value={summary?.noClub ?? undefined} />
-        ) : null}
-      </div>
+      {without ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Metric label="Without a club" value={group?.total} />
+          <Metric
+            label="Waiting for a school club"
+            value={group?.waitingForSchool}
+          />
+          <Metric label="Suspended" value={group?.suspended} />
+          <Link
+            href="/gems/?clubId=NO_CLUB"
+            className="rounded-md hover:bg-accent"
+          >
+            <Metric label="Gem claims to check" value={group?.gemClaims} />
+          </Link>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Metric label="Total volunteers" value={summary?.total} />
+          <Metric label="Active volunteers" value={summary?.active} />
+          <Metric label="Verified volunteers" value={summary?.verified} />
+          <Metric
+            label="Close to next level"
+            value={summary?.closeToNextLevel}
+          />
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <div className="relative min-w-[240px] flex-1">
@@ -321,11 +404,7 @@ export function AllVolunteers({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {STATUS_OPTIONS.filter(
-                (o) =>
-                  (national && side !== "active") ||
-                  (o.value !== NO_CLUB && o.value !== INDEPENDENT),
-              ).map((o) => (
+              {(without ? NO_CLUB_OPTIONS : STATUS_OPTIONS).map((o) => (
                 <SelectItem key={o.value} value={o.value}>
                   {o.label}
                 </SelectItem>
@@ -347,7 +426,7 @@ export function AllVolunteers({
           <TableHeader>
             <TableRow>
               <TableHead className="pl-6">Volunteer</TableHead>
-              <TableHead>Club</TableHead>
+              {without ? null : <TableHead>Club</TableHead>}
               <TableHead>Phone</TableHead>
               <TableHead>Registered</TableHead>
               <TableHead>Points</TableHead>
@@ -369,12 +448,18 @@ export function AllVolunteers({
                 <TableCell colSpan={6} className="py-16 text-center">
                   <UsersIcon className="mx-auto mb-3 size-8 text-icon-subtle" />
                   <p className="text-heading-sm text-contrast">
-                    {filtersOn ? "No matches" : "No volunteers yet"}
+                    {filtersOn
+                      ? "No matches"
+                      : without
+                        ? "Everyone is in a club"
+                        : "No volunteers yet"}
                   </p>
                   <p className="mt-1 text-body-md text-muted-foreground">
                     {filtersOn
                       ? "Try another name, or clear the filters."
-                      : "Volunteers show here as soon as they register in the app."}
+                      : without
+                        ? "Volunteers without a club show here."
+                        : "Volunteers show here as soon as they register in the app."}
                   </p>
                   {filtersOn ? (
                     <Button
@@ -383,7 +468,7 @@ export function AllVolunteers({
                       onClick={() => {
                         setQuery("");
                         setDebounced("");
-                        setStatus(EVERYONE);
+                        setStatus(anyStatus);
                         setVerified(ANY_VERIFIED);
                         setPage(1);
                       }}
@@ -407,28 +492,23 @@ export function AllVolunteers({
                         size={36}
                       />
                       <div className="max-w-[220px] min-w-0">
-                        {href ? (
-                          <Link
-                            href={href}
-                            className="block truncate text-body-md-strong text-contrast hover:underline"
-                          >
-                            {volunteerName(v)}
-                          </Link>
-                        ) : (
-                          <p className="truncate text-body-md-strong text-contrast">
-                            {volunteerName(v)}
-                          </p>
-                        )}
+                        <Link
+                          href={href}
+                          className="block truncate text-body-md-strong text-contrast hover:underline"
+                        >
+                          {volunteerName(v)}
+                        </Link>
                         <p className="truncate text-body-sm text-muted-foreground">
                           {v.email ?? ""}
                         </p>
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="max-w-[200px] text-body-md whitespace-normal">
-                    {v.club?.name ??
-                      (v.schoolName ? `${v.schoolName} (suggested)` : "—")}
-                  </TableCell>
+                  {without ? null : (
+                    <TableCell className="max-w-[200px] text-body-md whitespace-normal">
+                      {v.club?.name ?? "—"}
+                    </TableCell>
+                  )}
                   <TableCell className="text-body-md">
                     {v.phone ?? "—"}
                   </TableCell>
@@ -445,7 +525,7 @@ export function AllVolunteers({
                     <p className="text-body-sm text-muted-foreground">
                       {v.level}
                     </p>
-                    {national && v.noClub ? (
+                    {v.noClub && !v.noClubSuspended ? (
                       <Button
                         variant="link"
                         size="sm"
@@ -464,8 +544,16 @@ export function AllVolunteers({
                       ) : (
                         <Badge data-tone="outlined">{noClubLabel(v)}</Badge>
                       )}
+                      {v.noClubSuspended ? (
+                        <VolunteerStatusBadge status="SUSPENDED" />
+                      ) : null}
                       <VerifiedBadge verified={!!v.verified} />
                     </div>
+                    {v.schoolName ? (
+                      <p className="mt-1 text-body-sm text-muted-foreground">
+                        {v.schoolName}
+                      </p>
+                    ) : null}
                   </TableCell>
                 </TableRow>
               );

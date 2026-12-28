@@ -780,7 +780,7 @@ who did what, kept forever.
   head office (national team and super admins) checks their gem claims (portal Gems, "Volunteers without a club") and letters
   (portal Recommendation letters), and is told of new ones. `clubId` is null on these. The certificate needs no club. They can be
   on a national project's committee. Only what belongs to a club or a district stays there: Volunteer of the Month, Exco and
-  board positions, club messages and the club leaderboard.
+  board positions, club messages and the club leaderboard. Messages to Volunteers without a club are described below.
 - **Changing club** is in the app (Profile, Change club), at any time, between any clubs, at once and without approval. This
   replaces "club changes are made in the portal" (21 Dec 2026). Marks, gems, history, project roles and RSVPs stay. Both clubs'
   leaders are told. The District Director's own move in the portal is unchanged and still cancels upcoming RSVPs.
@@ -793,6 +793,24 @@ who did what, kept forever.
 - Apps before this version don't list school clubs (`GET /clubs` returns them only for `type=SCHOOL`).
 - Code: API `clubService.ts`, `changeClub.ts`, `schoolService.ts`, `noClub.ts`; app `change-club.tsx`, `ClubTypeChoice.tsx`;
   portal `chapters/schools/`. Test: `schoolClubs.db.test.ts`.
+
+## Independent Volunteers in the portal (founder, 28 Dec 2026)
+
+- **A group of their own, not a club.** Everyone without a club is listed under Volunteers, Independent, and the head office
+  (national team and super admins) looks after them as a club's leaders do for theirs. There is no club record behind it: a club
+  needs a district, and it would change club and district numbers. They are no longer listed with the pending clubs.
+- **Each has a full page:** profile, points history, old app history, gems, certificate, give points, Feed, suspend, blacklist
+  and "Place in a club" (any open club in any district; points, gems and RSVPs stay).
+- **Suspended without a club** is kept on the profile (`noClubSuspendedAt`), because there is no membership to carry it. The app
+  shows it like any suspension: no RSVP, gem claims, letters or choosing a club. It goes with them into a club they are placed in.
+- **Messages** go to all of them, or to those going to one project, from the head office and without approval. In
+  `club_messages` they have no `clubId` and `withoutClub` true; without that mark a message is to every Volunteer.
+- **After one day without choosing a club** someone becomes independent by themselves and is told in the app, so nobody is stuck
+  before their first project. Not those with an open request, or whom a club removed or rejected: the head office
+  decides ("Make independent" or "Place in a club").
+- Gems still come only from approved claims, for everyone.
+- Code: `independentService.ts`, `noClub.ts`, `messageService.ts`; portal `volunteers/view/independent-profile.tsx`,
+  `all-volunteers.tsx`. Test: `independentVolunteers.db.test.ts`.
 
 ## External participants (founder, 27 Dec 2026)
 

@@ -20,7 +20,7 @@ import { cancelUpcomingRsvps } from './participationService';
 import { logger } from '../utils/logger';
 import { feedStatus } from './feedService';
 import { notifyVolunteers } from './notificationService';
-import { noClubState } from './noClub';
+import { WITHOUT_CLUB, noClubState } from './noClub';
 import { openSchoolClub, requireSchoolAge } from './schoolService';
 import { positionsForUser } from './positionService';
 import { cleanDomains } from './studentVerificationService';
@@ -436,9 +436,22 @@ export async function listClubVolunteers(
   };
 }
 
+/** Volunteers without a club (national team only): all of them, or some. */
+type NoClubFilter = 'NO_CLUB' | 'INDEPENDENT' | 'SCHOOL_REQUESTED' | 'STILL_CHOOSING' | 'NO_CLUB_SUSPENDED';
+
+const NO_CLUB_FILTERS: Record<NoClubFilter, Prisma.ProfileWhereInput> = {
+  NO_CLUB: {},
+  INDEPENDENT: { independentAt: { not: null }, noClubSuspendedAt: null },
+  SCHOOL_REQUESTED: { schoolSuggestionId: { not: null }, noClubSuspendedAt: null },
+  STILL_CHOOSING: { independentAt: null, schoolSuggestionId: null },
+  NO_CLUB_SUSPENDED: { noClubSuspendedAt: { not: null } },
+};
+
+const isNoClubFilter = (status?: string): status is NoClubFilter => !!status && status in NO_CLUB_FILTERS;
+
 export interface AllVolunteersQuery {
-  /** One membership status, or NO_CLUB / INDEPENDENT (national team only). Left out: everyone current. */
-  status?: MembershipStatus | 'NO_CLUB' | 'INDEPENDENT';
+  /** One membership status. Left out: everyone in a club. */
+  status?: MembershipStatus | NoClubFilter;
   q?: string;
   /** Only Volunteers of the clubs the super admin marked active. */
   clubs?: ClubSide;
@@ -455,26 +468,17 @@ function membershipScope(access: PortalAccess, side?: ClubSide): Prisma.ClubMemb
   return { club: { deletedAt: null, ...clubSideWhere(side), OR: [{ districtId: { in: access.districtIds } }, { id: { in: access.clubIds } }] } };
 }
 
-/** Finished sign-up but not in a club. Only the national team sees them, as no club or district owns them. */
-const NO_CLUB_USER: Prisma.UserWhereInput = {
-  detailsCompletedAt: { not: null },
-  status: { not: 'BANNED' },
-  memberships: { none: { status: { in: CURRENT } } },
-};
-
 function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery, 'status' | 'q' | 'clubs' | 'verified'>): Prisma.UserWhereInput {
   const inClub = (status: Prisma.ClubMembershipWhereInput['status']): Prisma.UserWhereInput => ({
     memberships: { some: { ...membershipScope(access, query.clubs), status } },
   });
   let shown: Prisma.UserWhereInput;
-  if (query.status === 'NO_CLUB' || query.status === 'INDEPENDENT') {
+  if (isNoClubFilter(query.status)) {
+    // Their own group, looked after by the head office. No club or district owns them.
     if (!access.national) throw new ForbiddenError('Only the national team can see Volunteers without a club.');
-    shown = query.status === 'INDEPENDENT' ? { ...NO_CLUB_USER, profile: { independentAt: { not: null } } } : NO_CLUB_USER;
-  } else if (query.status) {
-    shown = inClub(query.status);
+    shown = { ...WITHOUT_CLUB, status: { not: 'BANNED' }, profile: NO_CLUB_FILTERS[query.status] };
   } else {
-    // Volunteers without a club are listed with the pending clubs, so nobody is left out of both sides.
-    shown = access.national && query.clubs !== 'active' ? { OR: [inClub({ in: CURRENT }), NO_CLUB_USER] } : inClub({ in: CURRENT });
+    shown = inClub(query.status ?? { in: CURRENT });
   }
   return {
     deletedAt: null,
@@ -497,7 +501,7 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
 /** Volunteers of every club the caller can see, newest registration first, one row per Volunteer. */
 export async function listAllVolunteers(access: PortalAccess, query: AllVolunteersQuery) {
   const where = allVolunteersWhere(access, query);
-  const status = query.status && query.status !== 'NO_CLUB' && query.status !== 'INDEPENDENT' ? query.status : { in: CURRENT };
+  const status = query.status && !isNoClubFilter(query.status) ? query.status : { in: CURRENT };
   const [users, total] = await Promise.all([
     prisma.user.findMany({
       where,
@@ -506,7 +510,8 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: true,
         phone: true,
         createdAt: true,
-        profile: { select: { name: true, imageUrl: true, independentAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } },
+        profile: { select: { name: true, imageUrl: true, independentAt: true, noClubSuspendedAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } },
+        _count: { select: { memberships: { where: { status: { in: ['REMOVED', 'REJECTED'] } } } } },
         memberships: {
           where: { ...membershipScope(access, query.clubs), status },
           select: { id: true, status: true, club: { select: { id: true, name: true } } },
@@ -541,6 +546,9 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         club: membership?.club ?? null,
         // Why there is no club: independent, or a student whose school has no club yet.
         noClub: membership ? null : noClubState(u.profile),
+        noClubSuspended: !membership && !!u.profile?.noClubSuspendedAt,
+        // A club removed or rejected them, so they wait for the head office to decide.
+        turnedDown: !membership && !noClubState(u.profile) && u._count.memberships > 0,
         schoolName: membership ? null : (u.profile?.schoolSuggestion?.name ?? null),
         points,
         level: levelFor(points).level.name,

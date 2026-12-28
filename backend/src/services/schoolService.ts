@@ -4,6 +4,7 @@ import { isTooOldForSchool } from '../utils/age';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { leaveClub } from './changeClub';
+import { NOW_IN_A_CLUB } from './noClub';
 import { notifyDistrictTeam, notifyPortalUsers, notifyVolunteers } from './notificationService';
 import { PortalAccess, isDistrictLevel } from './portalAccess';
 
@@ -109,15 +110,19 @@ async function settle(tx: Tx, access: PortalAccess, ids: string[], clubId: strin
       schoolSuggestionId: { in: ids },
       user: { deletedAt: null, status: { not: 'BANNED' }, memberships: { none: { OR: [{ status: { in: ['SUSPENDED', 'PENDING'] } }, { status: 'ACTIVE', clubId }] } } },
     },
-    select: { userId: true, user: { select: { memberships: { where: { status: 'ACTIVE' }, select: { id: true, clubId: true, club: { select: { name: true } } } } } } },
+    select: { userId: true, noClubSuspendedAt: true, noClubSuspendReason: true, user: { select: { memberships: { where: { status: 'ACTIVE' }, select: { id: true, clubId: true, club: { select: { name: true } } } } } } },
   });
   // Those who waited in another club leave it now.
   const from = new Map(joining.flatMap((p) => p.user.memberships.map((m) => [p.userId, { id: m.id, clubId: m.clubId, clubName: m.club.name }] as const)));
   for (const [userId, club] of from) await leaveClub(tx, userId, club, `Moved to ${name}`);
   await tx.clubMembership.createMany({
-    data: joining.map((p) => ({ clubId, userId: p.userId, status: 'ACTIVE' as const, joinedAt: now, previousClubId: from.get(p.userId)?.clubId })),
+    data: joining.map((p) => {
+      // Someone the head office suspended stays suspended in the club.
+      const suspended = !!p.noClubSuspendedAt && !from.has(p.userId);
+      return { clubId, userId: p.userId, status: suspended ? ('SUSPENDED' as const) : ('ACTIVE' as const), reason: suspended ? p.noClubSuspendReason : null, joinedAt: now, previousClubId: from.get(p.userId)?.clubId };
+    }),
   });
-  await tx.profile.updateMany({ where: { userId: { in: joining.map((p) => p.userId) } }, data: STUDENT_PROFILE });
+  await tx.profile.updateMany({ where: { userId: { in: joining.map((p) => p.userId) } }, data: { ...STUDENT_PROFILE, ...NOW_IN_A_CLUB } });
   await tx.profile.updateMany({ where: { schoolSuggestionId: { in: ids } }, data: { schoolSuggestionId: null } });
   return joining.map((p) => p.userId);
 }

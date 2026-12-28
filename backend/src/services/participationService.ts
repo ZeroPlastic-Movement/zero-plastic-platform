@@ -1,4 +1,4 @@
-import { noClubStateOf } from './noClub';
+import { noClubStateOf, requireNotSuspended } from './noClub';
 import { refreshCheckIns } from './volunteerVerificationService';
 import { Attendance, Prisma, Project, Rsvp, RsvpStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -143,7 +143,7 @@ async function loadForVolunteer(projectId: string) {
 
 async function requireActiveVolunteer(userId: string) {
   const m = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
-  if (!m && (await noClubStateOf(userId))) return;
+  if (!m && (await noClubStateOf(userId))) return requireNotSuspended(userId);
   if (!m || m.status === 'PENDING') throw new ForbiddenError('Join a chapter before you RSVP to projects.');
   if (m.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
 }

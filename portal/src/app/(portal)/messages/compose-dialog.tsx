@@ -35,10 +35,14 @@ export function ComposeDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  clubId: string;
+  /** Null: from the head office to Independent Volunteers. */
+  clubId: string | null;
   canApprove: boolean;
   onSent: () => void;
 }) {
+  const path = clubId
+    ? `/portal/clubs/${clubId}/messages`
+    : "/portal/volunteers/without-club/messages";
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState<"ALL" | "GOING">("ALL");
@@ -54,7 +58,9 @@ export function ComposeDialog({
 
   useEffect(() => {
     if (!open) return;
-    api<ProjectPage>(`/portal/projects?clubId=${clubId}&pageSize=100`)
+    api<ProjectPage>(
+      `/portal/projects?pageSize=100${clubId ? `&clubId=${clubId}` : ""}`,
+    )
       .then((p) =>
         setProjects(
           p.items.filter((x) =>
@@ -71,15 +77,13 @@ export function ComposeDialog({
     let stale = false;
     const qs = new URLSearchParams({ audience });
     if (audience === "GOING") qs.set("projectId", projectId);
-    api<{ recipients: number }>(
-      `/portal/clubs/${clubId}/messages/audience?${qs}`,
-    )
+    api<{ recipients: number }>(`${path}/audience?${qs}`)
       .then((r) => !stale && setCount({ key: audienceKey, n: r.recipients }))
       .catch(() => !stale && setCount(null));
     return () => {
       stale = true;
     };
-  }, [open, clubId, audience, projectId, audienceKey]);
+  }, [open, path, audience, projectId, audienceKey]);
 
   const ready =
     title.trim() && body.trim() && (audience === "ALL" || projectId);
@@ -87,7 +91,7 @@ export function ComposeDialog({
   async function send() {
     setSending(true);
     try {
-      const m = await api<ClubMessage>(`/portal/clubs/${clubId}/messages`, {
+      const m = await api<ClubMessage>(path, {
         method: "POST",
         body: {
           title: title.trim(),
@@ -122,7 +126,9 @@ export function ComposeDialog({
         <DialogHeader>
           <DialogTitle>New message</DialogTitle>
           <DialogDescription>
-            Goes to your chapter&apos;s Volunteers in the app.
+            {clubId
+              ? "Goes to your chapter's Volunteers in the app."
+              : "Goes to Volunteers without a club, in the app. The sender is ZeroPlastic National Movement."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -157,10 +163,16 @@ export function ComposeDialog({
               className="space-y-2"
             >
               <label className="flex items-center gap-3 text-body-md">
-                <RadioGroupItem value="ALL" /> All volunteers in the chapter
+                <RadioGroupItem value="ALL" />{" "}
+                {clubId
+                  ? "All volunteers in the chapter"
+                  : "All Independent Volunteers"}
               </label>
               <label className="flex items-center gap-3 text-body-md">
-                <RadioGroupItem value="GOING" /> Volunteers going to a project
+                <RadioGroupItem value="GOING" />{" "}
+                {clubId
+                  ? "Volunteers going to a project"
+                  : "Independent Volunteers going to a project"}
               </label>
             </RadioGroup>
             {audience === "GOING" ? (
@@ -200,9 +212,11 @@ export function ComposeDialog({
                 Also send as a phone push
               </span>
               <span className="block text-body-sm text-muted-foreground">
-                {canApprove
-                  ? "You can approve pushes for this chapter, so it goes out straight away."
-                  : "Waits for the chapter's coordinator or advisor to approve. Nothing is sent until then."}
+                {!clubId
+                  ? "Goes out straight away. No approval is needed."
+                  : canApprove
+                    ? "You can approve pushes for this chapter, so it goes out straight away."
+                    : "Waits for the chapter's coordinator or advisor to approve. Nothing is sent until then."}
               </span>
             </span>
           </label>

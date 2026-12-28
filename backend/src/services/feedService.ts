@@ -491,11 +491,16 @@ export async function setFeedVisibility(access: PortalAccess, clubId: string, me
   await requireCoordinatorClub(access, clubId);
   const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId, status: { in: ['ACTIVE', 'SUSPENDED'] } }, select: { userId: true } });
   if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
+  return saveFeedVisibility(access, m.userId, input, now);
+}
+
+/** The caller has checked that this person may change it. */
+export async function saveFeedVisibility(access: PortalAccess, userId: string, input: { show: boolean; reason?: string }, now = new Date()) {
   await prisma.user.update({
-    where: { id: m.userId },
+    where: { id: userId },
     data: input.show
       ? { feedHiddenAt: null, feedHiddenReason: null, feedHiddenById: null }
       : { feedHiddenAt: now, feedHiddenReason: input.reason, feedHiddenById: access.portalUserId },
   });
-  return feedStatus(m.userId, now);
+  return feedStatus(userId, now);
 }

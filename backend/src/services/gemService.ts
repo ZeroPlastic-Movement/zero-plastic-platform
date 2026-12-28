@@ -4,7 +4,7 @@ import { isVerified, verifiedMemberships } from '../utils/verified';
 import { PortalAccess, requireClubOrHeadOffice, requireManagedClub } from './portalAccess';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import { TAKES_PART_WITHOUT_CLUB, noClubStateOf } from './noClub';
+import { TAKES_PART_WITHOUT_CLUB, noClubStateOf, requireNotSuspended } from './noClub';
 import { notifyClubLeaders, notifyHeadOffice, notifyVolunteers, withdrawVolunteerAlert } from './notificationService';
 import { rewardInviter } from './inviteService';
 import { awardEligibility, competitionAwards, giveWelcomeBonus, welcomeBonus } from './gemActivityService';
@@ -143,6 +143,7 @@ export async function submitClaim(userId: string, input: ClaimInput, now = new D
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: { in: ['ACTIVE', 'SUSPENDED', 'PENDING'] } } });
   if (membership ? membership.status === 'PENDING' : !(await noClubStateOf(userId))) throw new ForbiddenError('Join a chapter before you claim gems.');
   if (membership?.status === 'SUSPENDED') throw new ForbiddenError('Your chapter has paused your account. Talk to your chapter leader.');
+  if (!membership) await requireNotSuspended(userId);
   const happenedOn = new Date(input.happenedOn);
   if (happenedOn.getTime() > now.getTime() + DAY) throw new BadRequestError('The date can’t be in the future.');
   if (!input.photoUrls.length || input.photoUrls.length > MAX_PHOTOS) throw new BadRequestError(`Add 1 to ${MAX_PHOTOS} photos.`);
@@ -437,16 +438,21 @@ export async function volunteerGems(access: PortalAccess, clubId: string, member
   await requireManagedClub(access, clubId);
   const m = await prisma.clubMembership.findFirst({ where: { id: membershipId, clubId } });
   if (!m) throw new NotFoundError('Volunteer not found in this chapter.');
+  return gemsForLeaders(access, m.userId, now);
+}
+
+/** The Gems tab of a Volunteer's page. The caller has checked that this person may see it. */
+export async function gemsForLeaders(access: PortalAccess, userId: string, now = new Date()) {
   const [claims, totals, eligibility] = await Promise.all([
-    prisma.gemClaim.findMany({ where: { userId: m.userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
-    gemTotals([m.userId], { earnedOnly: true }),
-    awardEligibility([m.userId]),
+    prisma.gemClaim.findMany({ where: { userId }, include: { ...claimInclude, club: { select: { name: true } } }, orderBy: { createdAt: 'desc' } }),
+    gemTotals([userId], { earnedOnly: true }),
+    awardEligibility([userId]),
   ]);
   const last = claims[0]?.createdAt ?? null;
   return {
-    totalGems: totals.get(m.userId) ?? 0,
+    totalGems: totals.get(userId) ?? 0,
     // Compulsory gem activities still to do before awards (Volunteer of the month, letters).
-    awards: eligibility.get(m.userId)!,
+    awards: eligibility.get(userId)!,
     waiting: claims.filter((c) => c.status === 'WAITING').length,
     activity: gemActivity(last, now),
     claims: claims.map((c) => ({

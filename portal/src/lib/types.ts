@@ -178,6 +178,10 @@ export interface ClubVolunteerPage {
 export interface VolunteerWithClub {
   /** Why there is no club: independent, or a student whose school has no club yet. */
   noClub?: "INDEPENDENT" | "SCHOOL_REQUESTED" | null;
+  /** Suspended by the head office while without a club. */
+  noClubSuspended?: boolean;
+  /** A club removed or rejected them, and the head office hasn't decided yet. */
+  turnedDown?: boolean;
   schoolName?: string | null;
   userId: string;
   name: string | null;
@@ -246,6 +250,46 @@ export interface ClubVolunteerDetails extends ClubVolunteer {
     districtId: string;
     status: "ACTIVE" | "DEACTIVATED";
   };
+}
+
+/** A Volunteer without a club, looked after by the head office. */
+export interface IndependentVolunteer {
+  userId: string;
+  noClub: "INDEPENDENT" | "SCHOOL_REQUESTED" | null;
+  /** Null: doesn't take part yet, because they are still choosing or a club turned them down. */
+  status: "ACTIVE" | "SUSPENDED" | null;
+  suspendedAt: string | null;
+  reason: string | null;
+  schoolName: string | null;
+  registeredAt: string;
+  lastClub: {
+    name: string;
+    status: "LEFT" | "REMOVED" | "REJECTED";
+    reason: string | null;
+    endedAt: string | null;
+  } | null;
+  joinRequestWaiting: boolean;
+  name: string | null;
+  photoUrl: string | null;
+  verified: boolean;
+  email: string | null;
+  phone: string | null;
+  volunteerType: VolunteerType | null;
+  companyName: string | null;
+  interestUniversity: string | null;
+  verification: Verification;
+  positions: ClubVolunteerDetails["positions"];
+  feed: FeedStatus;
+  blacklisted: boolean;
+  blacklistReason: string | null;
+}
+
+/** Numbers above the Independent list. */
+export interface IndependentSummary {
+  total: number;
+  waitingForSchool: number;
+  suspended: number;
+  gemClaims: number;
 }
 
 export type ProjectStatus =
@@ -1097,7 +1141,8 @@ export interface DistrictDashboard {
 
 export interface ClubMessage {
   id: string;
-  club: { id: string; name: string };
+  /** Null: from the head office to Independent Volunteers. */
+  club: { id: string; name: string } | null;
   title: string;
   body: string;
   audience: "ALL" | "GOING";

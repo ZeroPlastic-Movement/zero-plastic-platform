@@ -4,6 +4,7 @@ import { COORDINATOR_ACCESS, PortalAccess, requireManagedClub } from './portalAc
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { everyoneReach, listForEveryone, notifyClubLeaders, notifyPortalUsers, notifyVolunteers, pushToEveryone } from './notificationService';
+import { ACTIVE_WITHOUT_CLUB, WITHOUT_CLUB } from './noClub';
 import { NATIONAL_ORGANISER } from './projectAccess';
 
 // Chapter messages (requirement from the product owner, 20 Dec 2026):
@@ -12,6 +13,8 @@ import { NATIONAL_ORGANISER } from './projectAccess';
 // - In-app messages go out at once. Push messages wait for the chapter's coordinator or advisor
 //   (appointed by the super admin), then go to everyone in the audience.
 // - Chapters with neither: their push messages go to the super admin to approve.
+// - Independent Volunteers (28 Dec 2026): the head office messages everyone who takes part without a club, or
+//   those of them going to one project. `clubId` null with `withoutClub`; no approval, the sender is the head office.
 // - Super admins (only) can also message every Volunteer at once (25 Dec 2026): see the end of this file.
 
 export interface MessageInput {
@@ -49,48 +52,64 @@ async function canApprove(access: PortalAccess, clubId: string) {
   return (await coordinatorIds(clubId)).includes(access.portalUserId);
 }
 
+/** Null: Volunteers who take part without a club, from the head office. */
+type Sender = string | null;
+
+async function requireCanSend(access: PortalAccess, clubId: Sender) {
+  if (!clubId) {
+    if (!access.national) throw new ForbiddenError('Only the head office can message Independent Volunteers.');
+    return null;
+  }
+  const club = await requireManagedClub(access, clubId);
+  requireSender(access, clubId);
+  return club;
+}
+
 /** The chapter's own active Volunteers, or those of them going to the project. */
-async function audienceUserIds(clubId: string, audience: MessageAudience, projectId: string | null) {
-  const members = await prisma.clubMembership.findMany({ where: { clubId, status: 'ACTIVE' }, select: { userId: true } });
+async function audienceUserIds(clubId: Sender, audience: MessageAudience, projectId: string | null) {
+  const members = clubId
+    ? await prisma.clubMembership.findMany({ where: { clubId, status: 'ACTIVE' }, select: { userId: true } })
+    : await prisma.profile.findMany({ where: { ...ACTIVE_WITHOUT_CLUB, user: { ...WITHOUT_CLUB, status: 'ACTIVE' } }, select: { userId: true } });
   const ids = members.map((m) => m.userId);
   if (audience === 'ALL') return ids;
   const going = await prisma.rsvp.findMany({ where: { projectId: projectId!, status: 'GOING', userId: { in: ids } }, select: { userId: true } });
   return going.map((r) => r.userId);
 }
 
-async function checkAudience(clubId: string, input: Pick<MessageInput, 'audience' | 'projectId'>) {
+async function checkAudience(clubId: Sender, input: Pick<MessageInput, 'audience' | 'projectId'>) {
   if (input.audience === 'ALL') return null;
   if (!input.projectId) throw new BadRequestError('Pick the project.');
   const project = await prisma.project.findFirst({ where: { id: input.projectId, deletedAt: null } });
-  if (!project || project.clubId !== clubId) throw new ForbiddenError('You can only message Volunteers going to your own chapter’s projects.');
+  if (!project) throw new NotFoundError('Project not found.');
+  // Independent Volunteers can go to any club's project.
+  if (clubId && project.clubId !== clubId) throw new ForbiddenError('You can only message Volunteers going to your own chapter’s projects.');
   if (project.status !== 'APPROVED') throw new BadRequestError('Only approved projects have Volunteers going.');
   return project;
 }
 
-export async function audiencePreview(access: PortalAccess, clubId: string, audience: MessageAudience, projectId?: string) {
-  await requireManagedClub(access, clubId);
-  requireSender(access, clubId);
+export async function audiencePreview(access: PortalAccess, clubId: Sender, audience: MessageAudience, projectId?: string) {
+  await requireCanSend(access, clubId);
   await checkAudience(clubId, { audience, projectId });
   return { recipients: (await audienceUserIds(clubId, audience, projectId ?? null)).length };
 }
 
-async function deliver(message: ClubMessage & { clubId: string }, now: Date) {
+async function deliver(message: ClubMessage, now: Date) {
   const ids = await audienceUserIds(message.clubId, message.audience, message.projectId);
-  await notifyVolunteers(ids, 'CLUB_MESSAGE', { title: message.title, body: message.body, link: `message:${message.id}` }, { push: message.push });
+  await notifyVolunteers(ids, message.clubId ? 'CLUB_MESSAGE' : 'MOVEMENT_MESSAGE', { title: message.title, body: message.body, link: `message:${message.id}` }, { push: message.push });
   await prisma.clubMessage.update({ where: { id: message.id }, data: { status: 'SENT', sentAt: now, recipients: ids.length } });
   logger.info(`Club message ${message.id} sent to ${ids.length} Volunteers (push: ${message.push})`);
 }
 
-export async function sendMessage(access: PortalAccess, clubId: string, input: MessageInput, now = new Date()) {
-  const club = await requireManagedClub(access, clubId);
-  requireSender(access, clubId);
-  if (club.status !== 'ACTIVE') throw new ConflictError('A deactivated chapter can’t send messages.');
+export async function sendMessage(access: PortalAccess, clubId: Sender, input: MessageInput, now = new Date()) {
+  const club = await requireCanSend(access, clubId);
+  if (club && club.status !== 'ACTIVE') throw new ConflictError('A deactivated chapter can’t send messages.');
   const project = await checkAudience(clubId, input);
   // Coordinators (and the super admin) approve their own push messages.
-  const selfApproved = !input.push || (await canApprove(access, clubId));
+  const selfApproved = !input.push || !clubId || (await canApprove(access, clubId));
   const message = await prisma.clubMessage.create({
     data: {
       clubId,
+      withoutClub: !clubId,
       audience: input.audience,
       projectId: project?.id ?? null,
       title: input.title.trim(),
@@ -101,9 +120,9 @@ export async function sendMessage(access: PortalAccess, clubId: string, input: M
       ...(input.push && selfApproved ? { reviewedById: access.portalUserId, reviewedAt: now } : {}),
     },
   });
-  if (selfApproved) await deliver({ ...message, clubId }, now);
+  if (selfApproved || !club) await deliver(message, now);
   else {
-    await notifyPortalUsers(await approverIds(clubId), 'MESSAGE_APPROVAL', {
+    await notifyPortalUsers(await approverIds(club.id), 'MESSAGE_APPROVAL', {
       title: 'Push message to approve',
       body: `${club.name}: “${message.title}”`,
       link: `/messages/?tab=approvals`,
@@ -163,6 +182,14 @@ export async function listClubMessages(access: PortalAccess, clubId: string) {
     coordinators: [...coordinatorNames.values()],
     items: items.map((m) => messageView(m, access, names)),
   };
+}
+
+/** The head office's messages to Independent Volunteers. */
+export async function listWithoutClubMessages(access: PortalAccess) {
+  await requireCanSend(access, null);
+  const items = await prisma.clubMessage.findMany({ where: { clubId: null, withoutClub: true }, include, orderBy: { createdAt: 'desc' }, take: 100 });
+  const names = await portalNames(items.map((m) => m.createdById));
+  return { canSend: true, canApprove: true, coordinators: [], items: items.map((m) => messageView(m, access, names)) };
 }
 
 /** Push messages waiting for this person: chapters they coordinate (the super admin sees every chapter). */
@@ -268,7 +295,7 @@ const movementSelect = {
 export async function listMovementMessages(access: PortalAccess) {
   requireSuper(access);
   const [items, reach] = await Promise.all([
-    prisma.clubMessage.findMany({ where: { clubId: null }, select: movementSelect, orderBy: { createdAt: 'desc' }, take: 100 }),
+    prisma.clubMessage.findMany({ where: { clubId: null, withoutClub: false }, select: movementSelect, orderBy: { createdAt: 'desc' }, take: 100 }),
     everyoneReach('MOVEMENT_MESSAGE'),
   ]);
   const names = await portalNames(items.map((m) => m.createdById));

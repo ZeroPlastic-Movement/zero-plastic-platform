@@ -9,7 +9,7 @@ import { oldAppItems } from './oldAppService';
 import { gemTotals } from './gemService';
 import { awardEligibility } from './gemActivityService';
 import { getSetting } from './settingsService';
-import { noClubStateOf } from './noClub';
+import { noClubStateOf, requireNotSuspended } from './noClub';
 import { notifyClubLeaders, notifyHeadOffice, notifyVolunteers } from './notificationService';
 import { requireVerifiedStudent, studentVerificationNeeded } from './studentVerificationService';
 
@@ -121,6 +121,7 @@ export async function myLetters(userId: string) {
 export async function requestLetter(userId: string, input: { purpose: string; addressedTo?: string; note?: string }) {
   const membership = await prisma.clubMembership.findFirst({ where: { userId, status: 'ACTIVE' }, include: { club: true } });
   if (!membership && !(await noClubStateOf(userId))) throw new ForbiddenError('Join a chapter first.');
+  if (!membership) await requireNotSuspended(userId);
   await requireVerifiedStudent(userId, 'ask for a recommendation letter');
   const rules = await letterRules(userId);
   if (!rules.canAsk) throw new ForbiddenError(`Not yet: you still need ${rules.missing.join(', ')}.`);

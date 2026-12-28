@@ -115,6 +115,12 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/clubs/:clubId/volunteers/:membershipId/remove': 'Removed a Volunteer from a chapter',
   'PUT /portal/clubs/:clubId/volunteers/:membershipId/feed': 'Changed if a Volunteer shows in the Feed',
   'POST /portal/clubs/:clubId/volunteers/:membershipId/move': 'Moved a Volunteer to another chapter',
+  'PUT /portal/volunteers/:userId/feed': 'Changed if a Volunteer shows in the Feed',
+  'POST /portal/volunteers/:userId/suspend': 'Suspended an Independent Volunteer',
+  'POST /portal/volunteers/:userId/activate': 'Re-activated an Independent Volunteer',
+  'POST /portal/volunteers/:userId/independent': 'Made a Volunteer independent',
+  'POST /portal/volunteers/:userId/place': 'Placed an Independent Volunteer in a club',
+  'POST /portal/volunteers/without-club/messages': 'Sent a message to Independent Volunteers',
   'POST /portal/volunteers/:userId/blacklist': 'Blacklisted a Volunteer',
   'POST /portal/volunteers/:userId/unblacklist': 'Lifted a blacklist',
   'POST /users/:userId/suspend': 'Suspended a Volunteer account',
@@ -279,7 +285,7 @@ const LOADERS: Record<string, Loader> = {
     const { roles, ...rest } = u;
     return { ...rest, roles: await describeRoles(u.isSuperAdmin, roles) };
   },
-  volunteer: (id) => prisma.user.findUnique({ where: { id }, include: { profile: { select: { name: true } } } }) as Promise<AnyRecord | null>,
+  volunteer: (id) => prisma.user.findUnique({ where: { id }, include: { profile: { select: { name: true, independentAt: true, noClubSuspendedAt: true, noClubSuspendReason: true } } } }) as Promise<AnyRecord | null>,
   membership: (id) => prisma.clubMembership.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   leaderRole: (id) => prisma.portalRole.findUnique({ where: { id } }) as Promise<AnyRecord | null>,
   committeeRole: (id) => prisma.projectRole.findUnique({ where: { id } }) as Promise<AnyRecord | null>,

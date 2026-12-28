@@ -3,7 +3,7 @@ import { prisma } from '../config/prisma';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { CurrentClub, earlierVerification, leaveClub, tellOldClub } from './changeClub';
-import { noClubState } from './noClub';
+import { NOW_IN_A_CLUB, noClubState } from './noClub';
 import { notifyClubLeaders } from './notificationService';
 import { findSchoolClub, requireSchoolAge, saveSuggestion } from './schoolService';
 
@@ -93,14 +93,14 @@ export async function getMyClubState(userId: string) {
       orderBy: { updatedAt: 'desc' },
       include: { club: true },
     }),
-    prisma.profile.findUnique({ where: { userId }, select: { independentAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } }),
+    prisma.profile.findUnique({ where: { userId }, select: { independentAt: true, schoolSuggestionId: true, noClubSuspendedAt: true, schoolSuggestion: { select: { name: true } } } }),
   ]);
   const without = noClubState(profile);
 
   let state: 'INDEPENDENT' | 'SCHOOL_REQUESTED' | 'NONE' | 'ACTIVE' | 'SUSPENDED' | 'PENDING' | 'REJECTED' | 'REMOVED' = 'NONE';
   if (current) state = current.status as 'ACTIVE' | 'SUSPENDED';
   else if (pending) state = 'PENDING';
-  else if (without) state = without;
+  else if (without) state = profile?.noClubSuspendedAt ? 'SUSPENDED' : without;
   else if (lastClosed) state = lastClosed.status as 'REJECTED' | 'REMOVED';
 
   const brief = (m: typeof current) =>
@@ -186,13 +186,13 @@ export interface JoinInput {
  * club (founder, 27 Dec 2026).
  */
 async function requireCanChoose(userId: string, clubId?: string): Promise<CurrentClub | null> {
-  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
+  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null }, include: { profile: { select: { noClubSuspendedAt: true } } } });
   if (!user) throw new NotFoundError('We couldn’t find this account.');
   if (!user.detailsCompletedAt) throw new BadRequestError('Please fill in your details first.');
   if (user.status === 'BANNED') throw new ForbiddenError("Your account is blocked, so you can't join a club");
 
   const current = await prisma.clubMembership.findFirst({ where: { userId, status: { in: [...CURRENT] } }, include: { club: { select: { name: true } } } });
-  if (current?.status === 'SUSPENDED') {
+  if (current?.status === 'SUSPENDED' || (!current && user.profile?.noClubSuspendedAt)) {
     throw new ForbiddenError("Your account is suspended, so you can't change club");
   }
   if (current && current.clubId === clubId) throw new ConflictError("You're already in this club");
@@ -268,7 +268,7 @@ export async function joinClub(userId: string, clubId: string, input: JoinInput)
     // No longer independent or waiting for a school. A student's own club takes the place of a followed one.
     await tx.profile.updateMany({
       where: { userId },
-      data: { independentAt: null, schoolSuggestionId: null, ...(student ? { volunteerType: student, companyName: null, interestClubId: null } : {}) },
+      data: { ...NOW_IN_A_CLUB, ...(student ? { volunteerType: student, companyName: null, interestClubId: null } : {}) },
     });
     return membership;
   });

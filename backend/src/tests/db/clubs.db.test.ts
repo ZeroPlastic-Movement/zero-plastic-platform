@@ -218,16 +218,17 @@ describeDb('Districts, chapters and membership (database)', () => {
     await request(app).post(`/clubs/${uni.id}/join`).set(a.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
     await request(app).post(`/clubs/${pending.id}/join`).set(b.auth).send({ faculty: 'Science', studyYear: 2 }).expect(201);
 
-    // Volunteers of one side. Someone without a club is listed with the pending clubs, for the national team.
+    // Volunteers of one side. Someone without a club is in neither, but in a group of their own.
     const people = async (auth: Record<string, string>, qs: string) =>
       (await request(app).get(`/portal/volunteers${qs}`).set(auth).expect(200)).body.items.map((v: { userId: string }) => v.userId).sort();
     const otherDd = await portalUser('dd2@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
     for (const u of [admin, national, dd]) expect(await people(u.auth, '?clubs=active')).toEqual([a.id]);
-    expect(await people(admin.auth, '?clubs=pending')).toEqual([b.id, c.id].sort());
+    expect(await people(admin.auth, '?clubs=pending')).toEqual([b.id]);
+    expect(await people(admin.auth, '?status=NO_CLUB')).toEqual([c.id]);
     expect(await people(dd.auth, '?clubs=pending')).toEqual([b.id]);
     expect(await people(otherDd.auth, '?clubs=active')).toEqual([]);
     expect((await request(app).get('/portal/volunteers/summary?clubs=active').set(admin.auth)).body).toMatchObject({ total: 1, active: 1 });
-    expect((await request(app).get('/portal/volunteers/summary').set(admin.auth)).body).toMatchObject({ total: 3, active: 2 });
+    expect((await request(app).get('/portal/volunteers/summary').set(admin.auth)).body).toMatchObject({ total: 2, active: 2, noClub: 1 });
     expect((await request(app).get('/portal/volunteers?clubs=other').set(admin.auth)).status).toBe(400);
 
     // The two sides on projects, reports, the dashboard and retention.
@@ -520,11 +521,12 @@ describeDb('Districts, chapters and membership (database)', () => {
     it('super admin sees every club, newest registration first, one page at a time', async () => {
       await setup();
       const all = await list(admin.auth);
-      expect(names(all)).toEqual(['clubless', 'gone', 'paused', 'mid', 'old']);
-      expect(all.items.map((i) => i.club?.name ?? null)).toEqual([null, null, 'A', 'B', 'A']);
+      expect(names(all)).toEqual(['paused', 'mid', 'old']);
+      expect(all.items.map((i) => i.club?.name ?? null)).toEqual(['A', 'B', 'A']);
       const second = await list(admin.auth, '?page=2&pageSize=2');
-      expect(names(second)).toEqual(['paused', 'mid']);
-      expect(second.total).toBe(5);
+      expect(names(second)).toEqual(['old']);
+      expect(second.total).toBe(3);
+      // Volunteers without a club are a group of their own.
       expect(names(await list(admin.auth, '?q=MID@'))).toEqual(['mid']);
       expect(names(await list(admin.auth, '?status=NO_CLUB'))).toEqual(['clubless', 'gone']);
       expect(names(await list(admin.auth, '?status=REMOVED'))).toEqual(['gone']);
@@ -537,8 +539,9 @@ describeDb('Districts, chapters and membership (database)', () => {
       await volunteer('unfinished@example.org', { details: false });
       await prisma.clubMembership.create({ data: { clubId: a.id, userId: people.mid, status: 'LEFT' } });
       const all = await list(admin.auth);
-      expect(names(all)).toEqual(['clubless', 'paused', 'mid']);
-      expect(all.items[2].club?.name).toBe(b.name);
+      expect(names(all)).toEqual(['paused', 'mid']);
+      expect(names(await list(admin.auth, '?status=NO_CLUB'))).toEqual(['clubless']);
+      expect(all.items[1].club?.name).toBe(b.name);
     });
 
     it('other roles see only their own clubs', async () => {
@@ -559,7 +562,7 @@ describeDb('Districts, chapters and membership (database)', () => {
       await prisma.bonusPoints.create({ data: { userId: people.old, clubId: a.id, points: 420, reason: 'Design work', status: 'ADDED', createdById: admin.id } });
       const dd = await portalUser('dd@example.org', { roles: [{ scope: 'DISTRICT', scopeId: gampaha.id }] });
       const summary = async (auth: Record<string, string>) => (await request(app).get('/portal/volunteers/summary').set(auth).expect(200)).body;
-      expect(await summary(admin.auth)).toEqual({ total: 5, active: 2, verified: 0, noClub: 2, closeToNextLevel: 1 });
+      expect(await summary(admin.auth)).toEqual({ total: 3, active: 2, verified: 0, noClub: 2, closeToNextLevel: 1 });
       expect(await summary(dd.auth)).toEqual({ total: 1, active: 1, verified: 0, noClub: null, closeToNextLevel: 0 });
     });
   });

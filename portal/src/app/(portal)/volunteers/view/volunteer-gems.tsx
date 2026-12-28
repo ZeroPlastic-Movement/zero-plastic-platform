@@ -20,10 +20,12 @@ import type { VolunteerGems as VolunteerGemsData } from "@/lib/types";
 
 export function VolunteerGems({
   clubId,
-  membershipId,
+  path,
 }: {
-  clubId: string;
-  membershipId: string;
+  /** Null: a Volunteer without a club. */
+  clubId: string | null;
+  /** The Volunteer's address in the API. */
+  path: string;
 }) {
   const [data, setData] = useState<VolunteerGemsData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,14 +35,14 @@ export function VolunteerGems({
 
   const load = useCallback(() => {
     api<VolunteerGemsData>(
-      `/portal/clubs/${clubId}/volunteers/${membershipId}/gems`,
+      `${path}/gems`,
     )
       .then((res) => {
         setData(res);
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [clubId, membershipId]);
+  }, [path]);
 
   useEffect(load, [load]);
 
