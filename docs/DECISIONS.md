@@ -642,10 +642,14 @@ who did what, kept forever.
   Online projects, no-shows, and suspended or cancelled projects don't count; losing one can make a Volunteer unverified again.
 - **Past records** (once, 26 Dec 2026): everyone with 100 marks or more, old app marks included, and at least one check-in
   or check-out was verified, with a comment leaders see in the portal. An old app record linked later follows the same rule.
-- 508 old records have 100 marks or more but no check-in at all (marks added by hand only). They stay unverified for now.
+- 508 old records have 100 marks or more but no check-in at all (marks added by hand only). They stay unverified (founder, 27 Dec 2026).
 - **Certificate and letters**: a verified Volunteer in a university club no longer needs a verified student profile for them.
   A university email or student ID still verifies a student at once. District clubs never needed either, and still don't.
-- To undo the one-time update: clear the three `verified...` columns where `verifiedMethod` is `PAST_MARKS`. Nothing else was changed.
+- **By hand** (founder, 28 Dec 2026): the head office (national team and super admins) can verify one Volunteer after checking them,
+  in a club or not, with a required comment: "Verify Volunteer" on their page in the portal. The page keeps the comment, the
+  date and who did it; the Volunteer gets an alert without the comment. No recount undoes it; the head office can take it back,
+  with a reason. For everyone else the 3 check-ins stay the rule.
+- To undo the one-time update: clear the `verified...` columns where `verifiedMethod` is `PAST_MARKS`. Nothing else was changed.
 - Code: `volunteerVerificationService.ts`, `utils/verified.ts`, columns on `users`. Test: `verifiedVolunteers.db.test.ts`.
 
 ## Sharing a level on social media (founder, 25 Dec 2026)

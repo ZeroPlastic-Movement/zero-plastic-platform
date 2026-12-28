@@ -337,7 +337,7 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     }),
     prisma.user.update({
       where: { id: userId },
-      data: { email: null, phone: null, deletedAt: now, status: 'SUSPENDED', inviteCode: null },
+      data: { email: null, phone: null, deletedAt: now, status: 'SUSPENDED', inviteCode: null, verifiedNote: null },
     }),
   ]);
   logger.info(`Volunteer deleted their own account: ${userId}`);

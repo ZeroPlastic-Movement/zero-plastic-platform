@@ -2,7 +2,7 @@ import { ClubType, Prisma, StudentVerifyStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
 // The verified tick on a Volunteer's profile picture. It always means a real check was made:
-//  - they took part in person (users.verifiedAt, set by volunteerVerificationService); or
+//  - they took part in person, or the head office checked them by hand (users.verifiedAt, set by volunteerVerificationService); or
 //  - their student profile is verified (studentVerificationService) in their current university club.
 // A confirmed sign-in email alone never gives it. This file is the one place that decides who gets the tick.
 

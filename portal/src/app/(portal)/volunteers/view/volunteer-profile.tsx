@@ -26,7 +26,7 @@ import {
   formatDate,
   volunteerName,
 } from "@/components/volunteer-badges";
-import { isDistrictLevel } from "@/lib/access";
+import { isDistrictLevel, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -39,6 +39,7 @@ import type {
 import { ALL_CLUBS, SIDE_CLUBS, clubListHref } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { FeedCard } from "./feed-card";
+import { VerifyByHand } from "./verify-by-hand";
 import { VolunteerGems } from "./volunteer-gems";
 import { VolunteerOldAppTab } from "./volunteer-old-app";
 import { GivePointsDialog } from "./give-points-dialog";
@@ -384,6 +385,14 @@ export function VolunteerProfile() {
                   Activate
                 </ActionButton>
               )}
+              {isNational(user) && v.verification && !v.blacklisted ? (
+                <VerifyByHand
+                  userId={v.userId}
+                  name={name}
+                  verification={v.verification}
+                  onDone={load}
+                />
+              ) : null}
               {districtLevel ? (
                 <ActionButton
                   icon={ArrowRightLeftIcon}

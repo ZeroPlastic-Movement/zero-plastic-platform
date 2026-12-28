@@ -5,6 +5,7 @@ import path from 'path';
 import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
+import { refreshCheckIns, refreshOldRecords } from '../../services/volunteerVerificationService';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
 
@@ -162,5 +163,44 @@ describeDb('Verified Volunteers (database)', () => {
     const s = await volunteer('newstudent', uni.id);
     await prisma.clubMembership.update({ where: { id: s.membershipId }, data: { verifyStatus: 'VERIFIED', verifiedAt: new Date() } });
     expect(await mine(s)).toMatchObject({ verified: true, method: 'STUDENT', note: 'Verified student profile.', checkIns: 0 });
+  });
+
+  it('the head office verifies one Volunteer by hand, with a comment that no recount undoes', async () => {
+    const act = (id: string, action: string, body: object, auth = admin) => request(app).post(`/portal/volunteers/${id}/${action}`).set(auth).send(body);
+    const solo = await prisma.user.create({ data: { email: 'solo@example.org', detailsCompletedAt: new Date(), profile: { create: { name: 'solo', independentAt: new Date() } } } });
+    const soloAuth = { auth: { Authorization: `Bearer ${signAccessToken({ sub: solo.id, roles: [] })}` } };
+    const v = await volunteer('inclub');
+
+    for (const auth of [leader, dd]) await act(solo.id, 'verify', { note: 'Checked' }, auth).expect(403);
+    await act(solo.id, 'verify', {}).expect(400);
+    await act(solo.id, 'verify', { note: 'Known from the partner foundation' }).expect(204);
+    await act(solo.id, 'verify', { note: 'Again' }).expect(409);
+
+    const page = (await request(app).get(`/portal/volunteers/${solo.id}`).set(admin).expect(200)).body;
+    expect(page.verified).toBe(true);
+    expect(page.verification).toMatchObject({ verified: true, method: 'BY_HAND', note: 'Known from the partner foundation', verifiedBy: 'admin', checkIns: 0 });
+    const own = await mine(soloAuth);
+    expect(own).toMatchObject({ verified: true, method: 'BY_HAND', note: null });
+    expect(own.verifiedBy).toBeUndefined();
+    const alerts = await prisma.notification.findMany({ where: { userId: solo.id } });
+    expect(alerts.map((n) => n.title)).toEqual(['You’re a verified Volunteer']);
+    expect(alerts[0].body).not.toContain('foundation');
+
+    // Neither the check-ins nor the old records rule takes it away.
+    await refreshCheckIns([solo.id]);
+    await refreshOldRecords([solo.id]);
+    expect((await mine(soloAuth)).verified).toBe(true);
+
+    // Taken back: unverified again, unless a rule carries it by now.
+    await act(solo.id, 'unverify', { reason: 'Wrong person' }, dd).expect(403);
+    await act(solo.id, 'unverify', { reason: 'Wrong person' }).expect(204);
+    expect(await mine(soloAuth)).toMatchObject({ verified: false, method: null });
+    await act(solo.id, 'unverify', { reason: 'Wrong person' }).expect(409);
+
+    await act(v.id, 'verify', { note: 'Met in person' }).expect(204);
+    for (const t of ['One', 'Two', 'Three']) await came(v.id, (await project(t)).id);
+    await act(v.id, 'unverify', { reason: 'Not needed' }).expect(204);
+    expect(await mine(v)).toMatchObject({ verified: true, method: 'CHECK_INS' });
+    await act(v.id, 'unverify', { reason: 'Not by hand' }).expect(409);
   });
 });

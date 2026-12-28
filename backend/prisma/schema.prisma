@@ -182,6 +182,7 @@ enum OtpPurpose {
 enum VolunteerVerifyMethod {
   PAST_MARKS // 100 marks and a check-in before 26 Dec 2026, old app records included
   CHECK_INS // checked in at 3 in-person projects
+  BY_HAND // the head office checked them, with a comment
 }
 
 enum UserTier {
@@ -267,6 +268,8 @@ model User {
   verifiedMethod      VolunteerVerifyMethod?
   // The comment leaders see: what it is based on.
   verifiedNote        String?
+  // Portal user, for BY_HAND only.
+  verifiedById        String?   @db.Uuid
   // First date in the old app's records, once they are linked. Null: they started in this app (createdAt).
   volunteerSince      DateTime?
   oldAppRecords       OldAppVolunteer[]

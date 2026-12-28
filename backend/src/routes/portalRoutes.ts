@@ -105,6 +105,7 @@ import {
   listClubVolunteersQuerySchema,
   rejectRequestSchema,
   verifyStudentSchema,
+  verifyVolunteerSchema,
   optionalReasonSchema,
   moveVolunteerSchema,
   listReportsQuerySchema,
@@ -282,6 +283,10 @@ router.post('/volunteers/:userId/suspend', authenticatePortal, validateBody(opti
 router.post('/volunteers/:userId/activate', authenticatePortal, independent.activate);
 router.post('/volunteers/:userId/independent', authenticatePortal, independent.makeIndependent);
 router.post('/volunteers/:userId/place', authenticatePortal, validateBody(moveVolunteerSchema), independent.place);
+
+// Any Volunteer, in a club or not: the head office verifies them by hand, with a comment, or takes it back.
+router.post('/volunteers/:userId/verify', authenticatePortal, validateBody(verifyVolunteerSchema), clubs.verifyVolunteer);
+router.post('/volunteers/:userId/unverify', authenticatePortal, validateBody(rejectRequestSchema), clubs.unverifyVolunteer);
 
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);

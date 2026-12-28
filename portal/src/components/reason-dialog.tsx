@@ -19,6 +19,7 @@ export function ReasonDialog({
   title,
   text,
   button,
+  label = "Reason",
   destructive = true,
   onOpenChange,
   onConfirm,
@@ -27,6 +28,7 @@ export function ReasonDialog({
   title: string;
   text: string;
   button: string;
+  label?: string;
   destructive?: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (reason: string) => Promise<void>;
@@ -52,7 +54,7 @@ export function ReasonDialog({
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
-          <Label htmlFor="reason-text">Reason</Label>
+          <Label htmlFor="reason-text">{label}</Label>
           <Textarea
             id="reason-text"
             value={reason}
