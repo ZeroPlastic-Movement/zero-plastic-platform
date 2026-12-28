@@ -356,7 +356,7 @@ export function AllVolunteers({
 
       {without ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric label="Independent Volunteers" value={group?.total} />
+          <Metric label="Without a club" value={group?.total} />
           <Metric
             label="Waiting for a school club"
             value={group?.waitingForSchool}
