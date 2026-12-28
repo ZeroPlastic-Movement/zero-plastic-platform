@@ -12,6 +12,7 @@ import * as awards from '../controllers/awardsController';
 import * as notifications from '../controllers/notificationController';
 import * as dashboards from '../controllers/dashboardController';
 import * as rewards from '../controllers/rewardController';
+import * as independent from '../controllers/independentController';
 import * as messages from '../controllers/messageController';
 import * as meetings from '../controllers/meetingController';
 import { meetingsQuerySchema, excoAttendanceSchema, coordinatorsAttendanceSchema } from '../utils/schemas';
@@ -266,6 +267,21 @@ router.post('/school-suggestions/:suggestionId/dismiss', authenticatePortal, clu
 // Volunteers of every club the caller can see, newest registration first.
 router.get('/volunteers', authenticatePortal, validateQuery(listAllVolunteersQuerySchema), clubs.portalListAllVolunteers);
 router.get('/volunteers/summary', authenticatePortal, validateQuery(allVolunteersSummaryQuerySchema), clubs.portalAllVolunteersSummary);
+
+// Independent Volunteers: everyone without a club, looked after by the head office.
+router.get('/volunteers/without-club/summary', authenticatePortal, independent.summary);
+router.get('/volunteers/without-club/messages', authenticatePortal, independent.messageList);
+router.post('/volunteers/without-club/messages', authenticatePortal, validateBody(clubMessageSchema), independent.messageSend);
+router.get('/volunteers/without-club/messages/audience', authenticatePortal, validateQuery(messageAudienceQuerySchema), independent.messageAudience);
+router.get('/volunteers/:userId', authenticatePortal, independent.get);
+router.get('/volunteers/:userId/points', authenticatePortal, independent.points);
+router.get('/volunteers/:userId/gems', authenticatePortal, independent.gems);
+router.get('/volunteers/:userId/certificate', authenticatePortal, independent.certificate);
+router.put('/volunteers/:userId/feed', authenticatePortal, validateBody(feedVisibilitySchema), independent.setFeed);
+router.post('/volunteers/:userId/suspend', authenticatePortal, validateBody(optionalReasonSchema), independent.suspend);
+router.post('/volunteers/:userId/activate', authenticatePortal, independent.activate);
+router.post('/volunteers/:userId/independent', authenticatePortal, independent.makeIndependent);
+router.post('/volunteers/:userId/place', authenticatePortal, validateBody(moveVolunteerSchema), independent.place);
 
 const member = '/clubs/:clubId/volunteers/:membershipId';
 router.get('/clubs/:clubId/volunteers', authenticatePortal, validateQuery(listClubVolunteersQuerySchema), clubs.portalListVolunteers);

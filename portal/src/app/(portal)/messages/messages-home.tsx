@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { clubIds } from "@/lib/access";
+import { clubIds, isNational } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
 import { useClubSide } from "@/lib/club-side";
 import { useAuth } from "@/lib/auth";
@@ -28,7 +28,7 @@ import { EveryoneMessages } from "./everyone-messages";
 import { OldVolunteers } from "./old-volunteers";
 import { RejectDialog } from "./reject-dialog";
 
-type Tab = "sent" | "approvals" | "everyone" | "old";
+type Tab = "sent" | "independent" | "approvals" | "everyone" | "old";
 
 export function isApprover(user: {
   isSuperAdmin: boolean;
@@ -43,7 +43,10 @@ export function canMessage(user: {
   isSuperAdmin: boolean;
   roles: { scope: string; scopeId: string | null }[];
 }) {
-  return user.isSuperAdmin || user.roles.some((r) => r.scope === "CLUB");
+  return (
+    user.isSuperAdmin ||
+    user.roles.some((r) => r.scope === "CLUB" || r.scope === "NATIONAL")
+  );
 }
 
 function when(iso: string | null) {
@@ -59,7 +62,9 @@ function when(iso: string | null) {
 
 function audienceText(m: ClubMessage) {
   return m.audience === "ALL"
-    ? "All volunteers"
+    ? m.club
+      ? "All volunteers"
+      : "All Independent Volunteers"
     : `Going to ${m.project?.title ?? "a project"}`;
 }
 
@@ -69,23 +74,31 @@ export function MessagesHome() {
   const router = useRouter();
   const params = useSearchParams();
   const [clubs, setClubs] = useState<ClubListItem[] | null>(null);
-  const [page, setPage] = useState<ClubMessagesPage | null>(null);
+  const [loaded, setLoaded] = useState<{
+    path: string;
+    page: ClubMessagesPage;
+  } | null>(null);
   const [approvals, setApprovals] = useState<ClubMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposing] = useState(params.get("new") === "1");
   const [rejecting, setRejecting] = useState<ClubMessage | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const allowed = user ? canMessage(user) : false;
   const approver = user ? isApprover(user) : false;
+  const headOffice = user ? isNational(user) : false;
+  // A national team member without a club of their own only messages Independent Volunteers.
+  const hasClubs = user ? user.isSuperAdmin || clubIds(user).length > 0 : false;
   const tab: Tab =
-    params.get("tab") === "everyone" && user?.isSuperAdmin
-      ? "everyone"
-      : params.get("tab") === "old" && user?.isSuperAdmin
-        ? "old"
-        : params.get("tab") === "approvals" && approver
-        ? "approvals"
-        : "sent";
+    headOffice && (params.get("tab") === "independent" || !hasClubs)
+      ? "independent"
+      : params.get("tab") === "everyone" && user?.isSuperAdmin
+        ? "everyone"
+        : params.get("tab") === "old" && user?.isSuperAdmin
+          ? "old"
+          : params.get("tab") === "approvals" && approver
+            ? "approvals"
+            : "sent";
   const own = user ? clubIds(user) : [];
 
   useEffect(() => {
@@ -110,15 +123,24 @@ export function MessagesHome() {
   const [tick, setTick] = useState(0);
   const reload = () => setTick((t) => t + 1);
 
+  const path =
+    tab === "independent"
+      ? "/portal/volunteers/without-club/messages"
+      : clubId
+        ? `/portal/clubs/${clubId}/messages`
+        : null;
+  // Only the messages of the list that is open now, not of the one before.
+  const page = loaded?.path === path ? loaded?.page : undefined;
+
   useEffect(() => {
-    if (!clubId) return;
-    api<ClubMessagesPage>(`/portal/clubs/${clubId}/messages`)
+    if (!path) return;
+    api<ClubMessagesPage>(path)
       .then((p) => {
-        setPage(p);
+        setLoaded({ path, page: p });
         setError(null);
       })
       .catch((err) => setError(errorMessage(err)));
-  }, [clubId, tick]);
+  }, [path, tick]);
 
   useEffect(() => {
     if (!approver) return;
@@ -163,12 +185,14 @@ export function MessagesHome() {
             ? "Send important news to every Volunteer in the app. Only super admins can see and use this."
             : tab === "old"
               ? "One email to the old app's Volunteers who haven't joined the new app. Only super admins can see and use this."
-              : "Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
+              : tab === "independent"
+                ? "Messages from the head office to Volunteers without a club."
+                : "Send news and updates to your chapter's Volunteers. Push messages reach their phones once the chapter's coordinator or advisor approves them."
         }
         actions={
           tab === "everyone" || tab === "old" ? null : (
             <>
-              {sendable.length > 1 && clubId ? (
+              {tab !== "independent" && sendable.length > 1 && clubId ? (
                 <div className="w-[240px]">
                   <Select
                     value={clubId}
@@ -194,15 +218,22 @@ export function MessagesHome() {
       />
       <FormError message={error} />
 
-      {approver ? (
+      {approver || (headOffice && hasClubs) ? (
         <Tabs value={tab} onValueChange={(v) => setParam("tab", v)}>
           <TabsList>
             <TabsTrigger value="sent">
               {user?.isSuperAdmin ? "Chapters" : "Sent"}
             </TabsTrigger>
-            <TabsTrigger value="approvals">
-              To approve{waitingCount ? ` (${waitingCount})` : ""}
-            </TabsTrigger>
+            {headOffice ? (
+              <TabsTrigger value="independent">
+                Independent Volunteers
+              </TabsTrigger>
+            ) : null}
+            {approver ? (
+              <TabsTrigger value="approvals">
+                To approve{waitingCount ? ` (${waitingCount})` : ""}
+              </TabsTrigger>
+            ) : null}
             {user?.isSuperAdmin ? (
               <>
                 <TabsTrigger value="everyone">All Volunteers</TabsTrigger>
@@ -217,8 +248,8 @@ export function MessagesHome() {
         <EveryoneMessages />
       ) : tab === "old" ? (
         <OldVolunteers />
-      ) : tab === "sent" ? (
-        !clubId && clubs ? (
+      ) : tab === "sent" || tab === "independent" ? (
+        !path && clubs ? (
           <Empty
             title="No chapter yet"
             text="Messages show here once you lead a chapter."
@@ -228,9 +259,11 @@ export function MessagesHome() {
         ) : (
           <>
             <p className="text-body-sm text-muted-foreground">
-              {page.coordinators.length
-                ? `Push messages are approved by ${page.coordinators.join(", ")}.`
-                : "This chapter has no coordinator or advisor yet, so the super admin approves push messages."}
+              {tab === "independent"
+                ? "Sent straight away, without approval. Suspended Volunteers don't get them."
+                : page.coordinators.length
+                  ? `Push messages are approved by ${page.coordinators.join(", ")}.`
+                  : "This chapter has no coordinator or advisor yet, so the super admin approves push messages."}
             </p>
             {page.items.length ? (
               <ul className="space-y-3">
@@ -241,7 +274,11 @@ export function MessagesHome() {
             ) : (
               <Empty
                 title="No messages yet"
-                text="Send your first message to your chapter's Volunteers."
+                text={
+                  tab === "independent"
+                    ? "Send your first message to Independent Volunteers."
+                    : "Send your first message to your chapter's Volunteers."
+                }
               />
             )}
           </>
@@ -283,11 +320,12 @@ export function MessagesHome() {
         />
       )}
 
-      {clubId ? (
+      {path ? (
         <ComposeDialog
+          key={path}
           open={composing}
           onOpenChange={setComposing}
-          clubId={clubId}
+          clubId={tab === "independent" ? null : clubId}
           canApprove={page?.canApprove ?? false}
           onSent={() => {
             reload();
@@ -322,7 +360,7 @@ function MessageCard({
         <div className="min-w-0">
           <p className="text-heading-sm text-contrast">{m.title}</p>
           <p className="mt-1 text-body-sm text-muted-foreground">
-            {showClub ? `${m.club.name} · ` : ""}
+            {showClub && m.club ? `${m.club.name} · ` : ""}
             {audienceText(m)} · by {m.createdBy ?? "a leader"},{" "}
             {when(m.createdAt)}
           </p>

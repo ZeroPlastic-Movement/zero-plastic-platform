@@ -11,15 +11,14 @@ import type { FeedStatus } from "@/lib/types";
 
 /** Hide a Volunteer from the app's Feed, with a reason. The Volunteer can't undo it. */
 export function FeedCard({
-  clubId,
-  membershipId,
+  path,
   name,
   feed,
   canChange,
   onChange,
 }: {
-  clubId: string;
-  membershipId: string;
+  /** The Volunteer's address in the API. */
+  path: string;
   name: string;
   feed: FeedStatus;
   canChange: boolean;
@@ -33,7 +32,7 @@ export function FeedCard({
     setBusy(true);
     try {
       const next = await api<FeedStatus>(
-        `/portal/clubs/${clubId}/volunteers/${membershipId}/feed`,
+        `${path}/feed`,
         { method: "PUT", body },
       );
       onChange(next);
@@ -105,7 +104,7 @@ export function FeedCard({
       <ReasonDialog
         open={asking}
         title={`Hide ${name} from the Feed?`}
-        text="Nobody sees their photo, name or projects in the app's Feed, and they can't turn it back on. Leaders of this chapter can see your reason here."
+        text="Nobody sees their photo, name or projects in the app's Feed, and they can't turn it back on. Your reason shows here, in the portal only."
         button="Hide from the Feed"
         onOpenChange={setAsking}
         onConfirm={(reason) => save({ show: false, reason })}

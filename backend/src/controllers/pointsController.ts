@@ -12,7 +12,7 @@ function asyncHandler(fn: Handler) {
   };
 }
 
-function sendPdf(res: Response, file: { filename: string; pdf: Buffer }) {
+export function sendPdf(res: Response, file: { filename: string; pdf: Buffer }) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
   res.setHeader('Cache-Control', 'private, no-store');

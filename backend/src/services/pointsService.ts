@@ -388,7 +388,11 @@ async function requireVolunteerInClub(access: PortalAccess, clubId: string, memb
 }
 
 export async function portalVolunteerPoints(access: PortalAccess, clubId: string, membershipId: string, now = new Date()) {
-  const userId = await requireVolunteerInClub(access, clubId, membershipId);
+  return pointsForLeaders(await requireVolunteerInClub(access, clubId, membershipId), now);
+}
+
+/** The Points history tab of a Volunteer's page. The caller has checked that this person may see it. */
+export async function pointsForLeaders(userId: string, now = new Date()) {
   const overview = await pointsOverview(userId, now, true);
   // Leaders also see who gave points by hand.
   const items = overview.history.flatMap((m) => m.items).filter((i) => i.kind === 'BONUS');

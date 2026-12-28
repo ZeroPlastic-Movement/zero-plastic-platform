@@ -450,9 +450,13 @@ export function GemsList() {
                   {ACTIVITY_LABELS[r.activity]}
                 </TableCell>
                 <TableCell className="pr-6 text-right">
-                  {r.membershipId ? (
+                  {r.membershipId || noClub ? (
                     <Link
-                      href={`/volunteers/view/?clubId=${clubId}&id=${r.membershipId}&tab=gems`}
+                      href={
+                        r.membershipId
+                          ? `/volunteers/view/?clubId=${clubId}&id=${r.membershipId}&tab=gems`
+                          : `/volunteers/view/?user=${r.userId}&tab=gems`
+                      }
                       className="inline-flex items-center gap-1 text-body-sm-strong text-link hover:underline"
                     >
                       View profile

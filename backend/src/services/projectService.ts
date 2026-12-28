@@ -1,4 +1,4 @@
-import { TAKES_PART_WITHOUT_CLUB, noClubStateOf } from './noClub';
+import { ACTIVE_WITHOUT_CLUB, noClubStateOf } from './noClub';
 import { refreshProjectCheckIns } from './volunteerVerificationService';
 import { CAUSES, SKILLS, cleanTags } from '../utils/discover';
 import { projectPartnerView } from './partnerService';
@@ -332,7 +332,7 @@ async function audienceFor(project: ProjectScope): Promise<string[]> {
   const rows = await prisma.clubMembership.findMany({ where, select: { userId: true } });
   // National projects are also for Volunteers who take part without a club.
   const without = project.isNational
-    ? await prisma.profile.findMany({ where: { ...TAKES_PART_WITHOUT_CLUB, user: { deletedAt: null, status: 'ACTIVE' } }, select: { userId: true } })
+    ? await prisma.profile.findMany({ where: { ...ACTIVE_WITHOUT_CLUB, user: { deletedAt: null, status: 'ACTIVE' } }, select: { userId: true } })
     : [];
   return [...rows, ...without].map((m) => m.userId);
 }
@@ -642,7 +642,7 @@ export async function searchVolunteers(access: PortalAccess, projectId: string, 
     project.clubId
       ? []
       : prisma.user.findMany({
-          where: { ...matching, deletedAt: null, status: 'ACTIVE', profile: { is: { AND: [TAKES_PART_WITHOUT_CLUB] } }, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED'] } } } },
+          where: { ...matching, deletedAt: null, status: 'ACTIVE', profile: { is: ACTIVE_WITHOUT_CLUB }, memberships: { none: { status: { in: ['ACTIVE', 'SUSPENDED'] } } } },
           include,
           orderBy: { createdAt: 'desc' },
           take: 8,

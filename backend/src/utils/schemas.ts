@@ -251,8 +251,8 @@ export const listClubVolunteersQuerySchema: ObjectSchema = Joi.object({
 export const listAllVolunteersQuerySchema: ObjectSchema = Joi.object({
   verified: Joi.boolean(),
   clubs: clubSide,
-  // NO_CLUB: signed up but not in a club (national team only).
-  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB', 'INDEPENDENT'),
+  // From NO_CLUB on: signed up but not in a club (national team only).
+  status: Joi.string().valid('PENDING', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'REMOVED', 'LEFT', 'NO_CLUB', 'INDEPENDENT', 'SCHOOL_REQUESTED', 'STILL_CHOOSING', 'NO_CLUB_SUSPENDED'),
   q: Joi.string().trim().max(100),
   page: Joi.number().integer().min(1).default(1),
   pageSize: Joi.number().integer().min(1).max(100).default(25),

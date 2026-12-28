@@ -7,6 +7,7 @@ import { checkProfileComplete, giveWelcomeBonus } from './gemActivityService';
 import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
+import { NOW_IN_A_CLUB } from './noClub';
 import { logger } from '../utils/logger';
 import { prisma } from '../config/prisma';
 
@@ -332,7 +333,7 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.feedBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } }),
     prisma.profile.updateMany({
       where: { userId },
-      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, independentAt: null, schoolSuggestionId: null },
+      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, ...NOW_IN_A_CLUB },
     }),
     prisma.user.update({
       where: { id: userId },

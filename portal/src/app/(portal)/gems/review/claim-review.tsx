@@ -186,7 +186,9 @@ export function ClaimReview() {
 
   const profileHref = c.volunteer.membershipId
     ? `/volunteers/view/?clubId=${c.clubId}&id=${c.volunteer.membershipId}&tab=gems`
-    : null;
+    : c.clubId
+      ? null
+      : `/volunteers/view/?user=${c.volunteer.userId}&tab=gems`;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-6">

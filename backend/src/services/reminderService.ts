@@ -172,6 +172,10 @@ export function startReminderJob(everyMs = 5 * 60 * 1000) {
     import('./excellence/reminderService')
       .then((m) => m.runExcellenceReminders())
       .catch(fail);
+    // Signed up a day ago and still no club: they take part as an independent Volunteer.
+    import('./independentService')
+      .then((m) => m.settleWithoutClub())
+      .catch(fail);
     // The email to old Volunteers, only while the super admin has it switched on.
     import('./oldAppInviteService')
       .then((m) => m.sendInvites())

@@ -1,4 +1,4 @@
-import { noClubStateOf } from './noClub';
+import { ACTIVE_WITHOUT_CLUB } from './noClub';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
@@ -51,7 +51,7 @@ export async function addRole(access: PortalAccess, projectId: string, input: { 
   const member = await prisma.clubMembership.findFirst({
     where: { ...(project.clubId ? { clubId: project.clubId } : {}), userId: input.userId, status: 'ACTIVE' },
   });
-  if (!member && (project.clubId || !(await noClubStateOf(input.userId)))) {
+  if (!member && (project.clubId || !(await prisma.profile.count({ where: { userId: input.userId, ...ACTIVE_WITHOUT_CLUB } })))) {
     throw new BadRequestError(project.clubId ? 'Committee members must be active Volunteers of this chapter' : 'Committee members must be active Volunteers');
   }
   const count = await prisma.projectRole.count({ where: { projectId } });

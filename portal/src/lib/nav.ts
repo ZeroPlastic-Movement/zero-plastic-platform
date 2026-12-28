@@ -62,7 +62,7 @@ const district = canManageChapters;
 const notPublisherOnly = (u: PortalUser) => !isPublisherOnly(u);
 const admin = (u: PortalUser) => u.isSuperAdmin;
 const messengers = (u: PortalUser) =>
-  u.isSuperAdmin || u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator);
+  isNational(u) || u.roles.some((r) => r.scope === "CLUB" || r.isCoordinator);
 
 export const NAV: NavSection[] = [
   {

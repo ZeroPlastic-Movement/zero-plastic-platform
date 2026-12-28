@@ -307,6 +307,10 @@ model Profile {
   interestClubId     String?        @db.Uuid
   // Independent Volunteer: chose to take part without a club. Cleared when they join one.
   independentAt      DateTime?
+  // Suspended by the head office while without a club. In a club it is the membership's status.
+  noClubSuspendedAt  DateTime?
+  noClubSuspendReason String?
+  noClubSuspendedById String?   @db.Uuid
   // School student whose school has no club yet: the name they typed, waiting in the portal. Like an
   // independent Volunteer they can take part meanwhile. Cleared once they are in a club.
   schoolSuggestionId String?        @db.Uuid
@@ -1499,7 +1503,9 @@ enum MessageStatus {
 // push once a coordinator approves it. No clubId: a super admin's message to every Volunteer.
 model ClubMessage {
   id           String          @id @default(uuid()) @db.Uuid
+  // Null: from the head office, to everyone or (withoutClub) to Volunteers who take part without a club.
   clubId       String?         @db.Uuid
+  withoutClub  Boolean         @default(false)
   audience     MessageAudience
   projectId    String?         @db.Uuid
   title        String
