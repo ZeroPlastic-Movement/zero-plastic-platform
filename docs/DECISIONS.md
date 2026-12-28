@@ -88,6 +88,9 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
 - **University Presidents appoint too** (founder, 26 Dec 2026): in their own university club only. They can remove an
   active position they appointed themselves; suspending, renaming and other people's appointments stay with the
   Coordinator and above. The Appoint window lists the usual titles plus **Other** for a typed title, for Exco and board.
+- **Removing a position deletes it** (founder, 28 Dec 2026): it leaves the Exco and board page and the Volunteer's
+  profile for good, and can be appointed again. The audit log keeps who removed it, which position and why. Positions
+  that end because the Volunteer changes club or is blacklisted leave the page too, but stay in their history as "Ended".
 - **Title card** (founder, 27 Dec 2026, "design 3"): a Volunteer's Exco and board titles show on a dark card near the top of
   their own profile in the app, the profile people they've met see, and the profile they share. It holds the titles of the
   running term that aren't suspended, Exco before board. Past titles stay in the Positions list; next term's titles move to

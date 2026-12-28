@@ -13,7 +13,10 @@ import { notifyVolunteers } from './notificationService';
 //   coordinator or above; a position gives no portal access.
 // - A university club's President also appoints, in that club only (26 Dec 2026), and can remove
 //   an active position they appointed themselves. Everything else stays with the coordinator.
-// - A position can be suspended or removed mid-term. Past terms stay as history, and the
+// - A position can be suspended or removed mid-term. Removing deletes it for good (28 Dec 2026): it's
+//   gone from the page and the profile, and only the audit log keeps it. The REMOVED status is for
+//   positions that ended because the Volunteer changed club or was blacklisted: they stay in the
+//   Volunteer's history, not on the chapter's page. Past terms stay as history, and the
 //   Volunteer's app shows their current and past positions.
 
 /** The current term: the calendar year in Sri Lanka. */
@@ -65,7 +68,7 @@ export async function listPositions(access: PortalAccess, clubId: string, term?:
   const wanted = term ?? now;
   const [items, terms] = await Promise.all([
     prisma.clubPosition.findMany({
-      where: { clubId, term: wanted },
+      where: { clubId, term: wanted, status: { not: 'REMOVED' } },
       include: withUser,
       orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
     }),
@@ -82,7 +85,7 @@ export async function listPositions(access: PortalAccess, clubId: string, term?:
     /** Coordinator and above: appoint, suspend, reinstate and remove anyone. */
     canManage,
     canAppoint: canManage || president,
-    items: items.map((p) => ({ ...view(p), canRemove: p.status !== 'REMOVED' && (canManage || (president && isOwnActive(access, p))) })),
+    items: items.map((p) => ({ ...view(p), canRemove: canManage || (president && isOwnActive(access, p)) })),
   };
 }
 
@@ -156,7 +159,7 @@ export async function updatePosition(
   return view(updated);
 }
 
-/** Suspend, reinstate or remove an official. A removed position can't come back. */
+/** Suspend, reinstate or remove an official. Removing deletes the position; the audit log keeps who, what and why. */
 export async function setPositionStatus(access: PortalAccess, positionId: string, status: PositionStatus, reason?: string) {
   const position = await prisma.clubPosition.findUnique({ where: { id: positionId } });
   if (!position) throw new NotFoundError('Position not found.');
@@ -169,23 +172,27 @@ export async function setPositionStatus(access: PortalAccess, positionId: string
   }
   if (position.status === 'REMOVED') throw new ConflictError('This position was already removed.');
   if (position.status === status) throw new ConflictError('Nothing to change.');
-  const updated = await prisma.clubPosition.update({
-    where: { id: positionId },
-    data: {
-      status,
-      reason: status === 'ACTIVE' ? null : (reason ?? null),
-      endedAt: status === 'REMOVED' ? new Date() : null,
-      updatedById: access.portalUserId,
-    },
-    include: withUser,
-  });
+  let result: ReturnType<typeof view>;
+  if (status === 'REMOVED') {
+    const row = await prisma.clubPosition.findUnique({ where: { id: positionId }, include: withUser });
+    const { count } = await prisma.clubPosition.deleteMany({ where: { id: positionId } });
+    if (!row || !count) throw new NotFoundError('Position not found.');
+    result = { ...view(row), status, reason: reason ?? null, endedAt: new Date() };
+  } else {
+    const updated = await prisma.clubPosition.update({
+      where: { id: positionId },
+      data: { status, reason: status === 'ACTIVE' ? null : (reason ?? null), endedAt: null, updatedById: access.portalUserId },
+      include: withUser,
+    });
+    result = view(updated);
+  }
   const verb = status === 'ACTIVE' ? 'reinstated as' : status === 'SUSPENDED' ? 'suspended as' : 'no longer';
   await notifyVolunteers([position.userId], 'POSITION_UPDATE', {
     title: `You're ${verb} ${position.title}`,
     body: `${club.name}, ${position.term} term.${reason && status !== 'ACTIVE' ? ` Reason: ${reason}` : ''}`,
     link: 'profile',
   });
-  return view(updated);
+  return result;
 }
 
 /** The titles on a Volunteer's title card: held now, not suspended, Exco before board. */

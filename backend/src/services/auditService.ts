@@ -181,7 +181,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'PUT /portal/meetings/exco/:date/clubs/:clubId': 'Recorded Exco meeting attendance',
   'PUT /portal/meetings/coordinators/:date': 'Recorded Coordinators meeting attendance',
   'PATCH /portal/positions/:positionId': 'Changed an Exco or board position',
-  'POST /portal/positions/:positionId/status': 'Suspended or removed an Exco or board position',
+  'POST /portal/positions/:positionId/status': 'Suspended, reinstated or removed an Exco or board position',
   // Gems, letters, awards
   'POST /portal/gem-claims/:claimId/approve': 'Approved a gem claim',
   'POST /portal/gem-claims/:claimId/reject': 'Rejected a gem claim',
