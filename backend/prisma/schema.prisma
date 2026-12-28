@@ -2827,6 +2827,31 @@ model OldAppRequest {
   @@map("old_app_requests")
 }
 
+// The one email to each old Volunteer about the new app (see oldAppInviteService.ts). The row is made
+// before the email goes out, and an address can have only one, so nobody is ever emailed twice.
+model OldAppInvite {
+  // Also the message id at the email service, so its delivery reports find the row.
+  id             String    @id @db.Uuid
+  email          String    @unique
+  oldVolunteerId Int?
+  // SENDING, SENT, DELIVERED, BOUNCED, SPAM or FAILED.
+  status         String
+  problem        String?
+  sentAt         DateTime
+  reportedAt     DateTime?
+
+  @@index([sentAt])
+  @@map("old_app_invites")
+}
+
+// Addresses that asked for no more emails like that. Kept when the rest is deleted, or we couldn't respect it.
+model EmailOptOut {
+  email     String   @id
+  createdAt DateTime @default(now())
+
+  @@map("email_opt_outs")
+}
+
 // ============ Volunteer Feed (founder, 25 Dec 2026) ============
 
 enum FeedThanksKind {

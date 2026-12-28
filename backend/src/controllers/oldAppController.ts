@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import * as oldApp from '../services/oldAppService';
+import * as oldInvites from '../services/oldAppInviteService';
 import { loadPortalAccess } from '../services/portalAccess';
 import type { OldAppDump } from '../services/oldAppImport';
 import { oldAppDumpSchema } from '../utils/schemas';
@@ -37,6 +38,18 @@ export const importDump = asyncHandler(async (req, res) => {
 
 export const setLive = asyncHandler(async (req, res) => {
   res.json(await oldApp.setLive(req.body.live, req.portalUser!.sub));
+});
+
+export const invites = asyncHandler(async (_req, res) => {
+  res.json(await oldInvites.invitesPage());
+});
+
+export const setInvites = asyncHandler(async (req, res) => {
+  res.json(await oldInvites.setInvites(req.body.on, req.portalUser!.sub));
+});
+
+export const testInvite = asyncHandler(async (req, res) => {
+  res.json(await oldInvites.sendTestInvite(req.portalUser!.sub));
 });
 
 export const overview = asyncHandler(async (req, res) => {

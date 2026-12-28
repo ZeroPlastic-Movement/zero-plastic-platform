@@ -1115,6 +1115,26 @@ export interface ClubMessage {
 }
 
 /** A super admin's message to every Volunteer. The phone fields are null until the alerts are out. */
+/** The email to old Volunteers about the new app (super admin). */
+export interface OldAppInvites {
+  ready: boolean;
+  from: string | null;
+  on: boolean;
+  pausedBecause: string | null;
+  testedAt: string | null;
+  usable: number;
+  joined: number;
+  waiting: number;
+  optedOut: number;
+  sent: number;
+  delivered: number;
+  problems: number;
+  today: { sent: number; limit: number };
+  /** Where Azure reports deliveries. A secret. */
+  reportsUrl: string | null;
+  email: { subject: string; html: string };
+}
+
 export interface MovementMessage {
   id: string;
   title: string;

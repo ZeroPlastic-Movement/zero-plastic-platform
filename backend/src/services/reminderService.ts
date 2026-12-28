@@ -172,6 +172,10 @@ export function startReminderJob(everyMs = 5 * 60 * 1000) {
     import('./excellence/reminderService')
       .then((m) => m.runExcellenceReminders())
       .catch(fail);
+    // The email to old Volunteers, only while the super admin has it switched on.
+    import('./oldAppInviteService')
+      .then((m) => m.sendInvites())
+      .catch(fail);
     // Early each month: District Directors pick last month's Volunteer of the month.
     import('./monthService')
       .then(async (m) => {

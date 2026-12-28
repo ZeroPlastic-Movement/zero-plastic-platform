@@ -741,6 +741,7 @@ export const oldAppDumpSchema: ObjectSchema = Joi.object({
   ),
 });
 export const oldAppLiveSchema: ObjectSchema = Joi.object({ live: Joi.boolean().required() });
+export const oldAppInvitesSchema: ObjectSchema = Joi.object({ on: Joi.boolean().required() });
 export const oldAppSearchSchema: ObjectSchema = Joi.object({ q: Joi.string().trim().min(3).max(100).required() });
 export const oldAppLinkSchema: ObjectSchema = Joi.object({ oldId: oldId.required() });
 export const oldAppUnlinkSchema: ObjectSchema = Joi.object({ oldId: oldId.required(), reason: Joi.string().trim().min(3).max(300).required() });

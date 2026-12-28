@@ -28,6 +28,7 @@ In production the app refuses to start if any required one is missing.
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | bucket API keys |
 | `STORAGE_PUBLIC_URL` | `https://media.<your-domain>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | any SMTP service, for sign-in codes and portal password links |
+| `ACS_CONNECTION_STRING`, `ACS_EMAIL_FROM`, `ACS_EMAIL_REPLY_TO` | optional: Azure Communication Services Email, only for the email to old Volunteers; empty = that email is off |
 | `REVIEW_ACCOUNT_EMAIL`, `REVIEW_ACCOUNT_CODE` | optional: one ordinary Volunteer account that app store reviewers open with a fixed 6-digit code (no email is sent); empty = off. Never a real person's email |
 | `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | OAuth client ids of the mobile app (comma-separated) |
 | `PORTAL_URL` | web portal address, used in "set your password" links |
