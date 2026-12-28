@@ -143,7 +143,7 @@ export function OldVolunteers() {
         ))}
       </div>
 
-      {data.problems ? (
+      {data.problems && data.why ? (
         <p className="text-body-sm text-muted-foreground">
           Why {data.problems === 1 ? "it" : "they"} didn&apos;t arrive:{" "}
           {[
