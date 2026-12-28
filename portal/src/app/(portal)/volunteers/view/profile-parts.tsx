@@ -20,7 +20,8 @@ export function verificationText(x: Verification): string {
   if (!x.verified)
     return `Not yet. Checked in at ${x.checkIns} of ${x.checkInsNeeded} projects.`;
   const when = x.verifiedAt ? ` since ${formatDate(x.verifiedAt)}` : "";
-  return `Yes${when}.${x.note ? ` Comment: ${x.note}` : ""}`;
+  const by = x.verifiedBy ? `, by ${x.verifiedBy}` : "";
+  return `Yes${when}${by}.${x.note ? ` Comment: ${x.note}` : ""}`;
 }
 
 export function Row({

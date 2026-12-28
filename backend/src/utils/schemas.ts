@@ -1017,6 +1017,11 @@ export const verifyStudentSchema: ObjectSchema = Joi.object({
   studentId: studentIdField,
 });
 
+// The head office verifies one Volunteer by hand: the comment says what they checked.
+export const verifyVolunteerSchema: ObjectSchema = Joi.object({
+  note: Joi.string().trim().min(3).max(500).required(),
+});
+
 // ---------- Volunteer Feed ----------
 
 export const feedQuerySchema: ObjectSchema = Joi.object({

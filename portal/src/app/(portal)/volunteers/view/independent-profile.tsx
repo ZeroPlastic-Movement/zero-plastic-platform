@@ -46,6 +46,7 @@ import {
   sentence,
   verificationText,
 } from "./profile-parts";
+import { VerifyByHand } from "./verify-by-hand";
 import { VolunteerGems } from "./volunteer-gems";
 import { VolunteerOldAppTab } from "./volunteer-old-app";
 import { PointsHistory, PointsSide } from "./volunteer-points";
@@ -340,6 +341,12 @@ export function IndependentProfile({ userId }: { userId: string }) {
                     Make independent
                   </ActionButton>
                 ) : null}
+                <VerifyByHand
+                  userId={userId}
+                  name={name}
+                  verification={v.verification}
+                  onDone={load}
+                />
                 <ActionButton icon={UsersIcon} onClick={() => setOpen("place")}>
                   Place in a club
                 </ActionButton>

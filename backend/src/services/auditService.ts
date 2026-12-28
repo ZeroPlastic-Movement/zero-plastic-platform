@@ -121,6 +121,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/volunteers/:userId/independent': 'Made a Volunteer independent',
   'POST /portal/volunteers/:userId/place': 'Placed an Independent Volunteer in a club',
   'POST /portal/volunteers/without-club/messages': 'Sent a message to Independent Volunteers',
+  'POST /portal/volunteers/:userId/verify': 'Verified a Volunteer by hand',
+  'POST /portal/volunteers/:userId/unverify': 'Took back a verification by hand',
   'POST /portal/volunteers/:userId/blacklist': 'Blacklisted a Volunteer',
   'POST /portal/volunteers/:userId/unblacklist': 'Lifted a blacklist',
   'POST /users/:userId/suspend': 'Suspended a Volunteer account',

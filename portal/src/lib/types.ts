@@ -122,9 +122,11 @@ export type VolunteerType =
 /** Verified Volunteer or not, the comment, and how many check-ins they have. */
 export interface Verification {
   verified: boolean;
-  method: "PAST_MARKS" | "CHECK_INS" | "STUDENT" | null;
+  method: "PAST_MARKS" | "CHECK_INS" | "BY_HAND" | "STUDENT" | null;
   verifiedAt: string | null;
   note: string | null;
+  /** Who verified them by hand. */
+  verifiedBy: string | null;
   checkIns: number;
   checkInsNeeded: number;
 }

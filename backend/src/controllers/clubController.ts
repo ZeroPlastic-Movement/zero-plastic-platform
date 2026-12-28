@@ -6,6 +6,7 @@ import * as clubAdmin from '../services/clubAdminService';
 import { loadPortalAccess } from '../services/portalAccess';
 import * as schools from '../services/schoolService';
 import * as studentVerify from '../services/studentVerificationService';
+import * as volunteerVerify from '../services/volunteerVerificationService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
 
@@ -177,6 +178,17 @@ export const move = membershipAction((a, c, id, b) => clubAdmin.moveVolunteer(a,
 export const verifyStudent = membershipAction((a, c, id, b) => studentVerify.verifyStudent(a, c, id, b.note, b.studentId));
 export const rejectStudentId = membershipAction((a, c, id, b) => studentVerify.rejectStudentId(a, c, id, b.reason));
 export const unverifyStudent = membershipAction((a, c, id, b) => studentVerify.unverifyStudent(a, c, id, b.reason));
+
+// Any Volunteer, verified by hand by the head office.
+export const verifyVolunteer = asyncHandler(async (req, res) => {
+  await volunteerVerify.verifyByHand(await loadPortalAccess(req.portalUser!.sub), req.params.userId, req.body.note);
+  res.status(204).end();
+});
+
+export const unverifyVolunteer = asyncHandler(async (req, res) => {
+  await volunteerVerify.unverifyByHand(await loadPortalAccess(req.portalUser!.sub), req.params.userId, req.body.reason);
+  res.status(204).end();
+});
 
 // ---------- Volunteer app: verify my student profile ----------
 
