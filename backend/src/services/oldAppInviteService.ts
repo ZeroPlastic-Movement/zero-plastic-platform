@@ -244,6 +244,8 @@ export async function invitesPage(now = new Date()) {
     sent: count('SENDING', 'SENT', 'DELIVERED', ...PROBLEMS),
     delivered: count('DELIVERED'),
     problems: count(...PROBLEMS),
+    // Why: an address that no longer exists is normal for an old list, spam is a reason to stop.
+    why: { noAddress: count('BOUNCED'), spam: count('SPAM'), other: count('FAILED') },
     today: { sent: r.sentToday, limit: r.dayLimit },
     reportsUrl: bulkEmailReady() ? `${env.publicApiUrl}/public/email-events?key=${reportKey()}` : null,
     email: { subject: mail.subject, html: mail.html },
