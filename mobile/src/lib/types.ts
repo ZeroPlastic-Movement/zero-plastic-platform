@@ -12,7 +12,8 @@ export type Me = {
   verified?: boolean;
   profile: {
     name: string | null;
-    nameLocked: boolean;
+    /** Printed on the certificate instead of `name`. Null: the certificate prints `name`. */
+    certificateName: string | null;
     birthday: string | null;
     imageUrl: string | null;
     volunteerType: VolunteerType | null;
@@ -196,7 +197,7 @@ export type Points = {
   nextLevel: (Level & { pointsToGo: number }) | null;
   progressPercent: number;
   levels: Level[];
-  certificate: { points: number; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean; needsStudentVerification?: boolean };
+  certificate: { points: number; /** The name printed on it. */ name: string | null; unlocked: boolean; number: string | null; issuedAt: string | null; showPopup: boolean; withdrawn?: boolean; needsStudentVerification?: boolean };
   suspendedPoints?: number;
   /** First record in the old app when there is one, else the sign-up here. */
   volunteerSince?: string;

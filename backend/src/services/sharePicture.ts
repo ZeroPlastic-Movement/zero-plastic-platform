@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { Resvg } from '@resvg/resvg-js';
-import fontkit, { Font } from 'fontkit';
 import sharp from 'sharp';
+import { layoutName, TextStyle as Style } from '../utils/nameLetters';
 
 // Draws the picture a Volunteer shares on social media: their photo inside the "0" of the ZeroPlastic
 // logo, with their level in large type and one colour per level ("Zero frame", chosen 25 Dec 2026).
@@ -12,16 +12,6 @@ export const PICTURE_W = 1080;
 export const PICTURE_H = 1350; // 4:5, the tallest shape most social media apps show in full on a phone
 
 const DIR = path.join(__dirname, '..', '..', 'assets', 'share');
-
-const fontFile = (f: string) => fontkit.openSync(path.join(DIR, f));
-let loaded: { medium: Font; bold: Font; sinhala: Font; tamil: Font } | null = null;
-const fonts = () =>
-  (loaded ??= {
-    medium: fontFile('Inter_500Medium.ttf'),
-    bold: fontFile('Inter_700Bold.ttf'),
-    sinhala: fontFile('NotoSansSinhala_700Bold.ttf'),
-    tamil: fontFile('NotoSansTamil_700Bold.ttf'),
-  });
 
 const NAVY = '#082E45';
 const LIME = '#8BBA35';
@@ -66,38 +56,10 @@ export interface PictureInput {
   askPhoto?: boolean;
 }
 
-interface Style {
-  size: number;
-  weight: 500 | 700;
-  /** Letter spacing in em. */
-  spacing?: number;
-}
-
-/**
- * Lays text out as outlines. The SVG renderer's own text support breaks Sinhala and Tamil letters,
- * and outlines look the same on every server. Characters no font has (emoji) are left out.
- */
+/** Text as SVG outlines: the SVG renderer's own text support breaks Sinhala and Tamil letters. */
 function outline(s: string, st: Style): { width: number; paths: string } {
-  let x = 0;
-  let paths = '';
-  // One run per script: a name can be in Sinhala and English.
-  for (const run of s.match(/[\u0D80-\u0DFF\u200C\u200D]+|[\u0B80-\u0BFF]+|[^\u0D80-\u0DFF\u0B80-\u0BFF\u200C\u200D]+/g) ?? []) {
-    const sinhala = /[\u0D80-\u0DFF]/.test(run);
-    const tamil = /[\u0B80-\u0BFF]/.test(run);
-    const font = sinhala ? fonts().sinhala : tamil ? fonts().tamil : st.weight === 700 ? fonts().bold : fonts().medium;
-    // Letter spacing would pull joined Sinhala and Tamil letters apart.
-    const spacing = sinhala || tamil ? 0 : (st.spacing ?? 0) * st.size;
-    const k = st.size / font.unitsPerEm;
-    const { glyphs, positions } = font.layout(run);
-    glyphs.forEach((g, i) => {
-      if (g.id === 0) return;
-      const p = positions[i];
-      const d = g.path.toSVG();
-      if (d) paths += `<path transform="translate(${(x + p.xOffset * k).toFixed(2)} ${(-p.yOffset * k).toFixed(2)}) scale(${k} ${-k})" d="${d}"/>`;
-      x += p.xAdvance * k + spacing;
-    });
-  }
-  return { width: x, paths };
+  const { width, letters } = layoutName(s, st);
+  return { width, paths: letters.map((l) => `<path transform="translate(${l.x.toFixed(2)} ${l.y.toFixed(2)}) scale(${l.scale} ${-l.scale})" d="${l.path}"/>`).join('') };
 }
 
 function textTag(s: string, x: number, y: number, st: Style, fill: string) {

@@ -21,7 +21,8 @@ export interface UserProfileDto {
   verified: boolean;
   profile: {
     name: string | null;
-    nameLocked: boolean;
+    /** Printed on the certificate instead of `name`, when they chose another one. */
+    certificateName: string | null;
     birthday: Date | null;
     bio: string | null;
     imageUrl: string | null;
@@ -90,7 +91,7 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
     profile: user.profile
       ? {
           name: user.profile.name,
-          nameLocked: Boolean(user.profile.nameLockedAt),
+          certificateName: user.profile.certificateName ?? null,
           birthday: user.profile.birthday,
           bio: user.profile.bio,
           imageUrl: user.profile.imageUrl,
@@ -134,6 +135,7 @@ export async function updateProfile(
   userId: string,
   input: {
     name?: string;
+    certificateName?: string | null;
     bio?: string;
     imageUrl?: string;
     phone?: string;
@@ -152,10 +154,12 @@ export async function updateProfile(
 
   // Email changes need a verification step (not built yet): an unverified email could
   // otherwise be linked to someone else's Google/Apple sign-in.
-  const { phone: rawPhone, phoneCountry, skills, interests, ...rest } = input;
+  const { phone: rawPhone, phoneCountry, skills, interests, certificateName, ...rest } = input;
   const phone = rawPhone ? normalizePhone(rawPhone, phoneCountry) : undefined;
   const profileFields = {
     ...rest,
+    // Emptied: the certificate prints the profile name again.
+    ...(certificateName !== undefined ? { certificateName: certificateName || null } : {}),
     ...(skills ? { skills: cleanTags(skills, SKILLS) } : {}),
     ...(interests ? { interests: cleanTags(interests, CAUSES) } : {}),
     // Company is only kept for corporate Volunteers.
@@ -165,9 +169,6 @@ export async function updateProfile(
   };
   if (rest.volunteerType === 'CORPORATE' && !rest.companyName && !existing.profile?.companyName) {
     throw new BadRequestError('Enter your company name.');
-  }
-  if (profileFields.name !== undefined && existing.profile?.nameLockedAt && profileFields.name !== existing.profile.name) {
-    throw new BadRequestError('Your name can\'t be changed because it prints on your certificate.');
   }
   // Saving the profile again with the same university is always fine, even if it was hidden since.
   if (rest.interestClubId && (rest.interestClubId !== existing.profile?.interestClubId || rest.volunteerType)) {
@@ -353,7 +354,7 @@ export async function deleteOwnAccount(userId: string, now = new Date()): Promis
     prisma.feedBlock.deleteMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] } }),
     prisma.profile.updateMany({
       where: { userId },
-      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, ...NOW_IN_A_CLUB },
+      data: { name: 'Deleted Volunteer', certificateName: null, imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, ...NOW_IN_A_CLUB },
     }),
     prisma.user.update({
       where: { id: userId },

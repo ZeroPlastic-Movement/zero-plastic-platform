@@ -311,7 +311,7 @@ describeDb('Volunteer sign-in (database)', () => {
       expect((await request(app).post('/auth/refresh').send({ refreshToken: 'garbage' })).status).toBe(401);
     });
 
-    it('completes "Your details" once, then locks the name', async () => {
+    it('completes "Your details" once; the name can still be changed in the profile', async () => {
       const { tokens } = await signIn();
       const auth = { Authorization: `Bearer ${tokens.accessToken}` };
 
@@ -332,7 +332,7 @@ describeDb('Volunteer sign-in (database)', () => {
         .send({ name: 'Dilini Fernando', phone: '+94771234567', birthday: '1999-03-15' });
       expect(done.status).toBe(200);
       expect(done.body.detailsCompleted).toBe(true);
-      expect(done.body.profile.nameLocked).toBe(true);
+      expect(done.body.profile.certificateName).toBeNull();
 
       // Going back during sign-up: everything can still be corrected, with the same invite code.
       const friend = await prisma.user.create({ data: { email: 'friend@example.org', inviteCode: 'FRIEND1', detailsCompletedAt: new Date() } });
@@ -342,7 +342,7 @@ describeDb('Volunteer sign-in (database)', () => {
           .set(auth)
           .send({ name, phone: '71 234 5678', birthday: '1999-03-16', inviteCode: 'friend1' });
         expect(again.status).toBe(200);
-        expect(again.body).toMatchObject({ phone: '+94712345678', profile: { name, birthday: '1999-03-16T00:00:00.000Z', nameLocked: true } });
+        expect(again.body).toMatchObject({ phone: '+94712345678', profile: { name, birthday: '1999-03-16T00:00:00.000Z' } });
       }
       const saved = await prisma.user.findUniqueOrThrow({ where: { id: done.body.id } });
       expect(saved.invitedById).toBe(friend.id);
@@ -359,7 +359,8 @@ describeDb('Volunteer sign-in (database)', () => {
       expect(twice.status).toBe(409);
 
       const rename = await request(app).patch('/users/me').set(auth).send({ name: 'Someone Else' });
-      expect(rename.status).toBe(400);
+      expect(rename.status).toBe(200);
+      expect(rename.body.profile.name).toBe('Someone Else');
 
       const photo = await request(app).patch('/users/me').set(auth).send({ imageUrl: 'https://media.example.org/p.jpg' });
       expect(photo.status).toBe(200);
