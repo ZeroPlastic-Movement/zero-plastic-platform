@@ -730,6 +730,8 @@ export interface PointsOverview {
   levels: (PointsLevel & { reached: boolean })[];
   certificate: {
     points: number;
+    /** The name printed on it: the Volunteer can choose another one than their profile name. */
+    name?: string | null;
     unlocked: boolean;
     number: string | null;
     issuedAt: string | null;

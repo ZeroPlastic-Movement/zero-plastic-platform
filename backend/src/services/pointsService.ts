@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError } from '../utils/errors';
 import { studentVerificationNeeded } from './studentVerificationService';
 import { organiserName } from './projectAccess';
 import { myOldApp, oldAppItems } from './oldAppService';
+import { layoutName } from '../utils/nameLetters';
 
 // Points, levels and the 500-point certificate (plan build step 5, design journey 6).
 // Added points come from PointsEntry rows (written when a report is approved).
@@ -269,7 +270,7 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
     }));
 
   const [user, mine] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, volunteerSince: true, volunteerNumber: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, volunteerSince: true, volunteerNumber: true, profile: { select: { name: true, certificateName: true } } } }),
     myOldApp(userId),
   ]);
 
@@ -301,6 +302,7 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
     levels: LEVELS.map((l) => ({ ...l, reached: points >= l.min })),
     certificate: {
       points: CERTIFICATE_POINTS,
+      name: nameOnCertificate(user.profile),
       unlocked: !!cert,
       number: cert ? certificateNumber(cert.number, cert.issuedAt) : null,
       issuedAt: cert?.issuedAt ?? null,
@@ -339,7 +341,10 @@ export function hoursText(minutes: number) {
   return m ? `${hours} ${m} minutes` : hours;
 }
 
-/** Draws the certificate. Uses the volunteer's locked name; hours are their added hours today. */
+/** The name on the certificate: the one they chose for it, else their profile name. */
+const nameOnCertificate = (p: { name: string | null; certificateName: string | null } | null) => p?.certificateName?.trim() || p?.name?.trim() || null;
+
+/** Draws the certificate. Hours are their added hours today. */
 export async function certificatePdf(userId: string): Promise<{ filename: string; pdf: Buffer }> {
   const overview = await pointsOverview(userId); // issues it if the volunteer just crossed 500
   const cert = await prisma.certificate.findUnique({ where: { userId }, include: { user: { include: { profile: true } } } });
@@ -347,7 +352,7 @@ export async function certificatePdf(userId: string): Promise<{ filename: string
   if (overview.certificate.withdrawn) {
     throw new ConflictError('The certificate is withdrawn because the points dropped under 500. It comes back at 500 points.');
   }
-  const name = cert.user.profile?.name?.trim();
+  const name = nameOnCertificate(cert.user.profile);
   if (!name) throw new ConflictError('Add your name to your profile first. It prints on the certificate.');
   const [totals, membership] = await Promise.all([
     addedTotals([userId]),
@@ -370,7 +375,22 @@ export async function certificatePdf(userId: string): Promise<{ filename: string
   const line = (text: string, topPx: number, size: number, font = 'Helvetica-Bold', x0Px = 150, x1Px = 754) =>
     doc.fillColor(INK).font(font).fontSize(size).text(text, x0Px * k, topPx * k, { width: (x1Px - x0Px) * k, align: 'center', lineBreak: false, ellipsis: true });
 
-  line(name, 428, 20);
+  const nameWidth = (724 - 180) * k; // the dotted line
+  const nameSize = 20;
+  if (/^[\x20-\x7E\u00A0-\u00FF]+$/.test(name)) {
+    // A long name gets smaller letters on the same line, so it always prints in full.
+    const size = Math.min(nameSize, (nameSize * nameWidth * 0.99) / doc.font('Helvetica-Bold').fontSize(nameSize).widthOfString(name));
+    line(name, 428 + ((nameSize - size) * 0.72) / k, size);
+  } else {
+    // The PDF's own fonts have no Sinhala or Tamil letters.
+    const style = { size: nameSize, weight: 700 as const };
+    const wide = layoutName(name, style).width;
+    if (!wide) throw new ConflictError('Write the name for your certificate in English, Sinhala or Tamil letters. You can add it in Edit profile.');
+    const { width, letters } = layoutName(name, { ...style, size: Math.min(nameSize, (nameSize * nameWidth) / wide) });
+    const left = 180 * k + (nameWidth - width) / 2;
+    const base = 428 * k + nameSize * 0.72;
+    for (const l of letters) doc.save().translate(left + l.x, base + l.y).scale(l.scale, -l.scale).path(l.path).fill(INK).restore();
+  }
   line(membership?.club.name ?? (cert.user.profile?.independentAt ? 'Independent Volunteer' : ''), 514, 14, 'Helvetica');
   line(hoursText(minutes), 631, 14);
   line(date, 1036, 11, 'Helvetica', 110, 355);

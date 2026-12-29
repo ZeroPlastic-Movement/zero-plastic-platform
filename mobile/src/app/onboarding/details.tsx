@@ -32,7 +32,7 @@ function tooYoung(birthday: string) {
   return new Date(y + 13, m - 1, d) > new Date();
 }
 
-// Onboarding 5: Your details. The name locks after sign-up because it prints on the certificate.
+// Onboarding 5: Your details. The name can be changed later in Edit profile.
 // Until a club is picked, the Volunteer can come back here from the next step and change anything.
 export default function Details() {
   const { me, reload, signOut } = useSession();
@@ -184,7 +184,7 @@ export default function Details() {
           autoComplete="name"
           textContentType="name"
           error={errors.name}
-          hint="Shown on your certificate. You can't change it later."
+          hint="Other Volunteers and your club’s leaders see this name. You can change it later in your profile."
         />,
       )}
       {part(

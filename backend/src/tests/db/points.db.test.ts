@@ -145,6 +145,33 @@ describeDb('Points, levels and certificate (database)', () => {
     expect(res.body.history.flatMap((m: { items: { title: string }[] }) => m.items.map((i) => i.title))).toEqual(['Canal clean-up']);
   });
 
+  it('a Volunteer changes their name, and chooses another one for the certificate', async () => {
+    const v = await volunteer('rename@example.org', 'Nimal P');
+    const old = await project('Beach clean-up', new Date('2026-10-04T03:00:00Z'));
+    await prisma.pointsEntry.create({ data: { userId: v.id, projectId: old.id, minutes: 3000, points: 500 } });
+    const save = (body: object) => request(app).patch('/users/me').set(v.auth).send(body);
+    const printed = async () => (await request(app).get('/users/me/points').set(v.auth).expect(200)).body.certificate.name;
+    const pdf = () => request(app).get('/users/me/certificate').set(v.auth);
+
+    expect((await save({ name: 'Nimal Perera' }).expect(200)).body.profile).toMatchObject({ name: 'Nimal Perera', certificateName: null });
+    expect(await printed()).toBe('Nimal Perera');
+    await save({ certificateName: 'Nimal  Bandara Perera' }).expect(200);
+    // Saving something else, as earlier app versions do, leaves it alone.
+    expect((await save({ name: 'Nim', skills: [] }).expect(200)).body.profile).toMatchObject({ name: 'Nim', certificateName: 'Nimal Bandara Perera' });
+    expect(await printed()).toBe('Nimal Bandara Perera');
+    await pdf().expect(200);
+    const portal = await request(app).get(`/portal/clubs/${club.id}/volunteers/${v.membershipId}/points`).set(leaderAuth).expect(200);
+    expect(portal.body.certificate.name).toBe('Nimal Bandara Perera');
+
+    for (const certificateName of ['නිමල් පෙරේරා', 'ශ්‍රී Perera', 'நிமல் பெரேரா', 'José Šilva', 'W'.repeat(80)]) {
+      await save({ certificateName }).expect(200);
+      await pdf().expect(200);
+    }
+    for (const certificateName of ['Nimal 🌊', '王', 'N', 'shit']) await save({ certificateName }).expect(400);
+    await save({ certificateName: '' }).expect(200);
+    expect(await printed()).toBe('Nim');
+  });
+
   it('no name, no certificate PDF', async () => {
     const v = await volunteer('noname@example.org', null);
     const p = await project('Old', new Date('2026-09-01T03:00:00Z'));

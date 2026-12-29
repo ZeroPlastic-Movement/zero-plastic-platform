@@ -139,6 +139,17 @@ export default function PointsScreen() {
                 <Button small label="Verify student profile" onPress={() => router.push('/verify-student')} />
               </View>
             ) : null}
+            {p.certificate.unlocked && p.certificate.name ? (
+              <View style={{ marginTop: space(3) }}>
+                <Txt v="bodySm" color={colors.mutedForeground}>
+                  Name on your certificate
+                </Txt>
+                <Txt v="bodyLgStrong" color={colors.contrast}>
+                  {p.certificate.name}
+                </Txt>
+                <Button small kind="outline" label="Change name" style={{ marginTop: space(3) }} onPress={() => router.push('/profile-edit')} />
+              </View>
+            ) : null}
             {p.certificate.unlocked && !p.certificate.needsStudentVerification && (
               <Button
                 small

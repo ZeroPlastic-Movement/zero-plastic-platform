@@ -30,7 +30,7 @@ const sampleProfile = {
   volunteerNumber: null,
   profile: {
     name: 'Nish',
-    nameLocked: true,
+    certificateName: null,
     birthday: null,
     bio: null,
     imageUrl: null,

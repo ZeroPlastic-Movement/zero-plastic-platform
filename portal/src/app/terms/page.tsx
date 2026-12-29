@@ -32,7 +32,8 @@ export default function TermsPage() {
 
       <Section title="Your account">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Use your real name and a photo of yourself. Your name is printed on your certificate.</li>
+          <li>Use your real name and a photo of yourself. Your certificate prints that name, or another name of
+            yours that you choose for it.</li>
           <li>Keep one account, and don&apos;t let anyone else check in or earn points for you.</li>
           <li>You must be 13 or older to join.</li>
           <li>If you&apos;re under 18, use the app with a parent or guardian&apos;s permission.</li>

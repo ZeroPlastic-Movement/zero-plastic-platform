@@ -104,7 +104,7 @@ describe('completeDetails', () => {
     expect(mockPrisma.$transaction).toHaveBeenCalledWith(['user-op', 'profile-op']);
     expect(mockPrisma.profile.update).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
-      data: expect.objectContaining({ name: 'Nish', nameLockedAt: expect.any(Date) }),
+      data: expect.objectContaining({ name: 'Nish' }),
     });
   });
 });

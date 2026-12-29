@@ -157,6 +157,14 @@ export function PointsSide({
               {points.certificate.number} · unlocked at{" "}
               {fmt(points.certificate.points)} points
             </p>
+            {points.certificate.name ? (
+              <p className="text-body-sm">
+                Name on certificate:{" "}
+                <span className="text-body-sm-strong text-contrast">
+                  {points.certificate.name}
+                </span>
+              </p>
+            ) : null}
             <Button
               variant="outline"
               className="w-full"
