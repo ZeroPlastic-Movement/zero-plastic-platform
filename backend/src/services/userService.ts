@@ -8,12 +8,15 @@ import { UserStatus, UserTier, VolunteerType } from '@prisma/client';
 import * as userRepository from '../repositories/userRepository';
 import { BadRequestError, ConflictError, NotFoundError } from '../utils/errors';
 import { NOW_IN_A_CLUB } from './noClub';
+import { needsEmail } from '../utils/hiddenEmail';
 import { logger } from '../utils/logger';
 import { prisma } from '../config/prisma';
 
 export interface UserProfileDto {
   id: string;
   email: string | null;
+  /** Hidden by Apple, or missing: the app offers to add a normal email. */
+  needsEmail: boolean;
   phone: string | null;
   status: UserStatus;
   detailsCompleted: boolean;
@@ -84,6 +87,7 @@ function toProfileDto(user: UserWithProfile): UserProfileDto {
   return {
     id: user.id,
     email: user.email,
+    needsEmail: needsEmail(user.email),
     phone: user.phone,
     status: user.status,
     detailsCompleted: Boolean(user.detailsCompletedAt),

@@ -1,3 +1,4 @@
+import { isAppleHiddenEmail } from '../utils/hiddenEmail';
 import { isVerified } from '../utils/verified';
 import { randomInt } from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -83,6 +84,7 @@ export async function publicProfile(code: string) {
     select: {
       id: true,
       email: true,
+      identities: { select: { email: true } },
       status: true,
       deletedAt: true,
       createdAt: true,
@@ -132,8 +134,8 @@ export async function publicProfile(code: string) {
     bio: user.profile?.bio ?? null,
     skills: user.profile?.skills ?? [],
     interests: user.profile?.interests ?? [],
-    // Anyone can open this page, so the email of someone under 18 isn't on it.
-    email: isUnder18(user.profile?.birthday, new Date()) ? null : user.email,
+    // Anyone can open this page, so the email of someone under 18 isn't on it, nor of someone who asked Apple to hide it.
+    email: isUnder18(user.profile?.birthday, new Date()) || user.identities.some((i) => isAppleHiddenEmail(i.email)) ? null : user.email,
     volunteerSince: sinceDate(user),
     club: m
       ? {

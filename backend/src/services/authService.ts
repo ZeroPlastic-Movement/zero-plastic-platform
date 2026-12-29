@@ -1,12 +1,14 @@
 import crypto from 'crypto';
-import { AuthProvider, User } from '@prisma/client';
+import { AuthProvider, Prisma, User } from '@prisma/client';
 import { env } from '../config/env';
 import { prisma } from '../config/prisma';
 import { sendEmail } from '../config/mailer';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, hashToken } from '../utils/jwt';
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from './identityProviders';
-import { BadRequestError, ForbiddenError, TooManyRequestsError, UnauthorizedError } from '../utils/errors';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, TooManyRequestsError, UnauthorizedError } from '../utils/errors';
+import { isAppleHiddenEmail, needsEmail } from '../utils/hiddenEmail';
 import { logger } from '../utils/logger';
+import { autoLink } from './oldAppService';
 import { deleteOwnAccount } from './userService';
 
 // Volunteer sign-in for the mobile app: 6-digit email code, Google or Apple.
@@ -165,7 +167,7 @@ async function checkReviewCode(email: string, code: string): Promise<void> {
   }
 }
 
-export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterSeconds: number }> {
+export async function requestEmailCode(rawEmail: string, purpose: 'sign-in' | 'confirmation' = 'sign-in'): Promise<{ resendAfterSeconds: number }> {
   const email = normalizeEmail(rawEmail);
   // Reviewers use the fixed code, so nothing is sent.
   if (isReviewAccount(email)) return { resendAfterSeconds: CODE_RESEND_SECONDS };
@@ -197,7 +199,7 @@ export async function requestEmailCode(rawEmail: string): Promise<{ resendAfterS
   await sendEmail(
     email,
     `${code} is your Zero Plastic code`,
-    `Your Zero Plastic sign-in code is ${code}.\n\nIt expires in ${CODE_TTL_MINUTES} minutes. ` +
+    `Your Zero Plastic ${purpose} code is ${code}.\n\nIt expires in ${CODE_TTL_MINUTES} minutes. ` +
       `If you didn't ask for it, you can ignore this email.`,
   );
 
@@ -232,6 +234,48 @@ export async function verifyEmailCode(rawEmail: string, code: string): Promise<S
   if (isReviewAccount(email)) await checkReviewCode(email, code);
   else await consumeEmailCode(email, code);
   return signInWithIdentity({ provider: 'EMAIL', providerUserId: email, email, emailVerified: true });
+}
+
+/** Only for an account without a normal email: changing a normal one isn't offered. */
+async function requireNoEmail(userId: string): Promise<User> {
+  const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
+  if (!user) throw new NotFoundError('We couldn’t find this account.');
+  if (!needsEmail(user.email)) throw new ConflictError('Your account already has an email.');
+  return user;
+}
+
+/** "Hide My Email" (or no email): sends a code to the normal email the Volunteer wants to add. */
+export async function requestOwnEmailCode(userId: string, rawEmail: string): Promise<{ resendAfterSeconds: number }> {
+  await requireNoEmail(userId);
+  if (isAppleHiddenEmail(rawEmail.trim())) throw new BadRequestError('This is Apple’s hidden address. Enter the email you normally use.');
+  return requestEmailCode(rawEmail, 'confirmation');
+}
+
+/**
+ * Saves the normal email once its code is right. Only a confirmed email is ever saved: it opens the
+ * account by email code or Google too, and can link the old app's record. Apple sign-in keeps working,
+ * because it goes by Apple's user id.
+ */
+export async function addOwnEmail(userId: string, rawEmail: string, code: string): Promise<void> {
+  const user = await requireNoEmail(userId);
+  const email = normalizeEmail(rawEmail);
+  if (isAppleHiddenEmail(email)) throw new BadRequestError('This is Apple’s hidden address. Enter the email you normally use.');
+  await consumeEmailCode(email, code);
+  const taken = () =>
+    new ConflictError(
+      user.detailsCompletedAt
+        ? 'You already have another account with this email. Ask your club’s leaders to help you join the two accounts.'
+        : 'You already have an account with this email. Log out, then sign in with this email to open it.',
+    );
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) throw taken();
+  try {
+    await prisma.user.update({ where: { id: userId }, data: { email } });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw taken();
+    throw err;
+  }
+  logger.info(`Volunteer added their email: ${userId}`);
+  await autoLink(userId);
 }
 
 /**
