@@ -2,7 +2,7 @@ import { photoForOthers } from '../utils/age';
 import { prisma } from '../config/prisma';
 import { isVerified, verifiedMemberships } from '../utils/verified';
 import { historyItems } from './pointsService';
-import { competitionAwards } from './gemActivityService';
+import { allGemTotals } from './gemService';
 
 // The Volunteer's own record in the app: projects they took part in (with their role, check-in
 // and check-out times, time counted and points) and the leaderboards. Plastic amounts are
@@ -125,18 +125,6 @@ async function pointsInYear(year: number, userIds?: string[]) {
   return totals;
 }
 
-async function gemsInYear(year: number) {
-  const range = yearRange(year);
-  const [claims, awards] = await Promise.all([
-    prisma.gemClaim.groupBy({ by: ['userId'], where: { status: 'APPROVED', reviewedAt: range }, _sum: { gems: true } }),
-    prisma.gemAward.groupBy({ by: ['userId'], where: { createdAt: range, ...(await competitionAwards()) }, _sum: { gems: true } }),
-  ]);
-  const totals = new Map<string, number>();
-  for (const c of claims) totals.set(c.userId, c._sum.gems ?? 0);
-  for (const a of awards) totals.set(a.userId, (totals.get(a.userId) ?? 0) + (a._sum.gems ?? 0));
-  return totals;
-}
-
 /** Ranks with ties sharing a place (1, 2, 2, 4). Only Volunteers who are active and not blacklisted. */
 async function rank(totals: Map<string, number>, userId: string, limit = 10) {
   const users = await prisma.user.findMany({
@@ -204,7 +192,8 @@ export async function leaderboards(userId: string, year = currentYear()) {
     // Chapter top 10 and network top 10, by points added this year.
     chapter,
     network: await rank(allPoints, userId),
-    gemEarners: await rank(await gemsInYear(year), userId),
+    // All-time total, the same number as in the app, so it doesn't restart each year.
+    gemEarners: await rank(await allGemTotals(), userId),
     topGemActivities: topActivities.map((c) => ({
       id: c.id,
       title: c.title,

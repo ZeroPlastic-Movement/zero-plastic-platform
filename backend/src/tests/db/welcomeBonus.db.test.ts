@@ -60,7 +60,7 @@ describeDb('Welcome bonus (database)', () => {
     expect(await gemsOf(u.auth)).toMatchObject({ totalGems: 40, welcomeBonus: { gems: 40, showPopup: true } });
   });
 
-  it('can be spent, but never counts in the gem leaderboard, gem holders or letters', async () => {
+  it('counts in the gem leaderboard, gem holders and rewards, but not in letters', async () => {
     const a = await user('a@example.org', true);
     const b = await user('b@example.org', true);
     await gemsOf(a.auth);
@@ -68,7 +68,11 @@ describeDb('Welcome bonus (database)', () => {
     await prisma.gemAward.create({ data: { userId: b.id, kind: 'INVITE', gems: 10, reason: 'Recruited a friend', relatedUserId: a.id } });
 
     const board = (await request(app).get('/users/me/leaderboards').set(b.auth).expect(200)).body.gemEarners;
-    expect(board.top.map((t: { name: string; value: number }) => [t.name, t.value])).toEqual([['b', 10]]);
+    expect(board.top.map((t: { name: string; value: number }) => [t.name, t.value])).toEqual([['b', 35], ['a', 25]]);
+    // Last year's gems stay in the total: the gem leaderboard doesn't restart each year.
+    await prisma.gemAward.updateMany({ data: { createdAt: new Date('2025-06-01') } });
+    const later = (await request(app).get('/users/me/leaderboards').set(a.auth).expect(200)).body.gemEarners;
+    expect(later.me).toMatchObject({ rank: 2, value: (await gemsOf(a.auth)).totalGems });
     expect((await verifiedContributions(a.id)).gems).toBe(0);
     expect((await verifiedContributions(b.id)).gems).toBe(10);
 
@@ -77,8 +81,8 @@ describeDb('Welcome bonus (database)', () => {
     for (const v of [a, b]) await prisma.clubMembership.create({ data: { clubId: club.id, userId: v.id, status: 'ACTIVE', joinedAt: new Date() } });
     const l = await prisma.portalUser.create({ data: { email: 'lead@example.org', name: 'Lead', roles: { create: [{ scope: 'CLUB', scopeId: club.id }] } } });
     const page = (await request(app).get(`/portal/clubs/${club.id}/gems`).set({ Authorization: `Bearer ${signPortalAccessToken({ sub: l.id, superAdmin: false })}` }).expect(200)).body;
-    expect(page.metrics.gemHolders).toBe(1);
-    expect(page.items.map((r: { name: string; gems: number }) => [r.name, r.gems])).toEqual([['b', 10]]);
+    expect(page.metrics.gemHolders).toBe(2);
+    expect(page.items.map((r: { name: string; gems: number }) => [r.name, r.gems])).toEqual([['b', 35], ['a', 25]]);
 
     const reward = await prisma.reward.create({ data: { title: 'Bottle', description: 'A steel bottle', gemCost: 20, createdById: l.id } });
     const got = await request(app).post(`/rewards/${reward.id}/redeem`).set(a.auth).expect((r) => expect(r.status).toBeLessThan(300));

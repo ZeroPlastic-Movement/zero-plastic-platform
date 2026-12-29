@@ -70,7 +70,7 @@ describeDb('Gems / Kindness Quest (database)', () => {
 
     // Gems page for the leader and the DD.
     let page = await request(app).get(`/portal/clubs/${club.id}/gems`).set(leaderAuth).expect(200);
-    expect(page.body).toMatchObject({ canReview: true, metrics: { totalGems: 0, gemHolders: 0, claimsWaiting: 1 }, activity: { COLLECTING: 1 } });
+    expect(page.body).toMatchObject({ canReview: true, metrics: { totalGems: 25, gemHolders: 1, claimsWaiting: 1 }, activity: { COLLECTING: 1 } });
     expect(page.body.waiting[0]).toMatchObject({ id: sent.body.id, photoCount: 1 });
     const ddPage = await request(app).get(`/portal/clubs/${club.id}/gems`).set(ddAuth).expect(200);
     expect(ddPage.body.canReview).toBe(false);
@@ -100,12 +100,12 @@ describeDb('Gems / Kindness Quest (database)', () => {
     expect(mine.body.claims[0]).not.toHaveProperty('edits');
 
     page = await request(app).get(`/portal/clubs/${club.id}/gems`).set(leaderAuth).expect(200);
-    expect(page.body.metrics).toMatchObject({ totalGems: 4, gemHolders: 1, claimsApproved: 1, claimsWaiting: 0 });
-    expect(page.body.items[0]).toMatchObject({ userId: v.id, gems: 4, claimsApproved: 1, activity: 'COLLECTING' });
+    expect(page.body.metrics).toMatchObject({ totalGems: 29, gemHolders: 1, claimsApproved: 1, claimsWaiting: 0 });
+    expect(page.body.items[0]).toMatchObject({ userId: v.id, gems: 29, claimsApproved: 1, activity: 'COLLECTING' });
 
     // Volunteer profile Gems tab.
     const tab = await request(app).get(`/portal/clubs/${club.id}/volunteers/${v.membershipId}/gems`).set(leaderAuth).expect(200);
-    expect(tab.body).toMatchObject({ totalGems: 4, waiting: 0 });
+    expect(tab.body).toMatchObject({ totalGems: 29, waiting: 0 });
     expect(tab.body.claims[0]).toMatchObject({ canEditGems: true, clubName: 'Colombo North' });
   });
 
@@ -148,7 +148,7 @@ describeDb('Gems / Kindness Quest (database)', () => {
     const m2 = await prisma.clubMembership.create({ data: { clubId: other.id, userId: v.id, status: 'ACTIVE', joinedAt: new Date() } });
     expect((await request(app).get('/gems').set(v.auth).expect(200)).body.totalGems).toBe(30);
     const tab = await request(app).get(`/portal/clubs/${other.id}/volunteers/${m2.id}/gems`).set(otherLeaderAuth).expect(200);
-    expect(tab.body.totalGems).toBe(5);
+    expect(tab.body.totalGems).toBe(30);
     // The new chapter's leader can see the old claim but not change it.
     expect(tab.body.claims[0]).toMatchObject({ canEditGems: false, clubName: 'Colombo North' });
     expect((await request(app).get(`/portal/gem-claims/${c.body.id}`).set(otherLeaderAuth)).status).toBe(403);
