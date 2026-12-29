@@ -867,7 +867,7 @@ who did what, kept forever.
 ## Volunteer numbers (29 Dec 2026)
 
 - Every Volunteer has a number, by the date they joined the movement, using the old app's records.
-  Shown as `ZP00001`: ZP and the number, no space or dash. The earliest has the lowest number.
+  Shown as `ZP1`, `ZP2`: ZP and the number, no space, dash or leading zeros. The earliest has the lowest number.
 - **By registration date**: when they registered in the old app, else the sign-up here. An earlier project date
   ("Volunteer since") doesn't change the order. Same moment: the lower old record id goes first.
 - **Old Volunteers who haven't joined this app have a number too**, waiting for them. It is theirs once their old record is

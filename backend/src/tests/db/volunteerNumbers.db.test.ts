@@ -13,7 +13,7 @@ type Auth = Record<string, string>;
 
 describe('Volunteer number format', () => {
   it('formats, and reads what people type in a search box', () => {
-    expect([formatVolunteerNumber(24), formatVolunteerNumber(123456), formatVolunteerNumber(null)]).toEqual(['ZP00024', 'ZP123456', null]);
+    expect([formatVolunteerNumber(24), formatVolunteerNumber(123456), formatVolunteerNumber(null)]).toEqual(['ZP24', 'ZP123456', null]);
     expect(['ZP00024', 'zp24', ' 24 ', 'ZP-24'].map(parseVolunteerNumber)).toEqual([24, 24, 24, 24]);
     expect(['0771234567', 'Amaya', '', 'ZP0', null].map(parseVolunteerNumber)).toEqual([null, null, null, null, null]);
   });
