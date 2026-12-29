@@ -13,9 +13,9 @@ type Auth = Record<string, string>;
 
 describe('Volunteer number format', () => {
   it('formats, and reads what people type in a search box', () => {
-    expect([formatVolunteerNumber(24), formatVolunteerNumber(123456), formatVolunteerNumber(null)]).toEqual(['ZP-00024', 'ZP-123456', null]);
-    expect(['ZP-00024', 'zp24', ' 24 ', 'ZP 24'].map(parseVolunteerNumber)).toEqual([24, 24, 24, 24]);
-    expect(['0771234567', 'Amaya', '', 'ZP-0', null].map(parseVolunteerNumber)).toEqual([null, null, null, null, null]);
+    expect([formatVolunteerNumber(24), formatVolunteerNumber(123456), formatVolunteerNumber(null)]).toEqual(['ZP00024', 'ZP123456', null]);
+    expect(['ZP00024', 'zp24', ' 24 ', 'ZP-24'].map(parseVolunteerNumber)).toEqual([24, 24, 24, 24]);
+    expect(['0771234567', 'Amaya', '', 'ZP0', null].map(parseVolunteerNumber)).toEqual([null, null, null, null, null]);
   });
 });
 
@@ -36,10 +36,12 @@ describeDb('Volunteer numbers (database)', () => {
     await prisma.$executeRawUnsafe('ALTER TABLE "users" DROP COLUMN "volunteerNumber", DROP COLUMN "ownNumber"');
     await prisma.$executeRawUnsafe('ALTER TABLE "old_app_volunteers" DROP COLUMN "volunteerNumber"');
     await prisma.$executeRawUnsafe('DROP SEQUENCE "volunteer_number_seq"');
-    const sql = readFileSync(path.join(__dirname, '../../../prisma/migrations/20261229030000_volunteer_numbers/migration.sql'), 'utf8').replace(/^--.*$/gm, '');
     // One connection, because of the temporary table.
     await prisma.$transaction(async (tx) => {
-      for (const s of sql.split(';').filter((x) => x.trim())) await (/^\s*SELECT/.test(s) ? tx.$queryRawUnsafe(s) : tx.$executeRawUnsafe(s));
+      for (const name of ['20261229030000_volunteer_numbers', '20261229120000_volunteer_numbers_by_registration']) {
+        const sql = readFileSync(path.join(__dirname, `../../../prisma/migrations/${name}/migration.sql`), 'utf8').replace(/^--.*$/gm, '');
+        for (const s of sql.split(';').filter((x) => x.trim())) await (/^\s*SELECT/.test(s) ? tx.$queryRawUnsafe(s) : tx.$executeRawUnsafe(s));
+      }
     });
   }
 
@@ -54,7 +56,7 @@ describeDb('Volunteer numbers (database)', () => {
     await prisma.$disconnect();
   });
 
-  it('numbers everyone by the date they joined, old records and new accounts together', async () => {
+  it('numbers everyone by the date they registered, old records and new accounts together', async () => {
     const joined = await user('joined@example.org', '2026-12-22');
     const fresh = await user('fresh@example.org', '2026-12-23');
     const later = await user('later@example.org', '2026-12-25');
@@ -62,10 +64,11 @@ describeDb('Volunteer numbers (database)', () => {
     const unfinished = await user('unfinished@example.org', '2026-12-01', { detailsCompletedAt: null });
     await old(1, 'ZeroPlastic admin', '2023-05-25');
     await old(5, 'Later', '2024-01-01', { userId: joined.id });
+    // Registered first; a project date before someone else's registration doesn't count.
     await old(6, 'First', '2023-06-01');
     await old(7, 'Same time', '2024-01-01');
     await old(8, 'After the export', '2026-12-24');
-    await old(9, 'Second account', '2025-01-01', { userId: joined.id });
+    await old(9, 'Second account', '2023-01-01', { userId: joined.id, registeredAt: new Date('2025-01-01') });
     await migrate();
 
     const records = await prisma.oldAppVolunteer.findMany({ orderBy: { id: 'asc' }, select: { id: true, volunteerNumber: true } });

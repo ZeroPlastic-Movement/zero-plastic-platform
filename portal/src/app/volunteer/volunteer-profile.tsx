@@ -41,7 +41,7 @@ type PublicProfile = {
   interests: string[];
   email: string | null;
   volunteerSince: string;
-  /** Order of joining, e.g. ZP-00024. */
+  /** Order of joining, e.g. ZP00024. */
   volunteerNumber?: string | null;
   club: {
     name: string;

@@ -141,7 +141,7 @@ export interface ClubVolunteer {
   photoUrl: string | null;
   /** Verified tick on the picture. */
   verified?: boolean;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
@@ -192,7 +192,7 @@ export interface VolunteerWithClub {
   photoUrl: string | null;
   /** Verified tick on the picture. */
   verified?: boolean;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
@@ -749,7 +749,7 @@ export interface PointsOverview {
   history: { month: string; points: number; items: PointsHistoryItem[] }[];
   /** First record in the old app when there is one, else the sign-up here. */
   volunteerSince?: string;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   /** Marks from the old app, already counted in the totals above. */
   oldApp?: { linked: boolean; points: number; projects: number };
@@ -765,7 +765,7 @@ export interface OldAppRecord {
   organisation: string | null;
   district: string | null;
   since: string | null;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   linked: boolean;
   points: number;
@@ -958,7 +958,7 @@ export interface OldAppMatch {
   photoUrl: string | null;
   /** Verified tick on the picture. */
   verified?: boolean;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
@@ -1356,7 +1356,7 @@ export interface BlacklistEntry {
   photoUrl: string | null;
   /** Verified tick on the picture. */
   verified?: boolean;
-  /** Order of joining the movement, e.g. ZP-00024. */
+  /** Order of joining the movement, e.g. ZP00024. */
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
