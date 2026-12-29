@@ -247,7 +247,7 @@ export async function verifyEmailCode(rawEmail: string, code: string): Promise<S
 async function requireNoEmail(userId: string): Promise<User> {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
   if (!user) throw new NotFoundError('We couldn’t find this account.');
-  if (!needsEmail(user.email)) throw new ConflictError('Your account already has an email.');
+  if (!(await needsEmail(user))) throw new ConflictError('Your account already has an email.');
   return user;
 }
 

@@ -83,11 +83,11 @@ async function checkInterestClub(userId: string, clubId: string, type: Volunteer
   if (inUniversityClub) throw new BadRequestError('You’re already in a university club.');
 }
 
-function toProfileDto(user: UserWithProfile): UserProfileDto {
+async function toProfileDto(user: UserWithProfile): Promise<UserProfileDto> {
   return {
     id: user.id,
     email: user.email,
-    needsEmail: needsEmail(user.email),
+    needsEmail: await needsEmail(user),
     phone: user.phone,
     status: user.status,
     detailsCompleted: Boolean(user.detailsCompletedAt),

@@ -307,6 +307,13 @@ describeDb('Volunteer sign-in (database)', () => {
         expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).email).toBe(mine);
       });
 
+      it("doesn't ask when a joined account already has a normal email", async () => {
+        const { id, auth } = await appleUser();
+        await prisma.user.create({ data: { email: mine, mergedIntoId: id } });
+        expect((await request(app).get('/users/me').set(auth)).body.needsEmail).toBe(false);
+        expect((await ask(auth, mine)).status).toBe(409);
+      });
+
       it('needs a sign-in and refuses another hidden address', async () => {
         const { auth } = await appleUser();
         expect((await ask({}, mine)).status).toBe(401);
