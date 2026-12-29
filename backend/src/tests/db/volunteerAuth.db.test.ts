@@ -10,6 +10,7 @@ import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
 import { sendEmail } from '../../config/mailer';
 import { verifyAppleIdentityToken, verifyGoogleIdToken } from '../../services/identityProviders';
+import { publicProfile } from '../../services/publicProfileService';
 import { UnauthorizedError } from '../../utils/errors';
 import { describeDb, resetDatabase } from './helpers';
 
@@ -265,6 +266,73 @@ describeDb('Volunteer sign-in (database)', () => {
       const again = await request(app).post('/auth/apple').send({ identityToken: 't' });
       expect(again.body.user.id).toBe(res.body.user.id);
       expect(again.body.isNewUser).toBe(false);
+    });
+
+    describe("Apple's hidden email", () => {
+      const relay = 'abc123@privaterelay.appleid.com';
+      const mine = 'kasun@example.org';
+      async function appleUser() {
+        mockApple.mockResolvedValue({ providerUserId: 'apple-1', email: relay, emailVerified: true, name: null });
+        const res = await request(app).post('/auth/apple').send({ identityToken: 't' });
+        return { id: res.body.user.id as string, auth: { Authorization: `Bearer ${res.body.tokens.accessToken}` } };
+      }
+      const ask = (auth: Record<string, string>, email: string) => request(app).post('/users/me/email/request-code').set(auth).send({ email });
+      const verify = (auth: Record<string, string>, email: string, code: string) => request(app).post('/users/me/email/verify').set(auth).send({ email, code });
+
+      it('saves the normal email after its code, and every sign-in opens the same account', async () => {
+        const { id, auth } = await appleUser();
+        expect((await request(app).get('/users/me').set(auth)).body.needsEmail).toBe(true);
+        expect((await ask(auth, 'Kasun@Example.org')).status).toBe(202);
+        const code = lastCodeSentTo(mine);
+        expect((await verify(auth, mine, code === '000000' ? '111111' : '000000')).status).toBe(400);
+        expect((await prisma.user.findUniqueOrThrow({ where: { id } })).email).toBe(relay);
+
+        const done = await verify(auth, mine, code);
+        expect(done.status).toBe(200);
+        expect(done.body).toMatchObject({ email: mine, needsEmail: false });
+        expect((await request(app).post('/auth/apple').send({ identityToken: 't' })).body.user).toMatchObject({ id, email: mine });
+        mockGoogle.mockResolvedValue({ providerUserId: 'g-1', email: mine, emailVerified: true, name: null });
+        expect((await request(app).post('/auth/google').send({ idToken: 't' })).body.user.id).toBe(id);
+        // A normal email can't be swapped this way.
+        expect((await ask(auth, 'other@example.org')).status).toBe(409);
+      });
+
+      it("refuses another account's email without changing either, and says so only after the code", async () => {
+        const owner = await prisma.user.create({ data: { email: mine } });
+        const { id, auth } = await appleUser();
+        expect((await ask(auth, mine)).status).toBe(202);
+        const res = await verify(auth, mine, lastCodeSentTo(mine));
+        expect(res.status).toBe(409);
+        expect((await prisma.user.findUniqueOrThrow({ where: { id } })).email).toBe(relay);
+        expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).email).toBe(mine);
+      });
+
+      it("doesn't ask when a joined account already has a normal email", async () => {
+        const { id, auth } = await appleUser();
+        await prisma.user.create({ data: { email: mine, mergedIntoId: id } });
+        expect((await request(app).get('/users/me').set(auth)).body.needsEmail).toBe(false);
+        expect((await ask(auth, mine)).status).toBe(409);
+      });
+
+      it('needs a sign-in and refuses another hidden address', async () => {
+        const { auth } = await appleUser();
+        expect((await ask({}, mine)).status).toBe(401);
+        expect((await ask(auth, 'zzz@privaterelay.appleid.com')).status).toBe(400);
+        expect(mockSendEmail).not.toHaveBeenCalled();
+      });
+
+      it('links the old app record, and keeps the email off the public page', async () => {
+        await prisma.appSetting.create({ data: { key: 'OLD_APP_LIVE', value: true } });
+        await prisma.oldAppVolunteer.create({ data: { id: 7, firstName: 'Kasun', lastName: 'Silva', email: mine } });
+        const { id, auth } = await appleUser();
+        await prisma.user.update({ where: { id }, data: { detailsCompletedAt: new Date() } });
+        await prisma.profile.update({ where: { userId: id }, data: { name: 'Kasun Silva' } });
+        await ask(auth, mine);
+        expect((await verify(auth, mine, lastCodeSentTo(mine))).status).toBe(200);
+        expect((await prisma.oldAppVolunteer.findUniqueOrThrow({ where: { id: 7 } })).userId).toBe(id);
+        const code = (await request(app).get('/users/me/public-profile').set(auth)).body.code;
+        expect((await publicProfile(code)).email).toBeNull();
+      });
     });
 
     it('returns 401 when the provider token is not valid', async () => {

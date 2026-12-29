@@ -156,10 +156,12 @@ describeDb('Joining two accounts (database)', () => {
     expect((await request(app).get(`/portal/volunteers/${a.id}/accounts?q=b@example.org`).set(national)).body.items).toHaveLength(1);
     expect((await join(national, a.id, a.id)).status).toBe(400);
     expect((await request(app).post(`/portal/volunteers/${a.id}/join`).set(national).send({ otherId: b.id, keepId: a.id })).status).toBe(400);
+    await prisma.profile.update({ where: { userId: a.id }, data: { certificateName: 'Nimal K. Silva' } });
     // Kept without a club, the other one in a club: they are in that club now.
     const res = await join(national, none.id, a.id).expect(200);
     expect(res.body).toMatchObject({ userId: none.id, clubId: north.id });
-    expect((await prisma.profile.findUniqueOrThrow({ where: { userId: none.id } })).independentAt).toBeNull();
+    // The name chosen for the certificate comes along too.
+    expect(await prisma.profile.findUniqueOrThrow({ where: { userId: none.id } })).toMatchObject({ independentAt: null, certificateName: 'Nimal K. Silva' });
     // And a second one, which must be undone first.
     await join(national, none.id, b.id).expect(200);
     const url = `/portal/volunteers/${none.id}/accounts`;
@@ -168,6 +170,7 @@ describeDb('Joining two accounts (database)', () => {
     await request(app).post(`${url}/${joined[0].id}/undo`).set(admin).send({ reason: 'Wrong' }).expect(204);
     await request(app).post(`${url}/${joined[1].id}/undo`).set(admin).send({ reason: 'Wrong' }).expect(204);
     expect((await prisma.profile.findUniqueOrThrow({ where: { userId: none.id } })).independentAt).not.toBeNull();
+    expect((await prisma.profile.findUniqueOrThrow({ where: { userId: none.id } })).certificateName).toBeNull();
     expect(await prisma.clubMembership.count({ where: { status: 'ACTIVE' } })).toBe(2);
   });
 

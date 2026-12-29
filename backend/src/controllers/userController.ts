@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { UserStatus, UserTier } from '@prisma/client';
+import * as authService from '../services/authService';
 import * as userService from '../services/userService';
 
 type Handler = (req: Request, res: Response, next: NextFunction) => Promise<void>;
@@ -29,6 +30,16 @@ export const getUserById = asyncHandler(async (req, res) => {
 export const updateMe = asyncHandler(async (req, res) => {
   const profile = await userService.updateProfile(requireUserId(req), req.body);
   res.status(200).json(profile);
+});
+
+export const requestEmailCode = asyncHandler(async (req, res) => {
+  res.status(202).json(await authService.requestOwnEmailCode(requireUserId(req), req.body.email));
+});
+
+export const addEmail = asyncHandler(async (req, res) => {
+  const userId = requireUserId(req);
+  await authService.addOwnEmail(userId, req.body.email, req.body.code);
+  res.status(200).json(await userService.getProfile(userId));
 });
 
 export const completeDetails = asyncHandler(async (req, res) => {

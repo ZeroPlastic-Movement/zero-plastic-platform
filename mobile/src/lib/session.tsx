@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, clearTokens, getRefreshToken, loadTokens, saveTokens, setSignedOutHandler, Tokens } from './api';
 import { unregisterPush } from './push';
+import { secure } from './storage';
 import type { ClubState, Me } from './types';
 
 /** `offline`: signed in on this phone, but the profile couldn't be loaded yet. */
@@ -32,6 +33,12 @@ function startAt(href: string) {
   if (router.canDismiss()) router.dismissAll();
   router.replace(href as never);
 }
+
+/** Remembers on this phone that this Volunteer said "Not now" to adding their email. */
+export const emailAsked = {
+  get: (userId: string) => secure.get(`zp.emailAsked.${userId}`).then((v) => !!v, () => false),
+  set: (userId: string) => secure.set(`zp.emailAsked.${userId}`, '1').catch(() => {}),
+};
 
 /** Where a signed-in Volunteer belongs, from their profile and club state. */
 export function homeFor(me: Me | null, club: ClubState | null): string {
@@ -123,4 +130,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 export async function goHome(reload: Session['reload']) {
   const r = await reload();
   startAt(r ? homeFor(r.me, r.club) : '/');
+  // New here with Apple's hidden email: asked once, on top of "Your details", so going back or "Not now" lands there.
+  if (r?.me.needsEmail && !r.me.detailsCompleted && !(await emailAsked.get(r.me.id))) router.push('/add-email');
 }

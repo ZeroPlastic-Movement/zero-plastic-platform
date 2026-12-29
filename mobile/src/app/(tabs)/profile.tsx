@@ -98,11 +98,6 @@ export default function Profile() {
           {verified.data ? <Tag label={verified.data.verified ? 'Verified' : 'Unverified'} tone={verified.data.verified ? 'brand' : 'amber'} /> : null}
         </Row>
         <TitleCard titles={titles} />
-        {points.data?.volunteerNumber ? (
-          <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: space(2) }}>
-            Volunteer number {points.data.volunteerNumber}
-          </Txt>
-        ) : null}
         {points.data?.volunteerSince ? (
           <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: space(2) }}>
             Volunteer since {shortDate(points.data.volunteerSince)}

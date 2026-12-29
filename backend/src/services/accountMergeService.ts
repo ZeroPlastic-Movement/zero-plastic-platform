@@ -365,7 +365,13 @@ async function joinDetails(tx: Tx, patches: Patch[], kept: string, gone: string)
   }
   // Hidden from the Feed by leaders: a second account is no way around it.
   if (!k.feedHiddenAt && g.feedHiddenAt) await patch(tx, patches, 'user', k, { feedHiddenAt: g.feedHiddenAt, feedHiddenReason: g.feedHiddenReason, feedHiddenById: g.feedHiddenById });
-  if (k.profile && !k.profile.imageUrl && g.profile?.imageUrl) await patch(tx, patches, 'profile', k.profile, { imageUrl: g.profile.imageUrl });
+  if (k.profile && g.profile) {
+    const missing = {
+      ...(!k.profile.imageUrl && g.profile.imageUrl ? { imageUrl: g.profile.imageUrl } : {}),
+      ...(!k.profile.certificateName && g.profile.certificateName ? { certificateName: g.profile.certificateName } : {}),
+    };
+    if (Object.keys(missing).length) await patch(tx, patches, 'profile', k.profile, missing);
+  }
 }
 
 async function lockUsers(tx: Tx, a: string, b: string) {
