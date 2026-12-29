@@ -187,8 +187,8 @@ export async function welcomeBonusSeen(userId: string, now = new Date()) {
 }
 
 /**
- * Awards that count in competitions (gem leaderboard, Volunteer of the month) and as good deeds in
- * letters. The welcome bonus is a gift, so it can be spent but doesn't count there.
+ * Awards that count for Volunteer of the month and as good deeds in letters. The welcome bonus is a
+ * gift for joining: part of everyone's gem total and the gem leaderboard, but not counted there.
  */
 export async function competitionAwards(): Promise<Prisma.GemAwardWhereInput> {
   const welcome = await activityByKey('WELCOME');

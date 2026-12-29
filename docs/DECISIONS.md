@@ -164,7 +164,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   fix, time counted and points (Pending or Added), plus a summary. `GET /users/me/points` and
   `/users/me/positions` keep the points history and Exco/board positions.
 - **Leaderboards.** `GET /users/me/leaderboards?year=2027`: chapter top 10 and network top 10 by points
-  added in that (Sri Lankan) calendar year, top 10 gem earners, and the top 10 gem activities (highest
+  added in that (Sri Lankan) calendar year, top 10 by total gems (all-time since 29 Dec 2026), and the top 10 gem activities (highest
   gems). Ties share a place; the Volunteer's own rank is included; suspended or blacklisted Volunteers
   are left out.
 - **Plastic amounts are never shown to Volunteers** (they only appear in leader reports).
@@ -263,9 +263,11 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   doesn't give it again. (Deleting the account and signing up again makes a new account, which gets it.)
 - It is the built-in **Welcome bonus** row in the gem table, so the super admin can change the number of
   gems for new Volunteers. Setting it to 0 stops the offer.
-- **It can be spent on rewards but doesn't count in competitions:** left out of the gem leaderboard,
-  Volunteer of the month, recommendation letters and the portal's gem pages (gem holders, totals). The
-  app's gem total and the public profile include it.
+- **One total everywhere (changed 29 Dec 2026):** the bonus counts in the app's gem total, the public
+  profile, the gem leaderboard and the portal's gem pages (gem holders, totals), because joining is the
+  first step in changing behaviour. The gem leaderboard shows this all-time total and doesn't restart
+  each year; the points leaderboards stay yearly. The bonus is left out only of Volunteer of the month
+  and recommendation letters, which are about good deeds.
 - **Celebration popup** on Home (`WelcomeBonusPopup.tsx`, app 2.0.1 and later), shown once: the API keeps
   `gem_awards.seenAt` (`GET /gems` -> `welcomeBonus.showPopup`, `POST /gems/welcome/seen`). App 2.0.0 shows
   the gems and an alert in the notification list, without the popup.
@@ -509,6 +511,8 @@ who did what, kept forever.
 - Serious open compliance concerns withhold publication and award eligibility; never part of the score.
 - Award winners are always chosen by people; the system only builds shortlists from published results.
 - Sample data is a development-only script that refuses non-local databases.
+- 29 Dec 2026: the menu item is only for District Directors, the national team and the super admin. Clubs use the
+  project's Report tab and evaluators the alert under the bell; the pages and the API rules are unchanged.
 
 ## Clubs shown in the app (22 Dec 2026)
 
