@@ -268,6 +268,11 @@ export function IndependentProfile({ userId }: { userId: string }) {
                     </Row>
                   ) : null}
                   <Row label="Registered">{formatDate(v.registeredAt)}</Row>
+                  {points?.volunteerNumber ? (
+                    <Row label="Volunteer number">
+                      {points.volunteerNumber}
+                    </Row>
+                  ) : null}
                   {points?.volunteerSince ? (
                     <Row label="Volunteer since">
                       {formatDate(points.volunteerSince)}

@@ -864,6 +864,22 @@ who did what, kept forever.
 - A national project has no publishing club, so nobody is external: the same summary lists every club.
 - Code: `participationService.ts` (`clubAt`), portal `where-from.tsx`. Test: `participation.db.test.ts`.
 
+## Volunteer numbers (29 Dec 2026)
+
+- Every Volunteer has a number, by the date they joined the movement, using the old app's records.
+  Shown as `ZP-00001`. The earliest to join has the lowest number.
+- **Join date** is the same as "Volunteer since": the earliest of the old registration and first old project, else the
+  sign-up here. Same moment: the lower old record id goes first.
+- **Old Volunteers who haven't joined this app have a number too**, waiting for them. It is theirs once their old record is
+  linked. Without that, numbers would have to move every time one of them signs in.
+- **A number never moves or goes to someone else.** New Volunteers get the next one when they finish "Your details", so gaps are
+  normal and the highest number isn't the number of Volunteers.
+- The one change: someone who got a new number, and whose old record is linked later, gets the older number. If the record is
+  unlinked, their own number comes back. With several old records or joined accounts, the earliest counts.
+- Office, demo and test logins of the old app, and demo data here, have none.
+- Shown on the Volunteer's portal page, in the Volunteer lists (search and export too) and on the public profile. The app's Profile shows it from the version after 2.1.2.
+- Code: `volunteerNumberService.ts`, migration `20261229030000_volunteer_numbers`. Test: `volunteerNumbers.db.test.ts`.
+
 ## Names (founder, 29 Dec 2026)
 
 - A Volunteer can change their full name at any time in Edit profile, as often as they like and without approval. The new name shows

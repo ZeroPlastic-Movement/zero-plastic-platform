@@ -286,6 +286,7 @@ export function VolunteersList() {
       }
       const header = [
         "Name",
+        "Volunteer number",
         "Email",
         "Phone",
         "Status",
@@ -304,6 +305,7 @@ export function VolunteersList() {
         header,
         rows.map((v) => [
           v.name ?? "",
+          v.volunteerNumber ?? "",
           v.email ?? "",
           v.phone ?? "",
           volunteerStatusLabel(v.status),
@@ -561,7 +563,7 @@ export function VolunteersList() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, email or phone"
+                placeholder="Search by name, number, email or phone"
                 style={{ paddingLeft: 48 }}
                 aria-label="Search volunteers"
               />
@@ -685,6 +687,11 @@ export function VolunteersList() {
                           <p className="truncate text-body-sm text-muted-foreground">
                             {v.email ?? ""}
                           </p>
+                          {v.volunteerNumber ? (
+                            <p className="text-body-sm text-muted-foreground">
+                              {v.volunteerNumber}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                     </TableCell>

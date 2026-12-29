@@ -1,5 +1,6 @@
 import { isTooYoung } from '../utils/age';
 import { isVerified } from '../utils/verified';
+import { formatVolunteerNumber, giveNumber } from './volunteerNumberService';
 import { autoLink, eraseOldRecords } from './oldAppService';
 import { CAUSES, SKILLS, cleanTags, normalizePhone } from '../utils/discover';
 import { isInvitedWith, useInviteCode } from './inviteService';
@@ -22,6 +23,8 @@ export interface UserProfileDto {
   detailsCompleted: boolean;
   /** Verified tick on the profile picture. */
   verified: boolean;
+  /** Order of joining the movement, e.g. ZP-00024. Null until sign-up is finished. */
+  volunteerNumber: string | null;
   profile: {
     name: string | null;
     /** Printed on the certificate instead of `name`, when they chose another one. */
@@ -92,6 +95,7 @@ async function toProfileDto(user: UserWithProfile): Promise<UserProfileDto> {
     status: user.status,
     detailsCompleted: Boolean(user.detailsCompletedAt),
     verified: isVerified(user),
+    volunteerNumber: formatVolunteerNumber(user.volunteerNumber),
     profile: user.profile
       ? {
           name: user.profile.name,
@@ -240,6 +244,8 @@ export async function completeDetails(
   await giveWelcomeBonus(userId);
   await checkProfileComplete(userId);
   await autoLink(userId);
+  // After the old record, so someone from the old app gets the number they already have.
+  await giveNumber(userId);
   logger.info(`Volunteer completed details: ${userId}`);
   return getProfile(userId);
 }

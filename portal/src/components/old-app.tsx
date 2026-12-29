@@ -86,7 +86,8 @@ export function OldRecordText({
       </p>
       <p className="text-body-sm text-contrast">
         {fmt(r.points)} points · {count(r.projects, "project")}
-        {r.since ? ` · since ${formatDate(r.since)}` : ""} · old account {r.id}
+        {r.since ? ` · since ${formatDate(r.since)}` : ""}
+        {r.volunteerNumber ? ` · ${r.volunteerNumber}` : ""} · old account {r.id}
       </p>
     </div>
   );

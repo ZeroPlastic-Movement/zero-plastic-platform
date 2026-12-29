@@ -28,6 +28,7 @@ const sampleProfile = {
   status: 'ACTIVE' as const,
   detailsCompleted: true,
   verified: false,
+  volunteerNumber: null,
   profile: {
     name: 'Nish',
     certificateName: null,
