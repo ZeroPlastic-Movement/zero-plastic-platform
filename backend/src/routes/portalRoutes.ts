@@ -21,6 +21,7 @@ import * as partners from '../controllers/partnerController';
 import * as registrations from '../controllers/registrationController';
 import * as founderInbox from '../controllers/founderInboxController';
 import * as oldApp from '../controllers/oldAppController';
+import * as joins from '../controllers/accountMergeController';
 import * as auditLog from '../controllers/auditController';
 import * as publishing from '../controllers/publishingController';
 import excellenceRoutes from './excellenceRoutes';
@@ -39,6 +40,9 @@ import {
   bonusPointsSchema,
   oldAppCorrectSchema,
   oldAppLinkSchema,
+  oldAppNotSameSchema,
+  joinAccountsSchema,
+  joinSearchSchema,
   oldAppInvitesSchema,
   oldAppLiveSchema,
   oldAppNotJoinedSchema,
@@ -464,10 +468,16 @@ router.put('/old-app/entries/:entryId', authenticatePortal, validateBody(oldAppC
 router.get('/old-app/not-joined', authenticatePortal, validateQuery(oldAppNotJoinedSchema), oldApp.notJoined);
 router.get('/old-app/projects', authenticatePortal, oldApp.projects);
 router.put('/old-app/projects/:oldProjectId', authenticatePortal, validateBody(oldAppProjectSchema), oldApp.decideProject);
+// Two accounts of one person: District Directors and the head office join them, the head office can undo it.
+router.get('/volunteers/:userId/accounts', authenticatePortal, validateQuery(joinSearchSchema), joins.accounts);
+router.get('/volunteers/:userId/accounts/:otherId', authenticatePortal, joins.compare);
+router.post('/volunteers/:userId/join', authenticatePortal, validateBody(joinAccountsSchema), joins.join);
+router.post('/volunteers/:userId/accounts/:joinId/undo', authenticatePortal, validateBody(oldAppReasonSchema), joins.undo);
+
 router.get('/volunteers/:userId/old-app', authenticatePortal, oldApp.volunteer);
 router.post('/volunteers/:userId/old-app/link', authenticatePortal, validateBody(oldAppLinkSchema), oldApp.link);
 router.post('/volunteers/:userId/old-app/unlink', authenticatePortal, validateBody(oldAppUnlinkSchema), oldApp.unlink);
-router.post('/volunteers/:userId/old-app/not-same', authenticatePortal, validateBody(oldAppLinkSchema), oldApp.notSame);
+router.post('/volunteers/:userId/old-app/not-same', authenticatePortal, validateBody(oldAppNotSameSchema), oldApp.notSame);
 
 // Partner registry (President+ registers and edits, the District Director approves) and project partners.
 router.get('/partners', authenticatePortal, validateQuery(listPartnersQuerySchema), partners.list);

@@ -73,7 +73,7 @@ export const volunteer = asyncHandler(async (req, res) => {
 });
 
 export const link = asyncHandler(async (req, res) => {
-  res.json(await oldApp.linkByHand(await access(req), req.params.userId, req.body.oldId));
+  res.json(await oldApp.linkByHand(await access(req), req.params.userId, req.body.oldId, req.body.note));
 });
 
 export const unlink = asyncHandler(async (req, res) => {

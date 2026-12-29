@@ -164,6 +164,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'PUT /portal/admin/old-app/live': 'Turned old app history on or off',
   'PUT /portal/admin/old-app/invites': 'Started or paused the email to old Volunteers',
   'POST /portal/admin/old-app/invites/test': 'Sent a test of the email to old Volunteers',
+  'POST /portal/volunteers/:userId/join': 'Joined two accounts of one Volunteer',
+  'POST /portal/volunteers/:userId/accounts/:joinId/undo': 'Undid the joining of two accounts',
   'POST /portal/volunteers/:userId/old-app/link': 'Linked an old app record to a Volunteer',
   'POST /portal/volunteers/:userId/old-app/unlink': 'Unlinked an old app record from a Volunteer',
   'POST /portal/volunteers/:userId/old-app/not-same': 'Said an old app record is someone else',

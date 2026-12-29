@@ -78,8 +78,12 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Everything on the public profile page. 404 for unknown codes and for blocked or deleted accounts. */
 export async function publicProfile(code: string) {
   if (!isPublicCode(code)) throw new NotFoundError('We couldn’t find this profile.');
+  // A link shared from an account that was joined into another one opens that one.
+  let owner = await prisma.user.findUnique({ where: { publicCode: code }, select: { id: true, mergedIntoId: true } });
+  while (owner?.mergedIntoId) owner = await prisma.user.findUnique({ where: { id: owner.mergedIntoId }, select: { id: true, mergedIntoId: true } });
+  if (!owner) throw new NotFoundError('We couldn’t find this profile.');
   const user = await prisma.user.findUnique({
-    where: { publicCode: code },
+    where: { id: owner.id },
     select: {
       id: true,
       email: true,
