@@ -275,3 +275,40 @@ export function compare(
   // own it never links anything: a leader looks at those.
   return { email, similarEmail, mobile, name, automatic: email && (mobile || name) };
 }
+
+/** At most one letter typed wrong, left out or added. */
+function almost(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const [x, y] = [a.slice(i), b.slice(i)];
+  return x.slice(1) === y.slice(1) || x === y.slice(1) || x.slice(1) === y;
+}
+
+export const nameWords = (s: string) => [...new Set(nameParts(s))];
+
+/**
+ * The same full name: at least two words agree (one letter may differ), and every word of the shorter
+ * name is in the longer one. Initials don't count, and the order doesn't matter.
+ */
+export function sameFullName(a: string, b: string): boolean {
+  const [short, long] = [nameWords(a), nameWords(b)].sort((x, y) => x.length - y.length);
+  if (short.length < 2) return false;
+  const left = [...long];
+  return short.every((w) => {
+    const i = left.findIndex((l) => almost(w, l));
+    if (i < 0) return false;
+    left.splice(i, 1);
+    return true;
+  });
+}
+
+const PLACE_WORDS = new Set(['university', 'of', 'the', 'club', 'district', 'sri', 'lanka', 'zero', 'plastic', 'zeroplastic', 'and', 'chapter', 'institute', 'faculty', 'college', 'school']);
+const placeWords = (s: string) => s.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !PLACE_WORDS.has(w));
+
+/** "University of Ruhuna" and "Ruhuna Zero Plastic Club" are the same place. */
+export function samePlace(a: string | null, b: string | null): boolean {
+  const [short, long] = [placeWords(a ?? ''), placeWords(b ?? '')].sort((x, y) => x.length - y.length);
+  return short.length > 0 && short.every((w) => long.includes(w));
+}

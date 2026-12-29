@@ -583,6 +583,10 @@ who did what, kept forever.
   a name also agrees. Mobile numbers aren't verified here, so a number alone is only a suggestion. Coordinators,
   Advisors and above link the rest by hand, or answer a request from the app. Leaders see masked contact details; the
   national team sees them in full. Only District Directors and above can unlink; only the national team corrects marks.
+- **Finding the rest** (founder, 29 Dec). People who changed their email and number, or signed in with Apple, are
+  suggested by the same full name (one letter may differ), the club and district, and the email or number they typed in
+  "Find my old app history". None of these ever links by itself. The leader sees the account and the old record next to
+  each other and must write how they checked the person; the note stays with the link (`linkNote`).
 - **Import.** The super admin picks the old database file on the "Old app records" page. The browser reads it and sends
   only names, contacts, projects and marks (the API refuses any other field), shows totals, and saves after a second
   click. Volunteers see nothing until "Turn on". A newer file can be imported again: links, corrections and deleted
@@ -602,6 +606,23 @@ who did what, kept forever.
 - Never commit the old file or real records. Tests use invented people.
 - Code: `old_app_*` tables, `oldAppImport.ts`, `oldAppService.ts`, portal `/old-app/`. Tests: `oldApp.db.test.ts`,
   `oldAppImport.test.ts`.
+
+## Joining two accounts of one person (29 Dec 2026)
+
+- The founder asked for it: some people sign in once by email and once with Apple or Google, or change their email, and
+  end up with two profiles. "Join two accounts" on a Volunteer's portal page brings them together.
+- **Who** (founder): District Directors, when both accounts are in clubs of their districts, and the head office for all.
+  Not Coordinators. Only the head office can undo it. A note on how the person was checked is required.
+- **What happens.** One profile is kept: its name, photo, email, mobile number and club stay. Everything earned on the
+  other moves to it, and all sign-ins of both open it, also a phone that is still signed in to the other one. If the kept
+  profile has no club, the other one's club is used.
+- **Nothing counts twice.** A project on both accounts counts once, with the side that has more points. The same gem
+  activity counts once, and gems for inviting yourself go. The kept account's certificate number stays.
+- **No way around a sanction.** A suspended or blacklisted account can't be joined, and being hidden from the Feed carries over.
+- **Undo.** The other account isn't deleted: it keeps `mergedIntoId`, and `account_merges.changes` lists every row that
+  moved. Undo puts each row back; anything new since the join stays with the kept profile. The latest join is undone first.
+- `mark_transactions` never change, so they stay on the account that earned them. Deleting the kept account wipes both.
+- A new table with a Volunteer's id must be added to `ROW_TABLES` in `accountMergeService.ts`. Test: `accountMerge.db.test.ts`.
 
 ## Marks scheme for projects created from 25 Dec 2026 (approved 25 Dec 2026)
 

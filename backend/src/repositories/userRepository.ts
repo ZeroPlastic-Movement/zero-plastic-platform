@@ -50,7 +50,7 @@ export async function isPhoneTaken(phone: string, userId: string, birthday: Date
   const now = new Date();
   if (isUnder18(birthday, now)) return false;
   const other = await prisma.user.findFirst({
-    where: { phone, id: { not: userId }, OR: [{ profile: null }, { profile: { birthday: null } }, { profile: { birthday: { lte: adultSince(now) } } }] },
+    where: { phone, id: { not: userId }, AND: { OR: [{ mergedIntoId: null }, { mergedIntoId: { not: userId } }] }, OR: [{ profile: null }, { profile: { birthday: null } }, { profile: { birthday: { lte: adultSince(now) } } }] },
     select: { id: true },
   });
   return !!other;

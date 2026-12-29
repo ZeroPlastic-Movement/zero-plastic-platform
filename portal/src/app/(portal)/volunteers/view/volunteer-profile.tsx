@@ -39,6 +39,7 @@ import type {
 import { ALL_CLUBS, SIDE_CLUBS, clubListHref } from "../club-picker";
 import { PointsHistory, PointsSide } from "./volunteer-points";
 import { FeedCard } from "./feed-card";
+import { JoinAccounts } from "./join-accounts";
 import { VerifyByHand } from "./verify-by-hand";
 import { VolunteerGems } from "./volunteer-gems";
 import { VolunteerOldAppTab } from "./volunteer-old-app";
@@ -409,6 +410,9 @@ export function VolunteerProfile() {
                 Remove from chapter
               </ActionButton>
             </aside>
+          ) : null}
+          {inChapter ? (
+            <JoinAccounts userId={v.userId} name={name} onChange={load} />
           ) : null}
           {university && inChapter ? (
             <aside className="h-fit space-y-2 rounded-md border bg-card p-4">
