@@ -211,6 +211,7 @@ const FEED_NOTES = [
   'User content in the Feed is limited to a profile photo and name. There are no posts, comments or chat; "Say thanks" sends a fixed message.',
   'Report and block: open a person in the Feed > Report this profile > Block them too. Reports go to our national team, who can hide a profile or suspend an account. Unblock: Profile > Feed settings.',
   'Sign-up with a new account: the choices under "I am a" open after the birthday is entered. Profile > Change club moves an account to another club at once.',
+  'Sign in with Apple and Hide My Email: the app offers to add a usual email, to find points from our old app. It is optional: "Not now" goes on, and nothing is held back without it.',
   'Hide yourself: Profile > Feed settings. Volunteers under 18 start hidden. Offensive words in names and bios are refused.',
   'Terms and Privacy policy: on the sign-in screen, before the Feed opens the first time, and in Profile.',
   'Check-in only works at a project location in Sri Lanka during the project, so it cannot be tried remotely.',
