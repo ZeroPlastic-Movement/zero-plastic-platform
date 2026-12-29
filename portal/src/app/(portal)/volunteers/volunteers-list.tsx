@@ -291,7 +291,8 @@ export function VolunteersList() {
         "Phone",
         "Status",
         "Verified",
-        "Joined",
+        "Volunteer since",
+        "Joined club",
         "Points",
         "Level",
         "Faculty",
@@ -310,6 +311,7 @@ export function VolunteersList() {
           v.phone ?? "",
           volunteerStatusLabel(v.status),
           v.verified ? "Verified" : "Unverified",
+          (v.volunteerSince ?? v.joinedAt)?.slice(0, 10) ?? "",
           v.joinedAt ? v.joinedAt.slice(0, 10) : "",
           String(v.points ?? 0),
           v.level ?? "",
@@ -625,7 +627,7 @@ export function VolunteersList() {
                 <TableRow>
                   <TableHead className="pl-6">Volunteer</TableHead>
                   <TableHead>Phone</TableHead>
-                  <TableHead>Joined</TableHead>
+                  <TableHead>Volunteer since</TableHead>
                   <TableHead>Points</TableHead>
                   <TableHead>Status</TableHead>
                   {university ? <TableHead>Student</TableHead> : null}
@@ -699,7 +701,7 @@ export function VolunteersList() {
                       {v.phone ?? "—"}
                     </TableCell>
                     <TableCell className="text-body-md">
-                      {formatDate(v.joinedAt)}
+                      {formatDate(v.volunteerSince ?? v.joinedAt)}
                     </TableCell>
                     <TableCell>
                       <p className="text-body-md text-contrast">

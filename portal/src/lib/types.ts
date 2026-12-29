@@ -145,6 +145,8 @@ export interface ClubVolunteer {
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
+  /** From the old app when that is earlier. */
+  volunteerSince?: string;
   joinedAt: string | null;
   requestedAt: string;
   decidedAt: string | null;
@@ -196,6 +198,7 @@ export interface VolunteerWithClub {
   volunteerNumber?: string | null;
   email: string | null;
   phone: string | null;
+  volunteerSince?: string;
   registeredAt: string;
   /** Null (with status and club) when the Volunteer hasn't picked a club. */
   membershipId: string | null;

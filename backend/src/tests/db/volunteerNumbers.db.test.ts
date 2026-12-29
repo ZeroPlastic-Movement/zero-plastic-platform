@@ -5,6 +5,7 @@ import path from 'path';
 import request from 'supertest';
 import app from '../../app';
 import { prisma } from '../../config/prisma';
+import { publicCodeFor, publicProfile } from '../../services/publicProfileService';
 import { formatVolunteerNumber, giveMissingNumbers, giveNumber, parseVolunteerNumber } from '../../services/volunteerNumberService';
 import { signAccessToken, signPortalAccessToken } from '../../utils/jwt';
 import { describeDb, resetDatabase } from './helpers';
@@ -138,6 +139,37 @@ describeDb('Volunteer numbers (database)', () => {
     const { id } = await prisma.accountMerge.findFirstOrThrow();
     await request(app).post(`/portal/volunteers/${late.id}/accounts/${id}/undo`).set(admin).send({ reason: 'Two people' }).expect(204);
     expect(await Promise.all([early, late].map((u) => numberOf(u.id)))).toEqual(before);
+  });
+
+  it('linking an old record or joining accounts changes the join date and number everywhere, and the new number stays unused', async () => {
+    const seq = async () => (await prisma.$queryRaw<{ n: number }[]>`SELECT nextval('"volunteer_number_seq"')::int AS n`)[0].n;
+    const linked = await user('linked@example.org');
+    const kept = await user('kept@example.org');
+    const other = await user('other@example.org');
+    await old(40, 'Linked', '2023-08-01', { volunteerNumber: await seq() });
+    await old(41, 'Other', '2023-09-01', { volunteerNumber: await seq() });
+    for (const u of [linked, kept, other]) await giveNumber(u.id);
+    const own = await Promise.all([linked, kept, other].map((u) => numberOf(u.id)));
+
+    await request(app).post(`/portal/volunteers/${linked.id}/old-app/link`).set(admin).send({ oldId: 40, note: 'Known to the club' }).expect(200);
+    await request(app).post(`/portal/volunteers/${other.id}/old-app/link`).set(admin).send({ oldId: 41, note: 'Known to the club' }).expect(200);
+    // The new profile is kept; the old record comes with the other one.
+    await request(app).post(`/portal/volunteers/${kept.id}/join`).set(admin).send({ otherId: other.id, keepId: kept.id, note: 'Met them at the club' }).expect(200);
+
+    for (const [u, oldId, since] of [[linked, 40, '2023-08-01'], [kept, 41, '2023-09-01']] as const) {
+      const { volunteerNumber } = await prisma.oldAppVolunteer.findUniqueOrThrow({ where: { id: oldId } });
+      const expected = { volunteerNumber: formatVolunteerNumber(volunteerNumber), volunteerSince: `${since}T00:00:00.000Z` };
+      const me = await request(app).get('/users/me/points').set(auth(u.id)).expect(200);
+      expect(me.body).toMatchObject(expected);
+      for (const url of ['/portal/volunteers', `/portal/clubs/${clubId}/volunteers`]) {
+        const list = await request(app).get(url).query({ q: expected.volunteerNumber! }).set(admin).expect(200);
+        expect(list.body.items).toEqual([expect.objectContaining({ userId: u.id, ...expected })]);
+      }
+      expect(await publicProfile(await publicCodeFor(u.id))).toMatchObject({ volunteerNumber: expected.volunteerNumber, volunteerSince: new Date(since) });
+    }
+    const next = await user('next@example.org');
+    await giveNumber(next.id);
+    expect(own).not.toContain(await numberOf(next.id));
   });
 
   it('finishing sign-up gives a number: the waiting one when the old record is recognised', async () => {
