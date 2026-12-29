@@ -4,7 +4,7 @@ import { verificationOf } from './volunteerVerificationService';
 import { districtClubName } from '../utils/sriLanka';
 import { ClubType, MembershipStatus, Prisma, StudentVerifyStatus } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor } from './pointsService';
+import { CLOSE_TO_NEXT_LEVEL, addedTotals, levelFor, sinceDate } from './pointsService';
 import {
   PortalAccess,
   isCoordinatorOrAbove,
@@ -513,6 +513,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: true,
         phone: true,
         createdAt: true,
+        volunteerSince: true,
         volunteerNumber: true,
         profile: { select: { name: true, imageUrl: true, independentAt: true, noClubSuspendedAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } },
         _count: { select: { memberships: { where: { status: { in: ['REMOVED', 'REJECTED'] } } } } },
@@ -544,6 +545,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: u.email,
         phone: u.phone,
         registeredAt: u.createdAt,
+        volunteerSince: sinceDate(u),
         volunteerNumber: formatVolunteerNumber(u.volunteerNumber),
         // Null when the Volunteer hasn't picked a club.
         membershipId: membership?.id ?? null,
@@ -623,6 +625,7 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     volunteerNumber: formatVolunteerNumber(m.user.volunteerNumber),
     volunteerType: m.user.profile?.volunteerType ?? null,
     companyName: m.user.profile?.companyName ?? null,
+    volunteerSince: sinceDate(m.user),
     joinedAt: m.joinedAt,
     requestedAt: m.requestedAt,
     decidedAt: m.decidedAt,

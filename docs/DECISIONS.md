@@ -876,6 +876,9 @@ who did what, kept forever.
   normal and the highest number isn't the number of Volunteers.
 - The one change: someone who got a new number, and whose old record is linked later, gets the older number. If the record is
   unlinked, their own number comes back. With several old records or joined accounts, the earliest counts.
+- **Linking changes the join date and the number together** (founder, 29 Dec): on the app's Profile, the public profile and the portal
+  pages and lists, both when an old record is linked and when two accounts are joined. The number they had here stays unused and
+  is never given to anyone else. The Volunteer lists show "Volunteer since", not the date of signing up here or joining the club.
 - Office, demo and test logins of the old app, and demo data here, have none.
 - Shown on the Volunteer's portal page, in the Volunteer lists (search and export too) and on the public profile. The app's Profile shows it from the version after 2.1.2.
 - Code: `volunteerNumberService.ts`, migrations `20261229030000_volunteer_numbers` and

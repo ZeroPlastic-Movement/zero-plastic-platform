@@ -267,7 +267,7 @@ export function IndependentProfile({ userId }: { userId: string }) {
                       {v.interestUniversity}
                     </Row>
                   ) : null}
-                  <Row label="Registered">{formatDate(v.registeredAt)}</Row>
+                  <Row label="Signed up in this app">{formatDate(v.registeredAt)}</Row>
                   {points?.volunteerNumber ? (
                     <Row label="Volunteer number">
                       {points.volunteerNumber}

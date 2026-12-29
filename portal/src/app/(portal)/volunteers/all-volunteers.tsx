@@ -255,7 +255,8 @@ export function AllVolunteers({
           "Club",
           "Status",
           "Verified",
-          "Registered",
+          "Volunteer since",
+          "Signed up in this app",
           "Points",
           "Level",
         ],
@@ -269,6 +270,7 @@ export function AllVolunteers({
             ? volunteerStatusLabel(v.status)
             : `${noClubLabel(v)}${v.noClubSuspended ? ", suspended" : ""}`,
           v.verified ? "Verified" : "Unverified",
+          formatDate(v.volunteerSince ?? v.registeredAt),
           `${formatDate(v.registeredAt)} ${formatTime(v.registeredAt)}`,
           String(v.points),
           v.level,
@@ -321,8 +323,8 @@ export function AllVolunteers({
         title="Volunteers"
         description={
           without
-            ? "Volunteers without a club, looked after by the head office · newest registered first"
-            : `${side === "active" ? "Active clubs" : side === "pending" ? "Pending clubs" : "All clubs"} · newest registered first`
+            ? "Volunteers without a club, looked after by the head office · newest sign-ups first"
+            : `${side === "active" ? "Active clubs" : side === "pending" ? "Pending clubs" : "All clubs"} · newest sign-ups first`
         }
         actions={
           <>
@@ -430,7 +432,7 @@ export function AllVolunteers({
               <TableHead className="pl-6">Volunteer</TableHead>
               {without ? null : <TableHead>Club</TableHead>}
               <TableHead>Phone</TableHead>
-              <TableHead>Registered</TableHead>
+              <TableHead>Volunteer since</TableHead>
               <TableHead>Points</TableHead>
               <TableHead className="pr-6">Status</TableHead>
             </TableRow>
@@ -520,9 +522,11 @@ export function AllVolunteers({
                     {v.phone ?? "—"}
                   </TableCell>
                   <TableCell className="text-body-md">
-                    <p>{formatDate(v.registeredAt)}</p>
+                    <p>{formatDate(v.volunteerSince ?? v.registeredAt)}</p>
                     <p className="text-body-sm text-muted-foreground">
-                      {formatTime(v.registeredAt)}
+                      {v.volunteerSince && v.volunteerSince < v.registeredAt
+                        ? `Signed up here ${formatDate(v.registeredAt)}`
+                        : formatTime(v.registeredAt)}
                     </p>
                   </TableCell>
                   <TableCell>
