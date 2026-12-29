@@ -843,7 +843,7 @@ who did what, kept forever.
 - **A number never moves or goes to someone else.** New Volunteers get the next one when they finish "Your details", so gaps are
   normal and the highest number isn't the number of Volunteers.
 - The one change: someone who got a new number, and whose old record is linked later, gets the older number. If the record is
-  unlinked, their own number comes back. With several old records, the earliest counts.
+  unlinked, their own number comes back. With several old records or joined accounts, the earliest counts.
 - Office, demo and test logins of the old app, and demo data here, have none.
 - Shown on the Volunteer's portal page, in the Volunteer lists (search and export too), on the public profile, and in the app's Profile.
 - Code: `volunteerNumberService.ts`, migration `20261229030000_volunteer_numbers`. Test: `volunteerNumbers.db.test.ts`.

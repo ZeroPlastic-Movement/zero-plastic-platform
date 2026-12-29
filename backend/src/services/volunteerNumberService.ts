@@ -43,30 +43,42 @@ export async function numberOldRecords(tx: Tx): Promise<void> {
 }
 
 /**
- * The account's number: the earliest of its old records, else its own, given once and kept.
- * Runs when details are finished and after any change to the linked old records.
+ * The account's number: the earliest of its old records, its own, and the own numbers of accounts joined into it.
+ * Runs after any change to linked old records or joined accounts. `give`: an account without any number gets the
+ * next one, which it then keeps.
  */
-export async function refreshNumber(tx: Tx, userId: string): Promise<void> {
+export async function refreshNumber(tx: Tx, userId: string, give = false): Promise<void> {
   // One at a time per account, so two requests can't give it two numbers.
   await tx.$queryRaw`SELECT 1 FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE`;
-  const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, deletedAt: true, detailsCompletedAt: true, volunteerNumber: true, ownNumber: true } });
-  if (!user || user.deletedAt || !user.detailsCompletedAt || user.email?.endsWith(DEMO_EMAIL)) return;
-  const old = await tx.oldAppVolunteer.aggregate({ where: { userId, erasedAt: null }, _min: { volunteerNumber: true } });
+  const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true, deletedAt: true, mergedIntoId: true, detailsCompletedAt: true, volunteerNumber: true, ownNumber: true } });
+  if (!user) return;
+  if (user.mergedIntoId) {
+    // Its number is with the account that was kept. ownNumber stays, for when the join is undone.
+    if (user.volunteerNumber) await tx.user.update({ where: { id: userId }, data: { volunteerNumber: null } });
+    return;
+  }
+  if (user.deletedAt || !user.detailsCompletedAt || user.email?.endsWith(DEMO_EMAIL)) return;
+  const [old, joined] = await Promise.all([
+    tx.oldAppVolunteer.aggregate({ where: { userId, erasedAt: null }, _min: { volunteerNumber: true } }),
+    tx.user.aggregate({ where: { mergedIntoId: userId }, _min: { ownNumber: true } }),
+  ]);
   let ownNumber = user.ownNumber;
-  let number = old._min.volunteerNumber ?? ownNumber;
-  if (!number) {
+  const known = [old._min.volunteerNumber, ownNumber, joined._min.ownNumber].filter((n): n is number => !!n);
+  let number = known.length ? Math.min(...known) : null;
+  if (!number && give) {
     const [next] = await tx.$queryRaw<{ n: number }[]>`SELECT nextval('"volunteer_number_seq"')::int AS n`;
     number = ownNumber = next.n;
   }
-  if (number !== user.volunteerNumber || ownNumber !== user.ownNumber) {
-    await tx.user.update({ where: { id: userId }, data: { volunteerNumber: number, ownNumber } });
-  }
+  if (number === user.volunteerNumber && ownNumber === user.ownNumber) return;
+  // Joining or undoing refreshes both accounts, one after the other: the number leaves the other one first.
+  if (number) await tx.user.updateMany({ where: { volunteerNumber: number, id: { not: userId } }, data: { volunteerNumber: null } });
+  await tx.user.update({ where: { id: userId }, data: { volunteerNumber: number, ownNumber } });
 }
 
-/** After sign-up. Never breaks the caller: the next server start gives any number that is missing. */
+/** After sign-up, or when an old record is unlinked. Never breaks the caller: the next server start gives any number that is missing. */
 export async function giveNumber(userId: string): Promise<void> {
   try {
-    await prisma.$transaction((tx) => refreshNumber(tx, userId));
+    await prisma.$transaction((tx) => refreshNumber(tx, userId, true));
   } catch (err) {
     logger.error(`Volunteer number failed for ${userId}: ${err instanceof Error ? err.message : String(err)}`);
   }

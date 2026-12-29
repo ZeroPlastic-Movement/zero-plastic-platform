@@ -1,4 +1,4 @@
-import { formatVolunteerNumber, numberOldRecords, numberSearch, parseVolunteerNumber, refreshNumber } from './volunteerNumberService';
+import { formatVolunteerNumber, giveNumber, numberOldRecords, numberSearch, parseVolunteerNumber, refreshNumber } from './volunteerNumberService';
 import { refreshOldRecords } from './volunteerVerificationService';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -584,6 +584,8 @@ export async function unlink(access: PortalAccess, userId: string, oldId: number
     await refreshUser(tx, userId);
     await tx.oldAppRequest.create({ data: { userId, volunteerId: oldId, suggested: true, status: 'REJECTED', reason, reviewedById: access.portalUserId, reviewedAt: new Date() } });
   });
+  // Someone who only had the record's number gets one of their own.
+  await giveNumber(userId);
   await refreshOldRecords([userId]);
   await notifyVolunteers([userId], 'POINTS_ADDED', { title: 'Old app history removed', body: `Reason: ${reason}`, link: 'points' });
   return volunteerOldApp(access, userId);
