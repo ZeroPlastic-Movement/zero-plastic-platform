@@ -12,11 +12,16 @@ import { useSession } from '@/lib/session';
 import { colors, space } from '@/lib/theme';
 import { useApi } from '@/lib/useApi';
 
-// My Profile 2: photo and mobile can change; the name is locked (it prints on the certificate).
+// My Profile 2: photo and mobile can change; so can the name, and the name on the certificate.
 export default function EditProfile() {
   const { me, club, reload } = useSession();
   const toast = useToast();
   const options = useApi<{ skills: string[]; causes: string[] }>('/projects/options');
+  const [name, setName] = useState(me?.profile?.name ?? '');
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  // Empty: the certificate prints the full name.
+  const [certificateName, setCertificateName] = useState(me?.profile?.certificateName ?? '');
+  const [certificateProblem, setCertificateProblem] = useState<string | null>(null);
   const [phone, setPhone] = useState(() => phoneEntry(me?.phone));
   const [phoneProblem, setPhoneProblem] = useState<string | null>(null);
   const [skills, setSkills] = useState<string[]>(me?.profile?.skills ?? []);
@@ -30,13 +35,18 @@ export default function EditProfile() {
 
   async function save() {
     const mobile = fullNumber(phone);
+    const fullName = name.trim();
+    const onCertificate = certificateName.trim();
+    setNameProblem(fullName.length < 2 ? 'Enter your full name' : null);
+    setCertificateProblem(onCertificate.length === 1 ? 'Enter the full name for your certificate, or leave it empty' : null);
+    if (fullName.length < 2 || onCertificate.length === 1) return;
     // An account without a number can still save the rest.
     if (!mobile && (phone.text.trim() || me?.phone)) return setPhoneProblem(phoneError(phone));
     setBusy(true);
     setError(null);
     try {
       const imageUrl = photo ? await uploadPhoto(photo.uri, 'profile-photos', photo.mimeType) : undefined;
-      await api('/users/me', { method: 'PATCH', body: { ...(mobile && mobile !== me?.phone ? { phone: mobile } : {}), skills, interests, ...(canFollow ? { interestClubId: interest?.id ?? null } : {}), ...(imageUrl ? { imageUrl } : {}) } });
+      await api('/users/me', { method: 'PATCH', body: { ...(fullName !== me?.profile?.name ? { name: fullName } : {}), ...(onCertificate !== (me?.profile?.certificateName ?? '') ? { certificateName: onCertificate } : {}), ...(mobile && mobile !== me?.phone ? { phone: mobile } : {}), skills, interests, ...(canFollow ? { interestClubId: interest?.id ?? null } : {}), ...(imageUrl ? { imageUrl } : {}) } });
       await reload();
       toast('Profile saved');
       router.back();
@@ -70,7 +80,33 @@ export default function EditProfile() {
           <Icon name="camera" size={16} />
         </View>
       </Pressable>
-      <Field label="Full name" value={me?.profile?.name ?? ''} editable={false} hint="Your name prints on your certificate, so it can’t be changed here. Ask your club’s leaders if it’s wrong." />
+      <Field
+        label="Full name"
+        value={name}
+        onChangeText={(t) => {
+          setName(t);
+          setNameProblem(null);
+        }}
+        autoComplete="name"
+        textContentType="name"
+        maxLength={120}
+        error={nameProblem}
+        hint="Other Volunteers and your club’s leaders see this name."
+      />
+      <Field
+        label="Name on your certificate"
+        optional
+        value={certificateName}
+        onChangeText={(t) => {
+          setCertificateName(t);
+          setCertificateProblem(null);
+        }}
+        autoCorrect={false}
+        maxLength={80}
+        placeholder={name.trim()}
+        error={certificateProblem}
+        hint="Write it exactly as it should be printed. Leave it empty to use your full name."
+      />
       <Field label="Email" value={me?.email ?? ''} editable={false} hint="This is the email you sign in with." />
       <PhoneField
         label="Mobile number"

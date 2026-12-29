@@ -294,7 +294,9 @@ model Profile {
   id                 String         @id @default(uuid()) @db.Uuid
   userId             String         @unique @db.Uuid
   name               String?
-  // Name locks once onboarding is done: it prints on the volunteer's certificate.
+  // The name printed on the certificate. Null: the certificate prints the name above.
+  certificateName    String?
+  // Not used since names can be changed at any time (29 Dec 2026).
   nameLockedAt       DateTime?
   birthday           DateTime?      @db.Date
   bio                String?

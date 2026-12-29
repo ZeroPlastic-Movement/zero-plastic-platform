@@ -1,5 +1,6 @@
 import Joi, { ObjectSchema } from 'joi';
 import { cleanText } from './cleanText';
+import { canDraw } from './nameLetters';
 
 const TIERS = ['ROOKIE', 'CONTRIBUTOR', 'HERO', 'CHAMPION'];
 const STATUSES = ['ACTIVE', 'SUSPENDED', 'BANNED'];
@@ -11,11 +12,16 @@ const phone = Joi.string().trim().pattern(/^\+?[0-9 ()-]{6,25}$/).messages({
 const phoneCountry = Joi.string().trim().uppercase().length(2).default('LK');
 const tags = Joi.array().items(Joi.string().trim().allow('').max(60)).max(30);
 
+const printableName = (value: string, helpers: Joi.CustomHelpers) =>
+  canDraw(value) ? value : helpers.message({ custom: 'Write the name for your certificate in English, Sinhala or Tamil letters, without emoji.' });
+
 const volunteerType = Joi.string().valid('SCHOOL_STUDENT', 'UNIVERSITY_STUDENT', 'PROFESSIONAL', 'CORPORATE', 'OTHER');
 const companyName = Joi.string().trim().min(2).max(120).when('volunteerType', { is: 'CORPORATE', then: Joi.required() });
 
 export const updateProfileSchema: ObjectSchema = Joi.object({
-  name: Joi.string().trim().min(1).max(120).custom(cleanText),
+  name: Joi.string().trim().min(2).max(120).custom(cleanText),
+  // The name on the certificate; empty or null goes back to the profile name.
+  certificateName: Joi.string().trim().replace(/\s+/g, ' ').min(2).max(80).custom(cleanText).custom(printableName).allow(null, ''),
   bio: Joi.string().trim().max(1000).allow('').custom(cleanText),
   imageUrl: Joi.string().uri().max(2048),
   phone,

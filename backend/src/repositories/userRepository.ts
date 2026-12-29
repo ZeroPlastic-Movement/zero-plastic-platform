@@ -37,7 +37,7 @@ export async function findUserById(userId: string) {
 
 export async function updateProfile(
   userId: string,
-  data: { name?: string; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null; skills?: string[]; interests?: string[]; interestClubId?: string | null },
+  data: { name?: string; certificateName?: string | null; bio?: string; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string | null; skills?: string[]; interests?: string[]; interestClubId?: string | null },
 ) {
   return prisma.profile.update({ where: { userId }, data });
 }
@@ -66,7 +66,7 @@ export async function hasJoinedClub(userId: string) {
   return !!(await prisma.clubMembership.findFirst({ where: { userId, status: { notIn: ['PENDING', 'CANCELLED'] } }, select: { id: true } }));
 }
 
-/** Onboarding "Your details": saves the details and locks the name (it prints on the certificate). */
+/** Onboarding "Your details": saves the details. The name can be changed later in the profile. */
 export async function completeDetails(
   userId: string,
   data: { name: string; phone: string; birthday: Date; imageUrl?: string; volunteerType?: VolunteerType; companyName?: string; skills?: string[]; interests?: string[]; interestClubId?: string | null },
@@ -80,7 +80,6 @@ export async function completeDetails(
         name: data.name,
         birthday: data.birthday,
         imageUrl: data.imageUrl,
-        nameLockedAt: now,
         volunteerType: data.volunteerType,
         companyName: data.volunteerType === 'CORPORATE' ? data.companyName : null,
         skills: data.skills,

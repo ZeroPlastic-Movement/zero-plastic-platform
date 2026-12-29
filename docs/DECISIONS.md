@@ -830,6 +830,17 @@ who did what, kept forever.
 - A national project has no publishing club, so nobody is external: the same summary lists every club.
 - Code: `participationService.ts` (`clubAt`), portal `where-from.tsx`. Test: `participation.db.test.ts`.
 
+## Names (founder, 29 Dec 2026)
+
+- A Volunteer can change their full name at any time in Edit profile, as often as they like and without approval. The new name shows
+  everywhere at once. This replaces the earlier rule that locked the name after sign-up.
+- **Name on your certificate** is a second, optional name (`profiles.certificateName`). Empty: the certificate prints the full name. It can
+  change after the certificate is issued: the next download has the new name, with the same number and date.
+- Leaders see the printed name by the certificate on the Volunteer's page in the portal.
+- English, Sinhala and Tamil letters print; other scripts and emoji are refused for the certificate name. A long name prints smaller, never cut.
+- Recommendation letters keep the full name. Letters already approved don't change.
+- In the app from 2.1.3. Code: `userService.updateProfile`, `pointsService.certificatePdf`, `nameLetters.ts`. Test: `points.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

@@ -98,21 +98,13 @@ describe('updateProfile', () => {
     expect(mockRepo.updateProfile).toHaveBeenCalledWith('user-1', { name: 'New Name' });
   });
 
-  it('refuses to change a locked name', async () => {
-    const locked = { ...userWithProfile, profile: { ...userWithProfile.profile, nameLockedAt: new Date() } };
-    mockRepo.findUserWithProfile.mockResolvedValue(locked as never);
-
-    await expect(userService.updateProfile('user-1', { name: 'Other' })).rejects.toBeInstanceOf(BadRequestError);
-    expect(mockRepo.updateProfile).not.toHaveBeenCalled();
-  });
-
-  it('accepts the same locked name unchanged', async () => {
-    const locked = { ...userWithProfile, profile: { ...userWithProfile.profile, nameLockedAt: new Date() } };
-    mockRepo.findUserWithProfile.mockResolvedValue(locked as never);
+  it('an emptied certificate name goes back to the profile name', async () => {
+    mockRepo.findUserWithProfile.mockResolvedValue(userWithProfile as never);
     mockRepo.updateProfile.mockResolvedValue({} as never);
 
-    await userService.updateProfile('user-1', { name: 'Nish', bio: 'x' });
-    expect(mockRepo.updateProfile).toHaveBeenCalled();
+    await userService.updateProfile('user-1', { certificateName: '' });
+
+    expect(mockRepo.updateProfile).toHaveBeenCalledWith('user-1', { certificateName: null });
   });
 
   it('updates the mobile number when it is free', async () => {

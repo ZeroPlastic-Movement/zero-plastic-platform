@@ -369,7 +369,7 @@ export default function Home() {
         />
       )}
 
-      <Popup visible={certPopup} onClose={closeCertPopup} icon="award" title="Congratulations!" body={`You reached ${num(p?.certificate.points ?? 500)} points and unlocked your Certificate of achievement.`}>
+      <Popup visible={certPopup} onClose={closeCertPopup} icon="award" title="Congratulations!" body={`You reached ${num(p?.certificate.points ?? 500)} points and unlocked your Certificate of achievement.${p?.certificate.name ? ` It prints the name ${p.certificate.name}. You can change it in Edit profile.` : ''}`}>
         <Button
           label="Download certificate"
           loading={downloading}
