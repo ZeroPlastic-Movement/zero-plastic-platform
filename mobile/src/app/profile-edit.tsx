@@ -109,7 +109,7 @@ export default function EditProfile() {
       />
       {me?.needsEmail ? (
         <View style={{ marginBottom: space(4) }}>
-          <Field label="Email" value="Hidden by Apple" editable={false} />
+          <Field label="Email" value={me.email ? 'Hidden by Apple' : 'Not added'} editable={false} />
           <LinkText label="Add your usual email" onPress={() => router.push('/add-email')} />
         </View>
       ) : (
