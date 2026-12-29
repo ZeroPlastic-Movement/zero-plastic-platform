@@ -14,8 +14,8 @@ type Deed = { id: string; title: string; gems: number; photoUrl: string | null; 
 type Boards = { year: number; chapter: (Board & { id: string; name: string }) | null; network: Board; gemEarners: Board; topGemActivities: Deed[] };
 type Tab = 'POINTS' | 'CHAPTER' | 'GEMS' | 'DEEDS';
 
-// Leaderboards for the year: the whole movement by points, your chapter, gem earners and the
-// top good deeds (approved gem claims). Each list shows your own rank when you're not in the top.
+// Leaderboards: the whole movement and your chapter by this year's points, total gems (all-time),
+// and the year's top good deeds (approved gem claims). Each list shows your own rank when you're not in the top.
 export default function Leaderboards() {
   const { club } = useSession();
   const boards = useApi<Boards>('/users/me/leaderboards');
@@ -26,7 +26,8 @@ export default function Leaderboards() {
 
   return (
     <Screen onRefresh={boards.refresh}>
-      <TopBar title={d ? `Leaderboards ${d.year}` : 'Leaderboards'} />
+      {/* Gems are each person's all-time total; the other lists are for the year. */}
+      <TopBar title={d && tab !== 'GEMS' ? `Leaderboards ${d.year}` : 'Leaderboards'} />
       <Segmented
         value={tab}
         onChange={setTab}
