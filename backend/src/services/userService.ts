@@ -23,7 +23,7 @@ export interface UserProfileDto {
   detailsCompleted: boolean;
   /** Verified tick on the profile picture. */
   verified: boolean;
-  /** Order of joining the movement, e.g. ZP-00024. Null until sign-up is finished. */
+  /** Order of joining the movement, e.g. ZP24. Null until sign-up is finished. */
   volunteerNumber: string | null;
   profile: {
     name: string | null;

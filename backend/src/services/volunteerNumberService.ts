@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { logger } from '../utils/logger';
 
-// Volunteer numbers follow the order people joined the movement (29 Dec 2026). Every old app
+// Volunteer numbers follow the date people registered (29 Dec 2026). Every old app
 // record has one, joined here or not, so a number is waiting when its owner signs in. Rules: docs/DECISIONS.md.
 
 type Tx = Prisma.TransactionClient;
@@ -11,12 +11,12 @@ const DEMO_EMAIL = '.demo@example.org';
 /** Office, demo and test logins in the old app's list aren't people. The migration has the same rule. */
 const NOT_A_PERSON = '\\m(admin|demo|test)\\M';
 
-/** 24 → "ZP-00024". */
+/** 24 → "ZP24": no space, dash or leading zeros. */
 export function formatVolunteerNumber(n: number | null | undefined): string | null {
-  return n ? `ZP-${String(n).padStart(5, '0')}` : null;
+  return n ? `ZP${n}` : null;
 }
 
-/** "ZP-00024", "zp24" or "24" typed in a search box → 24. Longer digits are phone numbers. */
+/** "ZP24", "zp 24" or "24" typed in a search box → 24. Longer digits are phone numbers. */
 export function parseVolunteerNumber(q: string | null | undefined): number | null {
   const m = /^(?:zp[\s-]*)?(\d{1,6})$/i.exec((q ?? '').trim());
   return m && Number(m[1]) > 0 ? Number(m[1]) : null;
@@ -37,7 +37,7 @@ export async function numberOldRecords(tx: Tx): Promise<void> {
       FROM (
         SELECT "id" FROM "old_app_volunteers"
         WHERE "volunteerNumber" IS NULL AND "erasedAt" IS NULL AND ("firstName" || ' ' || "lastName") !~* ${NOT_A_PERSON}
-        ORDER BY "since" NULLS LAST, "id"
+        ORDER BY COALESCE("registeredAt", "since") NULLS LAST, "id"
       ) waiting
     ) x WHERE x."id" = v."id"`;
 }
