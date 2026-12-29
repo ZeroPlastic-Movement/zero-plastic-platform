@@ -5,6 +5,8 @@ export type VolunteerType = 'SCHOOL_STUDENT' | 'UNIVERSITY_STUDENT' | 'PROFESSIO
 export type Me = {
   id: string;
   email: string | null;
+  /** Hidden by Apple, or missing. Not sent until the API is updated. */
+  needsEmail?: boolean;
   phone: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'BANNED';
   detailsCompleted: boolean;

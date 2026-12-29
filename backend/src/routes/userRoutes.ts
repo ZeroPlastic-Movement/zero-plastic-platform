@@ -12,7 +12,7 @@ import * as oldApp from '../controllers/oldAppController';
 import { letterRequestSchema, monthAwardsQuerySchema, nominationSchema } from '../utils/schemas';
 import { authenticate } from '../middleware/authMiddleware';
 import { authenticatePortal, requireSuperAdmin } from '../middleware/portalAuthMiddleware';
-import { requireUuidParam, validateBody, validateQuery } from '../utils/validators';
+import { emailCodeRequestSchema, emailCodeVerifySchema, requireUuidParam, validateBody, validateQuery } from '../utils/validators';
 import {
   updateProfileSchema,
   completeDetailsSchema,
@@ -40,6 +40,9 @@ const router = Router();
 
 router.get('/me', authenticate, userController.getMe);
 router.patch('/me', authenticate, validateBody(updateProfileSchema), userController.updateMe);
+// Signed in with Apple's hidden email: add a normal one, confirmed with a code.
+router.post('/me/email/request-code', authenticate, validateBody(emailCodeRequestSchema), userController.requestEmailCode);
+router.post('/me/email/verify', authenticate, validateBody(emailCodeVerifySchema), userController.addEmail);
 // The Volunteer deletes their own account (app stores require this).
 router.delete('/me', authenticate, userController.deleteMe);
 // Points and levels (design journey 6). The certificate unlocks at 500 points.

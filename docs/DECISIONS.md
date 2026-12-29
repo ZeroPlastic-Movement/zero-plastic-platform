@@ -789,6 +789,15 @@ who did what, kept forever.
   is missing, the app goes to the first field that needs it, puts the cursor there, shows what is wrong and says it to screen readers.
 - Code: app `lib/phone.ts`, `PhoneField.tsx`, `DateField.tsx`; API `hasJoinedClub`. Test: `volunteerAuth.db.test.ts`.
 
+## Apple's hidden email (founder, 29 Dec 2026)
+
+- Someone who signs in with Apple's "Hide My Email" (or without any email) is asked for their usual email: once on top of "Your
+  details", then on a card there, on Home until closed, and in Edit profile.
+- **Always optional.** Apple rejects apps that require an email after Sign in with Apple (guideline 4), so there is always "Not now".
+- The email is saved only after its 6-digit code. Then email code and Google open the same account, and the old app's record can link.
+- An email that already belongs to another account is refused: sign in with that account, or have the two joined by the club's leaders.
+- It is never shown on the public profile of someone who hid it. Code: `addOwnEmail`, `utils/hiddenEmail.ts`, app `add-email.tsx`.
+
 ## School clubs, independent Volunteers and changing club (founder, 27 Dec 2026)
 
 - **Kinds of club:** district, university and school. Anyone can pick any of them at sign-up,

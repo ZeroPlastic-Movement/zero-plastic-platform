@@ -4,7 +4,7 @@ import { AccessibilityInfo, Keyboard, Pressable, ScrollView, TextInput, View } f
 import { DateField } from '@/components/DateField';
 import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
-import { Avatar, Banner, Button, Field, Gap, Icon, Popup, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
+import { Avatar, Banner, Button, Card, Field, Gap, Icon, Popup, Row, Screen, SelectCard, TopBar, Txt } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
 import { firstClubStep, tooOldForSchool } from '@/lib/club';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
@@ -171,6 +171,22 @@ export default function Details() {
           Photo (Optional)
         </Txt>
       </Pressable>
+      {me?.needsEmail ? (
+        <Card tone="white" onPress={() => router.push('/add-email')} style={{ marginBottom: space(5) }}>
+          <Row gap={3}>
+            <Icon name="mail" size={22} />
+            <View style={{ flex: 1 }}>
+              <Txt v="bodyLgStrong" color={colors.contrast}>
+                Add your email <Txt color={colors.mutedForeground}>(Optional)</Txt>
+              </Txt>
+              <Txt v="bodySm" color={colors.mutedForeground} style={{ marginTop: 2 }}>
+                Apple hid your usual email. Add it so we can find your points from the old app.
+              </Txt>
+            </View>
+            <Icon name="chevron-right" size={20} color={colors.mutedForeground} />
+          </Row>
+        </Card>
+      ) : null}
       {part(
         'name',
         <Field

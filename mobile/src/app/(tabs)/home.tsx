@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { AutoCheckOutPopup } from '@/components/AutoCheckOutPopup';
 import { ProjectCard } from '@/components/ProjectCard';
@@ -29,7 +29,7 @@ import { api } from '@/lib/api';
 import { CLUB_TYPE, clubLine, withoutClub } from '@/lib/club';
 import { openPdf } from '@/lib/download';
 import { isToday, num, time, timer } from '@/lib/format';
-import { useSession } from '@/lib/session';
+import { emailAsked, useSession } from '@/lib/session';
 import { markShareSeen } from '@/lib/share';
 import { secure } from '@/lib/storage';
 import { colors, radius, space } from '@/lib/theme';
@@ -64,6 +64,15 @@ export default function Home() {
   }, [askedKey]);
   const sharePopup = shareDue && (!share.data?.addPhoto || (photoAsked !== undefined && photoAsked !== share.data.popup?.level));
   const [downloading, setDownloading] = useState(false);
+  // Apple's hidden email: offered until it is added or closed (remembered on this phone).
+  const [emailOffer, setEmailOffer] = useState(false);
+  const emailFor = me?.needsEmail ? me.id : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!emailFor) return setEmailOffer(false);
+      void emailAsked.get(emailFor).then((asked) => setEmailOffer(!asked));
+    }, [emailFor]),
+  );
 
   const refreshing = points.refreshing || upcoming.refreshing;
   const refresh = () => {
@@ -199,6 +208,21 @@ export default function Home() {
                 openHistory();
               }}
               onClose={() => closePointsNote(pointsNote.id)}
+            />
+          </View>
+        )}
+
+        {emailOffer && me && (
+          <View style={{ marginBottom: space(4) }}>
+            <Banner
+              tone="info"
+              title="Add your usual email"
+              body="Apple hid it from us. With it we can find your points from the old app."
+              onPress={() => router.push('/add-email')}
+              onClose={() => {
+                setEmailOffer(false);
+                void emailAsked.set(me.id);
+              }}
             />
           </View>
         )}

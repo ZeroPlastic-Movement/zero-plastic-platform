@@ -23,6 +23,7 @@ const portalLeaderToken = signPortalAccessToken({ sub: 'leader-1', superAdmin: f
 const sampleProfile = {
   id: 'user-1',
   email: 'volunteer@example.com',
+  needsEmail: false,
   phone: null,
   status: 'ACTIVE' as const,
   detailsCompleted: true,

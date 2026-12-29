@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { InterestUniversityField } from '@/components/InterestUniversityField';
 import { PhoneField } from '@/components/PhoneField';
-import { Avatar, Banner, BottomBar, Button, Chip, Field, Icon, Row, Screen, TopBar, Txt, useToast } from '@/components/ui';
+import { Avatar, Banner, BottomBar, Button, Chip, Field, Icon, LinkText, Row, Screen, TopBar, Txt, useToast } from '@/components/ui';
 import { api, uploadPhoto } from '@/lib/api';
 import { canFollowUniversity } from '@/lib/club';
 import { fullNumber, phoneEntry, phoneError } from '@/lib/phone';
@@ -107,7 +107,14 @@ export default function EditProfile() {
         error={certificateProblem}
         hint="Write it exactly as it should be printed. Leave it empty to use your full name."
       />
-      <Field label="Email" value={me?.email ?? ''} editable={false} hint="This is the email you sign in with." />
+      {me?.needsEmail ? (
+        <View style={{ marginBottom: space(4) }}>
+          <Field label="Email" value={me.email ? 'Hidden by Apple' : 'Not added'} editable={false} />
+          <LinkText label="Add your usual email" onPress={() => router.push('/add-email')} />
+        </View>
+      ) : (
+        <Field label="Email" value={me?.email ?? ''} editable={false} hint="This is the email you sign in with." />
+      )}
       <PhoneField
         label="Mobile number"
         value={phone}
