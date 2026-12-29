@@ -68,6 +68,13 @@ export function codesMatch(code: string, codeHash: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/** An account joined into another one opens that one. */
+async function liveUser(user: User): Promise<User> {
+  let u = user;
+  while (u.mergedIntoId) u = await prisma.user.findUniqueOrThrow({ where: { id: u.mergedIntoId } });
+  return u;
+}
+
 async function issueTokens(userId: string): Promise<AuthTokens> {
   const accessToken = signAccessToken({ sub: userId, roles: [] });
   const refreshToken = signRefreshToken({ sub: userId });
@@ -98,13 +105,13 @@ async function signInWithIdentity(input: {
 
   let user: User;
   if (identity) {
-    user = identity.user;
+    user = await liveUser(identity.user);
     await prisma.authIdentity.update({ where: { id: identity.id }, data: { lastUsedAt: new Date() } });
   } else {
     const trustedEmail = email && emailVerified ? email : null;
     const existing = trustedEmail ? await prisma.user.findUnique({ where: { email: trustedEmail } }) : null;
     if (existing) {
-      user = existing;
+      user = await liveUser(existing);
       await prisma.authIdentity.create({
         data: { userId: user.id, provider, providerUserId, email, lastUsedAt: new Date() },
       });
@@ -286,8 +293,9 @@ export async function addOwnEmail(userId: string, rawEmail: string, code: string
 export async function deleteAccountWithEmailCode(rawEmail: string, code: string): Promise<void> {
   const email = normalizeEmail(rawEmail);
   await consumeEmailCode(email, code);
-  const user = await prisma.user.findFirst({ where: { email, deletedAt: null }, select: { id: true } });
-  if (user) await deleteOwnAccount(user.id);
+  const found = await prisma.user.findUnique({ where: { email } });
+  const user = found && (await liveUser(found));
+  if (user && !user.deletedAt) await deleteOwnAccount(user.id);
 }
 
 export async function signInWithGoogle(idToken: string): Promise<SignInResult> {
@@ -315,7 +323,9 @@ export async function refreshTokens(rawRefreshToken: string): Promise<AuthTokens
   }
 
   await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
-  return issueTokens(payload.sub);
+  // A phone still signed in to an account that was joined into another one moves over by itself.
+  const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+  return issueTokens(user ? (await liveUser(user)).id : payload.sub);
 }
 
 export async function logout(rawRefreshToken: string): Promise<void> {

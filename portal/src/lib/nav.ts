@@ -96,13 +96,13 @@ export const NAV: NavSection[] = [
         icon: Share2Icon,
         show: canPublish,
       },
-      // Evaluators on the panel may have no other portal role, so everyone sees it;
-      // the page shows each person only what their role allows.
+      // Only the menu item is limited to District Directors and above. Clubs open their
+      // report from the project's Report tab, evaluators open their work from the alert.
       {
         key: "excellence",
         href: "/excellence/",
         icon: GaugeIcon,
-        show: notPublisherOnly,
+        show: district,
       },
       { key: "partners", href: "/partners/", icon: HandshakeIcon, show: leads },
       {

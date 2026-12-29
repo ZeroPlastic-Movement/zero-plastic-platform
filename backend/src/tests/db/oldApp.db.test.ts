@@ -160,9 +160,9 @@ describeDb('Old app history (database)', () => {
     expect(rec.body).toMatchObject({ oldAppTotal: 100, entries: [{ project: 'River day', points: 100 }] });
 
     const url = `/portal/volunteers/${v.id}/old-app`;
-    expect((await request(app).post(`${url}/link`).set(president).send({ oldId: 2 })).status).toBe(403);
-    expect((await request(app).post(`${url}/link`).set(otherCoordinator).send({ oldId: 2 })).status).toBe(403);
-    const linked = await request(app).post(`${url}/link`).set(coordinator).send({ oldId: 2 }).expect(200);
+    expect((await request(app).post(`${url}/link`).set(president).send({ oldId: 2, note: 'Met them' })).status).toBe(403);
+    expect((await request(app).post(`${url}/link`).set(otherCoordinator).send({ oldId: 2, note: 'Met them' })).status).toBe(403);
+    const linked = await request(app).post(`${url}/link`).set(coordinator).send({ oldId: 2, note: 'Met them' }).expect(200);
     expect(linked.body).toMatchObject({ canUnlink: false, records: [{ id: 2, linkMethod: 'MANUAL', linkedBy: 'coord' }] });
     expect(await points(v.auth)).toMatchObject({ points: 100, oldApp: { linked: true, request: { status: 'APPROVED' } } });
     // Presidents can look at it.
@@ -170,7 +170,7 @@ describeDb('Old app history (database)', () => {
 
     // One old record, one account.
     const second = await volunteer('second@example.org', 'Nimal Silva', '+94772222222');
-    expect((await request(app).post(`/portal/volunteers/${second.id}/old-app/link`).set(coordinator).send({ oldId: 2 })).status).toBe(409);
+    expect((await request(app).post(`/portal/volunteers/${second.id}/old-app/link`).set(coordinator).send({ oldId: 2, note: 'Met them' })).status).toBe(409);
 
     expect((await request(app).post(`${url}/unlink`).set(coordinator).send({ oldId: 2, reason: 'Wrong person' })).status).toBe(403);
     await request(app).post(`${url}/unlink`).set(director).send({ oldId: 2, reason: 'Wrong person' }).expect(200);
@@ -179,6 +179,27 @@ describeDb('Old app history (database)', () => {
     expect(new Date(after.volunteerSince).getFullYear()).toBeGreaterThan(2025);
     // Not suggested for the same account again.
     expect((await request(app).get(url).set(coordinator)).body.candidates).toEqual([]);
+  });
+
+  it('suggests by full name, club, district and what they typed, when the email and number are both new', async () => {
+    await load(admin, true).expect(200);
+    await goLive().expect(200);
+    // Signed in with Apple, one letter different, words the other way round.
+    const v = await volunteer('x1@privaterelay.appleid.com', 'Silvaa Nimal K.', '+94770000009');
+    const half = await volunteer('half@example.org', 'Nimal', '+94770000010');
+    const list = await request(app).get('/portal/old-app/matches').set(coordinator).expect(200);
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0]).toMatchObject({ userId: v.id, candidates: [{ id: 2, why: { fullName: true, sameDistrict: true, sameClub: false, email: false, mobile: false, automatic: false } }] });
+    // One word is not enough, but the number they typed is.
+    await request(app).post('/users/me/old-app').set(half.auth).send({ mobile: '077 222 2222' }).expect(201);
+    const tab = await request(app).get(`/portal/volunteers/${half.id}/old-app`).set(coordinator).expect(200);
+    expect(tab.body.candidates).toEqual([expect.objectContaining({ id: 2, why: expect.objectContaining({ givenMobile: true, fullName: false, automatic: false }) })]);
+    expect(tab.body.account).toMatchObject({ name: 'Nimal', club: 'Galle North', district: 'Galle', points: 0, projects: [] });
+    // How they checked is asked, and kept with the link.
+    const link = (body: object) => request(app).post(`/portal/volunteers/${half.id}/old-app/link`).set(coordinator).send(body);
+    expect((await link({ oldId: 2 })).status).toBe(400);
+    const linked = await link({ oldId: 2, note: 'Knows the River day team' }).expect(200);
+    expect(linked.body.records[0]).toMatchObject({ id: 2, linkNote: 'Knows the River day team' });
   });
 
   it('a likely match can be refused and a request answered', async () => {
@@ -199,7 +220,7 @@ describeDb('Old app history (database)', () => {
     const v = await volunteer('amaya@example.org', 'Amaya Perera', '+94771234567');
     await load(admin, true).expect(200);
     await goLive().expect(200);
-    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 3 }).expect(200);
+    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 3, note: 'Met them' }).expect(200);
     expect(await points(v.auth)).toMatchObject({ points: 600, projects: 3, volunteerSince: '2023-06-01T04:00:00.000Z' });
 
     const check = (await request(app).get('/portal/old-app').set(admin).expect(200)).body.check;

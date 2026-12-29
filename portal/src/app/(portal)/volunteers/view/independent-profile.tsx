@@ -36,6 +36,7 @@ import type {
 import { INDEPENDENT_LIST } from "../club-picker";
 import { FeedCard } from "./feed-card";
 import { GivePointsDialog } from "./give-points-dialog";
+import { JoinAccounts } from "./join-accounts";
 import { PlaceDialog } from "./place-dialog";
 import {
   ActionButton,
@@ -376,6 +377,7 @@ export function IndependentProfile({ userId }: { userId: string }) {
               </>
             )}
           </aside>
+          <JoinAccounts userId={userId} name={name} onChange={load} />
           <FeedCard
             path={path}
             name={name}
