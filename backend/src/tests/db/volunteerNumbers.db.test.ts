@@ -109,7 +109,7 @@ describeDb('Volunteer numbers (database)', () => {
     const own = (await numberOf(u.id))!;
     expect(own).toBeGreaterThan(waiting);
 
-    await request(app).post(`/portal/volunteers/${u.id}/old-app/link`).set(admin).send({ oldId: 20 }).expect(200);
+    await request(app).post(`/portal/volunteers/${u.id}/old-app/link`).set(admin).send({ oldId: 20, note: 'Known to the club' }).expect(200);
     expect(await numberOf(u.id)).toBe(waiting);
     const shown = formatVolunteerNumber(waiting);
     expect((await request(app).get('/users/me/points').set(auth(u.id)).expect(200)).body.volunteerNumber).toBe(shown);
@@ -122,6 +122,19 @@ describeDb('Volunteer numbers (database)', () => {
     expect(await numberOf(u.id)).toBe(own);
     const list = await request(app).get('/portal/old-app/not-joined').query({ q: shown, projects: 'any' }).set(admin).expect(200);
     expect(list.body.items).toEqual([expect.objectContaining({ id: 20, volunteerNumber: shown })]);
+  });
+
+  it('two joined accounts have the earlier number, and undoing the join gives each its own back', async () => {
+    const early = await user('early@example.org');
+    const late = await user('late@example.org');
+    await giveNumber(early.id);
+    await giveNumber(late.id);
+    const before = await Promise.all([early, late].map((u) => numberOf(u.id)));
+    await request(app).post(`/portal/volunteers/${late.id}/join`).set(admin).send({ otherId: early.id, keepId: late.id, note: 'Met them at the club' }).expect(200);
+    expect(await Promise.all([early, late].map((u) => numberOf(u.id)))).toEqual([null, before[0]]);
+    const { id } = await prisma.accountMerge.findFirstOrThrow();
+    await request(app).post(`/portal/volunteers/${late.id}/accounts/${id}/undo`).set(admin).send({ reason: 'Two people' }).expect(204);
+    expect(await Promise.all([early, late].map((u) => numberOf(u.id)))).toEqual(before);
   });
 
   it('finishing sign-up gives a number: the waiting one when the old record is recognised', async () => {

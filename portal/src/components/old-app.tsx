@@ -17,13 +17,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { formatDate } from "@/components/volunteer-badges";
+import { VolunteerAvatar, formatDate } from "@/components/volunteer-badges";
 import { api, errorMessage } from "@/lib/api";
 import type {
   OldAppCandidate,
   OldAppEntry,
   OldAppRecord,
   OldAppRecordDetails,
+  VolunteerOldApp,
 } from "@/lib/types";
 
 // Old app history: pieces shared by the "Old app records" page and the Volunteer's profile.
@@ -62,7 +63,21 @@ export function OldRecordText({
           <Badge data-tone="amber">Mistyped email</Badge>
         ) : null}
         {why?.mobile ? <Badge data-tone="brand">Same mobile</Badge> : null}
-        {why?.name ? <Badge data-tone="brand">Similar name</Badge> : null}
+        {why?.givenEmail ? (
+          <Badge data-tone="brand">Email they gave</Badge>
+        ) : null}
+        {why?.givenMobile ? (
+          <Badge data-tone="brand">Number they gave</Badge>
+        ) : null}
+        {why?.fullName ? (
+          <Badge data-tone="brand">Same full name</Badge>
+        ) : why?.name ? (
+          <Badge data-tone="brand">Similar name</Badge>
+        ) : null}
+        {why?.sameClub ? <Badge data-tone="outlined">Same club</Badge> : null}
+        {why?.sameDistrict ? (
+          <Badge data-tone="outlined">Same district</Badge>
+        ) : null}
       </div>
       <p className="break-words text-body-sm text-muted-foreground">
         {[r.email, r.mobile, r.organisation, r.district]
@@ -72,8 +87,7 @@ export function OldRecordText({
       <p className="text-body-sm text-contrast">
         {fmt(r.points)} points · {count(r.projects, "project")}
         {r.since ? ` · since ${formatDate(r.since)}` : ""}
-        {r.volunteerNumber ? ` · ${r.volunteerNumber}` : ""} · old account{" "}
-        {r.id}
+        {r.volunteerNumber ? ` · ${r.volunteerNumber}` : ""} · old account {r.id}
       </p>
     </div>
   );
@@ -128,9 +142,7 @@ export function OldEntries({
             {e.corrected ? (
               <p className="text-body-sm text-contrast">
                 Checked {formatDate(e.corrected.at)}
-                {e.points !== e.marks
-                  ? `, changed from ${fmt(e.marks)}`
-                  : ""}
+                {e.points !== e.marks ? `, changed from ${fmt(e.marks)}` : ""}
                 {e.corrected.reason ? `: ${e.corrected.reason}` : ""}
               </p>
             ) : null}
@@ -151,7 +163,9 @@ export function OldEntries({
             >
               +{fmt(e.points)}
             </span>
-            {e.needsCheck && !e.notCounted ? <Badge data-tone="amber">To check</Badge> : null}
+            {e.needsCheck && !e.notCounted ? (
+              <Badge data-tone="amber">To check</Badge>
+            ) : null}
             {onCorrect ? (
               <Button size="sm" variant="outline" onClick={() => onCorrect(e)}>
                 {e.needsCheck ? "Check" : "Change"}
@@ -161,6 +175,48 @@ export function OldEntries({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The account in this app, next to the old record. */
+function ThisAccount({ a }: { a: NonNullable<VolunteerOldApp["account"]> }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-3">
+        <VolunteerAvatar name={a.name} photoUrl={a.photoUrl} size={64} />
+        <div className="min-w-0 space-y-1">
+          <p className="text-body-md-strong text-contrast">
+            {a.name ?? "No name"}
+          </p>
+          <p className="break-words text-body-sm text-muted-foreground">
+            {[a.email, a.phone, a.club ?? "No club", a.district]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p className="text-body-sm text-contrast">
+            {fmt(a.points)} points · signed up {formatDate(a.joinedAt)}
+          </p>
+        </div>
+      </div>
+      {a.projects.length ? (
+        <ul className="divide-y border-t">
+          {a.projects.map((p) => (
+            <li key={p.id} className="py-3">
+              <p className="break-words text-body-md text-contrast">
+                {p.title ?? "Project"}
+              </p>
+              <p className="text-body-sm text-muted-foreground">
+                {p.date ? formatDate(p.date) : "No date"}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t py-3 text-body-md text-muted-foreground">
+          No projects in this app yet.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -180,6 +236,23 @@ export function OldRecordDialog({
   const [record, setRecord] = useState<OldAppRecordDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState("");
+  const [account, setAccount] = useState<VolunteerOldApp["account"]>();
+  const userId = linkTo?.userId;
+
+  useEffect(() => {
+    if (oldId === null || !userId) return;
+    let current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAccount(undefined);
+    setNote("");
+    api<VolunteerOldApp>(`/portal/volunteers/${userId}/old-app`)
+      .then((r) => current && setAccount(r.account))
+      .catch((err) => current && setError(errorMessage(err)));
+    return () => {
+      current = false;
+    };
+  }, [oldId, userId]);
 
   useEffect(() => {
     if (oldId === null) return;
@@ -201,7 +274,7 @@ export function OldRecordDialog({
     try {
       await api(`/portal/volunteers/${linkTo.userId}/old-app/link`, {
         method: "POST",
-        body: { oldId: record.id },
+        body: { oldId: record.id, note: note.trim() },
       });
       toast.success(
         `${fmt(record.points)} points and ${count(record.projects, "project")} added to ${linkTo.name}`,
@@ -217,9 +290,13 @@ export function OldRecordDialog({
 
   return (
     <Dialog open={oldId !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[640px]">
+      <DialogContent
+        className={`max-h-[88vh] overflow-y-auto ${linkTo ? "sm:max-w-[920px]" : "sm:max-w-[640px]"}`}
+      >
         <DialogHeader>
-          <DialogTitle>Old app record</DialogTitle>
+          <DialogTitle>
+            {linkTo ? "Is this the same person?" : "Old app record"}
+          </DialogTitle>
           <DialogDescription>
             {linkTo
               ? `Link it only if you're sure this is ${linkTo.name}. If not, ask them about these projects first.`
@@ -228,25 +305,63 @@ export function OldRecordDialog({
         </DialogHeader>
         <FormError message={error} />
         {record ? (
-          <div className="space-y-4">
-            <OldRecordText r={record} />
-            <p className="text-body-sm text-muted-foreground">
-              The old app showed {fmt(record.oldAppTotal)} marks. Check-ins
-              without a check-out now also get their project&apos;s marks.
-            </p>
-            <div className="border-t">
-              <OldEntries entries={record.entries} />
+          <div
+            className={linkTo ? "grid items-start gap-6 sm:grid-cols-2" : ""}
+          >
+            {linkTo ? (
+              <section className="space-y-3">
+                <h3 className="text-label-section text-contrast">
+                  Account in this app
+                </h3>
+                {account ? (
+                  <ThisAccount a={account} />
+                ) : (
+                  <Skeleton className="h-24 w-full" />
+                )}
+              </section>
+            ) : null}
+            <div className="space-y-4">
+              {linkTo ? (
+                <h3 className="text-label-section text-contrast">
+                  Old app record
+                </h3>
+              ) : null}
+              <OldRecordText r={record} />
+              <p className="text-body-sm text-muted-foreground">
+                The old app showed {fmt(record.oldAppTotal)} marks. Check-ins
+                without a check-out now also get their project&apos;s marks.
+              </p>
+              <div className="border-t">
+                <OldEntries entries={record.entries} />
+              </div>
             </div>
           </div>
         ) : error ? null : (
           <Skeleton className="h-48 w-full" />
         )}
+        {linkTo && record && !record.linked ? (
+          <div className="space-y-2">
+            <Label htmlFor="link-note">
+              How did you check that it is the same person?
+            </Label>
+            <Textarea
+              id="link-note"
+              value={note}
+              maxLength={500}
+              placeholder="e.g. I know them, and they named two of these projects"
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
           {linkTo && record && !record.linked ? (
-            <Button disabled={saving} onClick={() => void link()}>
+            <Button
+              disabled={saving || note.trim().length < 3}
+              onClick={() => void link()}
+            >
               Link to {linkTo.name}
             </Button>
           ) : null}

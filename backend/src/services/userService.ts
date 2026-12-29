@@ -320,7 +320,27 @@ export async function deleteUser(userId: string): Promise<void> {
 export async function deleteOwnAccount(userId: string, now = new Date()): Promise<void> {
   const user = await prisma.user.findFirst({ where: { id: userId, deletedAt: null } });
   if (!user) throw new NotFoundError('We couldn’t find this account.');
+  // Accounts that were joined into this one lose their personal details too.
+  const joined: string[] = [];
+  for (let next = [userId]; next.length; ) {
+    next = (await prisma.user.findMany({ where: { mergedIntoId: { in: next } }, select: { id: true } })).map((u) => u.id);
+    joined.push(...next);
+  }
+  const gone = { in: joined };
   await prisma.$transaction([
+    prisma.authIdentity.deleteMany({ where: { userId: gone } }),
+    prisma.refreshToken.deleteMany({ where: { userId: gone } }),
+    prisma.pushToken.deleteMany({ where: { userId: gone } }),
+    prisma.oldAppRequest.deleteMany({ where: { userId: gone } }),
+    prisma.feedThanks.deleteMany({ where: { OR: [{ fromId: gone }, { toId: gone }] } }),
+    prisma.feedBlock.deleteMany({ where: { OR: [{ blockerId: gone }, { blockedId: gone }] } }),
+    prisma.profile.updateMany({
+      where: { userId: gone },
+      data: { name: 'Deleted Volunteer', imageUrl: null, birthday: null, bio: null, companyName: null, skills: [], interests: [], interestClubId: null, ...NOW_IN_A_CLUB },
+    }),
+    prisma.user.updateMany({ where: { id: gone }, data: { email: null, phone: null, inviteCode: null, verifiedNote: null } }),
+    prisma.accountMerge.updateMany({ where: { keptUserId: { in: [userId, ...joined] } }, data: { note: 'Deleted', undoReason: null, changes: {} } }),
+    prisma.accountMerge.updateMany({ where: { mergedUserId: { in: [userId, ...joined] } }, data: { note: 'Deleted', undoReason: null, changes: {} } }),
     prisma.rsvp.deleteMany({ where: { userId, project: { startAt: { gt: now } } } }),
     prisma.clubMembership.updateMany({
       where: { userId, status: { in: ['ACTIVE', 'SUSPENDED'] } },

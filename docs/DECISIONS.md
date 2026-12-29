@@ -164,7 +164,7 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   fix, time counted and points (Pending or Added), plus a summary. `GET /users/me/points` and
   `/users/me/positions` keep the points history and Exco/board positions.
 - **Leaderboards.** `GET /users/me/leaderboards?year=2027`: chapter top 10 and network top 10 by points
-  added in that (Sri Lankan) calendar year, top 10 gem earners, and the top 10 gem activities (highest
+  added in that (Sri Lankan) calendar year, top 10 by total gems (all-time since 29 Dec 2026), and the top 10 gem activities (highest
   gems). Ties share a place; the Volunteer's own rank is included; suspended or blacklisted Volunteers
   are left out.
 - **Plastic amounts are never shown to Volunteers** (they only appear in leader reports).
@@ -263,9 +263,11 @@ Terms: "club" and "chapter" mean the same thing. Always say "Volunteers", never 
   doesn't give it again. (Deleting the account and signing up again makes a new account, which gets it.)
 - It is the built-in **Welcome bonus** row in the gem table, so the super admin can change the number of
   gems for new Volunteers. Setting it to 0 stops the offer.
-- **It can be spent on rewards but doesn't count in competitions:** left out of the gem leaderboard,
-  Volunteer of the month, recommendation letters and the portal's gem pages (gem holders, totals). The
-  app's gem total and the public profile include it.
+- **One total everywhere (changed 29 Dec 2026):** the bonus counts in the app's gem total, the public
+  profile, the gem leaderboard and the portal's gem pages (gem holders, totals), because joining is the
+  first step in changing behaviour. The gem leaderboard shows this all-time total and doesn't restart
+  each year; the points leaderboards stay yearly. The bonus is left out only of Volunteer of the month
+  and recommendation letters, which are about good deeds.
 - **Celebration popup** on Home (`WelcomeBonusPopup.tsx`, app 2.0.1 and later), shown once: the API keeps
   `gem_awards.seenAt` (`GET /gems` -> `welcomeBonus.showPopup`, `POST /gems/welcome/seen`). App 2.0.0 shows
   the gems and an alert in the notification list, without the popup.
@@ -585,6 +587,10 @@ who did what, kept forever.
   a name also agrees. Mobile numbers aren't verified here, so a number alone is only a suggestion. Coordinators,
   Advisors and above link the rest by hand, or answer a request from the app. Leaders see masked contact details; the
   national team sees them in full. Only District Directors and above can unlink; only the national team corrects marks.
+- **Finding the rest** (founder, 29 Dec). People who changed their email and number, or signed in with Apple, are
+  suggested by the same full name (one letter may differ), the club and district, and the email or number they typed in
+  "Find my old app history". None of these ever links by itself. The leader sees the account and the old record next to
+  each other and must write how they checked the person; the note stays with the link (`linkNote`).
 - **Import.** The super admin picks the old database file on the "Old app records" page. The browser reads it and sends
   only names, contacts, projects and marks (the API refuses any other field), shows totals, and saves after a second
   click. Volunteers see nothing until "Turn on". A newer file can be imported again: links, corrections and deleted
@@ -604,6 +610,23 @@ who did what, kept forever.
 - Never commit the old file or real records. Tests use invented people.
 - Code: `old_app_*` tables, `oldAppImport.ts`, `oldAppService.ts`, portal `/old-app/`. Tests: `oldApp.db.test.ts`,
   `oldAppImport.test.ts`.
+
+## Joining two accounts of one person (29 Dec 2026)
+
+- The founder asked for it: some people sign in once by email and once with Apple or Google, or change their email, and
+  end up with two profiles. "Join two accounts" on a Volunteer's portal page brings them together.
+- **Who** (founder): District Directors, when both accounts are in clubs of their districts, and the head office for all.
+  Not Coordinators. Only the head office can undo it. A note on how the person was checked is required.
+- **What happens.** One profile is kept: its name, photo, email, mobile number and club stay. Everything earned on the
+  other moves to it, and all sign-ins of both open it, also a phone that is still signed in to the other one. If the kept
+  profile has no club, the other one's club is used.
+- **Nothing counts twice.** A project on both accounts counts once, with the side that has more points. The same gem
+  activity counts once, and gems for inviting yourself go. The kept account's certificate number stays.
+- **No way around a sanction.** A suspended or blacklisted account can't be joined, and being hidden from the Feed carries over.
+- **Undo.** The other account isn't deleted: it keeps `mergedIntoId`, and `account_merges.changes` lists every row that
+  moved. Undo puts each row back; anything new since the join stays with the kept profile. The latest join is undone first.
+- `mark_transactions` never change, so they stay on the account that earned them. Deleting the kept account wipes both.
+- A new table with a Volunteer's id must be added to `ROW_TABLES` in `accountMergeService.ts`. Test: `accountMerge.db.test.ts`.
 
 ## Marks scheme for projects created from 25 Dec 2026 (approved 25 Dec 2026)
 

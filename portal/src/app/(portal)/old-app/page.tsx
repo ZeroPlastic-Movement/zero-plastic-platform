@@ -91,7 +91,7 @@ export default function OldAppPage() {
     <div className="mx-auto max-w-[1000px] space-y-6">
       <PageHeader
         title="Old app records"
-        description="Projects and marks from the previous app. Volunteers with the same email, and the same mobile number or name, get their history by themselves. Find the rest here."
+        description="Projects and marks from the previous app. Volunteers with the same email, and the same mobile number or name, get their history by themselves. People who changed their email or number, or signed in with Apple, are suggested here by name."
       />
       <FormError message={error} />
       {closed ? (
@@ -373,8 +373,8 @@ function MatchCard({
         </ul>
       ) : (
         <p className="border-t px-5 py-3 text-body-sm text-muted-foreground">
-          No record with the same email or number. Search above, then link it
-          from the Volunteer&apos;s profile.
+          No old record looks like this Volunteer. Search above, then link it
+          from their profile.
         </p>
       )}
     </li>

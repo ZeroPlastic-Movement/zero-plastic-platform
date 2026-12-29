@@ -94,6 +94,13 @@ export async function myInvite(userId: string) {
   };
 }
 
+/** Whose code it is. The code of an account joined into another one counts for that one. */
+async function inviterOf(code: string) {
+  let u = await prisma.user.findUnique({ where: { inviteCode: code } });
+  while (u?.mergedIntoId) u = await prisma.user.findUnique({ where: { id: u.mergedIntoId } });
+  return u;
+}
+
 /** The new Volunteer enters a friend's code. Allowed once, soon after sign-up. */
 export async function useInviteCode(userId: string, rawCode: string, now = new Date()) {
   const code = rawCode.trim().toUpperCase();
@@ -103,7 +110,7 @@ export async function useInviteCode(userId: string, rawCode: string, now = new D
   if (now.getTime() - me.createdAt.getTime() > INVITE_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
     throw new BadRequestError(`Invite codes can only be added in your first ${INVITE_WINDOW_DAYS} days.`);
   }
-  const inviter = await prisma.user.findUnique({ where: { inviteCode: code } });
+  const inviter = await inviterOf(code);
   if (!inviter || inviter.deletedAt || inviter.status === 'BANNED') throw new NotFoundError('We couldn’t find that invite code.');
   if (inviter.id === userId) throw new BadRequestError('You can’t use your own invite code.');
   await prisma.user.update({ where: { id: userId }, data: { invitedById: inviter.id, invitedAt: now } });
@@ -113,7 +120,7 @@ export async function useInviteCode(userId: string, rawCode: string, now = new D
 
 /** The code is the one they already added, e.g. when "Your details" is saved a second time during sign-up. */
 export async function isInvitedWith(userId: string, rawCode: string) {
-  const inviter = await prisma.user.findUnique({ where: { inviteCode: rawCode.trim().toUpperCase() }, select: { id: true } });
+  const inviter = await inviterOf(rawCode.trim().toUpperCase());
   return !!inviter && !!(await prisma.user.findFirst({ where: { id: userId, invitedById: inviter.id }, select: { id: true } }));
 }
 

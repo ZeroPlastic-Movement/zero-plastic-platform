@@ -101,6 +101,7 @@ export function VolunteerOldAppTab({
                   ? "Linked by the system"
                   : `Linked by ${r.linkedBy ?? "a leader"}`}
                 {r.linkedAt ? `, ${formatDate(r.linkedAt)}` : ""}.
+                {r.linkNote ? ` Checked: ${r.linkNote}` : ""}
               </p>
             </div>
             {data.canUnlink ? (

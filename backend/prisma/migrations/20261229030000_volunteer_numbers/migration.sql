@@ -9,7 +9,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "users_volunteerNumber_key" ON "users"("volunt
 CREATE UNIQUE INDEX IF NOT EXISTS "users_ownNumber_key" ON "users"("ownNumber");
 
 -- Everyone so far, earliest first: each old record by its first date, and each account without
--- a numbered old record by its sign-up. Office, demo and unfinished accounts get none.
+-- a numbered old record by its sign-up (or an earlier account of theirs). Office, demo and unfinished accounts get none.
 CREATE TEMP TABLE "_numbers" AS
 SELECT "oldId", "userId", (row_number() OVER (ORDER BY "joined" NULLS LAST, "oldId" NULLS LAST, "userId"))::int AS n
 FROM (
@@ -17,7 +17,7 @@ FROM (
   FROM "old_app_volunteers" v
   WHERE v."erasedAt" IS NULL AND (v."firstName" || ' ' || v."lastName") !~* '\m(admin|demo|test)\M'
   UNION ALL
-  SELECT NULL, u."id", u."createdAt"
+  SELECT NULL, u."id", LEAST(u."createdAt", u."volunteerSince")
   FROM "users" u
   WHERE u."deletedAt" IS NULL AND u."detailsCompletedAt" IS NOT NULL
     AND COALESCE(u."email", '') NOT LIKE '%.demo@example.org'

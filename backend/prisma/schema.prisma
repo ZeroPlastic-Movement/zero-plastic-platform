@@ -276,6 +276,10 @@ model User {
   volunteerNumber     Int?                   @unique
   // Given in this app. Kept when an old record is linked, and used again if it is unlinked.
   ownNumber           Int?                   @unique
+  // This account was joined into another one of the same person (accountMergeService.ts). Its sign-ins open that one.
+  mergedIntoId        String?                @db.Uuid
+  mergesKept          AccountMerge[]         @relation("MergeKept")
+  mergesGone          AccountMerge[]         @relation("MergeGone")
   oldAppRecords       OldAppVolunteer[]
   oldAppEntries       OldAppEntry[]
   oldAppRequests      OldAppRequest[]
@@ -288,6 +292,7 @@ model User {
   @@index([status])
   @@index([createdAt])
   @@index([verifiedAt])
+  @@index([mergedIntoId])
   @@map("users")
 }
 
@@ -2740,6 +2745,8 @@ model OldAppVolunteer {
   linkedAt     DateTime?
   linkMethod   OldAppLinkMethod?
   linkedById   String?           @db.Uuid
+  // How the leader checked that it is the same person (links by hand).
+  linkNote     String?
 
   user    User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   entries OldAppEntry[]
@@ -2905,4 +2912,26 @@ model FeedBlock {
   @@unique([blockerId, blockedId])
   @@index([blockedId])
   @@map("feed_blocks")
+}
+
+// Two accounts of one person joined into one. `changes` lists every row that moved, so the head office can undo it.
+model AccountMerge {
+  id           String    @id @default(uuid()) @db.Uuid
+  keptUserId   String    @db.Uuid
+  mergedUserId String    @db.Uuid
+  // How the person was checked.
+  note         String
+  mergedById   String    @db.Uuid
+  createdAt    DateTime  @default(now())
+  changes      Json
+  undoneAt     DateTime?
+  undoneById   String?   @db.Uuid
+  undoReason   String?
+
+  kept   User @relation("MergeKept", fields: [keptUserId], references: [id], onDelete: Cascade)
+  merged User @relation("MergeGone", fields: [mergedUserId], references: [id], onDelete: Cascade)
+
+  @@index([keptUserId])
+  @@index([mergedUserId])
+  @@map("account_merges")
 }

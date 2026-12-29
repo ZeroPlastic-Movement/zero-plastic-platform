@@ -777,6 +777,12 @@ export interface OldAppCandidate extends OldAppRecord {
     mobile: boolean;
     name: boolean;
     automatic: boolean;
+    /** Missing until the API is as new as the portal. */
+    fullName?: boolean;
+    givenEmail?: boolean;
+    givenMobile?: boolean;
+    sameClub?: boolean;
+    sameDistrict?: boolean;
   };
 }
 
@@ -806,6 +812,8 @@ export interface OldAppRecordDetails extends OldAppRecord {
   linkedAt: string | null;
   linkMethod: "AUTO" | "MANUAL" | null;
   linkedBy: string | null;
+  /** How the leader checked that it is the same person. */
+  linkNote?: string | null;
   oldAppTotal: number;
   entries: OldAppEntry[];
 }
@@ -820,12 +828,84 @@ export interface OldAppRequest {
 
 /** The "Old app history" tab on a Volunteer's profile. */
 export interface VolunteerOldApp {
+  /** Their account in this app, to compare with an old record. */
+  account?: {
+    name: string | null;
+    photoUrl: string | null;
+    email: string | null;
+    phone: string | null;
+    club: string | null;
+    district: string | null;
+    joinedAt: string;
+    points: number;
+    projects: { id: string; title: string | null; date: string | null }[];
+  };
   canLink: boolean;
   canUnlink: boolean;
   canCorrect: boolean;
   request: OldAppRequest | null;
   records: OldAppRecordDetails[];
   candidates: OldAppCandidate[];
+}
+
+// ---------- Joining two accounts of one person ----------
+
+export interface AccountAlike {
+  phone: boolean;
+  birthday: boolean;
+  fullName: boolean;
+}
+
+interface AccountRow {
+  userId: string;
+  name: string | null;
+  photoUrl: string | null;
+  email: string | null;
+  phone: string | null;
+  club: string | null;
+  district: string | null;
+  joinedAt: string;
+}
+
+export interface JoinableAccount extends AccountRow {
+  why: AccountAlike;
+}
+
+export interface VolunteerAccounts {
+  canJoin: boolean;
+  canUndo: boolean;
+  joined: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    note: string;
+    joinedAt: string;
+    joinedBy: string | null;
+  }[];
+  items: JoinableAccount[];
+}
+
+export interface AccountDetails extends AccountRow {
+  birthday: string | null;
+  signIns: ("EMAIL" | "GOOGLE" | "APPLE")[];
+  detailsDone: boolean;
+  volunteerSince: string;
+  points: number;
+  hours: number;
+  projects: number;
+  gems: number;
+  certificate: string | null;
+  oldRecords: number;
+  recentProjects: { id: string; title: string | null; date: string | null }[];
+}
+
+export interface AccountsComparison {
+  accounts: [AccountDetails, AccountDetails];
+  alike: AccountAlike;
+  pointsAfter: number;
+  shared: { id: string; title: string | null; points: number }[];
+  /** Why they can't be joined now. */
+  stop: string | null;
 }
 
 export interface OldAppSummary {

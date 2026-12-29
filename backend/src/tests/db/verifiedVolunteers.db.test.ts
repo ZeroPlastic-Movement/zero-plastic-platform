@@ -142,9 +142,9 @@ describeDb('Verified Volunteers (database)', () => {
     const v = await volunteer('amaya');
     await oldRecord(1, 250, true);
     await oldRecord(2, 250, false);
-    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 2 }).expect(200);
+    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 2, note: 'Met them' }).expect(200);
     expect(await mine(v)).toMatchObject({ verified: false });
-    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 1 }).expect(200);
+    await request(app).post(`/portal/volunteers/${v.id}/old-app/link`).set(admin).send({ oldId: 1, note: 'Met them' }).expect(200);
     expect(await mine(v)).toMatchObject({ verified: true, method: 'PAST_MARKS', note: 'Verified from old app records: 250 marks and at least one project check-in.' });
     await request(app).post(`/portal/volunteers/${v.id}/old-app/unlink`).set(admin).send({ oldId: 1, reason: 'Another person' }).expect(200);
     expect(await mine(v)).toMatchObject({ verified: false, note: null });
