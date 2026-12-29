@@ -103,7 +103,7 @@ export function NotJoined() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, email or phone"
+            placeholder="Search by name, number, email or phone"
             style={{ paddingLeft: 48 }}
             aria-label="Search Volunteers who haven't joined"
           />
@@ -168,6 +168,11 @@ export function NotJoined() {
                   <p className="max-w-[240px] truncate text-body-sm text-muted-foreground">
                     {r.email ?? ""}
                   </p>
+                  {r.volunteerNumber ? (
+                    <p className="text-body-sm text-muted-foreground">
+                      {r.volunteerNumber}
+                    </p>
+                  ) : null}
                 </TableCell>
                 <TableCell className="max-w-[240px] text-body-md whitespace-normal">
                   {r.organisation ?? "—"}

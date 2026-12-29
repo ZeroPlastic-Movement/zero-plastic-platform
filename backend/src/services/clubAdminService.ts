@@ -1,3 +1,4 @@
+import { formatVolunteerNumber, numberSearch } from './volunteerNumberService';
 import { VERIFIED_USER, verifiedIds } from '../utils/verified';
 import { verificationOf } from './volunteerVerificationService';
 import { districtClubName } from '../utils/sriLanka';
@@ -395,6 +396,7 @@ export async function listClubVolunteers(
             OR: [
               { email: { contains: query.q, mode: 'insensitive' as const } },
               { phone: { contains: query.q } },
+              ...numberSearch(query.q),
               { profile: { name: { contains: query.q, mode: 'insensitive' as const } } },
             ],
           }
@@ -490,6 +492,7 @@ function allVolunteersWhere(access: PortalAccess, query: Pick<AllVolunteersQuery
             OR: [
               { email: { contains: query.q, mode: 'insensitive' } },
               { phone: { contains: query.q } },
+              ...numberSearch(query.q),
               { profile: { name: { contains: query.q, mode: 'insensitive' } } },
             ],
           }
@@ -510,6 +513,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: true,
         phone: true,
         createdAt: true,
+        volunteerNumber: true,
         profile: { select: { name: true, imageUrl: true, independentAt: true, noClubSuspendedAt: true, schoolSuggestionId: true, schoolSuggestion: { select: { name: true } } } },
         _count: { select: { memberships: { where: { status: { in: ['REMOVED', 'REJECTED'] } } } } },
         memberships: {
@@ -540,6 +544,7 @@ export async function listAllVolunteers(access: PortalAccess, query: AllVoluntee
         email: u.email,
         phone: u.phone,
         registeredAt: u.createdAt,
+        volunteerNumber: formatVolunteerNumber(u.volunteerNumber),
         // Null when the Volunteer hasn't picked a club.
         membershipId: membership?.id ?? null,
         status: membership?.status ?? null,
@@ -615,6 +620,7 @@ function volunteerView(m: MembershipWithUser, previousNames: Map<string, string>
     // Leaders see phone and email (design: Volunteer profile).
     email: m.user.email,
     phone: m.user.phone,
+    volunteerNumber: formatVolunteerNumber(m.user.volunteerNumber),
     volunteerType: m.user.profile?.volunteerType ?? null,
     companyName: m.user.profile?.companyName ?? null,
     joinedAt: m.joinedAt,

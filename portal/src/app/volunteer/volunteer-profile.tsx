@@ -8,6 +8,7 @@ import {
   AwardIcon,
   BookOpenIcon,
   CalendarIcon,
+  IdCardIcon,
   ClockIcon,
   GemIcon,
   LinkIcon,
@@ -40,6 +41,8 @@ type PublicProfile = {
   interests: string[];
   email: string | null;
   volunteerSince: string;
+  /** Order of joining, e.g. ZP-00024. */
+  volunteerNumber?: string | null;
   club: {
     name: string;
     type: "UNIVERSITY" | "DISTRICT" | "SCHOOL";
@@ -192,6 +195,11 @@ function ProfileBody({ p }: { p: PublicProfile }) {
               <a href={`mailto:${p.email}`} className="flex items-center gap-1.5 text-link hover:underline">
                 <MailIcon className="size-4" /> {p.email}
               </a>
+            ) : null}
+            {p.volunteerNumber ? (
+              <span className="flex items-center gap-1.5">
+                <IdCardIcon className="size-4" /> Volunteer number {p.volunteerNumber}
+              </span>
             ) : null}
             <span className="flex items-center gap-1.5">
               <CalendarIcon className="size-4" /> Volunteer since {fmtDate(p.volunteerSince)}

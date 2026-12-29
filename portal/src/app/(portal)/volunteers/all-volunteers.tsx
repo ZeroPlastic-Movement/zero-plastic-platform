@@ -249,6 +249,7 @@ export function AllVolunteers({
           : `${side ?? "all"}-clubs-volunteers.csv`,
         [
           "Name",
+          "Volunteer number",
           "Email",
           "Phone",
           "Club",
@@ -260,6 +261,7 @@ export function AllVolunteers({
         ],
         rows.map((v) => [
           v.name ?? "",
+          v.volunteerNumber ?? "",
           v.email ?? "",
           v.phone ?? "",
           v.club?.name ?? "",
@@ -387,7 +389,7 @@ export function AllVolunteers({
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, email or phone"
+            placeholder="Search by name, number, email or phone"
             style={{ paddingLeft: 48 }}
             aria-label="Search volunteers"
           />
@@ -501,6 +503,11 @@ export function AllVolunteers({
                         <p className="truncate text-body-sm text-muted-foreground">
                           {v.email ?? ""}
                         </p>
+                        {v.volunteerNumber ? (
+                          <p className="text-body-sm text-muted-foreground">
+                            {v.volunteerNumber}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   </TableCell>

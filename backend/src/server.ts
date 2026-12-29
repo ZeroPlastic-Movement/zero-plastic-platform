@@ -6,6 +6,7 @@ import { logger } from './utils/logger';
 import { setUpClubPresidentAccess } from './services/clubPresidentAccess';
 import { addPastProjects } from './services/pastProjects';
 import { startReminderJob } from './services/reminderService';
+import { giveMissingNumbers } from './services/volunteerNumberService';
 import { logVerifiedCounts } from './services/volunteerVerificationService';
 
 const missing = missingRequiredEnv();
@@ -23,6 +24,7 @@ const server = app.listen(Number(env.port), () => {
   // Says in the log whether Apple accepts the push key. Sends nothing to any phone.
   void checkApns();
   logVerifiedCounts().catch(() => undefined);
+  giveMissingNumbers().catch((err) => logger.error(`Volunteer numbers failed: ${err instanceof Error ? err.message : String(err)}`));
   // One-time: the university clubs' own email addresses get President access. Finished clubs are skipped.
   if (env.nodeEnv === 'production') {
     setUpClubPresidentAccess().catch((err) => logger.error(`Club access setup failed: ${err instanceof Error ? err.message : String(err)}`));

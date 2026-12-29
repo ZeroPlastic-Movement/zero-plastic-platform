@@ -294,6 +294,9 @@ export function VolunteerProfile() {
                 {v.interestUniversity ? (
                   <Row label="Interest university">{v.interestUniversity}</Row>
                 ) : null}
+                {points?.volunteerNumber ? (
+                  <Row label="Volunteer number">{points.volunteerNumber}</Row>
+                ) : null}
                 {points?.volunteerSince ? (
                   <Row label="Volunteer since">
                     {formatDate(points.volunteerSince)}

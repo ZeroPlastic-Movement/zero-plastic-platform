@@ -272,6 +272,10 @@ model User {
   verifiedById        String?   @db.Uuid
   // First date in the old app's records, once they are linked. Null: they started in this app (createdAt).
   volunteerSince      DateTime?
+  // Order of joining the movement (volunteerNumberService.ts): the earliest of the linked old records, else ownNumber.
+  volunteerNumber     Int?                   @unique
+  // Given in this app. Kept when an old record is linked, and used again if it is unlinked.
+  ownNumber           Int?                   @unique
   oldAppRecords       OldAppVolunteer[]
   oldAppEntries       OldAppEntry[]
   oldAppRequests      OldAppRequest[]
@@ -2728,6 +2732,8 @@ model OldAppVolunteer {
   registeredAt DateTime?
   // First date found: registration or first project, whichever is earlier.
   since        DateTime?
+  // Order of joining the movement. Shares one sequence with users.ownNumber.
+  volunteerNumber Int?        @unique
   // Set when the person deleted their account: details are wiped and a new import leaves them so.
   erasedAt     DateTime?
   userId       String?           @db.Uuid

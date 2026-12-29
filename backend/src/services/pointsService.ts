@@ -1,3 +1,4 @@
+import { formatVolunteerNumber } from './volunteerNumberService';
 import path from 'path';
 import PDFDocument from 'pdfkit';
 import { prisma } from '../config/prisma';
@@ -268,7 +269,7 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
     }));
 
   const [user, mine] = await Promise.all([
-    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, volunteerSince: true } }),
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { createdAt: true, volunteerSince: true, volunteerNumber: true } }),
     myOldApp(userId),
   ]);
 
@@ -288,6 +289,7 @@ export async function pointsOverview(userId: string, now = new Date(), oldAppApa
       oldApp: sumOf(added, (i) => (i.kind === 'OLD_APP' ? i.points : 0)),
     },
     volunteerSince: sinceDate(user),
+    volunteerNumber: formatVolunteerNumber(user.volunteerNumber),
     // Projects and marks from the old app, already counted in the totals above.
     oldApp: {
       ...mine,

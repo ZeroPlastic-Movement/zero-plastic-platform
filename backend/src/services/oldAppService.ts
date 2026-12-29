@@ -1,3 +1,4 @@
+import { formatVolunteerNumber, numberOldRecords, numberSearch, parseVolunteerNumber, refreshNumber } from './volunteerNumberService';
 import { refreshOldRecords } from './volunteerVerificationService';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
@@ -81,6 +82,7 @@ async function saveArchive(a: Archive): Promise<string[]> {
           "mobile" = EXCLUDED."mobile", "organisation" = EXCLUDED."organisation", "district" = EXCLUDED."district",
           "registeredAt" = EXCLUDED."registeredAt", "since" = EXCLUDED."since"
         WHERE "old_app_volunteers"."erasedAt" IS NULL`);
+      await numberOldRecords(tx);
       await inChunks(a.volunteers.map((v) => v.id), (ids) => tx.oldAppEntry.deleteMany({ where: { volunteerId: { in: ids } } }));
       await inChunks(a.entries, (rows) =>
         tx.oldAppEntry.createMany({
@@ -121,6 +123,7 @@ async function refreshUser(tx: Tx, userId: string) {
   }
   const since = records.map((r) => r.since).filter((d): d is Date => !!d).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
   await tx.user.update({ where: { id: userId }, data: { volunteerSince: since } });
+  await refreshNumber(tx, userId);
 }
 
 // ---------- linking ----------
@@ -361,6 +364,7 @@ function recordView(o: OldRecord, full: boolean, totals: Map<number, { points: n
     organisation: o.organisation,
     district: o.district,
     since: o.since,
+    volunteerNumber: formatVolunteerNumber(o.volunteerNumber),
     linked: !!o.userId,
     ...t,
   };
@@ -441,6 +445,7 @@ export async function search(access: PortalAccess, q: string) {
         { AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: 'insensitive' as const } }, { lastName: { contains: w, mode: 'insensitive' as const } }] })) },
         { email: { contains: q.trim().toLowerCase() } },
         ...(digits.length >= 6 ? [{ mobile: { contains: digits } }] : []),
+        ...numberSearch(q),
       ],
     },
     orderBy: [{ firstName: 'asc' }, { id: 'asc' }],
@@ -461,11 +466,12 @@ export async function notJoined(access: PortalAccess, { q = '', withProjects = t
   const like = (s: string) => `%${s.replace(/[\\%_]/g, '\\$&')}%`;
   const digits = q.replace(/\D/g, '').replace(/^0+/, '');
   const text = q.trim();
+  const number = parseVolunteerNumber(text);
   const where = Prisma.sql`v."userId" IS NULL AND v."erasedAt" IS NULL
     ${districts ? Prisma.sql`AND lower(v."district") = ANY(${districts})` : Prisma.empty}
     ${
       text
-        ? Prisma.sql`AND (v."firstName" || ' ' || v."lastName" ILIKE ${like(text)} OR v."email" ILIKE ${like(text)} ${digits.length >= 6 ? Prisma.sql`OR v."mobile" LIKE ${like(digits)}` : Prisma.empty})`
+        ? Prisma.sql`AND (v."firstName" || ' ' || v."lastName" ILIKE ${like(text)} OR v."email" ILIKE ${like(text)} ${digits.length >= 6 ? Prisma.sql`OR v."mobile" LIKE ${like(digits)}` : Prisma.empty} ${number ? Prisma.sql`OR v."volunteerNumber" = ${number}` : Prisma.empty})`
         : Prisma.empty
     }
     ${withProjects ? Prisma.sql`AND EXISTS (SELECT 1 FROM "old_app_entries" x WHERE x."volunteerId" = v."id" AND NOT x."excluded")` : Prisma.empty}`;

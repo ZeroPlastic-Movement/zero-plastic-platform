@@ -1,3 +1,4 @@
+import { formatVolunteerNumber } from './volunteerNumberService';
 import { isVerified } from '../utils/verified';
 import { randomInt } from 'crypto';
 import { Prisma } from '@prisma/client';
@@ -87,6 +88,7 @@ export async function publicProfile(code: string) {
       deletedAt: true,
       createdAt: true,
       volunteerSince: true,
+      volunteerNumber: true,
       verifiedAt: true,
       profile: { select: { name: true, imageUrl: true, birthday: true, bio: true, volunteerType: true, companyName: true, skills: true, interests: true, interestClub: { select: { name: true, university: true, logoUrl: true, status: true, deletedAt: true } } } },
       memberships: {
@@ -135,6 +137,7 @@ export async function publicProfile(code: string) {
     // Anyone can open this page, so the email of someone under 18 isn't on it.
     email: isUnder18(user.profile?.birthday, new Date()) ? null : user.email,
     volunteerSince: sinceDate(user),
+    volunteerNumber: formatVolunteerNumber(user.volunteerNumber),
     club: m
       ? {
           name: m.club.name,

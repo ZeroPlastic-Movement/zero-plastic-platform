@@ -200,6 +200,8 @@ export type Points = {
   suspendedPoints?: number;
   /** First record in the old app when there is one, else the sign-up here. */
   volunteerSince?: string;
+  /** Order of joining the movement, e.g. ZP-00024. Missing on older API versions. */
+  volunteerNumber?: string | null;
   /** Projects and marks from the previous app, already counted in the totals. Missing on older API versions. */
   oldApp?: OldApp;
   /** Where the total comes from. Missing on older API versions. */
