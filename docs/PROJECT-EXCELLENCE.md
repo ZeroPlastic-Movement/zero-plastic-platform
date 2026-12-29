@@ -123,6 +123,8 @@ Writes use optimistic locking (`lockVersion`), so a stale save gets a 409 instea
 
 ## 6. Portal pages
 
+The menu item "Project excellence" is shown only to District Directors, the national team and the super admin. The pages themselves still follow the roles in section 3.
+
 - `/excellence/`: national dashboard, "My evaluations" for panel members, and the club's project list
 - `/excellence/report/?projectId=`: the club's report form (sections A–O)
 - `/excellence/review/?projectId=`: the national team's case page, with tabs for timeline, report, evaluators, discussion, verification, moderation, approval, compliance and follow-ups
@@ -141,7 +143,7 @@ Writes use optimistic locking (`lockVersion`), so a stale save gets a 409 instea
 
 **Club (President, Coordinator, project head)**
 
-1. After the project ends, open Projects → the project → the Report tab → Start excellence report. You can also use Project excellence → the project.
+1. After the project ends, open Projects → the project → the Report tab → Start excellence report.
 2. Work through sections A to O. Changes save automatically. "Not applicable" needs a reason.
 3. Upload the required evidence. Financial records, IDs and signed sheets are kept private.
 4. Tick all six declaration statements and submit. If the national team asks for a clarification, update the report and resubmit it with an explanation.
@@ -158,7 +160,7 @@ Writes use optimistic locking (`lockVersion`), so a stale save gets a 409 instea
 
 **Evaluator**
 
-1. Open "My evaluations" and pick a project.
+1. Open the project from the "Project to evaluate" alert under the bell. District Directors and above can also use Project excellence → My evaluations.
 2. Declare whether you have a conflict of interest.
 3. Rate each criterion against its rubric. Justify ratings of 9–10 and 1–3.
 4. Record verifications, then submit.

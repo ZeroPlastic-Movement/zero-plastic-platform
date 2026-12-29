@@ -509,6 +509,8 @@ who did what, kept forever.
 - Serious open compliance concerns withhold publication and award eligibility; never part of the score.
 - Award winners are always chosen by people; the system only builds shortlists from published results.
 - Sample data is a development-only script that refuses non-local databases.
+- 29 Dec 2026: the menu item is only for District Directors, the national team and the super admin. Clubs use the
+  project's Report tab and evaluators the alert under the bell; the pages and the API rules are unchanged.
 
 ## Clubs shown in the app (22 Dec 2026)
 
