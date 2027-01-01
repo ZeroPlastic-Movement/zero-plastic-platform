@@ -94,6 +94,7 @@ export interface ProjectFields {
   lastSavedStep?: number;
   documents?: Array<{ fileName: string; url: string }>;
   suggestedPoints?: number | null;
+  extraMarks?: number;
   sites?: Array<{ name: string; latitude: number; longitude: number; checkInRadiusM: number }>;
 }
 
@@ -169,6 +170,7 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     suggestedPoints: p.suggestedPoints,
     fixedPoints: p.fixedPoints,
     markingPolicy: p.markingPolicy,
+    extraMarks: p.extraMarks,
     latestReview: p.reviews.length ? p.reviews[p.reviews.length - 1] : null,
     // Pending past its date: approve is disabled, only reject (DD journey 2, screen 8).
     datePassed: p.status === 'PENDING_REVIEW' && !!p.startAt && p.startAt <= now,
@@ -253,6 +255,17 @@ function checkRadius(fields: ProjectFields) {
   }
 }
 
+/** Extra marks are for national projects, set by the super admin, until the project's marks are given. */
+async function checkExtraMarks(access: PortalAccess, fields: ProjectFields, project: Pick<Project, 'id' | 'isNational' | 'markingPolicy' | 'extraMarks'> | null, isNational: boolean) {
+  if (fields.extraMarks === undefined || fields.extraMarks === (project?.extraMarks ?? 0)) return;
+  if (!isNational) throw new BadRequestError('Only national projects can have extra marks.');
+  if (!access.superAdmin) throw new ForbiddenError('Only the super admin can change the extra marks.');
+  if (!project) return;
+  if (policyOf(project).allowsFixedPoints) throw new ConflictError('This project uses the earlier points rules, so it can’t have extra marks.');
+  const report = await prisma.projectReport.findUnique({ where: { projectId: project.id }, select: { status: true } });
+  if (report?.status === 'APPROVED') throw new ConflictError('The marks for this project were already given, so the extra marks can’t be changed.');
+}
+
 // ---------- leader: create, edit, submit ----------
 
 export async function createDraft(access: PortalAccess, clubId: string, fields: ProjectFields) {
@@ -261,6 +274,7 @@ export async function createDraft(access: PortalAccess, clubId: string, fields: 
   requireLeader(access, { id: '', clubId, isNational: false, club, districts: [] });
   if (club.status !== 'ACTIVE') throw new ConflictError("A deactivated chapter can't create projects");
   checkRadius(fields);
+  await checkExtraMarks(access, fields, null, false);
 
   const id = await prisma.$transaction(async (tx) => {
     const project = await tx.project.create({
@@ -278,6 +292,7 @@ export async function createNationalDraft(access: PortalAccess, districtIds: str
   if (!access.national) throw new ForbiddenError('Only the national team can create national projects.');
   await requireDistricts(districtIds);
   checkRadius(fields);
+  await checkExtraMarks(access, fields, null, true);
   const id = await prisma.$transaction(async (tx) => {
     const project = await tx.project.create({
       data: {
@@ -344,6 +359,7 @@ export async function updateDraft(access: PortalAccess, projectId: string, input
   const { clearShortNotice, ...fields } = input;
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
+  await checkExtraMarks(access, fields, project, project.isNational);
   if (!(EDITABLE as readonly string[]).includes(project.status)) {
     if (access.superAdmin) return editSubmitted(access, project, fields, !!clearShortNotice);
     throw new ConflictError('Approved, pending and completed projects can’t be edited.');
@@ -408,6 +424,7 @@ async function editSubmitted(access: PortalAccess, project: ProjectDetail, field
     await record(tx, projectId, access.portalUserId, 'EDITED', {
       fields: [...changed, ...(cleared ? ['shortNoticeMarks'] : [])],
       ...(timeMoved ? { from: project.startAt, to: fields.startAt } : {}),
+      ...(changed.includes('extraMarks') ? { extraMarksFrom: project.extraMarks, extraMarksTo: fields.extraMarks } : {}),
     });
     return p;
   });
@@ -848,6 +865,8 @@ export async function listForPortal(
 
 export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = new Date()) {
   const full = toPortalDto(p, now);
+  const minuteMarks = full.markingPolicy !== HOURLY_POLICY && full.format !== 'ONLINE';
+  const extraMarks = minuteMarks ? full.extraMarks : 0;
   return {
     id: full.id,
     status: full.status,
@@ -869,8 +888,10 @@ export function toVolunteerDto(p: ProjectDetail, myClubId: string | null, now = 
     checkOutPoint: full.checkOutPoint,
     // Points for attending: a set number, or null for pointsPerHour. App versions up to 2.0.2 don't know
     // pointsPerHour and would show 10 an hour, so newer projects also send their full marks here.
-    fixedPoints: full.markingPolicy === HOURLY_POLICY || full.format === 'ONLINE' ? full.fixedPoints : (full.durationMinutes ?? 0),
-    markingPolicy: full.markingPolicy,
+    fixedPoints: minuteMarks ? (full.durationMinutes ?? 0) + extraMarks : full.fixedPoints,
+    // With extra marks the total isn't 1 a minute. The app works out the total itself for version 2, so these
+    // projects are sent as version 1: every app version then shows fixedPoints, "Set by the national team".
+    markingPolicy: extraMarks ? HOURLY_POLICY : full.markingPolicy,
     pointsPerHour: policyOf(full).pointsPerHour,
     expectedParticipants: full.expectedParticipants,
     causes: full.causes,

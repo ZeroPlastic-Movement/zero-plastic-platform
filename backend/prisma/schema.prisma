@@ -886,6 +886,8 @@ model Project {
   // Which marks rules apply (services/markingPolicy.ts). Set when the project is created and never
   // changed: a database trigger refuses it. 1 = 10 points an hour, 2 = 1 mark a minute plus contribution marks.
   markingPolicy        Int                  @default(2)
+  // National projects: marks on top of 1 a minute, for the full duration (services/participationService.ts, pointsFor).
+  extraMarks           Int                  @default(0)
   // Create flow: the step a draft reopens at (1 to 4).
   lastSavedStep        Int                  @default(1)
   rsvpClosed           Boolean              @default(false)

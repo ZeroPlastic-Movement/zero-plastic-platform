@@ -88,6 +88,8 @@ interface Draft {
   meetingUrl: string;
   expectedParticipants: string;
   suggestedPoints: string;
+  /** National projects: marks on top of 1 a minute (super admin). */
+  extraMarks: string;
   causes: string[];
   skillsNeeded: string[];
   maxVolunteers: string;
@@ -133,6 +135,7 @@ const EMPTY: Draft = {
   meetingUrl: "",
   expectedParticipants: "",
   suggestedPoints: "",
+  extraMarks: "",
   causes: [],
   skillsNeeded: [],
   maxVolunteers: "",
@@ -153,6 +156,12 @@ const EMPTY: Draft = {
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Whole marks from 0 to 1,000, or null when what was typed isn't one. */
+const extraOf = (d: Draft): number | null => {
+  const n = Number(d.extraMarks);
+  return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : null;
+};
 
 const startOf = (d: Draft): Date | null =>
   d.date && d.time ? new Date(`${d.date}T${d.time}`) : null;
@@ -178,6 +187,7 @@ function fromProject(p: PortalProject): Draft {
     meetingUrl: p.meetingUrl ?? "",
     expectedParticipants: p.expectedParticipants?.toString() ?? "",
     suggestedPoints: p.suggestedPoints?.toString() ?? "",
+    extraMarks: p.extraMarks ? String(p.extraMarks) : "",
     causes: p.causes ?? [],
     skillsNeeded: p.skillsNeeded ?? [],
     maxVolunteers: p.maxVolunteers?.toString() ?? "",
@@ -305,6 +315,8 @@ function stepErrors(d: Draft, step: number, anyDate: boolean): Errors {
           e.checkOutLongitude = "Enter a longitude between -180 and 180";
       }
     }
+    if (d.format !== "ONLINE" && extraOf(d) === null)
+      e.extraMarks = "Enter a whole number from 0 to 1,000";
     if (d.format === "ONLINE" && !/^https?:\/\/\S+$/.test(d.meetingUrl.trim()))
       e.meetingUrl = "Enter the meeting link (starting with https://)";
   }
@@ -344,6 +356,9 @@ export function ProjectEditor() {
   const national = project
     ? Boolean(project.isNational)
     : draft.clubId === NATIONAL && nationalTeam;
+
+  const minuteMarks = !project || usesMinuteMarks(project);
+  const canAddMarks = superAdmin && national && minuteMarks;
 
   // The national team publishes its own project straight away; a project head sends it for approval.
   const publishes = national && nationalTeam;
@@ -437,6 +452,9 @@ export function ProjectEditor() {
     setError(null);
     try {
       const body = toBody(draft, nextStep);
+      // Online projects give no marks to Volunteers, so their extra marks are left as they are.
+      if (canAddMarks && draft.format !== "ONLINE")
+        body.extraMarks = extraOf(draft) ?? 0;
       const saved = project
         ? await api<PortalProject>(`/portal/projects/${project.id}`, {
             method: "PATCH",
@@ -495,6 +513,13 @@ export function ProjectEditor() {
         ([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]),
       ),
     );
+    const extra = extraOf(draft) ?? 0;
+    if (
+      canAddMarks &&
+      draft.format !== "ONLINE" &&
+      extra !== (project!.extraMarks ?? 0)
+    )
+      body.extraMarks = extra;
     if (clearNotice) body.clearShortNotice = true;
     if (!Object.keys(body).length) {
       setError("Nothing changed yet.");
@@ -700,7 +725,8 @@ export function ProjectEditor() {
             errors={errors}
             late={late}
             superAdmin={superAdmin}
-            minuteMarks={!project || usesMinuteMarks(project)}
+            minuteMarks={minuteMarks}
+            canAddMarks={canAddMarks}
             approver={
               publishes
                 ? null
@@ -1031,6 +1057,7 @@ function StepDate({
   superAdmin,
   approver,
   minuteMarks,
+  canAddMarks,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
@@ -1042,7 +1069,11 @@ function StepDate({
   approver: string | null;
   /** Projects from 25 Dec 2026: 1 mark a minute, no set number. */
   minuteMarks: boolean;
+  /** Super admin, national project: can add marks on top of 1 a minute. */
+  canAddMarks: boolean;
 }) {
+  const extra = extraOf(draft);
+  const minutes = Number(draft.durationMinutes);
   return (
     <>
       <h2 className="text-heading-sm text-contrast">Date and location</h2>
@@ -1235,6 +1266,41 @@ function StepDate({
             committee also gets contribution marks when the report is approved.
             Online, only the organizing committee gets marks.
           </p>
+          {canAddMarks && draft.format !== "ONLINE" ? (
+            <div className="mt-4 space-y-2">
+              <Label htmlFor="project-extra-marks">
+                Extra marks (Optional)
+              </Label>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-body-md">{minutes} +</span>
+                <Input
+                  id="project-extra-marks"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  className="w-32"
+                  value={draft.extraMarks}
+                  onChange={(e) => set({ extraMarks: e.target.value })}
+                  placeholder="0"
+                  aria-invalid={Boolean(errors.extraMarks)}
+                />
+                <span className="text-body-md" aria-live="polite">
+                  ={" "}
+                  <b className="text-contrast">
+                    {minutes + (extra ?? 0)} marks
+                  </b>{" "}
+                  for the full {formatDuration(minutes)}
+                </span>
+              </div>
+              <FieldError message={errors.extraMarks} />
+              <p className="text-body-sm text-muted-foreground">
+                Volunteers see the total in the app. Someone who stays for part
+                of the time gets the same share of the extra marks: half the
+                time, half the extra. You can change this until the report is
+                approved.
+              </p>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="space-y-2">
@@ -1688,6 +1754,12 @@ function StepReview({
             ? `${draft.expectedParticipants} volunteers`
             : "—"}
         </Row>
+        {national && draft.format !== "ONLINE" && extraOf(draft) ? (
+          <Row label="Marks">
+            {Number(draft.durationMinutes) + extraOf(draft)!} for the full time
+            ({draft.durationMinutes} + {extraOf(draft)} extra)
+          </Row>
+        ) : null}
       </SummaryCard>
       <SummaryCard title="Partners and documents" onEdit={() => goTo(3)}>
         <Row label="Partners">

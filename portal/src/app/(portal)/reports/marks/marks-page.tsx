@@ -415,7 +415,7 @@ function Rate({
           <div className="divide-y rounded-md border">
             <Line
               title="Participation marks"
-              text={`${marks.participation.volunteers} ${marks.participation.volunteers === 1 ? "Volunteer" : "Volunteers"}, ${fmtMarks(marks.participation.minutes / 60)} hours, 1 minute = 1 mark`}
+              text={`${marks.participation.volunteers} ${marks.participation.volunteers === 1 ? "Volunteer" : "Volunteers"}, ${fmtMarks(marks.participation.minutes / 60)} hours, 1 minute = 1 mark${marks.extraMarks ? `, and ${fmtMarks(marks.extraMarks)} extra marks for the full time` : ""}`}
               value={marks.participation.marks}
             />
             <Line

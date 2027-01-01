@@ -16,7 +16,7 @@ export interface MarksInput {
   ratings: Array<{ userId: string; rating: number }>;
 }
 type AttendanceRow = { userId: string; status: string | null; minutes: number };
-type MarksProject = Pick<Project, 'id' | 'format' | 'durationMinutes' | 'fixedPoints' | 'markingPolicy'>;
+type MarksProject = Pick<Project, 'id' | 'format' | 'durationMinutes' | 'fixedPoints' | 'markingPolicy' | 'extraMarks'>;
 
 export interface Earner {
   userId: string;
@@ -239,6 +239,8 @@ export async function marksView(access: PortalAccess, project: MarksProject, row
   return {
     marksPerStar: policyOf(project).marksPerStar!,
     maxStars: MAX_STARS,
+    // Part of the participation marks (national projects).
+    extraMarks: project.format === 'ONLINE' ? 0 : project.extraMarks,
     stars,
     confirmedAt: marks?.confirmedAt ?? null,
     canRate: can.review && !blocked,

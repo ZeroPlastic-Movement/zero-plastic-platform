@@ -915,6 +915,19 @@ who did what, kept forever.
 - The super admin can take the deduction off one project there. Approved Excellence results never change.
 - Test: `projects.db.test.ts`, `excellence.db.test.ts`.
 
+## Extra marks on national projects (founder, 1 Jan 2027)
+
+- The super admin can add extra marks to a national project, when creating or editing it: 3 hours is 180 marks, plus 70 extra
+  is 250. Volunteers see the total in the app and get it when the report is approved.
+- **Part of the time, part of the extra** (Claude's choice): the extra marks are shared by time, rounded to whole marks. Half the
+  time gives half the extra. The organizing committee gets them like everyone else who was there; contribution marks don't change.
+- In-person national projects under the marks rules of 25 Dec 2026 only. At most 1,000 (Claude's choice). Changeable until the
+  report is approved, then fixed. Old and new number are kept in the project history.
+- They count inside the participation marks (`points_entries`, `mark_transactions`): extra = marks minus minutes.
+- App 2.1.3 and earlier work out the total from the length for rules version 2. So the app API sends projects with extra marks as
+  version 1 with the total in `fixedPoints`, shown as "Set by the national team". No app release is needed.
+- Code: `pointsFor`, `checkExtraMarks`, `toVolunteerDto`. Test: `extraMarks.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and
