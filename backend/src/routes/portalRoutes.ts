@@ -46,6 +46,7 @@ import {
   joinSearchSchema,
   oldAppInvitesSchema,
   oldAppLiveSchema,
+  oldAppRestoreSchema,
   oldAppNotJoinedSchema,
   oldAppProjectSchema,
   oldAppReasonSchema,
@@ -222,6 +223,9 @@ router.post('/admin/redemptions/:redemptionId/cancel', validateBody(cancelRedemp
 // Old app history (super admin): import the old database's records, then switch linking on.
 router.post('/admin/old-app/import', express.raw({ type: 'application/vnd.zp-old-app', limit: '25mb' }), oldApp.importDump);
 router.put('/admin/old-app/live', validateBody(oldAppLiveSchema), oldApp.setLive);
+// Old records of people who deleted their account, and giving one back when its owner asks.
+router.get('/admin/old-app/deleted', oldApp.deletedRecords);
+router.post('/admin/old-app/deleted/:oldId/restore', validateBody(oldAppRestoreSchema), oldApp.restoreDeleted);
 // The email to old Volunteers about the new app: progress, a test to yourself, start and pause.
 router.get('/admin/old-app/invites', oldApp.invites);
 router.put('/admin/old-app/invites', validateBody(oldAppInvitesSchema), oldApp.setInvites);

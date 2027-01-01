@@ -595,6 +595,10 @@ who did what, kept forever.
   only names, contacts, projects and marks (the API refuses any other field), shows totals, and saves after a second
   click. Volunteers see nothing until "Turn on". A newer file can be imported again: links, corrections and deleted
   accounts are kept as they are. Deleting an account also wipes its old record's personal details.
+- **Giving a deleted person's record back** (founder, 1 Jan 2027). The marks stay on the wiped record, and the old database
+  file itself is never changed. When the owner asks, the super admin opens "Deleted accounts" on the "Old app records" page,
+  picks the old file again and restores the record. It is then free and is linked like any other. The audit log keeps the old
+  account's number and the reason, not the personal details.
 - One old record belongs to one account. One account may have several; a project on two of them counts once.
 - **Which old projects count** (founder, 25 Dec): not test projects ("test" as a word in the name). All others count,
   however few people took part. A "4 or more people" rule was live for a few hours and dropped the same day: it left 47

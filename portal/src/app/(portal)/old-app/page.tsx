@@ -31,6 +31,7 @@ import type {
   OldAppMatches,
   OldAppOverview,
 } from "@/lib/types";
+import { DeletedCard } from "./deleted-card";
 import { ImportCard } from "./import-card";
 import { ProjectsCard } from "./projects-card";
 
@@ -109,6 +110,9 @@ export default function OldAppPage() {
           ) : null}
           {user.isSuperAdmin ? (
             <ImportCard data={data} matches={matches} onChange={load} />
+          ) : null}
+          {user.isSuperAdmin && data.volunteers ? (
+            <DeletedCard onChange={load} />
           ) : null}
 
           {data.volunteers ? (

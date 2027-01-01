@@ -162,6 +162,7 @@ export const ACTION_LABELS: Record<string, string> = {
   // Old app records
   'POST /portal/admin/old-app/import': 'Imported (or checked) the old app file',
   'PUT /portal/admin/old-app/live': 'Turned old app history on or off',
+  'POST /portal/admin/old-app/deleted/:oldId/restore': 'Restored the old app record of a deleted account',
   'PUT /portal/admin/old-app/invites': 'Started or paused the email to old Volunteers',
   'POST /portal/admin/old-app/invites/test': 'Sent a test of the email to old Volunteers',
   'POST /portal/volunteers/:userId/join': 'Joined two accounts of one Volunteer',

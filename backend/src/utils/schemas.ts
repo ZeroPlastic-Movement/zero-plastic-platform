@@ -737,10 +737,12 @@ const clock = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}:\d{2})?$/).a
 const short = Joi.string().max(500).allow('', null);
 const mark = Joi.number().min(-100000).max(1000000).allow(null);
 
+const oldPerson = Joi.object({ id: oldId.required(), firstName: short, lastName: short, email: Joi.string().max(300).allow('').required(), mobile: Joi.string().max(30).allow('').required(), countryCode: Joi.string().max(20).allow('').required(), organisation: short, district: short, createdAt: clock });
+
 /** The records the portal reads out of the old app's database file. Unknown fields are refused, so no passwords can come along. */
 export const oldAppDumpSchema: ObjectSchema = Joi.object({
   users: Joi.array().max(100000).required().items(
-    Joi.object({ id: oldId.required(), firstName: short, lastName: short, email: Joi.string().max(300).allow('').required(), mobile: Joi.string().max(30).allow('').required(), countryCode: Joi.string().max(20).allow('').required(), organisation: short, district: short, createdAt: clock }),
+    oldPerson,
   ),
   projects: Joi.array().max(20000).required().items(
     Joi.object({ id: oldId.required(), name: short, marks: mark, startAt: clock, endAt: clock, place: short }),
@@ -753,6 +755,7 @@ export const oldAppDumpSchema: ObjectSchema = Joi.object({
   ),
 });
 export const oldAppLiveSchema: ObjectSchema = Joi.object({ live: Joi.boolean().required() });
+export const oldAppRestoreSchema: ObjectSchema = Joi.object({ person: oldPerson.required(), reason: Joi.string().trim().min(3).max(300).required() });
 export const oldAppInvitesSchema: ObjectSchema = Joi.object({ on: Joi.boolean().required() });
 export const oldAppSearchSchema: ObjectSchema = Joi.object({ q: Joi.string().trim().min(3).max(100).required() });
 const checkedHow = Joi.string().trim().min(3).max(500).required().messages({ 'any.required': 'Write how you checked that it is the same person.' });

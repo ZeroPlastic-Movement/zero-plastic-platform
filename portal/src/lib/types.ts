@@ -963,6 +963,17 @@ export interface OldAppOverview {
   check: (OldAppEntry & { volunteer: { id: number; name: string } })[];
 }
 
+/** What is left of an old record after its owner deleted their account. */
+export interface OldAppDeleted {
+  id: number;
+  deletedAt: string;
+  organisation: string | null;
+  district: string | null;
+  since: string | null;
+  points: number;
+  projects: number;
+}
+
 export interface OldAppMatch {
   userId: string;
   name: string | null;
