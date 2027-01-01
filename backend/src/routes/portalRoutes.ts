@@ -34,6 +34,7 @@ import {
   updatePartnerSchema,
   listPartnersQuerySchema,
   projectPartnerSchema,
+  projectPartnerEditSchema,
   partnerRejectSchema,
   committeeRoleSchema,
   updateCommitteeRoleSchema,
@@ -487,6 +488,7 @@ router.patch('/partners/:partnerId', authenticatePortal, validateBody(updatePart
 router.post('/partners/:partnerId/approve', authenticatePortal, partners.approve);
 router.post('/partners/:partnerId/reject', authenticatePortal, validateBody(partnerRejectSchema), partners.reject);
 router.post(`${project}/partners`, authenticatePortal, validateBody(projectPartnerSchema), partners.addToProject);
+router.put('/project-partners/:linkId', authenticatePortal, validateBody(projectPartnerEditSchema), partners.updateOnProject);
 router.delete('/project-partners/:linkId', authenticatePortal, partners.removeFromProject);
 router.post('/project-partners/:linkId/approve', authenticatePortal, partners.approveLink);
 router.post('/project-partners/:linkId/reject', authenticatePortal, validateBody(partnerRejectSchema), partners.rejectLink);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { HandshakeIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { HandshakeIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { isProjectLeader, isProjectOverseer, approverName } from "@/lib/access";
 import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import {
   CONTRIBUTION_LABEL,
   formatLkr,
@@ -67,7 +68,11 @@ export function PartnersCard({
   canEdit: boolean;
   onChanged: () => void;
 }) {
+  const { user } = useAuth();
+  /** They approve partners themselves, so nothing waits. */
+  const approves = !!user && isProjectOverseer(user, project);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<ProjectPartnerLink | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const links = project.partners;
 
@@ -136,6 +141,17 @@ export function PartnersCard({
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={`Edit ${l.name}`}
+                  disabled={busy === l.id}
+                  onClick={() => setEditing(l)}
+                >
+                  <PencilIcon />
+                </Button>
+              ) : null}
+              {canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
                   aria-label={`Remove ${l.name}`}
                   disabled={busy === l.id}
                   onClick={() => void remove(l)}
@@ -149,99 +165,140 @@ export function PartnersCard({
       ) : (
         <p className="mt-3 text-body-md text-muted-foreground">
           No partners yet. Add sponsors and collaborators from the approved
-          partner list. Each one shows in the app once the{" "}
-          {approverName(project)} approves it.
+          partner list.{" "}
+          {approves
+            ? "They show in the app with the project."
+            : `Each one shows in the app once the ${approverName(project)} approves it.`}
         </p>
       )}
       {canEdit ? (
-        <AddPartnerDialog
-          open={adding}
-          project={project}
-          taken={links
-            .filter((l) => l.status !== "REJECTED")
-            .map((l) => l.partnerId)}
-          onOpenChange={setAdding}
-          onDone={() => {
+        <Dialog
+          open={adding || !!editing}
+          onOpenChange={(o) => {
+            if (o) return;
             setAdding(false);
-            onChanged();
+            setEditing(null);
           }}
-        />
+        >
+          <DialogContent className="sm:max-w-[560px]">
+            {adding || editing ? (
+              <PartnerForm
+                project={project}
+                link={editing}
+                approves={approves}
+                taken={links
+                  .filter((l) => l.status !== "REJECTED")
+                  .map((l) => l.partnerId)}
+                onCancel={() => {
+                  setAdding(false);
+                  setEditing(null);
+                }}
+                onDone={() => {
+                  setAdding(false);
+                  setEditing(null);
+                  onChanged();
+                }}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
       ) : null}
     </section>
   );
 }
 
-function AddPartnerDialog({
-  open,
+/** Adds a partner, or changes what one already on the project brings. */
+function PartnerForm({
   project,
+  link,
+  approves,
   taken,
-  onOpenChange,
+  onCancel,
   onDone,
 }: {
-  open: boolean;
   project: PortalProject;
+  link: ProjectPartnerLink | null;
+  approves: boolean;
   taken: (string | null)[];
-  onOpenChange: (open: boolean) => void;
+  onCancel: () => void;
   onDone: () => void;
 }) {
   const [partners, setPartners] = useState<Partner[] | null>(null);
   const [partnerId, setPartnerId] = useState("");
-  const [type, setType] = useState<ContributionType | "">("");
-  const [contribution, setContribution] = useState("");
-  const [value, setValue] = useState("");
+  const [type, setType] = useState<ContributionType | "">(
+    link?.contributionType ?? "",
+  );
+  const [contribution, setContribution] = useState(link?.contribution ?? "");
+  const [value, setValue] = useState(link?.contributionValue?.toString() ?? "");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (link) return;
     api<Partner[]>("/portal/partners?status=APPROVED")
       .then(setPartners)
       .catch(() => setPartners([]));
-  }, [open]);
+  }, [link]);
 
   const choices = (partners ?? []).filter((p) => !taken.includes(p.id));
-  const ready = partnerId && type && contribution.trim().length >= 3;
+  const ready = (link || partnerId) && type && contribution.trim().length >= 3;
 
   async function save() {
     setSaving(true);
     try {
-      await api(`/portal/projects/${project.id}/partners`, {
-        method: "POST",
-        body: {
-          partnerId,
-          contributionType: type,
-          contribution: contribution.trim(),
-          contributionValue: value ? Number(value) : null,
-        },
-      });
+      const brings = {
+        contributionType: type,
+        contribution: contribution.trim(),
+        contributionValue: value ? Number(value) : null,
+      };
+      const saved = link
+        ? await api<ProjectPartnerLink>(`/portal/project-partners/${link.id}`, {
+            method: "PUT",
+            body: brings,
+          })
+        : await api<ProjectPartnerLink>(
+            `/portal/projects/${project.id}/partners`,
+            { method: "POST", body: { partnerId, ...brings } },
+          );
       toast.success(
-        `Partner added. It waits for the ${approverName(project)} to approve it.`,
+        `${link ? "Partner updated." : "Partner added."}${saved.status === "PENDING" ? ` It waits for the ${approverName(project)} to approve it.` : ""}`,
       );
-      setPartnerId("");
-      setType("");
-      setContribution("");
-      setValue("");
       onDone();
     } catch (err) {
       toast.error(errorMessage(err));
-    } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[560px]">
-        <DialogHeader>
-          <DialogTitle>Add a partner</DialogTitle>
-          <DialogDescription>
-            Only approved partners can be added. Not listed?{" "}
-            <Link href="/partners/" className="text-link hover:underline">
-              Register them first
-            </Link>
-            .
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {link ? `Edit ${link.name}` : "Add a partner"}
+        </DialogTitle>
+        <DialogDescription>
+          {link ? (
+            approves ? (
+              "Change what this partner brings to the project."
+            ) : (
+              `Changes need approval from the ${approverName(project)}. Until then the partner doesn't show in the app.`
+            )
+          ) : (
+            <>
+              Only approved partners can be added. Not listed?{" "}
+              <Link
+                href="/partners/"
+                target="_blank"
+                className="text-link hover:underline"
+              >
+                Register or approve them first
+              </Link>{" "}
+              (opens in a new tab).
+            </>
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4">
+        {link ? null : (
           <div className="space-y-2">
             <Label>Partner</Label>
             <Select value={partnerId} onValueChange={setPartnerId}>
@@ -263,57 +320,61 @@ function AddPartnerDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>What they bring</Label>
-              <Select
-                value={type}
-                onValueChange={(v) => setType(v as ContributionType)}
-              >
-                <SelectTrigger aria-label="Contribution type">
-                  <SelectValue placeholder="Pick a type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(CONTRIBUTION_LABEL) as ContributionType[]).map(
-                    (t) => (
-                      <SelectItem key={t} value={t}>
-                        {CONTRIBUTION_LABEL[t]}
-                      </SelectItem>
-                    ),
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="partner-value">Value in LKR (Optional)</Label>
-              <Input
-                id="partner-value"
-                inputMode="numeric"
-                value={value}
-                onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
-              />
-            </div>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label>What they bring</Label>
+            <Select
+              value={type}
+              onValueChange={(v) => setType(v as ContributionType)}
+            >
+              <SelectTrigger aria-label="Contribution type">
+                <SelectValue placeholder="Pick a type" />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(CONTRIBUTION_LABEL) as ContributionType[]).map(
+                  (t) => (
+                    <SelectItem key={t} value={t}>
+                      {CONTRIBUTION_LABEL[t]}
+                    </SelectItem>
+                  ),
+                )}
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="partner-contribution">Contribution</Label>
-            <Textarea
-              id="partner-contribution"
-              value={contribution}
-              maxLength={500}
-              placeholder="e.g. Sponsors gloves, bags and water for 40 Volunteers"
-              onChange={(e) => setContribution(e.target.value)}
+            <Label htmlFor="partner-value">Value in LKR (Optional)</Label>
+            <Input
+              id="partner-value"
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
             />
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button disabled={!ready || saving} onClick={() => void save()}>
-            Send for approval
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <div className="space-y-2">
+          <Label htmlFor="partner-contribution">Contribution</Label>
+          <Textarea
+            id="partner-contribution"
+            value={contribution}
+            maxLength={500}
+            placeholder="e.g. Sponsors gloves, bags and water for 40 Volunteers"
+            onChange={(e) => setContribution(e.target.value)}
+          />
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button disabled={!ready || saving} onClick={() => void save()}>
+          {!approves
+            ? "Send for approval"
+            : link
+              ? "Save changes"
+              : "Add partner"}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

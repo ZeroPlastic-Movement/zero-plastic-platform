@@ -909,6 +909,9 @@ who did what, kept forever.
 - **The super admin can edit a project that was already sent, at any stage** ("Edit project"). Its status stays, the history and audit
   log record it, and its leaders are told. Volunteers going are told when the time or place changes before it ends. The organiser can't be
   changed. Once Volunteers checked in or the report was sent, it can't move to a future date. Marks already given don't change.
+- **Partners in the form** (founder, same day): step 3 adds, edits and removes the project's partners, on drafts too. Each change is saved at
+  once. What someone who may approve partners adds or edits is approved at once. A President's edit waits for approval again. Partners on a
+  draft reach the District Director when the project is sent. Test: `partners.db.test.ts`.
 - The super admin can take the deduction off one project there. Approved Excellence results never change.
 - Test: `projects.db.test.ts`, `excellence.db.test.ts`.
 

@@ -12,7 +12,8 @@ import { notifyDistrictTeam, notifyPortalUsers } from './notificationService';
 //   pendingChanges while the approved details stay in use.
 // - Once approved, any chapter can add the partner to a project with what they bring
 //   (contribution: type, description, optional LKR value). Each project link needs the
-//   District Director's approval too; the app only shows approved links.
+//   District Director's approval too; the app only shows approved links. A link added or
+//   edited by someone who can approve it is approved at once (1 Jan 2027).
 
 const EDITABLE = ['name', 'address', 'contactName', 'email', 'phone', 'logoUrl'] as const;
 type PartnerFields = Partial<Pick<Partner, (typeof EDITABLE)[number]>>;
@@ -244,11 +245,26 @@ async function requireProject(access: PortalAccess, projectId: string) {
   return project;
 }
 
-export async function addProjectPartner(
-  access: PortalAccess,
-  projectId: string,
-  input: { partnerId: string; contributionType: ContributionType; contribution: string; contributionValue?: number | null },
-) {
+interface ContributionInput {
+  contributionType: ContributionType;
+  contribution: string;
+  contributionValue?: number | null;
+}
+
+const contributionData = (input: ContributionInput) => ({
+  contributionType: input.contributionType,
+  contribution: input.contribution.trim(),
+  contributionValue: input.contributionValue ?? null,
+});
+
+/** Approved at once when the person may approve it themselves; otherwise it waits. */
+function reviewState(approves: boolean, portalUserId: string) {
+  return approves
+    ? { status: 'APPROVED' as const, rejectReason: null, reviewedById: portalUserId, reviewedAt: new Date() }
+    : { status: 'PENDING' as const, rejectReason: null, reviewedById: null, reviewedAt: null };
+}
+
+export async function addProjectPartner(access: PortalAccess, projectId: string, input: ContributionInput & { partnerId: string }) {
   const project = await requireProject(access, projectId);
   if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled.');
   const partner = await prisma.partner.findUnique({ where: { id: input.partnerId } });
@@ -256,6 +272,7 @@ export async function addProjectPartner(
   const existing = await prisma.projectPartner.findFirst({ where: { projectId, partnerId: partner.id, status: { not: 'REJECTED' } } });
   if (existing) throw new ConflictError(`${partner.name} is already on this project.`);
   const count = await prisma.projectPartner.count({ where: { projectId } });
+  const approves = isProjectOverseer(access, project);
   const link = await prisma.projectPartner.create({
     data: {
       projectId,
@@ -263,18 +280,41 @@ export async function addProjectPartner(
       name: partner.name,
       logoUrl: partner.logoUrl,
       sortOrder: count,
-      contributionType: input.contributionType,
-      contribution: input.contribution.trim(),
-      contributionValue: input.contributionValue ?? null,
+      ...contributionData(input),
+      ...reviewState(approves, access.portalUserId),
       createdById: access.portalUserId,
     },
   });
-  await notifyProjectOverseers(project, 'PARTNER_APPROVAL', {
+  // A draft isn't with the reviewer yet: its partners are announced when it's sent.
+  if (!approves && project.status !== 'DRAFT') await askForApproval(project, `${partner.name} added to ${project.title ?? 'a project'}.`);
+  return projectPartnerView(link);
+}
+
+function askForApproval(project: Parameters<typeof notifyProjectOverseers>[0] & { club: { name: string } | null }, what: string) {
+  return notifyProjectOverseers(project, 'PARTNER_APPROVAL', {
     title: 'Project partner to approve',
-    body: `${organiserName(project)}: ${partner.name} added to ${project.title ?? 'a project'}.`,
+    body: `${organiserName(project)}: ${what}`,
     link: '/partners/?tab=approvals',
   });
-  return projectPartnerView(link);
+}
+
+/** Changes what a partner brings. It needs approval again, unless the person may approve it themselves. */
+export async function updateProjectPartner(access: PortalAccess, linkId: string, input: ContributionInput) {
+  const link = await prisma.projectPartner.findUnique({ where: { id: linkId } });
+  if (!link) throw new NotFoundError('Project partner not found.');
+  const project = await requireProject(access, link.projectId);
+  if (project.status === 'CANCELLED') throw new ConflictError('This project was cancelled.');
+  const data = contributionData(input);
+  if (link.status !== 'REJECTED' && (Object.keys(data) as Array<keyof typeof data>).every((k) => data[k] === link[k])) return projectPartnerView(link);
+  const again = await prisma.projectPartner.findFirst({
+    where: { projectId: link.projectId, partnerId: link.partnerId, id: { not: linkId }, status: { not: 'REJECTED' } },
+  });
+  if (link.status === 'REJECTED' && link.partnerId && again) throw new ConflictError(`${link.name} is already on this project.`);
+  // Partners from before the registry have no approval step.
+  const approves = isProjectOverseer(access, project) || !link.partnerId;
+  const updated = await prisma.projectPartner.update({ where: { id: linkId }, data: { ...data, ...reviewState(approves, access.portalUserId) } });
+  if (!approves && project.status !== 'DRAFT') await askForApproval(project, `what ${link.name} brings to ${project.title ?? 'a project'} was changed.`);
+  return projectPartnerView(updated);
 }
 
 export async function removeProjectPartner(access: PortalAccess, linkId: string) {
@@ -327,6 +367,7 @@ export async function partnerApprovals(access: PortalAccess) {
         partnerId: { not: null },
         project: {
           deletedAt: null,
+          status: { not: 'DRAFT' },
           ...(access.national
             ? {}
             : {

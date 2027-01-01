@@ -812,12 +812,13 @@ export const listPartnersQuerySchema: ObjectSchema = Joi.object({
   q: Joi.string().trim().max(100).allow(''),
 });
 
-export const projectPartnerSchema: ObjectSchema = Joi.object({
-  partnerId: uuid.required(),
+const contribution = {
   contributionType: Joi.string().valid('MONEY', 'IN_KIND', 'VENUE', 'MEDIA', 'OTHER').required(),
   contribution: Joi.string().trim().min(3).max(500).required(),
   contributionValue: Joi.number().integer().min(0).max(1000000000).allow(null),
-});
+};
+export const projectPartnerSchema: ObjectSchema = Joi.object({ partnerId: uuid.required(), ...contribution });
+export const projectPartnerEditSchema: ObjectSchema = Joi.object(contribution);
 
 export const partnerRejectSchema: ObjectSchema = Joi.object({
   reason: Joi.string().trim().min(3).max(500).required(),
