@@ -297,6 +297,41 @@ describeDb('Old app history (database)', () => {
     expect((await request(app).get('/portal/old-app/volunteers?q=amaya@example.org').set(admin)).body.items).toEqual([]);
   });
 
+  it('a deleted person’s old record can be given back from the old file, and linked to their new account', async () => {
+    const v = await volunteer('amaya@example.org', 'Amaya Perera', '+94771234567');
+    await load(admin, true).expect(200);
+    await goLive().expect(200);
+    await request(app).delete('/users/me').set(v.auth).expect(204);
+
+    const deleted = () => request(app).get('/portal/admin/old-app/deleted');
+    expect((await deleted().set(director)).status).toBe(403);
+    const list = (await deleted().set(admin).expect(200)).body.items;
+    expect(list).toEqual([expect.objectContaining({ id: 1, points: 600, projects: 3 })]);
+    expect(JSON.stringify(list)).not.toMatch(/amaya|perera|7712/i);
+
+    const [person, stranger] = dump().users;
+    const restore = (body: object, auth = admin, id = 1) => request(app).post(`/portal/admin/old-app/deleted/${id}/restore`).set(auth).send({ person, reason: 'They asked for it', ...body });
+    expect((await restore({}, director)).status).toBe(403);
+    expect((await restore({ reason: '' })).status).toBe(400);
+    expect((await restore({ person: stranger })).status).toBe(400);
+    expect((await restore({ person: { ...person, createdAt: '2020-01-01 00:00:00' } })).status).toBe(400);
+    expect((await restore({ person: stranger }, admin, 2)).status).toBe(404);
+    await restore({}).expect(204);
+    expect((await restore({})).status).toBe(404);
+    expect((await deleted().set(admin)).body.items).toEqual([]);
+    expect(await prisma.oldAppVolunteer.findUniqueOrThrow({ where: { id: 1 } })).toMatchObject({ firstName: 'Amaya', email: 'amaya@example.org', mobile: '+94771234567', userId: null, erasedAt: null });
+    expect(await prisma.oldAppEntry.count({ where: { userId: v.id } })).toBe(0);
+    // The permanent log says what was done, without the personal details.
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: { contains: 'restore' } } });
+    expect(JSON.stringify(log.details)).toContain('They asked for it');
+    expect(JSON.stringify(log.details)).not.toMatch(/amaya|7712/i);
+
+    // Their new account has another email: a leader links it by hand, as for anyone else.
+    const now = await volunteer('new@example.org', 'Amaya Perera', '+94770000000');
+    await request(app).post(`/portal/volunteers/${now.id}/old-app/link`).set(admin).send({ oldId: 1, note: 'It is me' }).expect(200);
+    expect(await points(now.auth)).toMatchObject({ points: 600, oldApp: { linked: true } });
+  });
+
   it('points by hand keep the project name, date and who gave them, without lifting this year’s leaderboard', async () => {
     const v = await volunteer('p@example.org', 'Pasan', '+94774444444');
     const give = (body: object) => request(app).post(`/portal/clubs/${club.id}/bonus-points`).set(coordinator).send({ userId: v.id, points: 50, reason: 'Missing from the old app', ...body });

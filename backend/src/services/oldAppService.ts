@@ -375,6 +375,54 @@ export function eraseOldRecords(userId: string) {
   });
 }
 
+/** Old records of people who deleted their account, newest first (super admin). Only what is left: marks and dates. */
+export async function deletedRecords() {
+  const rows = await prisma.oldAppVolunteer.findMany({ where: { erasedAt: { not: null } }, orderBy: [{ erasedAt: 'desc' }, { id: 'asc' }] });
+  const totals = await totalsFor(rows.map((r) => r.id));
+  return {
+    items: rows.map((r) => ({
+      id: r.id,
+      deletedAt: r.erasedAt,
+      organisation: r.organisation,
+      district: r.district,
+      since: r.since,
+      ...(totals.get(r.id) ?? { points: 0, projects: 0 }),
+    })),
+  };
+}
+
+/**
+ * The person asked for their old history back. Their name and contact details come from the old app's file, which
+ * the super admin picks again. The record leaves the deleted account and can be linked like any other.
+ */
+export async function restoreDeleted(oldId: number, fromFile: OldAppDump['users'][number]) {
+  const [person] = buildArchive({ users: [fromFile], projects: [], attendance: [], handMarks: [] }).volunteers;
+  await prisma.$transaction(async (tx) => {
+    const old = await tx.oldAppVolunteer.findFirst({ where: { id: oldId, erasedAt: { not: null } } });
+    if (!old) throw new NotFoundError('This old record isn’t waiting to be restored. Reload the page.');
+    if (person.id !== oldId || person.registeredAt?.getTime() !== old.registeredAt?.getTime()) throw new BadRequestError('This file doesn’t match the old record. Choose the old app’s database file.');
+    const done = await tx.oldAppVolunteer.updateMany({
+      where: { id: oldId, erasedAt: { not: null } },
+      data: {
+        firstName: person.firstName,
+        lastName: person.lastName,
+        email: person.email,
+        mobile: person.mobile,
+        erasedAt: null,
+        userId: null,
+        linkedAt: null,
+        linkMethod: null,
+        linkedById: null,
+        linkNote: null,
+      },
+    });
+    if (!done.count) throw new ConflictError('This old record was just restored. Reload the page.');
+    await tx.oldAppEntry.updateMany({ where: { volunteerId: oldId }, data: { userId: null, duplicate: false } });
+    if (old.userId) await refreshUser(tx, old.userId);
+    await numberOldRecords(tx);
+  });
+}
+
 // ---------- portal ----------
 
 /** Clubs where this person is the Coordinator or above. Null: every club. */

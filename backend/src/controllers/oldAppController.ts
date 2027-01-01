@@ -40,6 +40,18 @@ export const setLive = asyncHandler(async (req, res) => {
   res.json(await oldApp.setLive(req.body.live, req.portalUser!.sub));
 });
 
+export const deletedRecords = asyncHandler(async (_req, res) => {
+  res.json(await oldApp.deletedRecords());
+});
+
+export const restoreDeleted = asyncHandler(async (req, res) => {
+  const { person, reason } = req.body;
+  // The audit log is permanent, so it gets the old number and the reason, never the personal details.
+  req.body = { oldId: oldId(req), reason };
+  await oldApp.restoreDeleted(oldId(req), person);
+  res.status(204).end();
+});
+
 export const invites = asyncHandler(async (_req, res) => {
   res.json(await oldInvites.invitesPage());
 });
