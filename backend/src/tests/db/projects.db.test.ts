@@ -98,8 +98,8 @@ describeDb('Projects and the review step (database)', () => {
     expect(early.status).toBe(400);
     expect(early.body.error.message).toMatch(/coverUrl/);
 
-    // Too close to the event.
-    await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send(fullProject(new Date(Date.now() + 3 * DAY))).expect(200);
+    // A leader can't pick a date that has passed.
+    await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send(fullProject(new Date(Date.now() - 60_000))).expect(200);
     expect((await request(app).post(`/portal/projects/${p.id}/submit`).set(leader.auth)).status).toBe(400);
 
     const ok = await request(app).patch(`/portal/projects/${p.id}`).set(leader.auth).send({ ...fullProject(new Date(Date.now() + 10 * DAY)), lastSavedStep: 4 });
@@ -173,6 +173,85 @@ describeDb('Projects and the review step (database)', () => {
     const got = await request(app).get(`/portal/projects/${p.id}`).set(dd.auth);
     expect(got.body.datePassed).toBe(true);
     expect((await request(app).post(`/portal/projects/${p.id}/approve`).set(dd.auth)).status).toBe(409);
+  });
+
+  const post = (id: string, what: string, who: Auth) => request(app).post(`/portal/projects/${id}/${what}`).set(who).send({});
+  const edit = (id: string, who: Auth, body: object) => request(app).patch(`/portal/projects/${id}`).set(who).send(body);
+
+  it('sending less than 7 days before the event is allowed and costs marks', async () => {
+    const late = await draft(fullProject(new Date(Date.now() + 2 * DAY)));
+    const sent = await post(late.id, 'submit', leader.auth).expect(200);
+    expect(sent.body).toMatchObject({ status: 'PENDING_REVIEW', shortNoticeMarks: 5 });
+    expect((await prisma.notification.findFirstOrThrow({ where: { portalUserId: dd.id, type: 'PROJECT_SUBMITTED' } })).body).toMatch(/It is soon/);
+    // Postponing a little keeps the deduction; giving 7 days or more takes it away.
+    await post(late.id, 'approve', dd.auth).expect(200);
+    const move = (startAt: Date, who = leader.auth) => request(app).put(`/portal/projects/${late.id}/schedule`).set(who).send({ startAt: startAt.toISOString() });
+    expect((await move(new Date(Date.now() + 4 * DAY)).expect(200)).body.shortNoticeMarks).toBe(5);
+    expect((await move(new Date(Date.now() + 9 * DAY)).expect(200)).body.shortNoticeMarks).toBe(0);
+    // Moving it back to a close date costs them again, but not when the super admin does it.
+    expect((await move(new Date(Date.now() + 3 * DAY), admin.auth).expect(200)).body.shortNoticeMarks).toBe(0);
+    expect((await move(new Date(Date.now() + 2 * DAY)).expect(200)).body.shortNoticeMarks).toBe(5);
+    expect((await move(new Date(Date.now() - DAY))).status).toBe(400);
+  });
+
+  it('a project sent in time keeps its marks when it is sent again for the same or a later date', async () => {
+    const start = new Date(Date.now() + 10 * DAY);
+    const p = await draft(fullProject(start));
+    expect((await post(p.id, 'submit', leader.auth).expect(200)).body.shortNoticeMarks).toBe(0);
+    await post(p.id, 'withdraw', leader.auth).expect(200);
+    // As if six days went by.
+    const soon = new Date(start.getTime() - 6 * DAY);
+    await prisma.project.update({ where: { id: p.id }, data: { startAt: soon, inTimeStartAt: soon } });
+    expect((await post(p.id, 'submit', leader.auth).expect(200)).body.shortNoticeMarks).toBe(0);
+    await post(p.id, 'withdraw', leader.auth).expect(200);
+    await edit(p.id, leader.auth, { startAt: new Date(soon.getTime() - DAY).toISOString() }).expect(200);
+    expect((await post(p.id, 'submit', leader.auth).expect(200)).body.shortNoticeMarks).toBe(5);
+  });
+
+  it('the super admin can send and approve a project for today, without losing marks', async () => {
+    const p = await draft(fullProject(new Date(Date.now() - 60_000)), admin.auth);
+    expect((await post(p.id, 'submit', admin.auth).expect(200)).body).toMatchObject({ status: 'PENDING_REVIEW', shortNoticeMarks: 0 });
+    expect((await post(p.id, 'approve', dd.auth)).status).toBe(409);
+    expect((await post(p.id, 'approve', admin.auth).expect(200)).body.status).toBe('LIVE');
+    // One that already ended goes in without an alert to Volunteers.
+    await volunteer('v@example.org', club.id);
+    const old = await draft(fullProject(new Date(Date.now() - 3 * DAY)), admin.auth);
+    await post(old.id, 'submit', admin.auth).expect(200);
+    expect((await post(old.id, 'approve', admin.auth).expect(200)).body.status).toBe('COMPLETED');
+    expect(await prisma.notification.count({ where: { type: 'NEW_PROJECT' } })).toBe(0);
+  });
+
+  it('the super admin edits a project that was already sent, at any stage', async () => {
+    const p = await draft({ ...fullProject(new Date(Date.now() + 3 * DAY)), sites: [{ name: 'Gate', latitude: 6.84, longitude: 79.86, checkInRadiusM: 50 }] });
+    await post(p.id, 'submit', leader.auth).expect(200);
+    for (const who of [leader, dd]) expect((await edit(p.id, who.auth, { title: 'Mine' })).status).toBeGreaterThanOrEqual(403);
+    const same = { ...fullProject(new Date()), startAt: undefined, sites: [{ name: 'Gate', latitude: 6.84, longitude: 79.86, checkInRadiusM: 50 }] };
+    const site = (await prisma.checkInSite.findFirstOrThrow({ where: { projectId: p.id } })).id;
+    const one = await edit(p.id, admin.auth, { ...same, title: 'New name', lastSavedStep: 2 }).expect(200);
+    expect(one.body).toMatchObject({ title: 'New name', status: 'PENDING_REVIEW', shortNoticeMarks: 5 });
+    expect(one.body.history.at(-1)).toMatchObject({ type: 'EDITED', data: { fields: ['title'] } });
+    expect((await prisma.checkInSite.findFirstOrThrow({ where: { projectId: p.id } })).id).toBe(site);
+    expect((await edit(p.id, admin.auth, { sdgGoals: [] })).status).toBe(400);
+    expect((await edit(p.id, admin.auth, { clearShortNotice: true }).expect(200)).body.shortNoticeMarks).toBe(0);
+
+    await post(p.id, 'approve', dd.auth).expect(200);
+    const v = await volunteer('v@example.org', club.id);
+    await prisma.rsvp.create({ data: { projectId: p.id, userId: v.id, status: 'GOING' } });
+    await edit(p.id, admin.auth, { description: 'Only words' }).expect(200);
+    expect(await prisma.notification.count({ where: { type: 'PROJECT_CHANGED' } })).toBe(0);
+    const today = new Date(Date.now() + 60 * 60_000);
+    const moved = await edit(p.id, admin.auth, { startAt: today.toISOString(), locationName: 'Galle Face' }).expect(200);
+    expect(moved.body).toMatchObject({ status: 'APPROVED', startAt: today.toISOString(), shortNoticeMarks: 0 });
+    expect((await prisma.notification.findFirstOrThrow({ where: { userId: v.id, type: 'PROJECT_CHANGED' } })).body).toMatch(/now .*meet at Galle Face/);
+    // Nothing changed: no new history line.
+    expect((await edit(p.id, admin.auth, { locationName: 'Galle Face', clearShortNotice: true }).expect(200)).body.history).toHaveLength(moved.body.history.length);
+
+    // Finished, with a check-in: details and past dates can change, a future date can't.
+    await edit(p.id, admin.auth, { startAt: new Date(Date.now() - 2 * DAY).toISOString() }).expect(200);
+    await prisma.attendance.create({ data: { projectId: p.id, userId: v.id, checkedInAt: new Date(Date.now() - 2 * DAY) } });
+    expect((await edit(p.id, admin.auth, { title: 'After', expectedParticipants: 12 }).expect(200)).body).toMatchObject({ status: 'COMPLETED', title: 'After' });
+    expect((await edit(p.id, admin.auth, { startAt: new Date(Date.now() + DAY).toISOString() })).status).toBe(409);
+    expect(await prisma.notification.count({ where: { userId: v.id, type: 'PROJECT_CHANGED' } })).toBe(1);
   });
 
   it('leader withdraws, deletes, closes RSVP and cancels', async () => {

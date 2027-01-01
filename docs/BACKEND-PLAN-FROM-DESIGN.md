@@ -44,7 +44,7 @@ app access while pending) or Independent (coming soon). Location permission is a
 `DRAFT → PENDING_REVIEW → APPROVED → LIVE → COMPLETED`, with these side exits:
 `REJECTED` (DD gives a reason and note; the leader revises and resubmits), `WITHDRAWN` (by the leader, while pending) and
 `CANCELLED` (by the leader, after approval, with a reason and a note to RSVP'd volunteers; can't be undone).
-- Must be submitted at least 7 days before the event date.
+- Must be submitted at least 7 days before the event date (since 1 Jan 2027 later is allowed and costs rating marks, see DECISIONS.md).
 - Approved and completed projects can't be edited.
 - If the event date passes while still pending, the project stays pending, Approve is disabled and the DD gets reminder emails.
 - Approval makes the project visible in the volunteer app. LIVE and COMPLETED follow the clock (scheduled job).

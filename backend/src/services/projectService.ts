@@ -15,6 +15,7 @@ import { HOURLY_POLICY, policyOf } from './markingPolicy';
 import { reportStatuses } from './reportService';
 import { notifyVolunteers } from './notificationService';
 import { TIME_KINDS, calendarEvent, when } from './reminderService';
+import { daysOfNotice, MIN_DAYS_BEFORE_EVENT, noticeFor } from './shortNotice';
 import { googleCalendarUrl, icsFor } from '../utils/calendar';
 import {
   ProjectScope,
@@ -33,7 +34,6 @@ import {
 // Projects (design: chapter leader journeys 2-4, District Director journey 2,
 // volunteer journey 2). Leaders draft and submit; District Directors approve or reject.
 
-export const MIN_DAYS_BEFORE_EVENT = 7;
 export const MIN_RADIUS_M = 25;
 export const MAX_RADIUS_M = 400;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -152,6 +152,9 @@ function toPortalDto(p: ProjectDetail, now = new Date()) {
     lastSavedStep: p.lastSavedStep,
     rsvpClosed: p.rsvpClosed,
     submittedAt: p.submittedAt,
+    // Sent less than 7 days before the event: marks off its Project Excellence score.
+    shortNoticeMarks: p.shortNoticeMarks,
+    inTimeStartAt: p.inTimeStartAt,
     approvedAt: p.approvedAt,
     cancelledAt: p.cancelledAt,
     cancelReason: p.cancelReason,
@@ -337,10 +340,12 @@ async function audienceFor(project: ProjectScope): Promise<string[]> {
   return [...rows, ...without].map((m) => m.userId);
 }
 
-export async function updateDraft(access: PortalAccess, projectId: string, fields: ProjectFields) {
+export async function updateDraft(access: PortalAccess, projectId: string, input: ProjectFields & { clearShortNotice?: boolean }) {
+  const { clearShortNotice, ...fields } = input;
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   if (!(EDITABLE as readonly string[]).includes(project.status)) {
+    if (access.superAdmin) return editSubmitted(access, project, fields, !!clearShortNotice);
     throw new ConflictError('Approved, pending and completed projects can’t be edited.');
   }
   checkRadius(fields);
@@ -349,6 +354,81 @@ export async function updateDraft(access: PortalAccess, projectId: string, field
     await replaceChildren(tx, projectId, fields);
   });
   return getProject(access, projectId);
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const plain = (v: unknown) => (v instanceof Date ? v.getTime() : v instanceof Prisma.Decimal ? Number(v) : v === '' ? null : v);
+
+/**
+ * The super admin edits a project that was already sent, at any stage, and can pick any date. Its status stays.
+ * Volunteers going are told when the time or place of a project that hasn't ended changes.
+ */
+async function editSubmitted(access: PortalAccess, project: ProjectDetail, fields: ProjectFields, clearShortNotice: boolean, now = new Date()) {
+  checkRadius(fields);
+  const projectId = project.id;
+  const { lastSavedStep: _step, ...data } = fieldData(fields);
+  const before = project as unknown as Record<string, unknown>;
+  const changed = Object.keys(data).filter((k) => !sameJson(plain(before[k]), plain((data as Record<string, unknown>)[k])));
+  // Only what really changed is written: check-ins point at their site, so unchanged sites are kept.
+  const children: ProjectFields = {};
+  if (fields.sites && !sameJson(fields.sites.map(siteKey), project.sites.map(siteView).map(siteKey))) children.sites = fields.sites;
+  if (fields.documents && !sameJson(fields.documents.map((d) => [d.fileName, d.url]), project.documents.map((d) => [d.fileName, d.url]))) children.documents = fields.documents;
+  changed.push(...Object.keys(children));
+  const cleared = clearShortNotice && project.shortNoticeMarks > 0;
+  if (!changed.length && !cleared) return getProject(access, projectId);
+
+  const timeMoved = changed.includes('startAt');
+  const timeChanged = timeMoved || changed.includes('durationMinutes');
+  if (timeMoved && fields.startAt! > now) {
+    const [checkIns, report] = await Promise.all([
+      prisma.attendance.count({ where: { projectId } }),
+      prisma.projectReport.count({ where: { projectId, status: { not: 'DRAFT' } } }),
+    ]);
+    if (checkIns || report) throw new ConflictError('Volunteers have already checked in, or the report was sent, so this project can’t move to a future date.');
+  }
+  const notice = timeMoved ? noticeFor(access, project, fields.startAt!, now, false) : {};
+  const updated = await prisma.$transaction(async (tx) => {
+    // Only from the status that was checked, so an approval or cancellation at the same moment isn't lost.
+    const done = await tx.project.updateMany({
+      where: { id: projectId, status: project.status },
+      data: {
+        ...(Object.fromEntries(Object.entries(data).filter(([k]) => changed.includes(k))) as Prisma.ProjectUncheckedUpdateManyInput),
+        ...notice,
+        ...(cleared ? { shortNoticeMarks: 0, inTimeStartAt: fields.startAt ?? project.startAt } : {}),
+      },
+    });
+    if (!done.count) throw new ConflictError('This project was just changed. Reload the page and try again.');
+    await replaceChildren(tx, projectId, children);
+    const p = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
+    // Details may have been missing already (older projects); an edit must not remove any more.
+    const had = missingForSubmit(project);
+    const missing = missingForSubmit(p).filter((m) => !had.includes(m));
+    if (missing.length) throw new BadRequestError(`Please fill in: ${missing.join(', ')}.`);
+    if (timeChanged) await tx.projectReminder.deleteMany({ where: { projectId, kind: { in: TIME_KINDS } } });
+    await record(tx, projectId, access.portalUserId, 'EDITED', {
+      fields: [...changed, ...(cleared ? ['shortNoticeMarks'] : [])],
+      ...(timeMoved ? { from: project.startAt, to: fields.startAt } : {}),
+    });
+    return p;
+  });
+  logger.info(`Project ${projectId} edited by super admin ${access.portalUserId}`);
+  const what = {
+    time: timeChanged,
+    place: changed.some((k) => ['locationName', 'latitude', 'longitude'].includes(k)),
+    link: changed.includes('meetingUrl'),
+  };
+  const end = endOf(updated);
+  if (updated.status === 'APPROVED' && end && end > now && (what.time || what.place || what.link)) await tellScheduleChanged(project, updated, what);
+  await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {
+    title: 'Project edited by head office',
+    body: `${updated.title} was edited. Open it to see the details.`,
+    link: `/projects/view/?id=${projectId}`,
+  });
+  return getProject(access, projectId);
+}
+
+function siteKey(s: { name: string; latitude: number; longitude: number; checkInRadiusM: number }) {
+  return [s.name, s.latitude, s.longitude, s.checkInRadiusM];
 }
 
 /** Everything the District Director needs must be filled in before submitting. */
@@ -393,22 +473,23 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
   }
   const missing = missingForSubmit(project);
   if (missing.length) throw new BadRequestError(`Please fill in: ${missing.join(', ')}.`);
-  if (project.startAt!.getTime() < now.getTime() + MIN_DAYS_BEFORE_EVENT * DAY_MS) {
-    throw new BadRequestError(`Projects must be sent at least ${MIN_DAYS_BEFORE_EVENT} days before the event.`);
-  }
+  // The super admin can pick any date, also today or one that has passed.
+  if (!access.superAdmin && project.startAt! <= now) throw new BadRequestError('Pick a date and time in the future.');
+  const notice = noticeFor(access, project, project.startAt!, now, true);
   if (project.isNational && access.national) {
+    await prisma.project.update({ where: { id: projectId }, data: notice });
     await publish(access, project, project.suggestedPoints, 'PUBLISHED', now);
     return getProject(access, projectId);
   }
   const resubmit = project.status !== 'DRAFT';
   await prisma.$transaction(async (tx) => {
-    await tx.project.update({ where: { id: projectId }, data: { status: 'PENDING_REVIEW', submittedAt: now } });
-    await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED');
+    await tx.project.update({ where: { id: projectId }, data: { status: 'PENDING_REVIEW', submittedAt: now, ...notice } });
+    await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED', notice.shortNoticeMarks ? { shortNoticeMarks: notice.shortNoticeMarks } : undefined);
   });
   logger.info(`Project ${projectId} sent for review`);
   await notifyProjectReviewers(project, 'PROJECT_SUBMITTED', {
     title: resubmit ? 'Project sent again for review' : 'New project sent for review',
-    body: `${project.title} · ${organiserName(project)}. Approve or reject it.`,
+    body: `${project.title} · ${organiserName(project)}. ${daysOfNotice(project.startAt!, now) < MIN_DAYS_BEFORE_EVENT ? `It is soon: ${when(project.startAt!)}. ` : ''}Approve or reject it.`,
     link: `/projects/view/?id=${projectId}`,
   });
   return getProject(access, projectId);
@@ -440,7 +521,8 @@ export async function approve(access: PortalAccess, projectId: string, input: { 
   const project = await loadForPortal(access, projectId);
   requireReviewer(access, project);
   if (project.status !== 'PENDING_REVIEW') throw new ConflictError('This project is not waiting for review.');
-  if (project.startAt && project.startAt <= now) {
+  // The super admin can also approve one that is happening now or has ended.
+  if (!access.superAdmin && project.startAt && project.startAt <= now) {
     throw new ConflictError('The event date has passed. You can only reject it, so the leader can pick a new date.');
   }
   // The reviewer sets the points; without a choice the creator's suggestion stands.
@@ -467,9 +549,12 @@ async function publish(access: PortalAccess, project: ProjectDetail, points: num
   logger.info(`Project ${projectId} ${event.toLowerCase()} by ${access.portalUserId}`);
   await notifyProjectLeaders(project, 'PROJECT_REVIEWED', {
     title: 'Project approved',
-    body: `${project.title} is approved and now open for RSVPs.`,
+    body: `${project.title} is approved${endOf(project)! > now ? ' and now open for RSVPs' : ''}.`,
     link: `/projects/view/?id=${projectId}`,
   });
+  // Added after it took place: nothing left for Volunteers to join.
+  const end = endOf(project);
+  if (end && end <= now) return;
   await notifyVolunteers(await audienceFor(project), 'NEW_PROJECT', {
     title: project.isNational ? 'New national project' : 'New project in your club',
     body: `${project.title}${project.isNational ? `, organised by ${NATIONAL_ORGANISER}` : ''}. RSVP to save your spot.`,
@@ -561,7 +646,7 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
   const project = await loadForPortal(access, projectId);
   requireLeader(access, project);
   if (displayStatus(project, now) !== 'APPROVED') throw new ConflictError('Only approved projects that haven’t started can be changed.');
-  if (change.startAt && change.startAt.getTime() <= now.getTime()) throw new BadRequestError('Pick a time in the future.');
+  if (!access.superAdmin && change.startAt && change.startAt.getTime() <= now.getTime()) throw new BadRequestError('Pick a time in the future.');
   if (project.format === 'ONLINE' && (change.latitude !== undefined || change.longitude !== undefined || change.locationName !== undefined)) {
     throw new BadRequestError('Online projects have a meeting link, not a place.');
   }
@@ -575,6 +660,8 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
     ...(change.meetingUrl !== undefined ? { meetingUrl: change.meetingUrl.trim() } : {}),
   };
   const timeMoved = !!change.startAt && change.startAt.getTime() !== project.startAt?.getTime();
+  // Moving it earlier, to less than 7 days from now, costs the same marks as sending it late.
+  const notice = timeMoved ? noticeFor(access, project, change.startAt!, now, false) : {};
   const changed = Object.entries(data).filter(([k, v]) => {
     const old = (project as unknown as Record<string, unknown>)[k];
     if (old instanceof Date && v instanceof Date) return old.getTime() !== v.getTime();
@@ -583,7 +670,7 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
   });
   if (!changed.length) throw new BadRequestError('Nothing changed.');
   const updated = await prisma.$transaction(async (tx) => {
-    const p = await tx.project.update({ where: { id: projectId }, data });
+    const p = await tx.project.update({ where: { id: projectId }, data: { ...data, ...notice } });
     // Reminders go out again for the new time.
     if (timeMoved || change.durationMinutes) await tx.projectReminder.deleteMany({ where: { projectId, kind: { in: TIME_KINDS } } });
     await record(tx, projectId, access.portalUserId, 'SCHEDULE_CHANGED', {
@@ -593,17 +680,32 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
     });
     return p;
   });
+  const end = endOf(updated);
+  // Moved into the past by the super admin: nothing left to come to.
+  if (end && end <= now) return getProject(access, projectId);
+  await tellScheduleChanged(
+    project,
+    updated,
+    { time: timeMoved || !!change.durationMinutes, place: change.locationName !== undefined || change.latitude !== undefined, link: change.meetingUrl !== undefined },
+    change.note,
+  );
+  return getProject(access, projectId);
+}
+
+/** Tells Volunteers going, and whoever looks after the project, its new time or place. */
+async function tellScheduleChanged(project: ProjectDetail, updated: Project, changed: { time: boolean; place: boolean; link: boolean }, note?: string) {
+  const projectId = project.id;
   const what = [
-    timeMoved || change.durationMinutes ? `now ${when(updated.startAt!)}` : null,
-    change.locationName !== undefined || change.latitude !== undefined ? `meet at ${updated.locationName ?? 'the new place'}` : null,
-    change.meetingUrl !== undefined ? 'new meeting link on the project page' : null,
+    changed.time ? `now ${when(updated.startAt!)}` : null,
+    changed.place ? `meet at ${updated.locationName ?? 'the new place'}` : null,
+    changed.link ? 'new meeting link on the project page' : null,
   ]
     .filter(Boolean)
     .join(', ');
   const going = await prisma.rsvp.findMany({ where: { projectId, status: 'GOING' }, select: { userId: true } });
   await notifyVolunteers(going.map((r) => r.userId), 'PROJECT_CHANGED', {
-    title: `Changed: ${project.title}`,
-    body: `${what}.${change.note?.trim() ? ` ${change.note.trim()}` : ''}`,
+    title: `Changed: ${updated.title}`,
+    body: `${what}.${note?.trim() ? ` ${note.trim()}` : ''}`,
     link: `project:${projectId}`,
   });
   await notifyProjectOverseers(project, 'PROJECT_CHANGED', {
@@ -611,7 +713,6 @@ export async function changeSchedule(access: PortalAccess, projectId: string, ch
     body: `${organiserName(project)}: ${what}. Cancel it from the project page if this isn’t acceptable.`,
     link: `/projects/view/?id=${projectId}`,
   });
-  return getProject(access, projectId);
 }
 
 export async function setRsvpClosed(access: PortalAccess, projectId: string, closed: boolean) {

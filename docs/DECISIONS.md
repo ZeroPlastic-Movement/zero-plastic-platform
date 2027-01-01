@@ -895,6 +895,23 @@ who did what, kept forever.
 - Recommendation letters keep the full name. Letters already approved don't change.
 - In the app from 2.1.3. Code: `userService.updateProfile`, `pointsService.certificatePdf`, `nameLetters.ts`. Test: `points.db.test.ts`.
 
+## Short notice and editing sent projects (founder, 1 Jan 2027)
+
+- Projects should still be sent at least 7 days before the event, but it is no longer a block. Presidents and
+  everyone else who sends projects can pick **any future date**.
+- **Less than 7 days: the project loses marks from its rating**, the Project Excellence score out of 100. The form says so
+  before sending, and the project page and the result show it. The amount is 5 marks (Claude's choice): `SHORT_NOTICE_MARKS` in
+  `shortNotice.ts` and the portal's `short-notice.ts`. Each project keeps the number it was sent with. Volunteers' own marks don't change.
+- Days are calendar days in Sri Lanka. Sent again after a rejection, for the same or a later date than one that was in time, costs nothing.
+  Moving a project forward to less than 7 days away costs the same marks; moving it to 7 days or more away takes the deduction off.
+- **The super admin can pick any date**, also today or one that has passed, and it never costs marks. Only the super admin can
+  approve a project whose start has passed. One that already ended goes in without an alert to Volunteers.
+- **The super admin can edit a project that was already sent, at any stage** ("Edit project"). Its status stays, the history and audit
+  log record it, and its leaders are told. Volunteers going are told when the time or place changes before it ends. The organiser can't be
+  changed. Once Volunteers checked in or the report was sent, it can't move to a future date. Marks already given don't change.
+- The super admin can take the deduction off one project there. Approved Excellence results never change.
+- Test: `projects.db.test.ts`, `excellence.db.test.ts`.
+
 ## How changes are made
 
 - One pull request per feature: schema migration, service, routes, portal screens, database tests and

@@ -385,7 +385,7 @@ export function ProjectsList() {
           <p className="text-heading-sm text-contrast">No projects yet</p>
           <p className="mx-auto mt-1 max-w-[440px] text-body-md text-muted-foreground">
             {leader
-              ? "Create your first project. Send it at least 7 days before the event so your District Director can review it."
+              ? "Create your first project. Send it 7 days or more before the event so your District Director can review it."
               : "Projects show here once chapter leaders send them for review."}
           </p>
           {leader ? (

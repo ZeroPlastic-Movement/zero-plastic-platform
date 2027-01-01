@@ -635,11 +635,11 @@ function Approval({ data, act, p, onReopen }: { data: CaseView; act: Act; p: str
         </div>
         {!current ? (
           <p className="mt-3 text-body-sm text-muted-foreground">
-            From {prov.submitted} submitted evaluation(s), {prov.rated}/{prov.total} criteria rated. Exact total {prov.exactScore}; the official score is rounded once to two decimals.
+            From {prov.submitted} submitted evaluation(s), {prov.rated}/{prov.total} criteria rated. Exact total {prov.exactScore}{prov.shortNoticeMarks ? `, minus ${prov.shortNoticeMarks} because the project was sent less than 7 days before the event` : ""}; the official score is rounded once to two decimals.
           </p>
         ) : (
           <p className="mt-3 text-body-sm text-muted-foreground">
-            {current.referenceNo} · approved {fmtDate(current.approvedAt)} by {current.approvedBy ?? "–"} · {current.evaluatorCount} evaluators · {e.publishedAt ? `published ${fmtDate(e.publishedAt)}` : "not published"}
+            {current.referenceNo} · approved {fmtDate(current.approvedAt)} by {current.approvedBy ?? "–"} · {current.evaluatorCount} evaluators{current.shortNoticeMarks ? ` · ${current.shortNoticeMarks} marks off for short notice` : ""} · {e.publishedAt ? `published ${fmtDate(e.publishedAt)}` : "not published"}
           </p>
         )}
       </Panel>

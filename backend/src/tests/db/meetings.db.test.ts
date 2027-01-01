@@ -128,7 +128,8 @@ describeDb('Compulsory meetings: Exco and Coordinators attendance (database)', (
     await save(director, { presentUserIds: [secretary], representativeUserId: secretary }, prev).expect(200);
     await save(director, { presentUserIds: [] }, shift(sat, -14)).expect(200);
 
-    const rec = await request(app).get(`/portal/clubs/${club.id}/meetings`).set(president).expect(200);
+    // The meetings' own year: early in January the last Saturday was last year.
+    const rec = await request(app).get(`/portal/clubs/${club.id}/meetings?term=${sat.slice(0, 4)}`).set(president).expect(200);
     if (prev.slice(0, 4) === sat.slice(0, 4) && shift(sat, -14).slice(0, 4) === sat.slice(0, 4)) {
       expect(rec.body).toMatchObject({ held: 3, present: 1, represented: 1, absent: 1, rate: 67 });
       expect(rec.body.history[1].representative).toMatchObject({ name: 'Dulani', title: 'Secretary' });

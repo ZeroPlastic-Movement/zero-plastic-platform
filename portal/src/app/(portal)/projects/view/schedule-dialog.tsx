@@ -16,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { LATE_TEXT, losesMarks } from "@/lib/short-notice";
 import type { PortalProject } from "@/lib/types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -58,6 +60,8 @@ function ScheduleForm({
   onCancel: () => void;
   onDone: (p: PortalProject) => void;
 }) {
+  const { user } = useAuth();
+  const superAdmin = !!user?.isSuperAdmin;
   const start = p.startAt ? new Date(p.startAt) : null;
   const online = p.format === "ONLINE";
   const [date, setDate] = useState(start ? localDate(start) : "");
@@ -76,6 +80,12 @@ function ScheduleForm({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const picked = date && time ? new Date(`${date}T${time}`) : null;
+  const late =
+    !!picked &&
+    picked.getTime() !== start?.getTime() &&
+    losesMarks(picked, p.inTimeStartAt, superAdmin);
 
   async function save() {
     const body: Record<string, unknown> = {};
@@ -166,6 +176,14 @@ function ScheduleForm({
           />
         </div>
       </div>
+      {late ? (
+        <p
+          className="rounded-sm bg-warning-light px-4 py-3 text-body-sm text-warning"
+          role="status"
+        >
+          {LATE_TEXT}
+        </p>
+      ) : null}
       {online ? (
         <div className="space-y-2">
           <Label htmlFor="s-link">Meeting link</Label>

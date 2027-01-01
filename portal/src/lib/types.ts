@@ -372,6 +372,10 @@ export interface PortalProject {
   lastSavedStep: number;
   rsvpClosed: boolean;
   submittedAt: string | null;
+  /** Marks off its Project Excellence score: sent less than 7 days before the event. */
+  shortNoticeMarks?: number;
+  /** The date it was last sent for in time; the same or a later date costs nothing. */
+  inTimeStartAt?: string | null;
   approvedAt: string | null;
   cancelledAt: string | null;
   cancelReason: ProjectCancelReason | null;
