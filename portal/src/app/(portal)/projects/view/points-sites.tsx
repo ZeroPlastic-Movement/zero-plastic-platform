@@ -40,7 +40,11 @@ function Row({
 }
 
 export function pointsText(p: PortalProject): string {
-  if (usesMinuteMarks(p)) return "1 mark a minute, plus committee ratings";
+  if (usesMinuteMarks(p)) {
+    if (p.extraMarks && p.durationMinutes && p.format !== "ONLINE")
+      return `${p.durationMinutes + p.extraMarks} marks for the full time (${p.durationMinutes} + ${p.extraMarks} extra), plus committee ratings`;
+    return "1 mark a minute, plus committee ratings";
+  }
   if (p.fixedPoints != null) return `${p.fixedPoints} points each`;
   if (p.status === "PENDING_REVIEW" || p.status === "DRAFT") {
     return p.suggestedPoints != null

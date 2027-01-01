@@ -52,7 +52,7 @@ export function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: n
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-type Clock = Pick<Project, 'startAt' | 'durationMinutes' | 'markingPolicy'> & { fixedPoints?: number | null; separateCheckOut?: boolean };
+type Clock = Pick<Project, 'startAt' | 'durationMinutes' | 'markingPolicy'> & { fixedPoints?: number | null; extraMarks?: number; separateCheckOut?: boolean };
 
 /**
  * When the volunteer counts as checked out: their own check-out, or the end time if they forgot.
@@ -86,13 +86,18 @@ export function attendedMinutes(project: Clock, att: Pick<Attendance, 'checkedIn
  * 10 an hour unless the District Director set a number of points for the project.
  * Volunteer points (= volunteer hours) come only from in-person projects: people who attend an
  * online webinar or seminar get none. Only its organizing committee earns (see reportService).
+ * A national project can have extra marks: all of them for the full time, a share for part of it.
  */
-export function pointsFor(minutes: number, project: { markingPolicy: number; fixedPoints?: number | null; format?: Project['format'] | null }): number {
+export function pointsFor(
+  minutes: number,
+  project: { markingPolicy: number; fixedPoints?: number | null; format?: Project['format'] | null; extraMarks?: number; durationMinutes?: number | null },
+): number {
   if (minutes <= 0) return 0;
   if (project.format === 'ONLINE') return 0;
   const policy = policyOf(project);
   if (policy.allowsFixedPoints && project.fixedPoints != null) return project.fixedPoints;
-  return Math.round((minutes / 60) * policy.pointsPerHour * 100) / 100;
+  const extra = !policy.allowsFixedPoints && project.extraMarks && project.durationMinutes ? Math.round(project.extraMarks * Math.min(1, minutes / project.durationMinutes)) : 0;
+  return Math.round((minutes / 60) * policy.pointsPerHour * 100) / 100 + extra;
 }
 
 export function attendanceStatus(

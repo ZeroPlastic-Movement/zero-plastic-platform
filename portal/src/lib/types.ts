@@ -400,6 +400,8 @@ export interface PortalProject {
   fixedPoints?: number | null;
   /** Marks rules the project was created with. 2 = 1 mark a minute plus committee ratings (from 25 Dec 2026). */
   markingPolicy?: number;
+  /** National projects: marks on top of 1 a minute, for the full duration. */
+  extraMarks?: number;
   latestReview: ProjectReview | null;
   datePassed: boolean;
   daysToEvent: number | null;
@@ -567,6 +569,8 @@ export interface ReportFeedback {
 export interface ReportMarks {
   marksPerStar: number;
   maxStars: number;
+  /** Included in the participation marks (national projects). */
+  extraMarks?: number;
   stars: number | null;
   confirmedAt: string | null;
   canRate: boolean;

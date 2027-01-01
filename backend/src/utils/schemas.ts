@@ -334,6 +334,8 @@ const projectFields = {
   rsvpQuestion: Joi.string().trim().max(200).allow('', null),
   lastSavedStep: Joi.number().integer().min(1).max(4),
   suggestedPoints: Joi.number().integer().min(1).max(10000).allow(null),
+  // National projects, super admin only (projectService.checkExtraMarks).
+  extraMarks: Joi.number().integer().min(0).max(1000),
   sites: Joi.array()
     .items(
       Joi.object({

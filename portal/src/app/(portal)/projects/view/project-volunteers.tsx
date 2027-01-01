@@ -200,7 +200,7 @@ export function ProjectVolunteers({
       />
       {ended ? (
         <p className="text-body-sm text-muted-foreground">
-          Volunteers who forgot to check out are counted until the end time.
+          Volunteers who forgot to check out are counted until the end time.{" "}
           {minuteMarks
             ? "Each minute is 1 mark. Marks reach Volunteers once the report is approved."
             : "Hours count in 15-minute steps, and points (10 per hour) reach Volunteers once the report is approved."}
