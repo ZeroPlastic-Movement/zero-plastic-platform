@@ -285,6 +285,11 @@ describeDb('Project Excellence Rating System (database)', () => {
     expect(csv.text).not.toMatch(/Older project/);
     expect((await request(app).get('/portal/excellence/export/evaluations').set(leader)).status).toBe(403);
 
+    // A project sent at short notice loses marks from the next approval on; approved results stay.
+    await prisma.project.update({ where: { id: p.id }, data: { shortNoticeMarks: 5 } });
+    expect((await request(app).get(`/portal/excellence/projects/${p.id}/result`).set(leader).expect(200)).body.result).toMatchObject({ finalScore: 81, shortNoticeMarks: 0 });
+    await expect(prisma.$executeRawUnsafe(`UPDATE "evaluation_results" SET "shortNoticeMarks" = 9 WHERE id = '${result.id}'`)).rejects.toThrow();
+
     // Reopening needs a reason and keeps the earlier result as history.
     expect((await request(app).post(`/portal/excellence/projects/${p.id}/reopen`).set(admin).send({})).status).toBe(400);
     await request(app).post(`/portal/excellence/projects/${p.id}/reopen`).set(admin).send({ reason: 'Recycler corrected the weight.' }).expect(200);
@@ -294,6 +299,17 @@ describeDb('Project Excellence Rating System (database)', () => {
     expect(c.body.evaluation.assignments.filter((x: { round: number }) => x.round === 2)).toHaveLength(2);
     expect((await request(app).get(`/portal/excellence/projects/${p.id}/result`).set(leader).expect(200)).body.published).toBe(false);
     expect(c.body.timeline.map((t: { type: string }) => t.type)).toEqual(expect.arrayContaining(['REPORT_SUBMITTED', 'EVIDENCE_REQUESTED', 'REPORT_ACCEPTED', 'EVALUATOR_ASSIGNED', 'MODERATED', 'APPROVED', 'PUBLISHED', 'REOPENED']));
+
+    for (const [who, ev] of [[ids.ev1, ev1], [ids.ev2, ev2]] as const) {
+      const a = c.body.evaluation.assignments.find((x: { round: number; portalUserId: string }) => x.round === 2 && x.portalUserId === who);
+      await request(app).put(`/portal/excellence/assignments/${a.id}/ratings`).set(ev).send({ ratings: ratings() }).expect(200);
+      await request(app).post(`/portal/excellence/assignments/${a.id}/submit`).set(ev).expect(200);
+    }
+    c = await request(app).get(`/portal/excellence/projects/${p.id}/case`).set(admin).expect(200);
+    expect(c.body.evaluation.provisional).toMatchObject({ exactScore: '81', finalScore: 76, shortNoticeMarks: 5 });
+    expect((await request(app).post(`/portal/excellence/projects/${p.id}/approve`).set(admin).send(approvalBody).expect(200)).body).toMatchObject({ finalScore: 76, classification: 'SILVER' });
+    await request(app).post(`/portal/excellence/projects/${p.id}/publish`).set(admin).expect(200);
+    await request(app).get(`/portal/excellence/projects/${p.id}/result/pdf`).set(leader).expect(200);
 
     // Every action is in the permanent audit log with a readable label.
     const labels = (await prisma.auditLog.findMany({ select: { label: true } })).map((l) => l.label);

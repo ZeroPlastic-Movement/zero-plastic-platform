@@ -131,12 +131,16 @@ describeDb('Invite a friend, my projects and leaderboards (database)', () => {
 
     it('shows chapter, network and gem leaderboards for the year', async () => {
       const year = new Date(Date.now() + 330 * 60 * 1000).getUTCFullYear();
-      const res = await request(app).get(`/users/me/leaderboards?year=${year}`).set(asUser(volunteerId)).expect(200);
+      const board = (y: number) => request(app).get(`/users/me/leaderboards?year=${y}`).set(asUser(volunteerId)).expect(200);
+      // Points count in the year of the work: the demo camp that puts this Volunteer first was 70 days ago.
+      const camp = await prisma.project.findFirstOrThrow({ where: { title: 'Demo: 3-day coastal clean-up camp' } });
+      const res = await board(new Date(camp.startAt!.getTime() + 330 * 60 * 1000).getUTCFullYear());
       expect(res.body.network.top[0]).toMatchObject({ rank: 1, isMe: true });
       expect(res.body.network.top.length).toBeLessThanOrEqual(10);
       expect(res.body.chapter.top.length).toBeGreaterThan(0);
-      expect(res.body.gemEarners.top.length).toBeGreaterThan(0);
-      expect(res.body.topGemActivities.length).toBeGreaterThan(0);
+      // The demo gems are from the last weeks, which can be in this year or the last.
+      const both = [(await board(year)).body, (await board(year - 1)).body];
+      expect(both.some((b) => b.gemEarners.top.length > 0 && b.topGemActivities.length > 0)).toBe(true);
       const empty = await request(app).get('/users/me/leaderboards?year=2030').set(asUser(volunteerId)).expect(200);
       expect(empty.body.network.top).toHaveLength(0);
       expect((await request(app).get('/users/me/leaderboards?year=1999').set(asUser(volunteerId))).status).toBe(400);

@@ -354,7 +354,11 @@ export const createProjectSchema: ObjectSchema = Joi.object({ clubId: uuid.requi
 const districtIds = Joi.array().items(uuid).unique().max(50);
 export const createNationalProjectSchema: ObjectSchema = Joi.object({ districtIds: districtIds.default([]), ...projectFields });
 export const projectDistrictsSchema: ObjectSchema = Joi.object({ districtIds: districtIds.required() });
-export const updateProjectSchema: ObjectSchema = Joi.object(projectFields).min(1);
+export const updateProjectSchema: ObjectSchema = Joi.object({
+  ...projectFields,
+  // Super admin, on a project that was already sent: take away its short-notice deduction.
+  clearShortNotice: Joi.boolean(),
+}).min(1);
 
 const fixedPoints = Joi.number().integer().min(1).max(10000).allow(null);
 export const approveProjectSchema: ObjectSchema = Joi.object({ fixedPoints });

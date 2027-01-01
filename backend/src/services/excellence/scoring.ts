@@ -6,7 +6,7 @@ import { ClassificationConfig, FrameworkConfig } from './defaultFramework';
 //
 //   Weighted criterion score = (rating / 10) x criterion maximum marks
 //   Final project score      = sum of the weighted criterion scores (full precision),
-//                              then rounded once to two decimals (half up)
+//                              minus any short-notice marks, then rounded once to two decimals (half up)
 //   Pillar performance %     = earned pillar marks / maximum pillar marks x 100
 //
 // With several evaluators, a criterion's rating is the average of the submitted ratings (or the
@@ -163,6 +163,13 @@ export function computeCombined(config: FrameworkConfig, aggregates: CriterionAg
   const ratings: Record<string, Dec | null> = {};
   for (const a of aggregates) ratings[a.key] = a.finalRating === null ? null : new D(a.finalRating);
   return computeScore(config, ratings);
+}
+
+/** Takes marks off a complete score (project sent at short notice), never below 0. The criteria stay as rated. */
+export function withDeduction(config: FrameworkConfig, score: ScoreResult, marks: number): ScoreResult {
+  if (!marks || !score.complete) return score;
+  const finalScore = roundOfficial(D.max(0, new D(score.exactScore).minus(marks)));
+  return { ...score, finalScore, classification: classify(finalScore, config.classifications) };
 }
 
 /** Does this rating need a written justification? (9 or 10, and 1 to 3, by default.) */

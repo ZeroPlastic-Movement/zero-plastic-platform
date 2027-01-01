@@ -47,6 +47,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { usesMinuteMarks } from "@/lib/marks";
+import {
+  LATE_TEXT,
+  MIN_DAYS_BEFORE,
+  SHORT_NOTICE_MARKS,
+  losesMarks,
+} from "@/lib/short-notice";
 import type {
   ClubListItem,
   District,
@@ -57,7 +63,6 @@ import { uploadFile } from "@/lib/upload";
 import { DiscoverFields } from "./discover-fields";
 import { cn } from "@/lib/utils";
 
-const MIN_DAYS_BEFORE = 7;
 /** Organiser choice for a project by ZeroPlastic National Movement (stored in draft.clubId until saved). */
 const NATIONAL = "NATIONAL";
 const STEPS = ["Details", "Date and location", "Partners", "Review and submit"];
@@ -148,11 +153,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-function earliestDate(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + MIN_DAYS_BEFORE);
-  return localDate(d);
-}
+const startOf = (d: Draft): Date | null =>
+  d.date && d.time ? new Date(`${d.date}T${d.time}`) : null;
 
 function fromProject(p: PortalProject): Draft {
   const start = p.startAt ? new Date(p.startAt) : null;
@@ -263,8 +265,11 @@ function toBody(d: Draft, step: number): Record<string, unknown> {
 
 type Errors = Partial<Record<string, string>>;
 
-/** Mirrors what the API needs before a project can be sent (projectService.missingForSubmit). */
-function stepErrors(d: Draft, step: number): Errors {
+/**
+ * Mirrors what the API needs before a project can be sent (projectService.missingForSubmit).
+ * The super admin can pick any date, also one that has passed.
+ */
+function stepErrors(d: Draft, step: number, anyDate: boolean): Errors {
   const e: Errors = {};
   if (step === 1) {
     if (!d.title.trim()) e.title = "Enter a title";
@@ -275,8 +280,8 @@ function stepErrors(d: Draft, step: number): Errors {
   }
   if (step === 2) {
     if (!d.date) e.date = "Pick a date";
-    else if (d.date < earliestDate())
-      e.date = `Pick a date at least ${MIN_DAYS_BEFORE} days from today`;
+    else if (!anyDate && d.time && startOf(d)! <= new Date())
+      e.date = "Pick a date and time in the future";
     if (!d.time) e.time = "Pick a start time";
     if (!d.expectedParticipants || Number(d.expectedParticipants) < 1)
       e.expectedParticipants = "Enter how many volunteers you expect";
@@ -324,6 +329,10 @@ export function ProjectEditor() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
+  /** Super admin, on a project that was already sent: all steps open, saved without sending again. */
+  const [editing, setEditing] = useState(false);
+  const [clearNotice, setClearNotice] = useState(false);
+  const superAdmin = !!user?.isSuperAdmin;
   const allowed = user
     ? canCreateProjects(user) ||
       isNational(user) ||
@@ -371,10 +380,12 @@ export function ProjectEditor() {
     if (!id || !allowed) return;
     api<PortalProject>(`/portal/projects/${id}`)
       .then((p) => {
-        if (!["DRAFT", "REJECTED", "WITHDRAWN"].includes(p.status)) {
+        const sent = !["DRAFT", "REJECTED", "WITHDRAWN"].includes(p.status);
+        if (sent && !superAdmin) {
           router.replace(`/projects/view/?id=${p.id}`);
           return;
         }
+        setEditing(sent);
         setProject(p);
         setDraft(fromProject(p));
         // Drafts reopen at the last saved step (design: Create Project 8 to 11); revisions start at step 1.
@@ -384,10 +395,10 @@ export function ProjectEditor() {
       })
       .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
-  }, [id, allowed, router]);
+  }, [id, allowed, superAdmin, router]);
 
   // Duplicate project (design: cancelled project action): copy the details into a new draft.
-  // The date is left empty because projects must be sent at least 7 days ahead.
+  // The date is left empty: the copy is for another day.
   useEffect(() => {
     if (!duplicateOf || !allowed) return;
     api<PortalProject>(`/portal/projects/${duplicateOf}`)
@@ -408,7 +419,17 @@ export function ProjectEditor() {
     if (patch.clubId) setError(null);
     setDraft((d) => ({ ...d, ...patch }));
   };
-  const errors = showErrors ? stepErrors(draft, step) : {};
+  /** An older project can lack details; editing it doesn't ask for those. */
+  function problems(s: number): Errors {
+    const found = stepErrors(draft, s, superAdmin);
+    if (!editing || !project) return found;
+    const before = stepErrors(fromProject(project), s, true);
+    return Object.fromEntries(
+      Object.entries(found).filter(([k]) => !(k in before)),
+    );
+  }
+  const errors = showErrors ? problems(step) : {};
+  const late = losesMarks(startOf(draft), project?.inTimeStartAt, superAdmin);
 
   async function save(nextStep: number): Promise<PortalProject | null> {
     setSaving(true);
@@ -457,9 +478,50 @@ export function ProjectEditor() {
     if (await save(step)) toast.success("Draft saved");
   }
 
+  /** Super admin: saves only what changed on a project that was already sent. */
+  async function saveSent() {
+    for (const s of [1, 2]) {
+      if (Object.keys(problems(s)).length > 0) {
+        setStep(s);
+        setShowErrors(true);
+        setError("Some details are missing. Fill them in, then save again.");
+        return;
+      }
+    }
+    const before = toBody(fromProject(project!), 1);
+    const body = Object.fromEntries(
+      Object.entries(toBody(draft, 1)).filter(
+        ([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k]),
+      ),
+    );
+    if (clearNotice) body.clearShortNotice = true;
+    if (!Object.keys(body).length) {
+      setError("Nothing changed yet.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await api(`/portal/projects/${project!.id}`, { method: "PATCH", body });
+      toast.success("Project updated.");
+      router.push(`/projects/view/?id=${project!.id}`);
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
+
+  function nextStep() {
+    setShowErrors(true);
+    if (Object.keys(problems(step)).length > 0) return;
+    setShowErrors(false);
+    setStep(step + 1);
+    window.scrollTo({ top: 0 });
+  }
+
   async function next() {
     setShowErrors(true);
-    if (Object.keys(stepErrors(draft, step)).length > 0) return;
+    if (Object.keys(problems(step)).length > 0) return;
     const missing = placeMissing();
     if (missing) {
       setError(missing);
@@ -475,7 +537,7 @@ export function ProjectEditor() {
 
   async function submit() {
     for (const s of [1, 2]) {
-      if (Object.keys(stepErrors(draft, s)).length > 0) {
+      if (Object.keys(problems(s)).length > 0) {
         setStep(s);
         setShowErrors(true);
         setError("Some details are missing. Fill them in, then send again.");
@@ -526,11 +588,13 @@ export function ProjectEditor() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <h1 className="text-heading-lg text-contrast">
-            {revising
-              ? "Revise project"
-              : project
-                ? "Continue project"
-                : "Create project"}
+            {editing
+              ? "Edit project"
+              : revising
+                ? "Revise project"
+                : project
+                  ? "Continue project"
+                  : "Create project"}
           </h1>
           <div className="flex items-center gap-3">
             {project ? <ProjectStatusBadge status={project.status} /> : null}
@@ -539,12 +603,33 @@ export function ProjectEditor() {
         </div>
         <Button
           variant="outline"
-          onClick={() => void saveDraft()}
+          onClick={() => void (editing ? saveSent() : saveDraft())}
           disabled={saving}
         >
           {revising ? "Save changes" : "Save draft"}
         </Button>
       </header>
+
+      {editing && project ? (
+        <div className="space-y-3 rounded-md bg-info-light p-4 text-body-md text-info">
+          <p>
+            You&apos;re editing a project that was already sent. Its status
+            stays the same. If you change the time or place before it ends,
+            Volunteers who are going get an alert. Marks that were already given
+            don&apos;t change.
+          </p>
+          {project.shortNoticeMarks ? (
+            <label className="flex items-center gap-2 text-contrast">
+              <Checkbox
+                checked={clearNotice}
+                onCheckedChange={(v) => setClearNotice(v === true)}
+              />
+              Don&apos;t take {project.shortNoticeMarks} marks off the project
+              rating for short notice
+            </label>
+          ) : null}
+        </div>
+      ) : null}
 
       {project?.status === "REJECTED" && project.latestReview ? (
         <div
@@ -567,7 +652,7 @@ export function ProjectEditor() {
             <li key={label}>
               <button
                 type="button"
-                disabled={n > step || saving}
+                disabled={(!editing && n > step) || saving}
                 onClick={() => setStep(n)}
                 className="w-full text-left disabled:cursor-default"
                 aria-current={n === step ? "step" : undefined}
@@ -612,6 +697,8 @@ export function ProjectEditor() {
             draft={draft}
             set={set}
             errors={errors}
+            late={late}
+            superAdmin={superAdmin}
             minuteMarks={!project || usesMinuteMarks(project)}
             approver={
               publishes
@@ -635,6 +722,8 @@ export function ProjectEditor() {
             clubName={clubName}
             national={national}
             publishes={publishes}
+            late={late}
+            editing={editing}
             goTo={setStep}
           />
         ) : null}
@@ -649,8 +738,15 @@ export function ProjectEditor() {
           Back
         </Button>
         {step < 4 ? (
-          <Button onClick={() => void next()} disabled={saving}>
+          <Button
+            onClick={() => (editing ? nextStep() : void next())}
+            disabled={saving}
+          >
             {saving ? "Saving…" : "Next"}
+          </Button>
+        ) : editing ? (
+          <Button onClick={() => void saveSent()} disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
           </Button>
         ) : (
           <Button onClick={() => void submit()} disabled={saving}>
@@ -672,6 +768,18 @@ export function ProjectEditor() {
 
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-body-sm text-error">{message}</p> : null;
+}
+
+function LateWarning() {
+  return (
+    <p
+      className="flex gap-2 rounded-sm bg-warning-light px-4 py-3 text-body-sm text-warning"
+      role="status"
+    >
+      <TriangleAlertIcon className="size-4 shrink-0" />
+      {LATE_TEXT}
+    </p>
+  );
 }
 
 function StepDetails({
@@ -913,12 +1021,17 @@ function StepDate({
   draft,
   set,
   errors,
+  late,
+  superAdmin,
   approver,
   minuteMarks,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
   errors: Errors;
+  /** Less than 7 days away: the project loses marks. */
+  late: boolean;
+  superAdmin: boolean;
   /** Who decides the points; null when the person publishes it themselves. */
   approver: string | null;
   /** Projects from 25 Dec 2026: 1 mark a minute, no set number. */
@@ -929,16 +1042,22 @@ function StepDate({
       <h2 className="text-heading-sm text-contrast">Date and location</h2>
       <p className="flex gap-2 rounded-sm bg-muted px-4 py-3 text-body-sm">
         <InfoIcon className="size-4 shrink-0" />
-        Projects need to be sent at least {MIN_DAYS_BEFORE} days before the
-        event, so the next {MIN_DAYS_BEFORE} days can&apos;t be picked.
+        <span>
+          Projects must be sent at least {MIN_DAYS_BEFORE} days before the
+          event.{" "}
+          {superAdmin
+            ? "As super admin you can pick any date, also today, and no marks are lost."
+            : `You can still pick a closer date, but the project then loses ${SHORT_NOTICE_MARKS} marks from its project rating.`}
+        </span>
       </p>
+      {late ? <LateWarning /> : null}
       <div className="grid gap-5 sm:grid-cols-3">
         <div className="space-y-2">
           <Label htmlFor="project-date">Date</Label>
           <Input
             id="project-date"
             type="date"
-            min={earliestDate()}
+            min={superAdmin ? undefined : localDate(new Date())}
             value={draft.date}
             onChange={(e) => set({ date: e.target.value })}
             aria-invalid={Boolean(errors.date)}
@@ -966,11 +1085,13 @@ function StepDate({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {DURATIONS.map((m) => (
-                <SelectItem key={m} value={String(m)}>
-                  {formatDuration(m)}
-                </SelectItem>
-              ))}
+              {[...new Set([...DURATIONS, Number(draft.durationMinutes)])]
+                .sort((a, b) => a - b)
+                .map((m) => (
+                  <SelectItem key={m} value={String(m)}>
+                    {formatDuration(m)}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
         </div>
@@ -1476,6 +1597,8 @@ function StepReview({
   clubName,
   national,
   publishes,
+  late,
+  editing,
   goTo,
 }: {
   draft: Draft;
@@ -1483,6 +1606,8 @@ function StepReview({
   national: boolean;
   /** The national team publishes its own project: no approval step. */
   publishes: boolean;
+  late: boolean;
+  editing: boolean;
   goTo: (s: number) => void;
 }) {
   const startIso =
@@ -1548,14 +1673,17 @@ function StepReview({
         startIso={startIso}
         organiser={national ? clubName : undefined}
       />
-      <div className="rounded-md bg-info-light p-4 text-body-md text-info">
-        <p className="font-semibold">What happens next</p>
-        <p className="mt-1">
-          {publishes
-            ? "The project goes live in the app as soon as you publish it. Volunteers in every chapter and district get a notification and can RSVP."
-            : `${national ? "The national team" : "Your District Director"} reviews the project. You'll get the result in the portal and by email. Once approved, Volunteers can see it in the app.`}
-        </p>
-      </div>
+      {late ? <LateWarning /> : null}
+      {editing ? null : (
+        <div className="rounded-md bg-info-light p-4 text-body-md text-info">
+          <p className="font-semibold">What happens next</p>
+          <p className="mt-1">
+            {publishes
+              ? "The project goes live in the app as soon as you publish it. Volunteers in every chapter and district get a notification and can RSVP."
+              : `${national ? "The national team" : "Your District Director"} reviews the project. You'll get the result in the portal and by email. Once approved, Volunteers can see it in the app.`}
+          </p>
+        </div>
+      )}
     </>
   );
 }

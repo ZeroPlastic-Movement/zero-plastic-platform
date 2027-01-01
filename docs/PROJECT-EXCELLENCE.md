@@ -24,7 +24,7 @@ The Project Excellence Rating System rates every completed project on a scale of
 1. Each criterion has a rating from 1 to 10 (a whole number) and a weight (maximum marks).
 2. Weighted score = rating ÷ 10 × maximum marks, kept at full decimal precision.
 3. With several evaluators, a criterion's rating is the average of their valid ratings, unless a moderator resolved it. In that case the moderated rating is used.
-4. Final score = the sum of the weighted scores, rounded once to 2 decimals (half up). No rounding happens at any earlier step.
+4. Final score = the sum of the weighted scores, minus 5 marks if the project was sent less than 7 days before the event (never below 0), rounded once to 2 decimals (half up). No rounding happens at any earlier step.
 5. Classification bands: Diamond 95 and above, Platinum 90, Gold 80, Silver 70, Bronze 60, Standard 50, Improvement Required 40, Unsatisfactory below 40.
 6. Pillar earned marks and pillar percentages are shown alongside.
 7. Each evaluation stores the framework version it was scored with, so a later framework change never recalculates past results.

@@ -890,6 +890,10 @@ model Project {
   lastSavedStep        Int                  @default(1)
   rsvpClosed           Boolean              @default(false)
   submittedAt          DateTime?
+  // Sent less than 7 days before the event: marks off its Project Excellence score (services/shortNotice.ts).
+  shortNoticeMarks     Int                  @default(0)
+  // The event date it was last sent or moved to in time; later dates stay in time.
+  inTimeStartAt        DateTime?
   approvedAt           DateTime?
   cancelledAt          DateTime?
   cancelReason         ProjectCancelReason?
@@ -2584,6 +2588,8 @@ model EvaluationResult {
   round            Int
   referenceNo      String    @unique
   finalScore       Decimal   @db.Decimal(5, 2)
+  // Already taken off finalScore: the project was sent less than 7 days before the event.
+  shortNoticeMarks Int       @default(0)
   classification   String
   criterionResults Json
   pillarResults    Json

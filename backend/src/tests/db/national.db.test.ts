@@ -159,9 +159,13 @@ describeDb('National projects (database)', () => {
     expect(map.body.projects[0].organiser.name).toBe('ZeroPlastic National Movement');
   });
 
-  it('still needs 7 days and every detail before it goes live', async () => {
-    const soon = await request(app).post('/portal/national-projects').set(admin).send(fields(new Date(Date.now() + 3 * DAY))).expect(201);
-    expect((await request(app).post(`/portal/projects/${soon.body.id}/submit`).set(admin)).status).toBe(400);
+  it('goes live for any future date, and needs every detail', async () => {
+    // Less than 7 days: the national team loses marks, the super admin doesn't.
+    for (const [who, marks] of [[team, 5], [admin, 0]] as const) {
+      const soon = await request(app).post('/portal/national-projects').set(who).send(fields(new Date(Date.now() + 3 * DAY))).expect(201);
+      const live = await request(app).post(`/portal/projects/${soon.body.id}/submit`).set(who).expect(200);
+      expect(live.body).toMatchObject({ status: 'APPROVED', shortNoticeMarks: marks });
+    }
     const empty = await request(app).post('/portal/national-projects').set(admin).send({ title: 'X' }).expect(201);
     expect((await request(app).post(`/portal/projects/${empty.body.id}/submit`).set(admin)).status).toBe(400);
   });

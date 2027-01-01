@@ -358,6 +358,8 @@ export interface ResultView {
   round: number;
   referenceNo: string;
   finalScore: number;
+  /** Already taken off: the project was sent less than 7 days before the event. */
+  shortNoticeMarks?: number;
   classification: string;
   criterionResults: CriterionScore[];
   pillarResults: PillarScore[];
@@ -453,7 +455,7 @@ export interface CaseView {
     publishedAt: string | null;
     assignments: Assignment[];
     aggregates: Aggregate[];
-    provisional: ScoreResult & { submitted: number; official: false };
+    provisional: ScoreResult & { shortNoticeMarks?: number; submitted: number; official: false };
     moderation: { id: string; round: number; criterionKey: string; ratings: number[]; spread: number; resolvedRating: number | null; resolution: string | null; resolvedBy: string | null; resolvedAt: string | null }[];
     meetings: Meeting[];
     verifications: Verification[];

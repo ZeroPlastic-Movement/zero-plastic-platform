@@ -1,5 +1,5 @@
 import { DEFAULT_FRAMEWORK as F } from '../../services/excellence/defaultFramework';
-import { aggregate, bandRanges, classify, computeCombined, computeScore, criteriaOf, needsJustification, validateFramework, weightedScore } from '../../services/excellence/scoring';
+import { aggregate, bandRanges, classify, computeCombined, computeScore, criteriaOf, needsJustification, validateFramework, weightedScore, withDeduction } from '../../services/excellence/scoring';
 
 const keys = criteriaOf(F).map((c) => c.key);
 const all = (r: number) => Object.fromEntries(keys.map((k) => [k, r]));
@@ -89,5 +89,15 @@ describe('ZPERS scoring', () => {
     expect(problems.join(' | ')).toMatch(/total exactly 100 \(now 101\)/);
     expect(problems.join(' | ')).toMatch(/start at 0/);
     expect(problems.join(' | ')).toMatch(/overlap/);
+  });
+});
+
+describe('short notice deduction', () => {
+  const rate = (r: number) => computeScore(F, Object.fromEntries(criteriaOf(F).map((c) => [c.key, r])));
+  it('takes marks off the total, can change the class and never goes below 0', () => {
+    expect(withDeduction(F, rate(8), 5)).toMatchObject({ exactScore: '80', finalScore: 75, classification: { key: 'SILVER' } });
+    expect(withDeduction(F, rate(8), 0).finalScore).toBe(80);
+    expect(withDeduction(F, rate(1), 20).finalScore).toBe(0);
+    expect(withDeduction(F, computeScore(F, {}), 5).finalScore).toBeNull();
   });
 });

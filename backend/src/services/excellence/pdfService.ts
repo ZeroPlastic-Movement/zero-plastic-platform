@@ -133,6 +133,10 @@ export async function resultPdf(access: PortalAccess, projectId: string): Promis
     doc.text(num(c.weighted), left + 410, y, { width: 50, align: 'right' });
     y += 13;
   }
+  if (r.shortNoticeMarks) {
+    doc.text('Sent less than 7 days before the event', left, y).text(`-${r.shortNoticeMarks}`, left + 410, y, { width: 50, align: 'right' });
+    y += 13;
+  }
   doc.font('Helvetica-Bold').text('Official score', left, y).text(num(r.finalScore), left + 410, y, { width: 50, align: 'right' });
   y += 20;
 

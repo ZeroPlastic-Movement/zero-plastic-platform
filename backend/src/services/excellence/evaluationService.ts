@@ -6,7 +6,7 @@ import { notifyPortalUsers } from '../notificationService';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../utils/errors';
 import { configOf, moderatorIds, nationalAdminIds, notifyAdmins, recordEvent, referenceNumber, requireAdmin, zpersRoles } from './common';
 import { FrameworkConfig } from './defaultFramework';
-import { aggregate, computeCombined, computeScore, criteriaOf, isValidRating, needsJustification, ScoreResult } from './scoring';
+import { aggregate, computeCombined, computeScore, criteriaOf, isValidRating, needsJustification, ScoreResult, withDeduction } from './scoring';
 import { loadProject, viewerFor } from './projectLoader';
 import { getExcellence } from './reportService';
 import { isWithheld } from './complianceService';
@@ -22,7 +22,7 @@ const SCORING_STAGES = ['EVIDENCE_VERIFICATION', 'DISCUSSION_SCHEDULED', 'DISCUS
 const DAY = 24 * 60 * 60 * 1000;
 
 type EvaluationWithAll = Prisma.ProjectEvaluationGetPayload<{
-  include: { framework: true; assignments: { include: { ratings: true } }; moderation: true; meetings: true; verifications: true; results: true };
+  include: { framework: true; project: { select: { shortNoticeMarks: true } }; assignments: { include: { ratings: true } }; moderation: true; meetings: true; verifications: true; results: true };
 }>;
 
 async function loadEvaluation(projectId: string): Promise<EvaluationWithAll> {
@@ -30,6 +30,7 @@ async function loadEvaluation(projectId: string): Promise<EvaluationWithAll> {
     where: { projectId },
     include: {
       framework: true,
+      project: { select: { shortNoticeMarks: true } },
       assignments: { include: { ratings: true }, orderBy: { createdAt: 'asc' } },
       moderation: { orderBy: { createdAt: 'asc' } },
       meetings: { orderBy: { scheduledAt: 'asc' } },
@@ -59,7 +60,7 @@ export function combinedScore(e: EvaluationWithAll): { aggregates: ReturnType<ty
   const submitted = currentAssignments(e).filter((a) => a.status === 'SUBMITTED' && eligible(a));
   const moderated = Object.fromEntries(e.moderation.filter((m) => m.round === e.round && m.resolvedRating !== null).map((m) => [m.criterionKey, m.resolvedRating]));
   const aggregates = aggregate(config, submitted.map(ratingsOf), moderated);
-  return { aggregates, score: computeCombined(config, aggregates), submitted: submitted.length };
+  return { aggregates, score: withDeduction(config, computeCombined(config, aggregates), e.project.shortNoticeMarks), submitted: submitted.length };
 }
 
 async function bump(tx: Prisma.TransactionClient, e: ProjectEvaluation, data: Prisma.ProjectEvaluationUpdateManyMutationInput) {
@@ -481,7 +482,7 @@ export async function approveEvaluation(access: PortalAccess, projectId: string,
     const r = await tx.evaluationResult.create({
       data: {
         evaluationId: e.id, frameworkId: e.frameworkId, round: e.round, referenceNo: referenceNumber(now),
-        finalScore: score.finalScore!, classification: score.classification!.key,
+        finalScore: score.finalScore!, shortNoticeMarks: e.project.shortNoticeMarks, classification: score.classification!.key,
         criterionResults: score.criteria.map((c) => ({ ...c, ...aggregates.find((a) => a.key === c.key) })) as unknown as Prisma.InputJsonValue,
         pillarResults: score.pillars as unknown as Prisma.InputJsonValue,
         evaluatorCount: submitted, strengths, improvements, overallComments: input.overallComments.trim(), recommendations: input.recommendations.trim(),
@@ -553,7 +554,7 @@ function frameworkView(e: EvaluationWithAll) {
 
 function resultView(r: EvaluationWithAll['results'][number]) {
   return {
-    id: r.id, round: r.round, referenceNo: r.referenceNo, finalScore: Number(r.finalScore), classification: r.classification,
+    id: r.id, round: r.round, referenceNo: r.referenceNo, finalScore: Number(r.finalScore), shortNoticeMarks: r.shortNoticeMarks, classification: r.classification,
     criterionResults: r.criterionResults, pillarResults: r.pillarResults, evaluatorCount: r.evaluatorCount, strengths: r.strengths,
     improvements: r.improvements, overallComments: r.overallComments, recommendations: r.recommendations, approvedAt: r.approvedAt,
     supersededAt: r.supersededAt, supersededReason: r.supersededReason,
@@ -677,7 +678,7 @@ export async function caseView(access: PortalAccess, projectId: string) {
         preview: computeScore(configOf(full.framework), ratingsOf(a)).finalScore,
       })),
       aggregates,
-      provisional: { ...score, submitted, official: false },
+      provisional: { ...score, shortNoticeMarks: full.project.shortNoticeMarks, submitted, official: false },
       moderation: full.moderation.map((m) => ({ id: m.id, round: m.round, criterionKey: m.criterionKey, ratings: m.ratings, spread: m.spread, resolvedRating: m.resolvedRating, resolution: m.resolution, resolvedBy: m.resolvedById ? people.get(m.resolvedById) : null, resolvedAt: m.resolvedAt })),
       meetings: full.meetings.map((m) => meetingView(m, true)),
       verifications: full.verifications.map((v) => ({ id: v.id, subject: v.subject, label: v.label, status: v.status, note: v.note, createdAt: v.createdAt })),

@@ -51,6 +51,7 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { usesMinuteMarks } from "@/lib/marks";
+import { MIN_DAYS_BEFORE } from "@/lib/short-notice";
 import type { PortalProject, ProjectEvent } from "@/lib/types";
 import { ProjectVolunteers } from "./project-volunteers";
 import { ReportCard } from "./report-card";
@@ -82,6 +83,7 @@ const HISTORY: Record<string, string> = {
   RSVP_CLOSED: "RSVP closed",
   RSVP_OPENED: "RSVP opened again",
   SCHEDULE_CHANGED: "Time or place changed by the chapter",
+  EDITED: "Edited by the super admin",
   CHAPTER_DEACTIVATED: "Chapter deactivated",
   SUSPENDED: "Suspended by the District Director (points taken back)",
   SUSPENSION_LIFTED: "Suspension lifted (points given back)",
@@ -233,7 +235,7 @@ export function ProjectDetails() {
       <Button
         key="approve"
         onClick={() => setOpen("approve")}
-        disabled={p.datePassed}
+        disabled={p.datePassed && !user.isSuperAdmin}
       >
         Approve
       </Button>,
@@ -254,6 +256,16 @@ export function ProjectDetails() {
     actions.push(
       <Button key="lift" variant="outline" onClick={() => setOpen("lift")}>
         Lift suspension
+      </Button>,
+    );
+  // The super admin can edit a project that was already sent, at any stage.
+  if (
+    user.isSuperAdmin &&
+    !["DRAFT", "REJECTED", "WITHDRAWN"].includes(p.status)
+  )
+    actions.push(
+      <Button key="edit" variant="outline" asChild>
+        <Link href={`/projects/edit/?id=${p.id}`}>Edit project</Link>
       </Button>,
     );
   if (leader) {
@@ -352,7 +364,18 @@ export function ProjectDetails() {
         ) : null}
       </header>
 
-      <StatusBanner p={p} reviewer={reviewer} />
+      <StatusBanner p={p} reviewer={reviewer} superAdmin={user.isSuperAdmin} />
+      {p.shortNoticeMarks ? (
+        <p
+          className="flex gap-3 rounded-md bg-warning-light p-4 text-body-md text-warning"
+          role="status"
+        >
+          <TriangleAlertIcon className="size-5 shrink-0" />
+          Sent less than {MIN_DAYS_BEFORE} days before the event, so{" "}
+          {p.shortNoticeMarks} marks come off its project rating (the Project
+          Excellence score out of 100).
+        </p>
+      ) : null}
 
       {tabbed ? (
         <Tabs value={tab} onValueChange={changeTab}>
@@ -768,9 +791,11 @@ export function ProjectDetails() {
 function StatusBanner({
   p,
   reviewer,
+  superAdmin,
 }: {
   p: PortalProject;
   reviewer: boolean;
+  superAdmin: boolean;
 }) {
   const days = p.daysToEvent;
   const when =
@@ -789,9 +814,11 @@ function StatusBanner({
       if (p.datePassed) {
         tone = "bg-warning-light text-warning";
         Icon = TriangleAlertIcon;
-        text = reviewer
-          ? "The event date has passed while this was waiting. You can only reject it, so the leader can pick a new date."
-          : "The event date passed before it was reviewed. Withdraw it, pick a new date and send it again.";
+        text = superAdmin
+          ? "The event date has passed while this was waiting. You can still approve it, or edit the project to change the date."
+          : reviewer
+            ? "The event date has passed while this was waiting. You can only reject it, so the leader can pick a new date."
+            : "The event date passed before it was reviewed. Withdraw it, pick a new date and send it again.";
       } else {
         text = `${p.resubmitted ? "Resubmitted after changes. " : ""}${reviewer ? "Waiting for your review." : `Waiting for the ${approverName(p)} to review it.`}${when}`;
       }

@@ -130,6 +130,14 @@ export function ResultPage() {
               {data.framework.pillars.map((p) => (
                 <PillarRows key={p.key} pillar={p} criteria={r.criterionResults} />
               ))}
+              {r.shortNoticeMarks ? (
+                <tr className="border-t">
+                  <td className="py-1.5">Sent less than 7 days before the event</td>
+                  <td />
+                  <td>−{r.shortNoticeMarks}</td>
+                  <td />
+                </tr>
+              ) : null}
               <tr className="border-t-2">
                 <td className="py-1.5 text-body-md-strong">Final score</td>
                 <td />
