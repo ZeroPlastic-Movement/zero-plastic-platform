@@ -95,6 +95,39 @@ describeDb('Partners and Volunteer types (database)', () => {
     ]);
   });
 
+  it('partners can be added and changed while a project is edited; the approver’s own changes need no approval', async () => {
+    const partner = (await request(app).post('/portal/partners').set(president).send({ ...body, clubId: club.id }).expect(201)).body;
+    await request(app).post(`/portal/partners/${partner.id}/approve`).set(director).expect(204);
+    const brings = { contributionType: 'VENUE', contribution: 'The hall', contributionValue: null };
+    const add = (who: Auth) => request(app).post(`/portal/projects/${projectId}/partners`).set(who).send({ partnerId: partner.id, ...brings });
+    const edit = (who: Auth, id: string, b: object) => request(app).put(`/portal/project-partners/${id}`).set(who).send(b);
+    const waiting = async () => (await request(app).get('/portal/partner-approvals').set(director).expect(200)).body.projectPartners.length;
+    const alerts = () => prisma.notification.count({ where: { type: 'PARTNER_APPROVAL', title: 'Project partner to approve' } });
+
+    // On a draft: kept with it, and the District Director hears about it only once it's sent.
+    await prisma.project.update({ where: { id: projectId }, data: { status: 'DRAFT' } });
+    const link = (await add(president).expect(201)).body;
+    expect(link.status).toBe('PENDING');
+    expect([await waiting(), await alerts()]).toEqual([0, 0]);
+    await prisma.project.update({ where: { id: projectId }, data: { status: 'APPROVED' } });
+    expect(await waiting()).toBe(1);
+    await request(app).post(`/portal/project-partners/${link.id}/approve`).set(director).expect(204);
+
+    // Same details: stays approved. A change by the President waits again.
+    expect((await edit(president, link.id, brings).expect(200)).body.status).toBe('APPROVED');
+    expect((await edit(coLeader, link.id, brings)).status).toBe(403);
+    expect((await edit(president, link.id, { ...brings, contribution: '' })).status).toBe(400);
+    expect((await edit(president, link.id, { ...brings, contribution: 'The hall and chairs' }).expect(200)).body).toMatchObject({ status: 'PENDING', contribution: 'The hall and chairs' });
+    expect(await alerts()).toBe(1);
+    expect((await edit(director, link.id, { ...brings, contributionValue: 9000 }).expect(200)).body).toMatchObject({ status: 'APPROVED', contributionValue: 9000 });
+
+    await request(app).delete(`/portal/project-partners/${link.id}`).set(president).expect(204);
+    expect((await add(director).expect(201)).body.status).toBe('APPROVED');
+    await prisma.project.update({ where: { id: projectId }, data: { status: 'CANCELLED' } });
+    const last = await prisma.projectPartner.findFirstOrThrow({ where: { projectId } });
+    expect((await edit(director, last.id, { ...brings, contribution: 'Late' })).status).toBe(409);
+  });
+
   it('keeps the company of a corporate Volunteer in a district club', async () => {
     const u = await prisma.user.create({ data: { email: 'c@example.org', detailsCompletedAt: new Date(), profile: { create: { name: 'Corp', volunteerType: 'CORPORATE', companyName: 'Acme' } } } });
     const auth = { Authorization: `Bearer ${signAccessToken({ sub: u.id, roles: [] })}` };

@@ -487,9 +487,10 @@ export async function submitForReview(access: PortalAccess, projectId: string, n
     await record(tx, projectId, access.portalUserId, resubmit ? 'RESUBMITTED' : 'SUBMITTED', notice.shortNoticeMarks ? { shortNoticeMarks: notice.shortNoticeMarks } : undefined);
   });
   logger.info(`Project ${projectId} sent for review`);
+  const waiting = project.partners.filter((l) => l.status === 'PENDING' && l.partnerId).length;
   await notifyProjectReviewers(project, 'PROJECT_SUBMITTED', {
     title: resubmit ? 'Project sent again for review' : 'New project sent for review',
-    body: `${project.title} · ${organiserName(project)}. ${daysOfNotice(project.startAt!, now) < MIN_DAYS_BEFORE_EVENT ? `It is soon: ${when(project.startAt!)}. ` : ''}Approve or reject it.`,
+    body: `${project.title} · ${organiserName(project)}. ${daysOfNotice(project.startAt!, now) < MIN_DAYS_BEFORE_EVENT ? `It is soon: ${when(project.startAt!)}. ` : ''}Approve or reject it.${waiting ? ` It also has ${waiting === 1 ? 'a partner' : `${waiting} partners`} to approve.` : ''}`,
     link: `/projects/view/?id=${projectId}`,
   });
   return getProject(access, projectId);

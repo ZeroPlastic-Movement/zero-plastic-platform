@@ -209,6 +209,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'POST /portal/partners/:partnerId/approve': 'Approved a partner',
   'POST /portal/partners/:partnerId/reject': 'Rejected a partner',
   'POST /portal/projects/:projectId/partners': 'Linked a partner to a project',
+  'PUT /portal/project-partners/:linkId': 'Changed what a project partner brings',
   'DELETE /portal/project-partners/:linkId': 'Removed a project partner',
   'POST /portal/project-partners/:linkId/approve': 'Approved a project partner',
   'POST /portal/project-partners/:linkId/reject': 'Rejected a project partner',

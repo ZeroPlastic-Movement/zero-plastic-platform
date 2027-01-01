@@ -60,6 +60,7 @@ import type {
   ProjectFormat,
 } from "@/lib/types";
 import { uploadFile } from "@/lib/upload";
+import { PartnersCard, canEditPartners } from "./view/partners-card";
 import { DiscoverFields } from "./discover-fields";
 import { cn } from "@/lib/utils";
 
@@ -713,12 +714,17 @@ export function ProjectEditor() {
           <StepPartners
             draft={draft}
             set={set}
-            approver={national ? "national team" : "District Director"}
+            project={project}
+            canEdit={!!project && canEditPartners(user, project)}
+            onPartners={(partners) =>
+              setProject((p) => (p ? { ...p, partners } : p))
+            }
           />
         ) : null}
         {step === 4 ? (
           <StepReview
             draft={draft}
+            partners={project?.partners ?? []}
             clubName={clubName}
             national={national}
             publishes={publishes}
@@ -1492,11 +1498,16 @@ function ExtraSites({
 function StepPartners({
   draft,
   set,
-  approver,
+  project,
+  canEdit,
+  onPartners,
 }: {
   draft: Draft;
   set: (p: Partial<Draft>) => void;
-  approver: string;
+  /** Saved by now: every step before this one saves it. */
+  project: PortalProject | null;
+  canEdit: boolean;
+  onPartners: (partners: PortalProject["partners"]) => void;
 }) {
   const docRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -1531,11 +1542,24 @@ function StepPartners({
         <TriangleAlertIcon className="size-4 shrink-0" />
         Projects with tobacco or alcohol brands as partners are rejected.
       </p>
-      <p className="rounded-sm bg-muted px-4 py-3 text-body-sm text-contrast">
-        Partners are added from the project page once it&apos;s saved. Pick an
-        approved partner from the Partners list and say what they bring. The{" "}
-        {approver} approves each one before it shows in the app.
-      </p>
+      {project ? (
+        <div className="space-y-2">
+          <PartnersCard
+            project={project}
+            canEdit={canEdit}
+            onChanged={() =>
+              void api<PortalProject>(`/portal/projects/${project.id}`)
+                .then((p) => onPartners(p.partners))
+                .catch((err) => toast.error(errorMessage(err)))
+            }
+          />
+          <p className="text-body-sm text-muted-foreground">
+            {canEdit
+              ? "Changes to partners are saved straight away."
+              : "Only the club's President or above can change partners."}
+          </p>
+        </div>
+      ) : null}
       <div className="space-y-3">
         <Label>Documents (Optional)</Label>
         {draft.documents.map((d, i) => (
@@ -1594,6 +1618,7 @@ function StepPartners({
 
 function StepReview({
   draft,
+  partners,
   clubName,
   national,
   publishes,
@@ -1602,6 +1627,7 @@ function StepReview({
   goTo,
 }: {
   draft: Draft;
+  partners: PortalProject["partners"];
   clubName?: string;
   national: boolean;
   /** The national team publishes its own project: no approval step. */
@@ -1664,6 +1690,12 @@ function StepReview({
         </Row>
       </SummaryCard>
       <SummaryCard title="Partners and documents" onEdit={() => goTo(3)}>
+        <Row label="Partners">
+          {partners
+            .filter((l) => l.status !== "REJECTED")
+            .map((l) => l.name)
+            .join(", ") || "None"}
+        </Row>
         <Row label="Documents">
           {draft.documents.map((d) => d.fileName).join(", ") || "None"}
         </Row>

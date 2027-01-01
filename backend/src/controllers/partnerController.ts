@@ -42,6 +42,10 @@ export const addToProject = asyncHandler(async (req, res) => {
   res.status(201).json(await partners.addProjectPartner(await access(req), req.params.projectId, req.body));
 });
 
+export const updateOnProject = asyncHandler(async (req, res) => {
+  res.json(await partners.updateProjectPartner(await access(req), req.params.linkId, req.body));
+});
+
 export const removeFromProject = asyncHandler(async (req, res) => {
   await partners.removeProjectPartner(await access(req), req.params.linkId);
   res.status(204).end();
